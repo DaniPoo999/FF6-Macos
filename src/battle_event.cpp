@@ -2,8 +2,6 @@
 #include "rom-materials/battle_dialogue_fixed_wait.macros.inc"
 #include "rom-materials/battle_dialogue_scroll_step.macros.inc"
 #include "rom-materials/battle_dialogue_last_line.macros.inc"
-#include "rom-materials/battle_animation_capture_origin.macros.inc"
-#include "rom-materials/battle_animation_magitek_origin.macros.inc"
 #include <algorithm>
 
 namespace ff6 {
@@ -255,9 +253,28 @@ void BattleScriptedEvent::advance_script(BattleActorScene& actors, BattleActorSc
                 // These scripts sometimes carry an out-of-range, unused monster
                 // selector. Global palette/sound tasks need no actor position;
                 // the shared executor rejects actor-dependent commands for them.
-                if (slot < 10) task.position = {wrap16(unsigned{actors.anchors[slot].center_x} - unsigned{FF6_ROM_VALUE_BATTLE_ANIMATION_CAPTURE_ORIGIN_0}),
-                    wrap16(unsigned{actors.anchors[slot].center_y} - (slot < 4 && rules.magitek ? unsigned{FF6_ROM_VALUE_BATTLE_ANIMATION_MAGITEK_ORIGIN_0} : unsigned{FF6_ROM_VALUE_BATTLE_ANIMATION_CAPTURE_ORIGIN_0}))};
-                task.attacker_position = task.target_position = task.position;
+                if (slot < 10) {
+                    // CreateStandaloneThread -> InitStandaloneThread uses the
+                    // same header-alignment rules as ordinary attack threads,
+                    // with one-by-one geometry (C1/FFBC,B1C1,B2CD, Rev 1).
+                    // CENTER vectors move an actor's center; forcing every
+                    // header to CHAR shifts that actor eight pixels each way.
+                    auto context = animation_->context();
+                    context.attacker = task.attacker;
+                    context.anchors = actors.anchors;
+                    context.characters = actors.characters.layout.poses;
+                    context.monsters = actors.monsters.positions;
+                    context.magitek = rules.magitek;
+                    const auto alignment = static_cast<std::uint8_t>(assets_->programs[entry + 1] & 0xe0U);
+                    const auto retained = (attack_ ? attack_->retained_images() :
+                        animation_->retained_images()).origins[1].value_or(BattleAnimationPoint{});
+                    constexpr BattleEffectGraphics geometry{0, 0, 1, 1, 1, false};
+                    task.attacker_position = battle_effect_actor_position(
+                        context, slot, geometry, alignment, false, retained);
+                    task.target_position = battle_effect_actor_position(
+                        context, slot, geometry, alignment, true, retained);
+                    task.position = task.target_position;
+                }
                 animation_->add_event_task(op - 3, task);
                 break;
             }

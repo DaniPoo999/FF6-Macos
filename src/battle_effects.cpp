@@ -184,7 +184,8 @@ std::array<Rgb555, 16> specter_colors(const BattleEffectContext& context) {
             (unsigned{color_bytes[first + color * 2U + 1U]} << 8U)) & 0x7fffU);
     return result;
 }
-BattleAnimationPoint point(const BattleEffectContext& context, unsigned slot,
+} // namespace
+BattleAnimationPoint battle_effect_actor_position(const BattleEffectContext& context, unsigned slot,
                            BattleEffectGraphics graphics, std::uint8_t alignment, bool target,
                            std::optional<BattleAnimationPoint> overlay) {
     if (alignment == 0xa0 && (target || slot >= 4)) {
@@ -229,6 +230,7 @@ BattleAnimationPoint point(const BattleEffectContext& context, unsigned slot,
     }
     return {wrap16(static_cast<std::uint32_t>(x)), wrap16(static_cast<std::uint32_t>(y))};
 }
+namespace {
 std::pair<int, int> displacement(std::uint8_t value, bool flip) {
     constexpr std::array<int, 8> dx{-1, 0, 1, -1, 1, -1, 0, 1};
     constexpr std::array<int, 8> dy{1, 1, 1, 0, 0, -1, -1, -1};
@@ -567,8 +569,8 @@ BattleAttackAnimation::BattleAttackAnimation(std::shared_ptr<const BattleEffectL
             geometry.width = geometry.height = FF6_ROM_VALUE_EFFECT_REFLECTION_EXTENT_0; // InitAnimThreads' shared frame 29.
         task.frame_height = geometry.height;
         task.target_height = s.target < 4 ? 3 : context_.monster_heights[s.target - 4];
-        s.attacker_position = point(context_, s.attacker, geometry, alignment, false, background_anchors_[1]);
-        s.target_position = point(context_, s.target, geometry, alignment, true, background_anchors_[1]);
+        s.attacker_position = battle_effect_actor_position(context_, s.attacker, geometry, alignment, false, background_anchors_[1]);
+        s.target_position = battle_effect_actor_position(context_, s.target, geometry, alignment, true, background_anchors_[1]);
         s.position = s.target_position;
         tasks_[task_slot] = task;
         if (layer == 0)
@@ -645,8 +647,8 @@ BattleAttackAnimation::BattleAttackAnimation(std::shared_ptr<const BattleEffectL
         const auto entry = library_->entries[definition_.layers[3]->script];
         const auto alignment = static_cast<std::uint8_t>(library_->programs[entry + 1] & 0xe0U);
         task.frame_height = geometry.height;
-        task.script.attacker_position = point(context_, context_.attacker, geometry, alignment, false, background_anchors_[1]);
-        task.script.target_position = point(context_, preferred_target, geometry, alignment, true, background_anchors_[1]);
+        task.script.attacker_position = battle_effect_actor_position(context_, context_.attacker, geometry, alignment, false, background_anchors_[1]);
+        task.script.target_position = battle_effect_actor_position(context_, preferred_target, geometry, alignment, true, background_anchors_[1]);
         task.script.position = task.script.attacker_position;
         tasks_[context_.attacker * 8U] = task;
         if (const auto block = physical_block(context_)) {
@@ -689,8 +691,8 @@ BattleAttackAnimation::BattleAttackAnimation(std::shared_ptr<const BattleEffectL
             script.counter = 1;
             script.resume = script.instruction = block_entry + 2U;
             const auto align = static_cast<std::uint8_t>(library_->programs[block_entry + 1] & 0xe0U);
-            script.attacker_position = point(context_, context_.attacker, images_[1]->geometry, align, false, background_anchors_[1]);
-            script.target_position = point(context_, preferred_target, images_[1]->geometry, align, true, background_anchors_[1]);
+            script.attacker_position = battle_effect_actor_position(context_, context_.attacker, images_[1]->geometry, align, false, background_anchors_[1]);
+            script.target_position = battle_effect_actor_position(context_, preferred_target, images_[1]->geometry, align, true, background_anchors_[1]);
             script.position = script.target_position;
             tasks_[preferred_target * 8U + 1U] = defender;
         }

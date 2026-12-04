@@ -1,3 +1,4 @@
+#include "rom-materials/battle_presentation_monster_steal.macros.inc"
 #include "rom-materials/battle_generic_list_scroll.macros.inc"
 #include "rom-materials/battle_generic_list_bands.macros.inc"
 #include "rom-materials/battle_generic_list_start.macros.inc"
@@ -2509,7 +2510,13 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
         if (command.command == 13)
             presentation = {BattleActionAnimationKind::command_effect, FF6_ROM_VALUE_BATTLE_PRESENTATION_SKETCH_0, true, true};
         if (command.command == 5)
-            presentation = {BattleActionAnimationKind::command_effect, FF6_ROM_VALUE_BATTLE_PRESENTATION_STEAL_0, true, true};
+            presentation = {slot < 4 ? BattleActionAnimationKind::command_effect
+                                     : BattleActionAnimationKind::monster_effect,
+                            static_cast<std::uint16_t>(slot < 4 ? FF6_ROM_VALUE_BATTLE_PRESENTATION_STEAL_0
+                                                               : FF6_ROM_VALUE_BATTLE_PRESENTATION_MONSTER_STEAL_0), true, true};
+        // C1/BBDB: monster Capture resolves its hit without a command animation.
+        if (slot >= 4 && command.command == 6)
+            presentation = {BattleActionAnimationKind::outcome_only, 0, true, true};
         if (command.command == 28) {
             presentation = {BattleActionAnimationKind::command_effect, FF6_ROM_VALUE_BATTLE_PRESENTATION_POSSESS_0, true, true};
             presentation.command_step_back = true;

@@ -1,7 +1,6 @@
 #include "ff6/field_session.hpp"
 #include "rom-materials/world_veldt_song.macros.inc"
 #include "rom-materials/world_session_effects.macros.inc"
-#include "rom-materials/world_airship_initial_frame.macros.inc"
 #include "rom-materials/world_pigeon_frame_period.macros.inc"
 #include "rom-materials/world_vehicle_battle_duration.macros.inc"
 #include "rom-materials/world_vehicle_battle_split.macros.inc"
@@ -46,7 +45,10 @@ void FieldSession::enter_world(const ContentPack& pack, const FieldMapLoadPlan& 
                 world.vehicle->altitude = scene_.owned_.airship_resume->altitude;
                 scene_.owned_.airship_resume.reset();
             }
-            world.vehicle->sprite_frame = FF6_ROM_VALUE_WORLD_AIRSHIP_INITIAL_FRAME_0;
+            // VehicleMain calls ClearAnimData (EE/4118): keep the initial
+            // frame hidden until the selected travel owner publishes it.
+            // A forced airship frame would survive the first picture snapshot
+            // when an authored FD command selects Esper graphics instead.
         }
     }
     scene_.owned_.world = world;

@@ -7,8 +7,8 @@
       "start": 560,
       "size": 1276,
       "sha256": {
-        "ff6-game": "8d9b7f8ecb2f0254366610cd93931e65c2b2d58558558161d08c46443c472c7f",
-        "ff6-inspector": "3025dd03f9d9c8413ab22799bf160e50b9cbd9907646a632e25f2355dcf71631"
+        "ff6-game": "ba42700a14e673dbb23c90913f97be74946707ec6dd00c1b7fe03407775d382c",
+        "ff6-inspector": "1a7d9264fb8e59591fd76d16458ceaae561843d0093047af00acc6c1452c5d36"
       },
       "fields": [
         {
@@ -209,8 +209,8 @@
       "start": 320,
       "size": 1684,
       "sha256": {
-        "ff6-game": "4bef1284bb26294875f6519f02d37bdfb38ec41f0e1cd7d75863a48e55b57b35",
-        "ff6-inspector": "c274df210f4117671bc4ff998b3021a9c16a94520e4594ec6bbe65dc749c772b"
+        "ff6-game": "f6b22c650b274056bb3276371481bcb5c52cdb0078a8fa91bdd72260364b32d7",
+        "ff6-inspector": "89b4e7744f585f21968e1a5adf51f508411cb3316d9eb36fb600d5fcf4d8184d"
       },
       "fields": [
         {
@@ -793,8 +793,8 @@
       "start": 2020,
       "size": 916,
       "sha256": {
-        "ff6-game": "3df144ab21d1d3ecaf6a9189b6c4d95cdbad30704186462fce97aba8d69fcdb1",
-        "ff6-inspector": "0587a8b78152821789f6ae9a40db5e2de7b0d468eae29fa0f7f9a1f5a2e68a08"
+        "ff6-game": "f7936303d844e53ad17162d5de1bbea12f8e6c121b1456e192e7ef3407c4cd9d",
+        "ff6-inspector": "325a90832617f19bc7abbf2e90c3fa492a61f24951be4630d060a284856c1473"
       },
       "fields": [
         {
@@ -1604,8 +1604,8 @@
       "start": 448,
       "size": 1456,
       "sha256": {
-        "ff6-game": "39bd6d7099f111a9bb08982a7e8b75c177c131eec659df032cbccaa248e239ec",
-        "ff6-inspector": "ccea1e1de57e7f455536ec2a81b3d0836908beae230a7ae73f77a5c8782be99e"
+        "ff6-game": "7bd095374620ecdaf6cfc5b68d2ec8b491d8f241c44741438eecd5dbb6815fe5",
+        "ff6-inspector": "3c05fc62bda7625e90cbad5d4b41cba2cab9f275809f8dff00a85f9ed367fbaf"
       },
       "fields": [
         {
@@ -1672,8 +1672,8 @@
       "start": 140,
       "size": 540,
       "sha256": {
-        "ff6-game": "c120d81afbbbc74bd936bebc2dda319d3f8e9996f071244bfbb25f861e60e17f",
-        "ff6-inspector": "7d815851100a2c195d02dafb7d41f152ae4d4f45c0812bf0a875ea895c7c99b9"
+        "ff6-game": "ad318c5b55b89758fd15b82c51bfd817064004f698621b5d28693c220c9ca76d",
+        "ff6-inspector": "07089e9543f0c97ed36102194724758332d109e97ba13118cc9460f255022921"
       },
       "fields": [
         {
@@ -1760,8 +1760,8 @@
       "start": 420,
       "size": 2588,
       "sha256": {
-        "ff6-game": "2f219a03d4c0d081575f0f81aea905d0a535faa58fea54010547f3bc66bcb396",
-        "ff6-inspector": "0e7f18b297dd54d5f4fbae6f911f7823bf7fbb432eff56a18671bd9c3b593d27"
+        "ff6-game": "08daf25d8e9dd381de6a7259987eee22b9652d47461aac5a06df1017d4289f69",
+        "ff6-inspector": "a7b43a94dde87636b30d563517f0de40f92d1ab801c9f887dd145023851db057"
       },
       "fields": [
         {
@@ -2309,8 +2309,8 @@
       "start": 16,
       "size": 412,
       "sha256": {
-        "ff6-game": "ca26c25f0b7ab61b066d228f584ca200d01f6bdb49d18f2001e74e71747b0166",
-        "ff6-inspector": "2d9c9a0bdae1d8809a0d8c77a1b6f1ef8c737c296743602185c6d9478381728b"
+        "ff6-game": "1f8b6ac95be23748ad8c5d7052349968c3518f087278a724f835fda7f58aa4cd",
+        "ff6-inspector": "97053593e84c965b2468689849b7a54233e1c6f8048158aa29aa690e0b87409c"
       },
       "fields": [
         {
@@ -2587,8 +2587,8 @@
       "start": 1552,
       "size": 11432,
       "sha256": {
-        "ff6-game": "e6b6b11c367d8759b8532b382860ff3dcb310e0d80074df2f17bebc6f063b9dc",
-        "ff6-inspector": "66c8f27cad2f46065ccbd60f4e64a11ddc9e86adbe0a8177564f4448e68ad3f1"
+        "ff6-game": "7413854658ac060ad9db289958a64216a433496f6d492c5e29acd27686b6dd4b",
+        "ff6-inspector": "389ba2b958a8483aa5450934e3a9c02bc1ca3becda488e048ca3eae5a8911dcd"
       },
       "fields": [
         {
@@ -2713,8 +2713,8 @@
       "start": 1536,
       "size": 6644,
       "sha256": {
-        "ff6-game": "667420d7b812d67688245c6bdde8c5cb48d1525f66dab6950982cc37c243bbcc",
-        "ff6-inspector": "620ef63a6577033e7baa280a610d9ac48bc0ca940cf6461b7688802124f534d3"
+        "ff6-game": "639f60da0a95156989a8376c4a365ca3781ee6967214b5d22c8752c8706d9fc8",
+        "ff6-inspector": "a58dc8da943f6e54e9df8f04edfe47bcda06eb084e2502fa8d7d152f739cca8a"
       },
       "fields": [
         {
@@ -3109,8 +3109,8 @@
       "start": 940,
       "size": 432,
       "sha256": {
-        "ff6-game": "d974c2763487e749858d49df385a33c93312732a51b762efee986951384527c7",
-        "ff6-inspector": "6054d55d05d24b58d2e08dfd32aeac8b89b69326835a1a3e1fdd72e46cc38af3"
+        "ff6-game": "4609a423e251c1911e4f1ba95ebf506517fc14da713cded16ce045cc3eb3fb51",
+        "ff6-inspector": "cd668b179374a656072c416f374c5bc81df2707f03cd1accc1120af2d313effd"
       },
       "fields": [
         {
@@ -3230,8 +3230,8 @@
       "start": 80,
       "size": 416,
       "sha256": {
-        "ff6-game": "c9cea6ae689e799d02e565add633b6d94158c1be7a2b768924314859652a2adc",
-        "ff6-inspector": "4693accac31ed182dd030f3752bf60ab62b5bf0cec1529126b1b963f1c7c7f64"
+        "ff6-game": "e704a8a495d138b3a7e3c75bfddeaeb0a0d015caa0b0fbcfeae5aae3ae520337",
+        "ff6-inspector": "8fd3ee1b8881150543b93c4156300a8e091dac51276ab88184339d8a3a1d1111"
       },
       "fields": [
         {
@@ -3365,8 +3365,8 @@
       "start": 28,
       "size": 96,
       "sha256": {
-        "ff6-game": "a6dba0959cda54bc920915c9de3ee724bbf7a3ef6a65fddc572054c068c0e645",
-        "ff6-inspector": "40e065406ed98facb7cdb5fcbf9bde257b9d42f61bcf03d559a87ab780c04d42"
+        "ff6-game": "5011a3776c46b5e0a440c2b9ebd40a2a992ca8905cb2e987e81fd6000fca7e12",
+        "ff6-inspector": "9cd795ffd67d7c36af7a1085d255a6467c8336adf0a3b0395f571034c489fa54"
       },
       "fields": [
         {
@@ -3426,8 +3426,8 @@
       "start": 764,
       "size": 352,
       "sha256": {
-        "ff6-game": "670dbbceb2f37b3eebaeeb32095fb95f30aee1ecd274fbe7cae69579c1db0b9c",
-        "ff6-inspector": "1b3425894048ffb3f9a8287f0d959e85a654de97e30dbc5e1ad225ba5df7495f"
+        "ff6-game": "22c5524ee78460a039d5213f627a3498ae755da746f5542a2ad6c888c2074ff1",
+        "ff6-inspector": "8721406e746363d04f3de2a3859d16604cc297d4cdeec57be0f9251eeac1c558"
       },
       "fields": [
         {
@@ -3880,8 +3880,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "46b7034668e55d523ff1bbc8dc97a8ed842c490e18aac9bd34594bd01d3c77f1",
-        "ff6-inspector": "4c2c320cc53b5c6cf86d63941e767507a45d0d4f0db9ebdd4189f930a62d0a63"
+        "ff6-game": "5e2bc8880c9c97f3e208783f861d50fda665cc1a6f7ffdfa59f1994f14320894",
+        "ff6-inspector": "b414fe7e610711d3a0b6a656ee7e288d49eef3d953f9d5af1fdf15ea1b0c1cd7"
       }
     },
     {
@@ -4055,8 +4055,8 @@
       "start": 156,
       "size": 1728,
       "sha256": {
-        "ff6-game": "2ed3011a113e38e9aa7144f2dbcd9a7da3def8aa7ff467c496e3dcc482b4fb13",
-        "ff6-inspector": "ca4453436893435fd7a46ae39b18d07dca510219eb68bea88124f552ef37fef7"
+        "ff6-game": "8cf616eb4a4e37ae42bf3b2d639f5a55cecc848d360a590058d18848dcd5fd10",
+        "ff6-inspector": "9e21c28356c54499a72d75e915cdee03a4656f68045bc938c540b8ebf4edf43e"
       },
       "fields": [
         {
@@ -4389,8 +4389,8 @@
       "start": 308,
       "size": 3420,
       "sha256": {
-        "ff6-game": "e54ef4637bd59571ef25c7221f9646289fcfe189c7a89199062b7d17ab538ffd",
-        "ff6-inspector": "a11be1fc15922bfd9f75b5cd318d50f79ed5ba20d96fbb2dbfd2921ff5bb36f7"
+        "ff6-game": "af4066cd27545755e5482e16813467e467955cec96e72deb6b593f2315200fa4",
+        "ff6-inspector": "4c7fc4305262524cc3394b04755c2f7bc7ddb0be67d2e7b381adfd3e7f84044d"
       },
       "fields": [
         {
@@ -4680,8 +4680,8 @@
       "start": 1292,
       "size": 8436,
       "sha256": {
-        "ff6-game": "44c5471aa468a74adcb172fc7e7d981c8f7306b6af12fe75a3179097b407d6a2",
-        "ff6-inspector": "31a9f7b50b1cd436183d0ac50dba383d97ff2440b67ea9590c10f6435d1cb542"
+        "ff6-game": "fa3e6c1c9100e052266d02a5a4ddfd29dca7914bb115cbc4581a06b2df59a414",
+        "ff6-inspector": "7a6c8a6c864af88ad20883347a20e48329a9534845aaa0f16c3cf836b179f3f0"
       },
       "fields": [
         {
@@ -8370,8 +8370,8 @@
       "start": 1144,
       "size": 212,
       "sha256": {
-        "ff6-game": "18d377f44456691fdc40f5f84f79cbcc3d1fd620bda736f02e41e40fe8149e97",
-        "ff6-inspector": "159858486a378552b4222107d5468fc3c466d593f37d9dbe204f817d6e3193d0"
+        "ff6-game": "cbb16b9ffeef04619e80b5ad60743239f245addb97c2fa750e1972fd29b7604a",
+        "ff6-inspector": "a0183370545fc844be52e3482a5ff800960dcb5f4b5822ebd2c407a471c3202a"
       },
       "fields": [
         {
@@ -8433,8 +8433,8 @@
       "start": 524,
       "size": 8812,
       "sha256": {
-        "ff6-game": "60237bb1a82326b4a2affa2770b1db0d7fb7fcb28b8bcaa3361d8ca3bf3a52f9",
-        "ff6-inspector": "b37371b1e12ab29c58224165b60a1f311d1acd778fdeef6f2042bd80f66c854d"
+        "ff6-game": "bb48641f1447ec00412d062ada2403e5c32eb3421a97c7025d8fc8debf6ce3a6",
+        "ff6-inspector": "1282395ed7a71e4e16e5575228d944516f72dbdded316950868de2f713dba15b"
       },
       "fields": [
         {
@@ -8626,8 +8626,8 @@
       "start": 132,
       "size": 288,
       "sha256": {
-        "ff6-game": "9e0620ae70703806bfff93d9cfc302b6da05b56ff6b7f6a8c136252d720c2097",
-        "ff6-inspector": "fb49934794fa3897d9cc678201988936a2d01fd5c8398a521e926c93133ece92"
+        "ff6-game": "a34e9972bd3a2a59ba2a41a40e7432baed626db3bcf2be67481f440c3857a298",
+        "ff6-inspector": "72498deb4909ce8ffb71270ce160ea540c282089963bb81c162569d3d81a3bb3"
       },
       "fields": [
         {
@@ -8702,8 +8702,8 @@
       "start": 48,
       "size": 1272,
       "sha256": {
-        "ff6-game": "b2788c224ec356f6affbb8db0161f548ed0a7cfac2c06c20ac0d028c447e746f",
-        "ff6-inspector": "cc360bb6f5f661241e58b2cf7bfd5571af69888effa5dcfdea9ce60e069688a7"
+        "ff6-game": "ae1a20c8d0374d870214ab6d6e5b18976c1e5bb1d8485a39186805d3936456b3",
+        "ff6-inspector": "1afbcebf3db7c329a97439f00e82ee35744b682f5aa6e1f20fcbfc3a632be80a"
       },
       "fields": [
         {
@@ -8776,8 +8776,8 @@
       "start": 204,
       "size": 120,
       "sha256": {
-        "ff6-game": "4070f3ec5a21ae9124b313fbf9edb19fc04f31f19950cb1e4257480df12aae41",
-        "ff6-inspector": "c937882b6be03ca0319bf9904c2f5d5f3d66a5b812fc0612e7970da98226335a"
+        "ff6-game": "70a842b0107f9b553a4af12af9502c08bb0d9c3e7c68f03d7bc95c9e149023b4",
+        "ff6-inspector": "e1aea8b985c4535f1556db670092c3ed76e999b7ed377b6c4f48cfca59793284"
       },
       "fields": [
         {
@@ -8878,8 +8878,8 @@
       "start": 96,
       "size": 5444,
       "sha256": {
-        "ff6-game": "425dc36615eb63c52a6de0ff794c04144f8dab40426c815288e098003975ca0c",
-        "ff6-inspector": "18a8280898a0ca0152e0134997921c53a435db4556c64f026a601f955451bce3"
+        "ff6-game": "198c1ba453a6a8af5105e91210f3ccd122991fcbf4d51d0083d3c23cd0d75a81",
+        "ff6-inspector": "aae4190964fdc4cbf33e6ff1da4de897e94421a5110c17a1130b1bbd2a330ff9"
       },
       "fields": [
         {
@@ -9238,8 +9238,8 @@
       "start": 44,
       "size": 808,
       "sha256": {
-        "ff6-game": "ef247221f237a680461d91eed44c7d0fed656c15b00232f21abe94f14802c7ef",
-        "ff6-inspector": "07aa61479e2d53dd1fb7561ccbf3bb75be3b36a19e125dc001293764105909fc"
+        "ff6-game": "bfe83af6ac95b5f2bc5cfdc546eef7c6d60a8a5ee968798eac782703501f0daf",
+        "ff6-inspector": "07141362d5b528f7d294cab2cb760569ad41880eac1ab4a819deae5dc03e292b"
       },
       "fields": [
         {
@@ -10185,8 +10185,8 @@
       "start": 348,
       "size": 3392,
       "sha256": {
-        "ff6-game": "0f40ce39e6088236f946fe28109b7f618050b55f3dedadde326d9a6b58c754c0",
-        "ff6-inspector": "e981a2b88f919f8a4f798dddbacc4d9c662a5e9687557f5346de8f2ca4a7a0b5"
+        "ff6-game": "0b1c5e0dbb00d754ca316bbcbdf59aa7a92275bf86fbab362446654e6cdb33f8",
+        "ff6-inspector": "274a37be278b9bcdefc77012de03faea5edd5f2727f845e56088abaa951bdab5"
       },
       "fields": [
         {
@@ -10750,8 +10750,8 @@
           1680
         ],
         "sha256": {
-          "ff6-game": "b8410991ed620af23b66e2f70180bd2fc7feb533d8644920010dd3517ff0e5eb",
-          "ff6-inspector": "ba192d43980016af5de62b0897b7c5f8f691e78c8e117460a643d08d1a6c0058"
+          "ff6-game": "9c545f70c06f08243ce0a1c11fceba8056ed1ecc7ad9de9c6965edf82cbb1fc7",
+          "ff6-inspector": "80371ec52f8afd6438fbe914f74c7c683ea0b15bdb0c85a76afce7812336c017"
         }
       }
     },
@@ -10808,8 +10808,8 @@
           96
         ],
         "sha256": {
-          "ff6-game": "981f96ecd86f180cbf70a84948ea2b9c37975482065afadfa70f380f6d9dfa0f",
-          "ff6-inspector": "90ed3fecfe004dde71bc26647a41b59423544b8981eeb4fc1ee1bdd9f20258fd"
+          "ff6-game": "edeb4c7446fae2bf208c3c3e2790845cd47ca0775a3c1e6acaa08c849439cb53",
+          "ff6-inspector": "8c2d7845e9606d66b33a13b144171f9fd097e610a73c0e2ed900bf564ca9aa8a"
         }
       }
     },
@@ -10842,8 +10842,8 @@
           840
         ],
         "sha256": {
-          "ff6-game": "4c563d4033a1422f6e276fda94d40d29a7d21815874a411a688b5cb54629dfdb",
-          "ff6-inspector": "6cfc6cc3016f1c78eb34111df9010bad1df859aa449c133cdbf23bb74969138c"
+          "ff6-game": "fa978240bb2dfe02069691cfc2be41ba9eb6ec1b41e81af660fb90dc896679cc",
+          "ff6-inspector": "2b16b30e1adca0ce7c9482c61cdca3913656e7c84a4bdeb8e653e1984a763ad6"
         }
       }
     },
@@ -10889,8 +10889,8 @@
       "start": 36,
       "size": 428,
       "sha256": {
-        "ff6-game": "1690db4b6fc5a35356f7871c55387e83d15eb73c4463e28dc97560e6fdbc90c5",
-        "ff6-inspector": "604ccca5f349889a036f12d1ccbd72e4eb496c8eeebac2d42aa9b917c0ebf014"
+        "ff6-game": "afa989ff5dc2cc14cdaa5acdece93f233768e17ae754e452fe0bda4113936db3",
+        "ff6-inspector": "e51b96e5c2f4a8b99c20ec115034e75316bb48622a4134e786440a0ae1cdff06"
       },
       "fields": [
         {
@@ -11004,8 +11004,8 @@
       "start": 332,
       "size": 1004,
       "sha256": {
-        "ff6-game": "ef5e923e7b925e0f82844eca1e0bd2f4e7ed831b5c14e609617b4e8d53999c62",
-        "ff6-inspector": "fbfc8bf6a47ecabdc135745cfd4398c931be94fe263015c5e17c8f04ae06fc2a"
+        "ff6-game": "b2742b0e3ee2dacb6b5549dd80ced683572d933e121c32875659e54445b76479",
+        "ff6-inspector": "bb728c048bcfc8575aeb93f3868142c291d44153cba98a1667b22b8fbad868d5"
       },
       "fields": [
         {
@@ -11301,8 +11301,8 @@
       "start": 516,
       "size": 2156,
       "sha256": {
-        "ff6-game": "9b1a5db87f6b1a712cc35221312daf8e3ee109920867e56c7c59e6fbacef372e",
-        "ff6-inspector": "71514092aea24e9b4462ff95c9b3672313197480a87d264f84916f1733ec8e96"
+        "ff6-game": "f6bd5299ec7a31b500f78cc9cf748a000677aadd2100d06760a1bf77e2103690",
+        "ff6-inspector": "5d4bef7a5066dd589c9ad1449ca02a4b8eb4d8dff2bb27c98e572b3afc4eb964"
       },
       "fields": [
         {
@@ -12129,8 +12129,8 @@
           392
         ],
         "sha256": {
-          "ff6-game": "0b43defb8783c53c8da5dd347ce6008531da13a021a173b7dae8f2ca6006d636",
-          "ff6-inspector": "4d4024607940c25121c01eb5173e59e1c8f3b4c73212bb88664cc55b27c1f9a2"
+          "ff6-game": "cc41160782ab3691c3a96451d1773c5433faf24038993abe70c26f9a85acee4c",
+          "ff6-inspector": "63f5c9a388655f421c5c451c6adc2ae0bb7a1498c33bf44bbe7a7c3556641343"
         },
         "load_width": 16
       }
@@ -12190,8 +12190,8 @@
           400
         ],
         "sha256": {
-          "ff6-game": "a1806a32b105308937c3a820e1e2aa6958bfb110efb2d32dae631cd215dde15e",
-          "ff6-inspector": "f9d55396c8a9eba957376a3977aeb43cbf0a43abc59e59668192784d3c34ab1a"
+          "ff6-game": "34fa799237dd3418654611d2809b0dbe81f51e410ea357d650e9c0470bce814a",
+          "ff6-inspector": "72cb804445bf334a0a9bfbe6d20400c333e5f000008bf5376e9df91d13a16f93"
         },
         "load_width": 16
       }
@@ -12225,8 +12225,8 @@
           412
         ],
         "sha256": {
-          "ff6-game": "94b266be10cfa6f972195e927992b00007944193e564114fbc2b5fadc290de2c",
-          "ff6-inspector": "cd42ed7152162e5e1edf91b09529f4613d1393c314a139de2eb696a3e8b7db1d"
+          "ff6-game": "175346b7f45f5daf52e37e7384fa71cbea5141245741c67d54fca8a4c0dac085",
+          "ff6-inspector": "829bf0dabd3d753a156003931149631377aae75c30410f91cf3d9a8dd9ecb885"
         }
       }
     },
@@ -12298,8 +12298,8 @@
           164
         ],
         "sha256": {
-          "ff6-game": "8fdb5e6d7408995e4ef91cf63356c21ac61b9a4b455aca8b01c09bf54edb2f5b",
-          "ff6-inspector": "85963b5329a4595238d4af467c38b609c5cca5e5336b7eaf5c981bd3cae89b89"
+          "ff6-game": "af5195d8e0737cff252829f51a20650471b96a2013d3b31ac3cf0762dc997fcb",
+          "ff6-inspector": "32a6c1e1361b06247c9eb425a4808a74acbfa9b136d394f4c9671fa76a2dfcf2"
         },
         "load_width": 16
       }
@@ -12359,8 +12359,8 @@
           172
         ],
         "sha256": {
-          "ff6-game": "ce0e35faf903e5e0c1c337dab92ff6f6f6eee7418618ce469cc83fef8284cca0",
-          "ff6-inspector": "3d7e54d7d2c22225a4a3c8da39552be4b918062c32afa975f6ffa6ea2417b73c"
+          "ff6-game": "f7d995b0d62190b197a05f527f9a524d9b1727bd5aca9f81b368ecbe46044188",
+          "ff6-inspector": "a8e02a5bc68eabe05efc10a87641990d207d1232deb3c1820890337e7296549e"
         },
         "load_width": 16
       }
@@ -12394,8 +12394,8 @@
           184
         ],
         "sha256": {
-          "ff6-game": "72ded9296b155c2f98c1bb62d4224d532a9405c38a1b266c662ad78ea50507cf",
-          "ff6-inspector": "4751497d27a56247c0a598b1dc1ef40dc3f11045ee3433236e6624831a613456"
+          "ff6-game": "b1fa87a5202af4e95df425ff7f69af782b49e3982ebe790e05863104772299ea",
+          "ff6-inspector": "3610486072a133e40ff4847f3388ada24ce23cda40a9d28072b2c4979f63a15d"
         }
       }
     },
@@ -12404,8 +12404,8 @@
       "start": 752,
       "size": 952,
       "sha256": {
-        "ff6-game": "b2a589e96c7ff2321a2865fae46a441dc24da4ea8cb5b28f7298656f1b37e9e8",
-        "ff6-inspector": "9eb5c7bad3183b90675803535a30970936c371bc780a14d816b61f55de88a5fd"
+        "ff6-game": "454805523070b891d434e21e8d95dc707004b9a65b235a0e80d0870ad1d8f908",
+        "ff6-inspector": "35e747ca1bb6a2fa934378b67ad7406fe7c02570fd00006c673c6f989ecf7782"
       },
       "fields": [
         {
@@ -12543,8 +12543,8 @@
           1556
         ],
         "sha256": {
-          "ff6-game": "68204d8d6d872b0fa278e7d092802b40ec5bdb4a097ae9de531f9d289450c59b",
-          "ff6-inspector": "35d092e123203e61b7d661be08b06596b1c1f28455d254b82861d9d1bdc55842"
+          "ff6-game": "a52aac6b8890f72f5721fc6190da9f9fccd14dddc1dbf5b0478d1b45dc4c8868",
+          "ff6-inspector": "4acaef75a8203ea8c1031d2bad8e16af1f5412fe19a20ab9c8bfc3ddcb15674a"
         }
       }
     },
@@ -12651,8 +12651,8 @@
       "start": 32,
       "size": 1000,
       "sha256": {
-        "ff6-game": "62341b8fcb34eca3fca86383b797b8bb1a8bac393ce2b9f1ae2c31cb992d9777",
-        "ff6-inspector": "72228796131e32e6dbde627a72022b22e88682bb91ca735501c5931a72241389"
+        "ff6-game": "053013e91afbe56a3c3c12b9abbb32cd3972a599592b65343c6429b29ef97482",
+        "ff6-inspector": "88c79dedac0c5f94cd92768a3828952bd258d59f4fe63af07c3361bab955d88b"
       },
       "fields": [
         {
@@ -14461,8 +14461,8 @@
           1020
         ],
         "sha256": {
-          "ff6-game": "e4cb35ff1e7b986272e5045fe4a8e62e5ac51cfc26af0e22ea4ca80b6617ab01",
-          "ff6-inspector": "fae02cf8a6c2ca28b14ed0829bcc2952f907e9b5649a26324bfc1c9226a1fa16"
+          "ff6-game": "9d2c735db5b944b9195ad1bf270692e0c72ea09ec5ec99582f7f230a9bd3fca0",
+          "ff6-inspector": "37078c120857e2cf629905f06b6b0352268922667e552f380c5d21565351514e"
         }
       }
     },
@@ -14471,8 +14471,8 @@
       "start": 8,
       "size": 44,
       "sha256": {
-        "ff6-game": "5f74f2edec299fed21242878eee1fe18fe4df9fca6fd6fc38ea0486e522c5732",
-        "ff6-inspector": "496cc8c1daafa0f886c198c2bdab8f5aadab57eb49f4686b8bc1efd863678fed"
+        "ff6-game": "9e3ee3368d2b3bf759d762d51ebbd747fceab521d872c35ff704dcf4544cea7d",
+        "ff6-inspector": "88b8be611aea4bc092fb01c94102f7a1dea4457b58117cc0740e3a71da86a1a0"
       },
       "fields": [
         {
@@ -14573,8 +14573,8 @@
       "start": 4,
       "size": 68,
       "sha256": {
-        "ff6-game": "666cf4bfd5ca7a84720befce78a151c8ffc6b587d4309f2ffbe91f31815b1e2a",
-        "ff6-inspector": "6abc1dc9aec7131186511eacc16df82c09eb30bdf89b53541040ca98f3f869b9"
+        "ff6-game": "e310da4ae77353c3a1789ac44408e5cd1301e68c84b91598f25708cbb783b720",
+        "ff6-inspector": "2eda9bdb995fcd283e5ae3c0dff2e0c0742d8e4cbcba3a01adc72bd5c3c435e6"
       },
       "fields": [
         {
@@ -14727,8 +14727,8 @@
       "start": 912,
       "size": 624,
       "sha256": {
-        "ff6-game": "0b3b033ea54535b54e86a37f23604bd0f11bae2494d3741cd3472f812aa8e4ea",
-        "ff6-inspector": "14de159a370758705514118941bdd5051c00ecde9550a07f03c8e02dbb2a6002"
+        "ff6-game": "4dc7d9df2136cc970b6fd5d44c8c1e32799bff77fb22103e80132a461a62ec74",
+        "ff6-inspector": "aab50b3f508d27f82e4b1e802abb0ccc4da7955ffc549244c126c2d5ebe445e3"
       },
       "fields": [
         {
@@ -15042,8 +15042,8 @@
       "start": 648,
       "size": 48,
       "sha256": {
-        "ff6-game": "4490422e87aaa60c612769845a512b6ab95b315ffe607c23ac8aec098f3ebceb",
-        "ff6-inspector": "fa9064bbc6b109d95f0e9ab3f62c0d068c1a1d2ca98df9e3a2250e74c2f14c50"
+        "ff6-game": "5843b2f5d0b73ba535aa00a8a598a144e739d643fefac37ea2fd62bae966a03a",
+        "ff6-inspector": "e2c05c28af38dff1b2b53a298186229c3d0498b09007d59980cc02539373e866"
       }
     },
     {
@@ -15140,8 +15140,8 @@
       "start": 332,
       "size": 232,
       "sha256": {
-        "ff6-game": "a99855e48b5bcdc631660257e91d4546f052f554dee875dcfcfdc50ee10b8d96",
-        "ff6-inspector": "2692351e9e03a28a3b6e0e461c4e4e36728d1d778c8a2d34bb051e4c9579c768"
+        "ff6-game": "5de74ba1d1d8f90fc1d725c90cfa53e635a6d20eea7b6dbdbdafddb8017b67d0",
+        "ff6-inspector": "ec6e1e37a3225c58934acbf7f383ff0e6dc19c1abf9ea98832ab4e0ad9731c59"
       }
     },
     {
@@ -15288,8 +15288,8 @@
       "start": 16,
       "size": 40,
       "sha256": {
-        "ff6-game": "c449c9555738067429f78d0967a24d81442c4ae07e3a33f7c89745fc1288cbb9",
-        "ff6-inspector": "655d227dfd86b451b9d6d374578b941c2f50a8a84e873828a5be1298b864ccb1"
+        "ff6-game": "648e319d6b3a5eebbf82dabec3cabaaf3ce6bee460af44d1cfee2613ce42252f",
+        "ff6-inspector": "f3cedeecd0ca04447cb614a3d501f00cc30abbcb66136de243fc9d1a2938bb32"
       }
     },
     {
@@ -15325,8 +15325,8 @@
       "start": 16,
       "size": 40,
       "sha256": {
-        "ff6-game": "c449c9555738067429f78d0967a24d81442c4ae07e3a33f7c89745fc1288cbb9",
-        "ff6-inspector": "655d227dfd86b451b9d6d374578b941c2f50a8a84e873828a5be1298b864ccb1"
+        "ff6-game": "648e319d6b3a5eebbf82dabec3cabaaf3ce6bee460af44d1cfee2613ce42252f",
+        "ff6-inspector": "f3cedeecd0ca04447cb614a3d501f00cc30abbcb66136de243fc9d1a2938bb32"
       }
     },
     {
@@ -16526,8 +16526,8 @@
       "start": 140,
       "size": 2576,
       "sha256": {
-        "ff6-game": "8e3c67da39c0054fedf332ce342b72814349d9495b3a876b1b217f3e7c23f78f",
-        "ff6-inspector": "c17922aabc602ba1be59d03b6b03de07e563c3be572b882d5c0e8bf08634d84e"
+        "ff6-game": "521be0609286401a44fba0beb2e10350bc804e3a6454b5533bb283ab13c23fd6",
+        "ff6-inspector": "44bd84c49133ecf092a60172c4e44e36ce8b94716988bd1fdfb7ce7e20d2f805"
       }
     },
     {
@@ -16538,8 +16538,8 @@
           44
         ],
         "sha256": {
-          "ff6-game": "e9d45503fdfd2f41aecb7ae65d8c1637a4dece41057eeabecbac6bf833cf7348",
-          "ff6-inspector": "bc5520835720077b06d4db1d21b0619da9bb7dcf4091403bc42cd8811880b3f7"
+          "ff6-game": "0a13e900cf6f1ec21a94fb1c416429334bfc578e9cf69ddd3a6f160398747d4c",
+          "ff6-inspector": "fa6106ddd5903cf954e44c6c2b0b2e5ba8f0b445a955787b10d7aa0ef83d5cc2"
         }
       },
       "fields": [
@@ -16585,8 +16585,8 @@
           1084
         ],
         "sha256": {
-          "ff6-game": "4be517691cb0c4de7c33788df08b6597c9bb5b88c0f69cc18be5adaa3699b197",
-          "ff6-inspector": "819b65af9d26698605f41a8603ff544ecb9b5198122f5bdfaf3b6546d40cb4c4"
+          "ff6-game": "c7a43c94c0a33002cf550426152cf826ca742f5b18de847f1a4ca0648e957f62",
+          "ff6-inspector": "ecb13b49b1de6a424d56152c230cf3e125cfb66ebf61b95e5023229d16b30551"
         }
       },
       "fields": [
@@ -16619,8 +16619,8 @@
           2420
         ],
         "sha256": {
-          "ff6-game": "4d5eb5478b416de507262773423a6a85c17927da301b2664111fd3d8febdf093",
-          "ff6-inspector": "1819de39f9d33e2de876851c82e249c9fac291ffa90f7815e2f9109211328e7b"
+          "ff6-game": "e595b7e84ef3c5ef135c3c0ef4ee418b0c55768e589081d45466956370bb0b76",
+          "ff6-inspector": "4f99652f9c624524daed6a5cb64181aac953395e1e3089218d1db9a91bb2c8d4"
         }
       },
       "fields": [
@@ -16962,8 +16962,8 @@
       "start": 12,
       "size": 300,
       "sha256": {
-        "ff6-game": "e76b55a8c23209bc6d9c3d953f2bc695ef790f681c22ff9787e42bbce668a8cf",
-        "ff6-inspector": "44db93d080a4d54abb0470f5b69266ee2d788e6b755e2659d4759b34342c7756"
+        "ff6-game": "741cc63f0121a40a06b942bd409564723baaa608e32a8bcae317e0dda66ebc45",
+        "ff6-inspector": "48f0ac95c0c7d261fe0516cdf0035dddbdc7cc31963c6a22ef74a1bc076b1ce9"
       }
     },
     {
@@ -17218,8 +17218,8 @@
       "start": 44,
       "size": 1212,
       "sha256": {
-        "ff6-game": "87a7ba3fe119981bd3e12d5d6d605c3239e5a4bef0c9a0489d79db0a865019b7",
-        "ff6-inspector": "fb271a8b0aec68b3ca665132cd01f1d593e99e17bf36dc411af8904fc9d7a0fb"
+        "ff6-game": "fd96559d0b33a2863e1b9a4602c4c02ac344768ce30038fb03908aced792a6cd",
+        "ff6-inspector": "e637d77328e8281cf59026d3ba7f5d28839f19be06195aec3ca5d23ab63cd26f"
       }
     },
     {
@@ -17409,8 +17409,8 @@
       "start": 8,
       "size": 620,
       "sha256": {
-        "ff6-game": "e24feade84d112c9b871c1061e14dc036e85dc3353259a7ed81977279defbfd4",
-        "ff6-inspector": "9b3103d7c5c42596da398cee1a1a1a8b7105c5446770423f3c7b505cd02db70e"
+        "ff6-game": "e1f6c527b86a6857427355e46fe41b2f5583b3d888ac269c3e5a85c09cf3040c",
+        "ff6-inspector": "87d20b3c180bd13ffe2b86c9072dcae5bcefffc2c25cc0418214077641275d66"
       }
     },
     {
@@ -17472,8 +17472,8 @@
         ],
         "load_width": 16,
         "sha256": {
-          "ff6-game": "977134a4094c897c850edc57df77b9d9f48115eb018224914d87986a3c4d8528",
-          "ff6-inspector": "9b9bee1d87945fc08d71776e6d1a6e6fda224d0dc2c024753a3300b191fd0d30"
+          "ff6-game": "fba981b8728923ae34c9431c936b99559af260aa6996b1f612d9aac4fe7e969c",
+          "ff6-inspector": "d8a5c7271fe247308a57a1c57608fb255a1a701a6f6ea3697f803740b87f31cd"
         }
       },
       "fields": [
@@ -17581,8 +17581,8 @@
       "start": 32,
       "size": 44,
       "sha256": {
-        "ff6-game": "3e4153bdc8c704e1ca51f0a5b0941ce8a4146becab2b3913145949862ca0d63a",
-        "ff6-inspector": "74f1c231233665880aaa4d79bb46aad244f2f42d07767c6a9ac62536c59d727b"
+        "ff6-game": "a7bb6fbaa323099fcd6cc9659321920e95c3f78a9e79a7f69eadf77c2ad7c2c5",
+        "ff6-inspector": "c0c813956eb11906a2ea0d1fbacc73666853af2e81a3cd3d2ab184cb0877a43f"
       }
     },
     {
@@ -17709,8 +17709,8 @@
       "start": 692,
       "size": 5800,
       "sha256": {
-        "ff6-game": "74a035703bd978544489d6f5f4c2245ac7b7a11ecea868b3195560a9b2de720d",
-        "ff6-inspector": "88e9073733b6fdd76f5835c7e8a2c3b992099d61727fe40ce9e570445920ba98"
+        "ff6-game": "6d9ae2d80cb216f34c7d69c8847f97731ae8cf6430dc1feff2c359df2ef3de41",
+        "ff6-inspector": "70dfd98ca63fd419d90060be1a422065d103137f93ea82f62633795935e79f3e"
       }
     },
     {
@@ -17811,8 +17811,8 @@
       "start": 348,
       "size": 2852,
       "sha256": {
-        "ff6-game": "6e5d81f084961df1a92a34d1eaeefa4576aceb638e0d64f75fcb9bf63ae7dae3",
-        "ff6-inspector": "b71dc31f565e444a91e4aa4c227985e490e266552baca4a7fd1dfa9032b3158b"
+        "ff6-game": "ca6aeb05a7d0b996d6433b71777ac0c9572d3452f00b2d1a39f0979b3735ebae",
+        "ff6-inspector": "13bdbfb97bd2d98b133e5b78882ef1d475be2dceddc4bd4f9a3a533309361d87"
       }
     },
     {
@@ -17824,8 +17824,8 @@
         ],
         "load_width": 8,
         "sha256": {
-          "ff6-game": "8c18d7098823f7b953206b701fc5a2661267ae25d8bb1fac8015cae66c04e4ee",
-          "ff6-inspector": "caf45b11339227de39963ecc51fc8e762974ea398dc877102f53c9c9631668fe"
+          "ff6-game": "0ed4ba04fee57b7e43e5d9df5853456eec495b53e5afa8d34eb6896a9812f0d9",
+          "ff6-inspector": "7a00411829a239f57987f39235a673ab7d3820da59ab575343a64e0abe470ed2"
         }
       },
       "fields": [
@@ -17907,8 +17907,8 @@
       "start": 48,
       "size": 516,
       "sha256": {
-        "ff6-game": "37002810eb2a878d52171a3fcf3003cf52a9865e7ae2cf7766c046ec0baedea7",
-        "ff6-inspector": "4da01032ee7537959b4f1223e8720619a4467684e4530597f8b5122a8b5b8d89"
+        "ff6-game": "70970bfa0dd0159b6d483be9c9dcbe0d878bf7837b8aaf9185a577b65bf1e636",
+        "ff6-inspector": "0591fdd12129ec9c32572de8d836e0be10d01c66128e31f399daed402d3f7cd2"
       }
     },
     {
@@ -19320,8 +19320,8 @@
       "start": 36,
       "size": 1660,
       "sha256": {
-        "ff6-game": "5f2e7badecc43e8b4c874a0c9edd997a74c5890aea99cc2cd42a69f5d2ee8b76",
-        "ff6-inspector": "5d66485487afb68299cb4978209398e3e41140211ef91c43684bdecc9f30e70d"
+        "ff6-game": "dcb593cfa24c87b8b8d1d594d91db0d9427978ac12307587843f4d87f55aaaa0",
+        "ff6-inspector": "64fa7fbc1e1caca391ecc8dd1ef78976f7031508b944a9297f362dc8c0917298"
       }
     },
     {
@@ -20405,8 +20405,8 @@
           "projection": "sum"
         },
         {
-          "offset": 28088,
-          "material": "battle_presentation_possess",
+          "offset": 28064,
+          "material": "battle_presentation_sketch",
           "first": 0,
           "count": 1,
           "multiplier": 1,
@@ -20418,7 +20418,20 @@
           "projection": "sum"
         },
         {
-          "offset": 28240,
+          "offset": 28096,
+          "material": "battle_presentation_monster_steal",
+          "first": 0,
+          "count": 1,
+          "multiplier": 1,
+          "addend": 0,
+          "divisor_shift": 0,
+          "destination_shift": 5,
+          "width": 16,
+          "source_stride": 1,
+          "projection": "sum"
+        },
+        {
+          "offset": 28104,
           "material": "battle_presentation_steal",
           "first": 0,
           "count": 1,
@@ -20431,8 +20444,8 @@
           "projection": "sum"
         },
         {
-          "offset": 28276,
-          "material": "battle_presentation_sketch",
+          "offset": 28288,
+          "material": "battle_presentation_possess",
           "first": 0,
           "count": 1,
           "multiplier": 1,
@@ -20445,10 +20458,10 @@
         }
       ],
       "start": 1352,
-      "size": 26928,
+      "size": 26940,
       "sha256": {
-        "ff6-game": "570d4b4704e7453da198be811846197cc9ea9c105f662d3cf38c8d3f66e28032",
-        "ff6-inspector": "d01ffd8a4eeeeb06db3af42c3036962ea2b5d783d3df9ce8a83a831bd21e97bb"
+        "ff6-game": "807dfb3389e70d714ed0bbae50654035409a58301b5c2be87de7dbcd07e59eca",
+        "ff6-inspector": "101f67c01bb3ee7174c0c2c8580c1b66dba2a4eb5b84f6bec6fdb0bead560c23"
       }
     },
     {
@@ -20623,8 +20636,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "6415c3d3ac87668d4b32579dc139ad6150dc42e6db0ec9ad8cb1f599da54926c",
-        "ff6-inspector": "055caf3e03ec32944201711d7951fa6c4bd258c25b4e17e83992e2b5cc4b2308"
+        "ff6-game": "37d85f7519b605a45efd9f767c779f4cb57e7ae65923c048cfb36972e0b35eb7",
+        "ff6-inspector": "b17e28803a8cefa6a7370fab881a15617f43e9d20c0352cbaed79b84cbad7fed"
       }
     },
     {
@@ -20669,8 +20682,8 @@
           36
         ],
         "sha256": {
-          "ff6-game": "82fc505170939ca5714b8df7d8bcad0de8975fa63b0630e2d711a310178aa670",
-          "ff6-inspector": "ed519bdd7200cb78c0e04383d32f975105e4446619261a1710e081ccf5a795be"
+          "ff6-game": "883b6033ba3d11d78b6dfdec3e79ea365d94323bef4d54d7029c08f1c20c3567",
+          "ff6-inspector": "c695073cee67325f3477b02ba4cd7b665164243d58efdfe92627c0565bfd245c"
         }
       }
     },
@@ -20824,8 +20837,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "f96515ab1c3175a8df82503ecff334a5ead38bbf861916ae049e1dc4bfb06cb1",
-        "ff6-inspector": "2fde2577b26504d8ebfced40e6e9abdb880ff50b8a22b47064ebd39c2caeecac"
+        "ff6-game": "faa80c14a313ec3b63794e729da3d95ce5663e826ddfbfba021825fade4b8e44",
+        "ff6-inspector": "e8a3b664e10b12642ac2d73680819691682a80cd4d143138f17708bd2a1266d7"
       }
     },
     {
@@ -21119,8 +21132,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "d21fbff8ad5904b84ce134eef4ebd3cefc138c206fc23160fb27f6c12b525120",
-        "ff6-inspector": "a36a1b2eef9d8f95025c9aeb27959b9197cdf6a77a4f5cd311dabc9aba1dd357"
+        "ff6-game": "3175abfe4287b26e6952092e4d76c66eead23d8f3a57bd3f24cdc25c0bd859c2",
+        "ff6-inspector": "c7b8d59c7a3f1513a5375838cce39dd25ab0eddc9673544cf5edf5efa2ad6159"
       }
     },
     {
@@ -21416,8 +21429,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "aee7d2be95c654855829db7dc088160fe6655cf854cb3f7374ca1e807a42912b",
-        "ff6-inspector": "ee3c61ec3c1f3419f44fe12ef988089ba8be7ca1f036bbccf99cfb81bf78701d"
+        "ff6-game": "2973c420022ae18d2428fdaca9c570ede2240559dcb1b2d819131ac8ebc1b721",
+        "ff6-inspector": "6bff3b048c8bbea3242e658539320783d3e82ec63be4f2c15153c38804ff3249"
       }
     },
     {
@@ -21518,8 +21531,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "45dbe5742d09f149f5f313437fd11460b70c9bc7390c7cea3866579863dfbbd1",
-        "ff6-inspector": "9ee6f15045290915a1598f3d7efadf386665ebf2332eadc4517a3fd0947b4038"
+        "ff6-game": "da33a5528d47cc28fbf2dd56d6d39edb07530c883dd213c915555772a57f3d8d",
+        "ff6-inspector": "ddd525d1ab429660fa7f7163135d9cdd90ddf57e800d6e8c1a8893325d000d42"
       }
     },
     {
@@ -21565,8 +21578,8 @@
           868
         ],
         "sha256": {
-          "ff6-game": "709ca2f8871d44353e01576c92f242b8c5449920d780045985c30aa09b15bbf7",
-          "ff6-inspector": "ae8d7c37b04e8e5cd970f40602d218c020d7a718c7fbbee580f41874faa7292a"
+          "ff6-game": "27a04758af51f65dd99384d3bb9c1589c944cb56967672c1494f3550b182e2fa",
+          "ff6-inspector": "77e3628300766526669164463facbddac4fb6694c77fa8d40c4b61c4e66af2fb"
         }
       }
     },
@@ -22773,8 +22786,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "5718382a5d473f0e887e1af98386ea34c0fb9dfcd978f4a784fd2b0aa7a091d8",
-        "ff6-inspector": "c784dd99995f6fa9234bd1df2c2fba69c7c408be2e2c7f5a7c016a71c5f5e776"
+        "ff6-game": "25e8a2656a0dac42ad732c3be59af21119c9cfde23d8ad97302e94c320312b84",
+        "ff6-inspector": "ff15d13396e398f568def9448f0c2731cda357ba73295c66d098c3500d054acd"
       }
     },
     {
@@ -22862,8 +22875,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "4d039748c3ef435d436ebb10f1b1c94e6403b32a00f6c2977aeaf7ea2b9c226f",
-        "ff6-inspector": "df08ae1690c2cb351c2eb2fb129be3042a8f4c4b5c658176677e707b47d02bb6"
+        "ff6-game": "3648ef2933cb4c7d555b4fe84826a78fffa9a727029916aa3be3b2fab0862694",
+        "ff6-inspector": "f135284974ffc53f26b88e8445b76013f5de01bafdfd17f5602507b97434859c"
       }
     },
     {
@@ -23276,8 +23289,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "c0c45d6e392deb9735ddd973d18f1b072e7c4fc7317b6a7e2762deb9a08f8c59",
-        "ff6-inspector": "83977bafa1209faca7d143ac964f36b586eca2c19519c08be295868144a0ce71"
+        "ff6-game": "f443a26e6a74c2dc8c2a99b9441ed6097c4bd65b6920a6c158f53c005e4652bb",
+        "ff6-inspector": "daf469fdf019cd1bded8b227073931a0b7486652f74aa6b75cf8182843944a5c"
       }
     },
     {
@@ -23346,8 +23359,8 @@
       "start": 144,
       "size": 480,
       "sha256": {
-        "ff6-game": "df572e6562694683c35f881680ddda44683115247e895dcadb276a70f2ecb38c",
-        "ff6-inspector": "78c2c8bae4dcc339329556c550cba9b4c88a56ab17a71e340019c90030da83b5"
+        "ff6-game": "c43598603e7b23399d0ce01b49b6c7428c411d72f0c5603039c578a7e4e25eb4",
+        "ff6-inspector": "389607ca5d87fe12f89b591486e93da2d35e6bdfe76c98b382e418827bc17ef1"
       },
       "fields": [
         {
@@ -23459,8 +23472,8 @@
       "start": 176,
       "size": 600,
       "sha256": {
-        "ff6-game": "b57289e5ac6576a83db106813f5828135901d6008e9689c3431462418807298c",
-        "ff6-inspector": "278814ea01c64de80ee1aec6d8af23a0c2a3ed71ed373ee411058b13feb1e96b"
+        "ff6-game": "91ee9d84802c7fda3b1c644f5a46ea142ac7bda00947ab2287d58296a41dfd05",
+        "ff6-inspector": "3e666f15b4e3535d0d67e991bda571941e9a504601ae99d4e75245800a61b1c0"
       },
       "fields": [
         {
@@ -23756,8 +23769,8 @@
       "start": 180,
       "size": 576,
       "sha256": {
-        "ff6-game": "09ef084af33747af55838e8530e7acc1cc4a0e5aa2fae529df9cfcb123474645",
-        "ff6-inspector": "b0a2929bd3915b5bb57d4f6918909147a6d4a4a684a1bd91897c49889f46a5ff"
+        "ff6-game": "545c971c8d4cd92490360a6034804a5a78d8448df533d285910b2838b6ba7c52",
+        "ff6-inspector": "99fd8a526ad4f380883c51888f51c8c61766c1eee1f48ff84c1a93d2a5a73113"
       },
       "fields": [
         {
@@ -23806,8 +23819,8 @@
       "start": 1196,
       "size": 1480,
       "sha256": {
-        "ff6-game": "4956160d7b1e9f637736fe768914631cd1e03ae990219408e641201168f8894b",
-        "ff6-inspector": "71265b87649d84b4583605177d8ba66989a6e0e0346702a193d2595874594a12"
+        "ff6-game": "a67338f516704e636514e607d587a5db164013a9cc11fbc00db746d0fbcfbaaa",
+        "ff6-inspector": "8c78a3e3db32c4095f52e365325c672d6fd4c3b7c3f9eab1b9dd923663d864ec"
       },
       "fields": [
         {
@@ -26942,8 +26955,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "94757d914a38ea1755588badad99f764d42e6a62190aa841f177023dfc1072a9",
-        "ff6-inspector": "d94e295484a51aa24c83eefc7e0579762a02c21064760fd4c5472f25d5671a7e"
+        "ff6-game": "d7f3b6914d1244d29701b6b8d5a56491b0d534dab9f24594260388ff47de2f26",
+        "ff6-inspector": "078d0433042bed0562488fd3580057a34cd714db9030cf59b1875d35c6662fb8"
       },
       "start": 976,
       "size": 13652
@@ -26977,8 +26990,8 @@
           2432
         ],
         "sha256": {
-          "ff6-game": "d60fd6993bc1825765d649b9534b197f64a8b2fa32cd37154d871982e0b261c2",
-          "ff6-inspector": "9cb1f9a41de490607321b6e935633fa649b82fff56049c2eee8ce2a9c24a0fea"
+          "ff6-game": "abba4abc2dc660f92862444851152ee3bf45c4138d8cdc51a744f2827379ead6",
+          "ff6-inspector": "c287f8b7c014bbc9cf79b795de8082da6ae623abc948e29980d871cb5d092881"
         }
       }
     },
@@ -27507,8 +27520,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "20a9a42b86be9b9ca5dde409f761791f8968f22f9f2eba8313be1ab2c02d7bed",
-        "ff6-inspector": "1258cdb250ccb419ea6cb0becd5e676598305a77fc9392f0affb1db4202bf252"
+        "ff6-game": "e2eb9a9f3599eef4fd243ccb42b49ce12466a2b651d02d0523304ae14923d75d",
+        "ff6-inspector": "be7980fa42fb7cc38a8b4ed5fc3dbde2b33e45c43e117d471fe6a3504947d0ac"
       },
       "start": 76,
       "size": 1780
@@ -27895,8 +27908,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "c3d4cbd2d86bdf74e43b44134dc06daa436bdeb5726de9971b245d94e94b2f0c",
-        "ff6-inspector": "102c5563724734579743652cbe99b9b16b64444ca12b9ed5fa7def8b7656b005"
+        "ff6-game": "daa989c58038aed4a0d36651dfd107dc0251d4817eefaf0f4d9455471733ca09",
+        "ff6-inspector": "a0dc555eb112f4f86f1f758c873ace55de407d797c6c55b8314a027a74d9267b"
       },
       "start": 64,
       "size": 2700
@@ -27943,8 +27956,8 @@
           2272
         ],
         "sha256": {
-          "ff6-game": "79bd0da8b177c04d3a5b212fcda7ebef42156af4e14c069dc19799e231bb0712",
-          "ff6-inspector": "03b4ad21cd4cb367d1aaebe0a7bf1de907509d24fb734157743aa08d4dc3d52a"
+          "ff6-game": "d7b8ef29878bcee5616d1e3ea6e5cf2f66021a9a1801bb921f08201160e300af",
+          "ff6-inspector": "70bdaf6bef61e4a128b4aaca135be3ea84a68d9aa1f5e3dcb569410d1fd1e4f2"
         }
       }
     },
@@ -27994,8 +28007,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "99272aa341ab5a4b3a085221f8eecada61c360e4674f40b0eb43f74d83cadcc0",
-        "ff6-inspector": "7a52deee37211a7cd37b0f679b69417d6bff6af6bb56507ae1363d54fdae97cb"
+        "ff6-game": "2a9183ef58bf71b269b0627447f75eca943391acb91fd09fd55cb7aff8c86c3e",
+        "ff6-inspector": "1d51efe9cbf62bcb5d1ca1095ebbd50a5c8630f3a2dd19aeeb51e8b93e0dd366"
       }
     },
     {
@@ -28040,8 +28053,8 @@
           472
         ],
         "sha256": {
-          "ff6-game": "3dc46c1a91d64e53523dab4d6f06dd1976d0c647f5798adebfd382a286fdc8ac",
-          "ff6-inspector": "4dfa923c5920279f6332f2d1c226ff5397904b1831b623b5bb696013f5346915"
+          "ff6-game": "54691809525fea7984027907466a264c9a3348f125f107f01253393de53a5831",
+          "ff6-inspector": "ee4a783ee2d8083f62ec6b8f8f8c00e0dc7810a050ae9fabe0a9eb7643b61418"
         }
       }
     },
@@ -28074,8 +28087,8 @@
           656
         ],
         "sha256": {
-          "ff6-game": "48a775b0b4da5c3d339e2882f27106ebe31ee28d1f2e930cec65df7cc0be5556",
-          "ff6-inspector": "bd7ec9980e295121271b209c529b099b95cc6ae1e43a40e0038ed04c8013e5bc"
+          "ff6-game": "09a6d79eb00b52c70c88f2ba3b54b35b6bd45d5c40501210757318462cd75a2c",
+          "ff6-inspector": "84b2471e498dc6ce5d8d1ceca8315bcea4d1981dc52f311e09ff14b360360c53"
         }
       }
     },
@@ -28108,8 +28121,8 @@
           708
         ],
         "sha256": {
-          "ff6-game": "fabdf12d38e7504cf14e30cd18ae5aeff31c4ab97e9454eb0071add6db7908ad",
-          "ff6-inspector": "f05f2d6cdf7c833de16cecb41c7713053f31d5a1e2d65dde1b1a186334935aa9"
+          "ff6-game": "6aaad7b2f785f24db5a58891717c7181b0001404f8e89a612ccf9612c3fa826d",
+          "ff6-inspector": "6c035699e7f6abd756f011646d588842c7782c593f33522445cb49b0724cdb70"
         }
       }
     },
@@ -28458,8 +28471,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "3a06948fe58dfbc6fdf691794209f8a5b61c78e612c4a62109a5fcfda36a00f5",
-        "ff6-inspector": "3e3494e9d56da422c9e0392ef2420bf210ce39a866010fa9c72eecce6144d81d"
+        "ff6-game": "24b45c4514038c9270e0ff6afa326764654105bdb69f1dc0c4aa5fc56c7816b8",
+        "ff6-inspector": "5cd10840e4df597173397b469560a5b3c8a9389e29b29bec14778ce49bc71a05"
       }
     },
     {
@@ -28504,8 +28517,8 @@
           584
         ],
         "sha256": {
-          "ff6-game": "42ad429b582fe7dac67aa01c26ee70ad653db7c591f24dbaf6a491da1e022a2d",
-          "ff6-inspector": "38781472456206e84234b7082f0d5359d3666caac28c16dea818bd066e42cbc9"
+          "ff6-game": "669196423580bd5f36859bb129046044dcda0d17af9a7fb74e50b7a56ad05109",
+          "ff6-inspector": "c4ca65aaf31e7f6fd3b23c3b5b182d67cd5a95b2900a5d5caeb62b18483a6631"
         }
       }
     },
@@ -28538,8 +28551,8 @@
           436
         ],
         "sha256": {
-          "ff6-game": "87bba5f84fc023c2ef0100e27eedd431164f9cc5f1bb3c5f64646e5db80e8228",
-          "ff6-inspector": "773fa3856575163c292156283ea3d8df4c4090ddadd062e587633f0e76cacb68"
+          "ff6-game": "1507f57025f94c230a8cf9f1d5ce98ca570c3cf9d966fd4e2d8c7f7643128a62",
+          "ff6-inspector": "430939568e19ca3238950b2ab71ad1e5cc1a3b90db36ca08ab390754301c42a1"
         }
       }
     },
@@ -28613,8 +28626,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "43b2ea6b6c681b2413088280622baf494325a711453ad35df3187e14a6953daa",
-        "ff6-inspector": "759c23d258fa8614023e5246f9c8695fe58592e93142ccf87757b3bddf146f34"
+        "ff6-game": "f2c6bd27fe0a927fbfc9ef978994e28f04c061295f77cc09946dd06f5da587fe",
+        "ff6-inspector": "dd7434d775b4d78591212bad3320e17902bfdedc827e592315e9c2b604b4bf88"
       },
       "start": 132,
       "size": 1052
@@ -28698,8 +28711,8 @@
           208
         ],
         "sha256": {
-          "ff6-game": "1344f22d109a11d1040a63ba581c64cd2be07d862e19f599863648b5933b10f5",
-          "ff6-inspector": "6c678202b1fbc8634aeb9d3ce5c26f05ba7abb0343e453626a61a6c9895bd3b5"
+          "ff6-game": "eb9dfd0a113ca0b0c94f87ab8489778a3471f24dfb325983c3ea3895ce629142",
+          "ff6-inspector": "253dee88faa58763977fa1a0b286b8e7f2567869beb517aee82393f931d14ef8"
         }
       }
     },
@@ -28732,8 +28745,8 @@
           68
         ],
         "sha256": {
-          "ff6-game": "521585baf629d0d6743373e6835b5b5160941d778f428554cc1c3742840a5fb5",
-          "ff6-inspector": "cfcfbcf7fe459b5f5ca2806bf37340d1fa5e06edb3df8fa8da04b2e17c477e89"
+          "ff6-game": "cbafd51a02e0e3b3e507ff66faf542811282d52e6f5a9f21d1ed43f0edf56724",
+          "ff6-inspector": "594188d41745b8a5b38d7694238cdb97747c3e3cc60862aeec80fde7d759c55c"
         }
       }
     },
@@ -28766,8 +28779,8 @@
           88
         ],
         "sha256": {
-          "ff6-game": "66b6e821bb5bc22edcea9f2d2cb6193f755d319895978eba61929dcac9f4dd41",
-          "ff6-inspector": "79f820b03ff5277642a0f75e372867307dfd3fbe437448729739251a34a82f9a"
+          "ff6-game": "f9da0f4ae5db063b6da2b23c3901524dd008625424e15f4d3c6391e68005c7d3",
+          "ff6-inspector": "4ec97efcabbd6d479ea0321e447d2121a4d41ca12c883dbd15a7819705b3a91e"
         }
       }
     },
@@ -28800,8 +28813,8 @@
           104
         ],
         "sha256": {
-          "ff6-game": "9ae1e17762a0389ae8b37febd960867f66ed12e30f42abecd99b8c90685b7920",
-          "ff6-inspector": "f474da52e549de92fb8954232ac31b8ae3b780d7edf59d6ff2e5829121832c5c"
+          "ff6-game": "0276bb7a0f5ede29c38e28cac2b92c40a76fda172c269815f09ed4fc930ee182",
+          "ff6-inspector": "f51c3a4f95123e2b55d61634e7f267781c90fda3c830eb8268bf6c8b52c2289e"
         }
       }
     },
@@ -28966,8 +28979,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "a827203529169f943b57b374c6a2ae9dd4438cc4e0a80b641feb8fcbaff81b23",
-        "ff6-inspector": "27451c06f297ada8ac0e5c741fb3cd8157e102395a2cfb676970ba8f7503b16a"
+        "ff6-game": "350ec451692f4e1870ac71a576649475e5f35b86484eec20ba5cb40e821d4756",
+        "ff6-inspector": "9f7275d8b25cd8b261bf22438ddda7f7b70141154883f83d9ae7a02f41f66cce"
       }
     },
     {
@@ -29674,8 +29687,8 @@
       "start": 300,
       "size": 68,
       "sha256": {
-        "ff6-game": "3764559f5c28854b3c26531ee74c428a6aa65f215818a92996ae0feae6c62650",
-        "ff6-inspector": "c1f44a77dcd3414b29193dca461561174509e78c81af79c6c354e686d6fb69f6"
+        "ff6-game": "c4e8d2df49af176b13e7b96eccf6d76d3d48bb5441d9d3970096ea54f6bd14d6",
+        "ff6-inspector": "7900a3f84737bbfbefa5714023724c342e7dae7660cf4c0a24f299a4bc061cd9"
       },
       "fields": [
         {
@@ -29735,8 +29748,8 @@
           356
         ],
         "sha256": {
-          "ff6-game": "9940085fc56fca66d8e8bad08d7a079e7f8bcd91fc5ef38e7668a309a95d0f97",
-          "ff6-inspector": "feb47e293e22abb1fdf3d03e38d727259f69b73f9a49ccb36073c5825a991dbd"
+          "ff6-game": "b857b68ad51e8e0b9f0031e11f8f8cffdda78b4826e61248dabf2ea207fcb693",
+          "ff6-inspector": "81495ed290596be98d9a5030c6c05b0c8e019691fe3a0ee55a75285b4864d733"
         }
       }
     },
@@ -29769,8 +29782,8 @@
           592
         ],
         "sha256": {
-          "ff6-game": "9793d7fac41f80bae9f2060fa4e4b37d8295c9df03e9fd006264c123621b005d",
-          "ff6-inspector": "88f6d1a56499da4acd4f4da3afbd70f4d233799b98441829711e73a4b91b9f77"
+          "ff6-game": "2fd1bfbdca1cda2a68ceed63eddc831e1dbf968b9eb5c47c7df3a6d7dca130e0",
+          "ff6-inspector": "764074182fa243590223413671f1ca7deb655e43c24729d9f6036cf6856b23a1"
         }
       }
     },
@@ -29803,8 +29816,8 @@
           832
         ],
         "sha256": {
-          "ff6-game": "aecd65481afa273b8eb5a17580141d7a584e7e1c88210307bbc952efb112f635",
-          "ff6-inspector": "253aef4be7a69b1025fcc48cfb66c824e0641b55d95bba8ef2d9576ea9347912"
+          "ff6-game": "32db3597560e2f82615bd29529e17f101858595c79ec4338a7affb8d6d0e86b2",
+          "ff6-inspector": "689f28b86c4881d7bfe7f2ce8e9656b875a212909b24415b1daab6c67d5c466a"
         }
       }
     },
@@ -29837,8 +29850,8 @@
           1072
         ],
         "sha256": {
-          "ff6-game": "5745ed211f36b2f5a72a9cd7fb03652312a03fc080b59ae2c45eb04a78b48571",
-          "ff6-inspector": "68cce0d6e1a584d5f4f5ae21da2a4f136cbcce8673da175d65556e1f80690499"
+          "ff6-game": "fd514ebc79ab18bc378830448b8f627688c150f4a42d7074487add21f502397c",
+          "ff6-inspector": "e9f0e2b825233738772d710b9cef26d613930a0d645784760ee115b1f9e99c04"
         }
       }
     },
@@ -29847,8 +29860,8 @@
       "start": 116,
       "size": 352,
       "sha256": {
-        "ff6-game": "f32a67c0648b1c2532d23750602ddb6bfa5fd7882b267210f4a840e1966c9b0d",
-        "ff6-inspector": "67da1fc397fc104ffcf4b341da2768a4f09490aebf35134aa9a153c4c37e376c"
+        "ff6-game": "b1b407a5906122dc988505aa6d31487a27e35d70784fdaed49f4a1de0bd18649",
+        "ff6-inspector": "29cb75d50a6d93344333413c226c652ba8fc8a5713c2e7c13ac0e4d15df5ddca"
       },
       "fields": [
         {
@@ -30040,8 +30053,8 @@
       "start": 204,
       "size": 940,
       "sha256": {
-        "ff6-game": "0c8e745aa81b39b5b44727335faaf80d5ab22cb9e9864543fa12d54bbfd8d196",
-        "ff6-inspector": "613d79b47cb75ac30c7e7e1698edf7a3c7ddb05f00182ae4cf32692b31a97217"
+        "ff6-game": "0125fe347a2bee123ccdfe8d570772f9f9f5c44e2ee307c75e7c1d491eb0d859",
+        "ff6-inspector": "9a8a631f81e22efa5ce8ed9a42cc01217c9c6e8f49178518b10fc1650616a0cb"
       },
       "fields": [
         {
@@ -30331,8 +30344,8 @@
       "start": 372,
       "size": 2020,
       "sha256": {
-        "ff6-game": "8c47d51609610527944617c78652e2051de6bae3f840d98ee102d922b7bad7e3",
-        "ff6-inspector": "43ab5c2d1d2c77ec21d7b784c08a004f405f1bec0c7ac0c54aefef1858cb4f99"
+        "ff6-game": "c950b3e267b7fca9b221ebef20d80c838b9351653a85e30437144904311aac0b",
+        "ff6-inspector": "4d74671b281694c2886038491927ea13ec4d7ff10cb9de00ee6caafe352aecc4"
       },
       "fields": [
         {
@@ -31022,8 +31035,8 @@
       "start": 612,
       "size": 456,
       "sha256": {
-        "ff6-game": "923fd7e15b7165faab28c9a78133bea348924773e690333dea5493250358b411",
-        "ff6-inspector": "64e2b802c96a6980434a52d1d96c681fe868c2107eea5ac915f956b559a0bd41"
+        "ff6-game": "caa269c493f50fd60d587d15a167f5f90a1d6df49219b7bf8b0dfb8390ebe9f4",
+        "ff6-inspector": "5439ff06e45cc6b6bc9192c73abe31eed7d4d2345de2a983007d57efc3190c83"
       },
       "fields": [
         {
@@ -31933,7 +31946,7 @@
       "size": 788,
       "sha256": {
         "ff6-game": "e2ed01acb5df1bb4404ab9d551d69a5f696e24e6560d0db7dc010428987b364b",
-        "ff6-inspector": "edea8ec318fea0e563b39259a16ff99ca6745471841ebdc2caf8822c726ed238"
+        "ff6-inspector": "989c099290766e31c5fcfb7d5d1841ba411a14bc54324948c1b8f887654c8310"
       },
       "fields": [
         {
@@ -31995,8 +32008,8 @@
       "start": 264,
       "size": 1288,
       "sha256": {
-        "ff6-game": "065aba42898365c0749a65d5b83e7236e6573b4327413297cfdb1917a20a86d3",
-        "ff6-inspector": "ef56d110599e269d04d773e8b00faca9bffe550d310abd6b2c1f8f559a740c3f"
+        "ff6-game": "58a990b9f730ea04d1c66b2ecddc9d47ad6a678455e5d99d2677aa587164aaae",
+        "ff6-inspector": "30d41826deebece0a1d0eab3ff7454178aa70892de03304034b9fe15c1564030"
       },
       "fields": [
         {
@@ -32864,8 +32877,8 @@
       "start": 212,
       "size": 3240,
       "sha256": {
-        "ff6-game": "e4fa9dbc5eb0837cedf622dd46412d5b855bfd523f7f7201af68b83f1fcd7fb4",
-        "ff6-inspector": "d0dd2ba2acb6a154d7588f117ed01da6f1709ae57135a437188e8536b38350cb"
+        "ff6-game": "e323085162444cf7f3f877257c73ec56af263bdb566128aea8f6c17625194dc5",
+        "ff6-inspector": "76eec56ef6fe1e8dab7c8786696309df6421196231066ef251f93d5508003719"
       },
       "fields": [
         {
@@ -33955,7 +33968,7 @@
       "size": 2652,
       "sha256": {
         "ff6-game": "0c798f5406d026bb8b8a24adea5b568a7eb485b70299f13f7550049a742d982b",
-        "ff6-inspector": "53bc5338d26c2bc5d717f39879b18e049809ce1584f3bc2be1303905a68edeb2"
+        "ff6-inspector": "615c0a89c39d9b3af96ecd06bb6a6db27370dac03f057cebbc95bc20c1a1a758"
       },
       "fields": [
         {
@@ -34888,8 +34901,8 @@
       "start": 216,
       "size": 7184,
       "sha256": {
-        "ff6-game": "22a3974c9d8729ec377aa9ac78f716930851bb04c309e0e46b89ffd3ea6e1568",
-        "ff6-inspector": "13464c174e1a0cdf0b2012707ee201341a6a8bea63d02fb7fe39b96386c087b5"
+        "ff6-game": "e9b5ef35c9e17b7b2e8ea31aa4e88264c7c74c453b07862dee9b15a4133c04fd",
+        "ff6-inspector": "c81b5a1660964232c2f1bfaae25e0c150bb305583a41ebfa2d20baa006f5fb18"
       },
       "fields": [
         {
@@ -37920,8 +37933,8 @@
       "start": 220,
       "size": 268,
       "sha256": {
-        "ff6-game": "42be01a974f13ee38d0362cfb0bfaaa9af1e9a068041012fb47e31ebaa13fb4b",
-        "ff6-inspector": "5b1ad733a87204cdc0fd8ff794e8a8b977aff9e3169b33aae40e7952ea176848"
+        "ff6-game": "8f7e0af2f0efc5b74006052109e10dbdc06094aea8a7fe14f68a5c51d6e80015",
+        "ff6-inspector": "3306cea9af7984bda40de415d2bfebb061d24a3278902d67364532093ccc1707"
       },
       "fields": [
         {
@@ -38059,8 +38072,8 @@
       "start": 2760,
       "size": 4756,
       "sha256": {
-        "ff6-game": "dfd967f2a8c1cfdc9f1ec266cc97ff7b50baaee43f8a85f57cd5e0b18580c1f5",
-        "ff6-inspector": "bd2edd438c36601cc7f4e035b6e5562e2198eaff972ec1e05293040f271fe49a"
+        "ff6-game": "eaf776633999b243802a82fe62b272f825ce02ac22ffea8aac4df45097af4584",
+        "ff6-inspector": "d2d9fdb316191d7a111a6b460d986e5d3df06546654280462d3cb47fffc6c016"
       },
       "fields": [
         {
@@ -38174,8 +38187,8 @@
       "start": 328,
       "size": 448,
       "sha256": {
-        "ff6-game": "5b3680763e45fd0b7eb121bb4a12f02dd2a4314a123a430043f8077911d80f98",
-        "ff6-inspector": "7cc62130129c0e329e8ebb63160856d89059e3989e496567a287966ef226d13c"
+        "ff6-game": "b3ae3cc4e86d3f7f8f207d8304ddb98b1abd261613a1158cb0c8c278e838683c",
+        "ff6-inspector": "d0f30443573474764e4d4239d6aec6940dc997ae5047b350790a0433c2bc43a6"
       },
       "fields": [
         {
@@ -39477,8 +39490,8 @@
       "start": 168,
       "size": 1540,
       "sha256": {
-        "ff6-game": "e6b744482ae90e6f97fa8191d6d703dff00b23ee43d71725a2016f72c3fa150f",
-        "ff6-inspector": "1aa1978f7e779352511d21eda4af6a7b8b18a6638e9a76f807a81fc07cc3ca0e"
+        "ff6-game": "9ca85d2c497838f6e44ac8cc17a76942b56347fce968ad70e0c5681ce7198cab",
+        "ff6-inspector": "ec55281d608f985c973a5cf7c6a2f8c197a0aec7f6e23841fcab3d5b379e9626"
       },
       "fields": [
         {
@@ -39761,8 +39774,8 @@
       "start": 84,
       "size": 1120,
       "sha256": {
-        "ff6-game": "ce676f09a7c8d91146e196a96875c77ab3093054c4b99ff01c2deefdd0a5cede",
-        "ff6-inspector": "4503101437fb18f06fd1b6cac747ad89bc1d535ed7b508ed440346bbc622ce91"
+        "ff6-game": "c6aec834ef6550ad8511f70ebd7b490a27370c21157198c2a54b50fc6d3a4b6c",
+        "ff6-inspector": "c94be24016228cbf65a02bca1d3840c1530d59e893fa2781e6391ef89a5b9b47"
       },
       "fields": [
         {
@@ -40279,8 +40292,8 @@
       "start": 72,
       "size": 72,
       "sha256": {
-        "ff6-game": "0477b5234652f6816dd9faef88677838f2ea2ae00b45882e08e8af9665030ae0",
-        "ff6-inspector": "05b14bbc25fcc9799c8ec24accdfe96dade97d689a4830348ebe94de48ba794d"
+        "ff6-game": "95b189aa576300c7b1bcfc61d3bc27ab3b91b1e201d2407ee6dd43d39716de97",
+        "ff6-inspector": "2d046625d623ff51847f5916f32ad81bf91763092ee7ea619f7a9358b4c2724f"
       },
       "fields": [
         {
@@ -40715,8 +40728,8 @@
       "start": 536,
       "size": 1040,
       "sha256": {
-        "ff6-game": "b9c81324538f69473d37f245aa6518b23de3592ac69fdbd5070f62cfd54d2ce9",
-        "ff6-inspector": "3609a9aff4efe0caa43c426fb6b0c3f48c95b7829289ed221fdb8e569852815b"
+        "ff6-game": "facfcc275f7881b9a8a92bff37a0ff789c3eaff2d391988449c1c6fa2d8449c5",
+        "ff6-inspector": "2304a57f87515606f8df0a005a445c088ffa2f71ac57f81e64670c0b32841e3e"
       },
       "fields": [
         {
@@ -41011,8 +41024,8 @@
         ],
         "load_width": 16,
         "sha256": {
-          "ff6-game": "5cc928f207433f3cd6f16203f774d379f37f368e1c3c1c16e1946d10409e47ad",
-          "ff6-inspector": "aabf16d816dd139f141af60eebd62f8c954862053ea27f517e9425f6f76405a4"
+          "ff6-game": "ab23e582c6376d26f1fd8a72b143661f6e1266d770b1d2eb34a99b22bf66e45a",
+          "ff6-inspector": "f8a9bffbcf8141fbcbd6bef89c1c8d5e90b2d5b28cdfc2ae489f24055be04718"
         }
       }
     },
@@ -41059,8 +41072,8 @@
         ],
         "load_width": 16,
         "sha256": {
-          "ff6-game": "996ec4fd0767bcad0b09b31c5b04d576da5ca08d23bf623a2f1bb0adb5700350",
-          "ff6-inspector": "d95c223d637e2128edd7cd093ad2899e0ae2fda90679fb5838ab5b9e2bb0f17f"
+          "ff6-game": "316128932becce8b6a72446af91365ee570d9cb2de62b88a31658a5dd81a6fd0",
+          "ff6-inspector": "85f205e5ba7f4e31bf3b62de591f3179937fc4a13302475b2cc0204c657b6743"
         }
       }
     },
@@ -41253,8 +41266,8 @@
       "start": 156,
       "size": 1068,
       "sha256": {
-        "ff6-game": "3866c40bb31626c614f14acd03662275a96da48ca9193a7aa8db708411c046da",
-        "ff6-inspector": "94c6ee6f86dcd6beff8cbf074b5bb97c9de5ee3049be60d541bd12994447eb5c"
+        "ff6-game": "62db7714061556aba784f16b1a283e56eaf2a1e884234da4debb421c4c1719f8",
+        "ff6-inspector": "7cfb188e4eb5b26133fb1716b793a6e90dc9b95e04e1969a1b90cade97268ebf"
       }
     },
     {
@@ -41262,8 +41275,8 @@
       "start": 96,
       "size": 228,
       "sha256": {
-        "ff6-game": "98b2fe897f5f4a141277ea140e6db55155c6029ffc82be37b16daf834f58d94c",
-        "ff6-inspector": "7b8e1e9d8790f6f39fac9154bf01f9b292fc26023898516abc0f093720cac292"
+        "ff6-game": "acace8d1bd144c9c330daf50f7e3b341a0743e098c3671bd1db943295975b3ca",
+        "ff6-inspector": "769b12d606623e3e037294f4eb748f132a90389473ab2c2eaf476584f0167fcc"
       },
       "fields": [
         {
@@ -41724,8 +41737,8 @@
       "start": 28,
       "size": 804,
       "sha256": {
-        "ff6-game": "4b18b6140497236312c59045607263e6de77d7c13f2ad91d859775f9aba94e88",
-        "ff6-inspector": "6f294209f3204c7d90fd37f10dc1bac9068b09da29e9d38269b5a7aebe82a3d2"
+        "ff6-game": "171b0ad945b27e1b698fd5a2c8d0b31f1da497410fb1bfbe8880f5618a916e92",
+        "ff6-inspector": "48fd51f3f2f85cca64721f014808f954c491ac7b3e92ec23bb12ba12b3672c5f"
       },
       "fields": [
         {
@@ -42189,8 +42202,8 @@
         ],
         "load_width": 8,
         "sha256": {
-          "ff6-game": "734dfd8b1a0cbcc7ec83dc8c804c2e262288a66a07d68a2bc4f1a2fd47f77668",
-          "ff6-inspector": "3f9a17e7991cea4137759bc0dd6807ca4c1c3be07fd6593fd42c81b901020d6e"
+          "ff6-game": "d541cabfe80d685d2f7300e8673d2a95a70be488e8a9ba45214e1b7a9527f80b",
+          "ff6-inspector": "c151f2250b6e1aafa24eacd2a2ac6fe8253b6ad5ea61a1ed121c6af378b05d79"
         }
       }
     },
@@ -43163,8 +43176,8 @@
       "start": 200,
       "size": 2844,
       "sha256": {
-        "ff6-game": "13d534c353af34a6d52e27c2c7480f7c71b07b3cf0dfa0846c30ce0a8ad5a3bd",
-        "ff6-inspector": "f9c75366daf4a44464613282e20a0810f5f1f0b15991a8dd555a07df9c2dc5fe"
+        "ff6-game": "b8feb20d99f6b48e99c0097fbf4cfbeee629a733e1647a14bc0df1b6962f327c",
+        "ff6-inspector": "c1dd222a2c4ae4ce2e576288ecf6b1847a2ec00286ce13902a815793393d4197"
       }
     },
     {
@@ -43197,8 +43210,8 @@
         ],
         "load_width": 16,
         "sha256": {
-          "ff6-game": "5a78e9908e2af597f4de30adff93dc751a7f96a2430e7890820a6ca453de87b2",
-          "ff6-inspector": "6e2f34496e35e78206318f8c0da3751630906300c74d047dea76d81255a9084f"
+          "ff6-game": "540b2bf461f876080d5957e7358f8426b74bb68632f24f03e91d5c8d4243ee3f",
+          "ff6-inspector": "852dec3f6c759bd62958588355e1ab5582318450e9806a806fc945398053c935"
         }
       }
     },
@@ -43261,8 +43274,8 @@
       "start": 60,
       "size": 76,
       "sha256": {
-        "ff6-game": "e99df320fd9a2bc58d879cacc8847cd8e983eacbe17ab653ac09aa662b484076",
-        "ff6-inspector": "83f11ace6a255c2a15d3e625c45386aa6ded8c8dd69abb141db39c6e0a66272b"
+        "ff6-game": "d30f983355c653793106ffe9098057535297804dd66af13297e512c8dadb7407",
+        "ff6-inspector": "98e5d15d02e3267c4f628601b063b88264427886b876f647b553bf2650c9474f"
       }
     },
     {
@@ -43308,8 +43321,8 @@
         ],
         "load_width": 8,
         "sha256": {
-          "ff6-game": "d7093834e0ab943e66e5ce04b4289bb4e8d5bffdfcbf27694d241e408ff2263a",
-          "ff6-inspector": "96feccd059bf71daeff05ea9f8aa0a7f043a7a5420378f342c4d0673bf68b8cf"
+          "ff6-game": "d65637d9bfdbc833982b82d20feb60d270960d637d4886af7964906908e5cf34",
+          "ff6-inspector": "af838c3862a7b62576d34497346561e6cb701b095ba7f4782c386726944121b7"
         }
       }
     },
@@ -43318,8 +43331,8 @@
       "start": 5000,
       "size": 4404,
       "sha256": {
-        "ff6-game": "151a7bbdd83362a1e7c1798aaa61750488708e5d38ad7ec1f731ba0aec701678",
-        "ff6-inspector": "2a9b2bfe68555a1a7fa1b6c3c556c8b1515738c08a06abdbe004092a1fb71f58"
+        "ff6-game": "4019d9f1206f5a28fdc36251ad355f6cacc9aed57c928a42cfe8d24f075e1652",
+        "ff6-inspector": "a7672ce9c5261d3cc3ffa6a5a94ecfab515c0dff7dc453e4ffe028e5bcecb790"
       },
       "fields": [
         {
@@ -43381,8 +43394,8 @@
       "start": 120,
       "size": 1072,
       "sha256": {
-        "ff6-game": "30dbb20d1ca13ab5648b0b751ede340953edf5bdefea2a8b32070e26b55e3cc5",
-        "ff6-inspector": "0710a7f3b51cf939bd2a1028e3b15dfaa8eec405ba3ca208dbf5af2101dddf8d"
+        "ff6-game": "25d36d1b5de9fe834424a8ca1380ec1f062af4ee2731266ced0b275182dd29ff",
+        "ff6-inspector": "cdd0eb9aef68d377006a478091811cca08d2a4d3fff2c406cad7f244f8e9b77d"
       },
       "fields": [
         {
@@ -45757,8 +45770,8 @@
       "start": 92,
       "size": 1128,
       "sha256": {
-        "ff6-game": "0a8cd95295d46906220b9a14cd64927b86b9b1bf9cc6e51081f9752785588ff0",
-        "ff6-inspector": "a19e330221a619ec073ddbaf307b5feb5bcccbd0ea073ce365b2cfd61c350c0d"
+        "ff6-game": "66b27c1ee2d4d21fbf9609acc8e82c56fb2d1f0d7d849ca8c723de7b30d6b3a8",
+        "ff6-inspector": "cd354a4f83b1c07102f6ed5a44f4e712c985bd026ffda7355e5b0c1a10bb20b5"
       },
       "fields": [
         {
@@ -46730,8 +46743,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "333e85b53d24da3b750516987dc8a9da457642a37a37e34e3ff343cde77cb477",
-        "ff6-inspector": "704c89885d9b0f363715bb7ce8918a27bdd53dd97efd79de9071275839ef8835"
+        "ff6-game": "abac2d67a22c44dde7ab524b7185ae3dc7394b95d9c3f499b27e26af3356c66b",
+        "ff6-inspector": "8c6f2e964f8a7e82c3752e4b648bfa6c0e9ed930732c3b1c2468571154f9c941"
       }
     },
     {
@@ -46839,8 +46852,8 @@
           2012
         ],
         "sha256": {
-          "ff6-game": "0d6661da9b92b64266f9c1dc44a28466fe53049e09197e2ecf1cfc43d9857ed7",
-          "ff6-inspector": "a8ab5824a11137831d1ee25dadab42c9ece7d45bb8be8df37578db91e3dad841"
+          "ff6-game": "b89545820faa5e75367d8ba52c2bb73dc1e7740621e836f36ea7bb47ceafa4dd",
+          "ff6-inspector": "3127242d833ddc6b8c1e944547923d2e519602a290eb21dad66c66f0c122986e"
         }
       }
     },
@@ -46873,8 +46886,8 @@
           2148
         ],
         "sha256": {
-          "ff6-game": "3924577d5f09541f3285578314dc2a3dfe0671c509e39034ff31a882e017953b",
-          "ff6-inspector": "18b43e5efc72c4392dd48aca6ef1562e120ad4a581281714936194e5a2cbf1c0"
+          "ff6-game": "58d9a01faa83e6bd37988e1288cbf89192f88bec3c27e2bb643237bacb9e5f3a",
+          "ff6-inspector": "a87744611fe0145bea150499f8de9e61b0de135e35093a1abb1feb7d3139e818"
         }
       }
     },
@@ -47145,8 +47158,8 @@
       "start": 12,
       "size": 700,
       "sha256": {
-        "ff6-game": "1e64293dadfb31a6f042d00e169dc05c9978f65b442f47dd1283178d261cda67",
-        "ff6-inspector": "c2ef18efdccf0c8018f90a128b0bdd0c26bd33cf0ca3d65795d3e7454006d08d"
+        "ff6-game": "62b624689916ba46d0c74487081434abab74d2ffd38b60c7069d6ee347bf2a11",
+        "ff6-inspector": "225caf93cbdee187b2b9d29df4c7540b4806ee66be24b636f09ca726a85a0c9e"
       }
     },
     {
@@ -47351,8 +47364,8 @@
       "start": 276,
       "size": 1120,
       "sha256": {
-        "ff6-game": "9d71b99cf1fc0705c99baaef99a77d961096ecad9e832f21e2f506500a1da9a2",
-        "ff6-inspector": "fdb63e76ef9cf205cb6a1ce31bed7f6eed6ff8faafc91c46fc62d914c3d1a0bb"
+        "ff6-game": "6afc379847419c902422641b1ed084fe8a57467b53664f702151056fedaf30bd",
+        "ff6-inspector": "e707a17e1383dfe61f2f6b4617f3064d2ccc6f93ac7cb65a7df5c16ae21b405e"
       }
     },
     {
@@ -47384,8 +47397,8 @@
           2092
         ],
         "sha256": {
-          "ff6-game": "dd9fe829a4aff03f55a9827348c372915a51c3fdf537572fc34f7a0aa2ad2174",
-          "ff6-inspector": "f78ff58c03679460828df9b67436bddbfdbf77c19e741923145ab4cedf429c8b"
+          "ff6-game": "9849561beb8c0a6e07d6dc5fa77331000a5d9999e146a824c9dac1ceeadca3e3",
+          "ff6-inspector": "28e87460c003b5ed254651901e3320179047398fb03e487b797c3f15e49e2f71"
         }
       }
     },
@@ -47418,8 +47431,8 @@
           2164
         ],
         "sha256": {
-          "ff6-game": "ac205173a0e7055fdaaa4321fae2b5d16c608f9345743ae917285a9114545d9b",
-          "ff6-inspector": "5e51524c5136ad523d00d5eb0c69aacbf307a6cdf769b391569d0855d7f32cbe"
+          "ff6-game": "052931957d619aae8ec5ad130749d5090c4614c085aaefcd950985375740d5e7",
+          "ff6-inspector": "5ec566e2662e5bbb2c5587a6da88444005b68cced2b17f7efcaf1890548453ea"
         }
       }
     },
@@ -48122,8 +48135,8 @@
       "start": 180,
       "size": 1016,
       "sha256": {
-        "ff6-game": "4a555999036cb8f7a051c02c3fffcd2f677cee9f23bb23e4b13745973772cd08",
-        "ff6-inspector": "5b29365b474ef398ca5f3713c3197fc48d224cd876c3499cf45126f07b43c1c5"
+        "ff6-game": "5db31c99204341198d5f889141b66cb45b638f1a9bf44fe62bdac981c02cc369",
+        "ff6-inspector": "c32b4b7c610feeb5879b82173954ef21ff6e21693e41c22bc460258ad463e881"
       }
     },
     {
@@ -48344,8 +48357,8 @@
           1096
         ],
         "sha256": {
-          "ff6-game": "61ad2a7f41d0950cedc6e0d69a264fee2e66f4d5cb6d40d1b0f19f2dda9f3d7f",
-          "ff6-inspector": "7860cfcc400d4a3f289ba50f8e5bee5bdbc67e097cd6500ef65e1bdc50bf488f"
+          "ff6-game": "5c6b2c967dc350c4b477906dbf6afe2272bf011962c1e0698e99bc584964be03",
+          "ff6-inspector": "d1721b14f760e80bb89f472383c0bb13ea0e4e77f532b7b8d59d0e74e86680a4"
         }
       }
     },
@@ -48354,8 +48367,8 @@
       "start": 988,
       "size": 3352,
       "sha256": {
-        "ff6-game": "0b0388b32e8d3dd6b065e0054062f4039aa259cff39c694c80cd1bc9c85044b0",
-        "ff6-inspector": "ff44bb2a7c80ac1e12cef33773e1db7063c7510d087e2e3eb5e921d9ae258452"
+        "ff6-game": "e127c753b7e55d91c63c442cc6436ffa5d702893d620f32860fefa2fcb060624",
+        "ff6-inspector": "597df60b25ee56600e4a3bff75dac5fb2bef61ddc3ee0e2e5a8d3f80bf171c0c"
       },
       "fields": [
         {
@@ -48673,8 +48686,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "7716548ed6498705b7a7ca616912398ebdb277c7ced042376178c63b53277fe9",
-        "ff6-inspector": "00f70740a756a3763442df6725c3f42c58ba827fe7ba72d5f9f145c736c00c49"
+        "ff6-game": "0ab38725b894876e8223ec1c7da935a663369de9101e2ba69de30b75e852cd07",
+        "ff6-inspector": "0089c202595e527e1192f26ba61b79a70069a10b6f08ac1c40b719faac4db9e7"
       },
       "start": 580,
       "size": 1232
@@ -48710,8 +48723,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "1b287726881304ce4168ea392de665958751c8710bcf4e376c3ccd5b35d591d1",
-        "ff6-inspector": "7c5e1ab26681424f7dea85f9b23dfaaf68745779461e0a82d381aeda2d44ff25"
+        "ff6-game": "e9246ff48656b12cddc30ce4f4798ec664022626bdeb2e366bc5c29364eca56a",
+        "ff6-inspector": "1c039ea63810b5e0c0da2522d3da27c4ef45b600c87d2ad4189da041bb0d2597"
       },
       "start": 28,
       "size": 80
@@ -48720,7 +48733,7 @@
       "symbol": "__ZN3ff612_GLOBAL__N_116resolve_physicalERNS_11BattleStateERNS_25BattlePhysicalEnvironmentERKNS_18BattlePhysicalDataEhNS_19BattleQueuedCommandEPKNS_17BattleMagicEffectEPKNS_17BattleUmaroAttackE",
       "fields": [
         {
-          "offset": 3476,
+          "offset": 3464,
           "material": "physical_tempest_chance",
           "first": 0,
           "count": 1,
@@ -48733,7 +48746,7 @@
           "projection": "power_of_two_shift"
         },
         {
-          "offset": 3760,
+          "offset": 3748,
           "material": "physical_break_divisor",
           "first": 0,
           "count": 1,
@@ -48746,7 +48759,7 @@
           "projection": "unsigned_reciprocal_high16"
         },
         {
-          "offset": 3768,
+          "offset": 3756,
           "material": "physical_break_divisor",
           "first": 0,
           "count": 1,
@@ -48759,7 +48772,7 @@
           "projection": "unsigned_reciprocal_shift"
         },
         {
-          "offset": 3772,
+          "offset": 3760,
           "material": "physical_break_divisor",
           "first": 0,
           "count": 1,
@@ -48772,7 +48785,7 @@
           "projection": "sum"
         },
         {
-          "offset": 4016,
+          "offset": 4000,
           "material": "physical_mp_critical_cost",
           "first": 0,
           "count": 1,
@@ -48785,7 +48798,7 @@
           "projection": "sum"
         },
         {
-          "offset": 4020,
+          "offset": 4004,
           "material": "physical_mp_critical_unused_cost",
           "first": 0,
           "count": 1,
@@ -48798,7 +48811,7 @@
           "projection": "sum"
         },
         {
-          "offset": 4032,
+          "offset": 4016,
           "material": "physical_mp_critical_variance",
           "first": 0,
           "count": 1,
@@ -48811,7 +48824,7 @@
           "projection": "logical_mask32"
         },
         {
-          "offset": 4108,
+          "offset": 4088,
           "material": "physical_possess_chance",
           "first": 0,
           "count": 1,
@@ -48824,7 +48837,7 @@
           "projection": "sum"
         },
         {
-          "offset": 5156,
+          "offset": 5148,
           "material": "physical_image_removal_chance",
           "first": 0,
           "count": 1,
@@ -48837,7 +48850,7 @@
           "projection": "sum"
         },
         {
-          "offset": 5400,
+          "offset": 5396,
           "material": "physical_critical_chance",
           "first": 0,
           "count": 1,
@@ -48850,7 +48863,7 @@
           "projection": "sum"
         },
         {
-          "offset": 6516,
+          "offset": 6524,
           "material": "physical_steal_level_bonus",
           "first": 0,
           "count": 1,
@@ -48863,7 +48876,7 @@
           "projection": "complement_byte"
         },
         {
-          "offset": 6520,
+          "offset": 6528,
           "material": "physical_steal_level_bonus",
           "first": 0,
           "count": 1,
@@ -48876,7 +48889,33 @@
           "projection": "sum"
         },
         {
-          "offset": 6632,
+          "offset": 6588,
+          "material": "physical_monster_steal_chance",
+          "first": 0,
+          "count": 1,
+          "multiplier": 1,
+          "addend": -1,
+          "divisor_shift": 0,
+          "destination_shift": 10,
+          "width": 12,
+          "source_stride": 1,
+          "projection": "sum"
+        },
+        {
+          "offset": 6604,
+          "material": "physical_monster_steal_low_byte",
+          "first": 0,
+          "count": 1,
+          "multiplier": 1,
+          "addend": 0,
+          "divisor_shift": 0,
+          "destination_shift": 5,
+          "width": 16,
+          "source_stride": 1,
+          "projection": "sum"
+        },
+        {
+          "offset": 6820,
           "material": "physical_steal_rare_chance",
           "first": 0,
           "count": 1,
@@ -48889,7 +48928,7 @@
           "projection": "sum"
         },
         {
-          "offset": 7136,
+          "offset": 7320,
           "material": "battle_sketch_level_boost",
           "first": 0,
           "count": 1,
@@ -48902,7 +48941,7 @@
           "projection": "sum"
         },
         {
-          "offset": 7260,
+          "offset": 7444,
           "material": "physical_sketch_rare_chance",
           "first": 0,
           "count": 1,
@@ -48915,7 +48954,7 @@
           "projection": "sum"
         },
         {
-          "offset": 7968,
+          "offset": 8152,
           "material": "physical_weapon_death_chance",
           "first": 0,
           "count": 1,
@@ -48928,7 +48967,7 @@
           "projection": "sum"
         },
         {
-          "offset": 8316,
+          "offset": 8504,
           "material": "physical_damage_variance",
           "first": 0,
           "count": 1,
@@ -48941,7 +48980,7 @@
           "projection": "logical_mask32"
         },
         {
-          "offset": 8408,
+          "offset": 8584,
           "material": "physical_blocked_defense",
           "first": 0,
           "count": 1,
@@ -48954,7 +48993,7 @@
           "projection": "complement_byte"
         },
         {
-          "offset": 8452,
+          "offset": 8628,
           "material": "physical_protect_scale",
           "first": 0,
           "count": 1,
@@ -48967,7 +49006,7 @@
           "projection": "sum"
         },
         {
-          "offset": 8828,
+          "offset": 9012,
           "material": "physical_atma_medium_threshold",
           "first": 0,
           "count": 1,
@@ -48980,7 +49019,7 @@
           "projection": "sum"
         },
         {
-          "offset": 8836,
+          "offset": 9020,
           "material": "physical_atma_large_threshold",
           "first": 0,
           "count": 1,
@@ -48993,7 +49032,7 @@
           "projection": "sum"
         },
         {
-          "offset": 8840,
+          "offset": 9024,
           "material": "physical_atma_medium_animation",
           "first": 0,
           "count": 1,
@@ -49006,7 +49045,7 @@
           "projection": "sum"
         },
         {
-          "offset": 8892,
+          "offset": 9076,
           "material": "physical_zombie_status_chance",
           "first": 0,
           "count": 1,
@@ -49019,7 +49058,7 @@
           "projection": "sum"
         },
         {
-          "offset": 8900,
+          "offset": 9084,
           "material": "physical_zombie_poison_chance",
           "first": 0,
           "count": 1,
@@ -49032,7 +49071,7 @@
           "projection": "sum"
         },
         {
-          "offset": 9192,
+          "offset": 9368,
           "material": "physical_damage_cap",
           "first": 0,
           "count": 1,
@@ -49045,7 +49084,7 @@
           "projection": "sum"
         },
         {
-          "offset": 9284,
+          "offset": 9460,
           "material": "physical_damage_cap",
           "first": 0,
           "count": 1,
@@ -49058,7 +49097,7 @@
           "projection": "sum"
         },
         {
-          "offset": 10604,
+          "offset": 10756,
           "material": "physical_weapon_spell_chance",
           "first": 0,
           "count": 1,
@@ -49072,11 +49111,11 @@
         }
       ],
       "sha256": {
-        "ff6-game": "0a80e2c7e0bbdde7ba7020378fda8f788d5bf0a02422562ad8e695134c076cad",
-        "ff6-inspector": "c2cb394a84500ea4f8dd6cfdee0d243961ae843b8f5d1f33cab352f77f99775c"
+        "ff6-game": "98506990d66c5375b018035d4b9bbf1f59c8f10a16de5af46ec7446e9ab9f8fa",
+        "ff6-inspector": "209fe72014a5eca10eed2fcd04341ab8b629b8170ab8c2a8736a1b8aee24f392"
       },
-      "start": 3476,
-      "size": 7132
+      "start": 3464,
+      "size": 7296
     },
     {
       "symbol": "__ZN3ff628resolve_battle_tool_physicalERNS_11BattleStateERNS_25BattlePhysicalEnvironmentERKNS_18BattlePhysicalDataEhNS_19BattleQueuedCommandERKNS_17BattleMagicEffectE",
@@ -49198,8 +49237,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "6dbc9f2a6fc3a34a64a500a10347e94813daee15cfb0ac06eb9a2780268d2a29",
-        "ff6-inspector": "858678c11a1a57a3112ec126e0bf0d9f04acaa494a9187d6914e0a0d10da59fb"
+        "ff6-game": "bcc2b85f82787a8953ddd1f5764daf5a3526aa223a73b8af425001293313b8c7",
+        "ff6-inspector": "83874528397977aee18b905366bb15b75d76dc1b582fdb7216803b37de830170"
       },
       "start": 172,
       "size": 1408
@@ -49350,8 +49389,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "3df7630a4d14fcf1ddb1215c617c980da27bddcd0c0963ab22203285d3546f84",
-        "ff6-inspector": "a1300e74d6d0e24d3ceb2f50b3b7d6a44a06b3b36d23fed63a1dc144beb07b29"
+        "ff6-game": "4b3ecdcb5dd0cb7c337c92ba6e4e38172dd1a4bb6bc8e67cb61d6afdba3fa6c7",
+        "ff6-inspector": "b7028b213d74d7298207704245ccc4fe7f0e08b925154cf06f96983ad3e5b19e"
       },
       "start": 972,
       "size": 352
@@ -49465,8 +49504,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "c7d540b84b532b4591acd34614f126db926b9e21ab732d2b0835e1410da5ba5e",
-        "ff6-inspector": "633b17e1e4d7c266980a61b5cd688b2be3150a82734efed0cf98ad77a2946a11"
+        "ff6-game": "ecb08f50f9dc4d6419ea7206c989324997b191f02e830885b2aab738250ef772",
+        "ff6-inspector": "d24e893a0a757dc4bf85775070e7cbd8abb6c903fa1662ca60245dafca3baa5d"
       },
       "start": 344,
       "size": 1404
@@ -49498,8 +49537,8 @@
           604
         ],
         "sha256": {
-          "ff6-game": "38ba86f8fa67a4861c123a00be4d5be1eef9ae86203618bbdee7ec7a91513355",
-          "ff6-inspector": "325fa89f5ff9f10913a076c0acd35da85c02a051e2fc76b23ed3cdbd91978557"
+          "ff6-game": "2829c5c23854bf9f33ff3b4566582af88ea91cbe968bf4833736f0199e23bbfa",
+          "ff6-inspector": "171afd000f48c0db0a340137c5aa7f4cc6f10a0e7f6d69a2dc3e81b02ac4cd37"
         }
       },
       "start": 0,
@@ -49532,8 +49571,8 @@
           844
         ],
         "sha256": {
-          "ff6-game": "6b639729291c9802b173895c07e939a8454dc0fb4bba83c4cc14c9accd6c66ef",
-          "ff6-inspector": "5cb29136794dc4838e2c3bf9a2d58b1ee167aa1e3921c26291b78f771897e628"
+          "ff6-game": "b7bd1161a7c68152dd29717f0764106c95034519b1dbca6206b09b5dc5acaaef",
+          "ff6-inspector": "7ccdd93d118da4a313fcea286f11d11d1992dbc050aa2b0eacbf6fe634c4353b"
         }
       },
       "start": 0,
@@ -49566,8 +49605,8 @@
           1084
         ],
         "sha256": {
-          "ff6-game": "38b4861492740d668ee9642e3393b5c1453eb1396779e124af8f3124d7972eb1",
-          "ff6-inspector": "6839a15c39cfa344359af63e3d703db621ac7141b6ef0f6081d76c65522d0894"
+          "ff6-game": "8b82050262bc2a738b69ddf46f627a49cb02ee7bb15124acb74efc39f50ed5da",
+          "ff6-inspector": "48dedad75f0d84dc189d2aabb05f37463c5c8392ab5a6e6dad225dca4a006aca"
         }
       },
       "start": 0,
@@ -49628,8 +49667,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "12c9befedf9fab4a4e9a7c5e2b26387875e7703c4f65ea715eac23ba69a4756b",
-        "ff6-inspector": "c1dffa66c1f9cec2658b8d630b884d4ff51e131d2c18fb295e28e4e9b220d35f"
+        "ff6-game": "64e51cc28d86c93b90aba5d2fa0411f74ad6b33e488dfdbf4d5cbb1ee505e991",
+        "ff6-inspector": "77eae59ca3e4365bdc3700f24722b09f678d542af1d2edabf3e9f0eed03c4d88"
       },
       "start": 864,
       "size": 180
@@ -49741,8 +49780,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "3c8b9de4bb6638bec088fddeca29975c2dc6f1bc970aa6ac9869e6bf35440543",
-        "ff6-inspector": "df17d18036d19ec53c1535363786a862d032ec1bb63bac98c707cee3199f5cbc"
+        "ff6-game": "7dd142dcf1fbdeba5a56a1b1ee1bd88286220103c74e80d59cb95c8ed2ac9364",
+        "ff6-inspector": "45053ceb4422f4573635243017f4124d35e3ec3b43a04d89ccfb5fd2d598477d"
       },
       "start": 128,
       "size": 500
@@ -49861,8 +49900,8 @@
           596
         ],
         "sha256": {
-          "ff6-game": "8a433a33db093aa16f50da00cb03b5dac7a5eb322fe13580f116aa83cd215f3c",
-          "ff6-inspector": "65a782063855f99859dc74009ce2686a7b3ea691c73c6bc0d06d6e47ad99e8a4"
+          "ff6-game": "e3286e9d50446cbf1b68d0a42b086aca50725dd7b057c87e55b83c7e6302493b",
+          "ff6-inspector": "a30cac6cc73a104648982a5ead68b4357e24627e9fee8b22633a7a0948df98c2"
         }
       },
       "start": 0,
@@ -49925,8 +49964,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "aa52be6f0999d2fbcc9ad224241c3a66a60f1db66723443f637b162246978bc5",
-        "ff6-inspector": "e4d6a234720b46fed8c59144f5ef830b30c9577b4f73bb1abd0f5fa1cc4c5b66"
+        "ff6-game": "07b4a94b618503b8dd87f7401fc2b9c374e1abf7697d8ff4442496033956c510",
+        "ff6-inspector": "ccc28cdefc8a6217dadea92f6c508b99306578d8e12eb9f2d900fdb46cd6579e"
       },
       "start": 300,
       "size": 932
@@ -50196,8 +50235,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "529a03f80a12a6de967cb857d40654c2f0f122435db3ac2e610a2d49212149a9",
-        "ff6-inspector": "38b0625945b0a2760b82d860028f8b83a52a2ae3d45731abeb35f32fecf99fd2"
+        "ff6-game": "96e8e47e3293a7f3265d2c881a67c2f88dd2025e7d5c69330148005d788d283d",
+        "ff6-inspector": "b19f1405a8d81b2e0c8d30f01816437bc06ed1f02a11a88f418aed5b8e5a443b"
       },
       "start": 400,
       "size": 1940
@@ -51837,8 +51876,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "6f005fb1262e3db51f0cceeddc91e974ecd7969115543ac3402b216205230083",
-        "ff6-inspector": "d27b458a6ad729715b685377996c9e814e4bff6acef325740e4cfb9c54121a33"
+        "ff6-game": "f9be383704c3792e0bd402800cfb6cc342dd208aa60e1f4ccacc1686ce29579c",
+        "ff6-inspector": "18ae92cd0cb72b18145ebb9c3f08ff38d7283d8c4e39d8cca377ee97e659b527"
       },
       "start": 1756,
       "size": 2712
@@ -51990,7 +52029,7 @@
       ],
       "sha256": {
         "ff6-game": "54c265f1cb65073727af21c6aca2d14c7d270535af8437b833fe483e8c6952ab",
-        "ff6-inspector": "80298736e361c54fb91f362f300ee4e332e4e7a02f93751b7f03356c27bb60cf"
+        "ff6-inspector": "fe05744ae0bb83dff37590fa77d396e90648be2d6e79ee9f3d50dc7fe414a885"
       },
       "start": 252,
       "size": 588
@@ -52245,8 +52284,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "48debaeb5db1da3db72a956b65ce8af7ee7ed43ff24af1ba11860ebe51062632",
-        "ff6-inspector": "b0f7995632476b0195a39a4bf041fba51156c749df99898355c14ec088b6009a"
+        "ff6-game": "27afd8819544c6c9212fa4effacdce540620475d289951f5d955abd484e89b45",
+        "ff6-inspector": "9e063317b07e3e7d1c00828de9dfc83c88b6ba969f5fdc4fb6fdc976f19d2e10"
       },
       "start": 192,
       "size": 1372
@@ -52683,7 +52722,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "8ae2fe1f63c2346da796a24399700cb9c7d05b98438dcd7663d745e3672dad87",
+        "ff6-game": "5a7bd7706bd10a511a02062bdb2e80626031bfcf998301574358c2a3ae7e0e5b",
         "ff6-inspector": "82dea8e75444e004833ca8c5ad34b8578cd96c82e862b2f449b7115fea0b17cc"
       },
       "start": 1220,
@@ -53002,8 +53041,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "f3e641a168960d0fb036ccfb964a8404004dbc10bc61b24fef80d153bd38598d",
-        "ff6-inspector": "9c1d34509c1d865cbd9524cea0404ea4143740b415f084ae268c9919a1f2afa2"
+        "ff6-game": "d11f1e210b9a8d28ed70b7ef4db9f9cef029ac899606ecb99beb7f5b3f078b3f",
+        "ff6-inspector": "8efb77819b5bcc3361910537a87ad4a7b606237b68198defd31bef347adb5c2a"
       },
       "start": 112,
       "size": 896
@@ -53380,7 +53419,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "39a16f4c22a3dc4f2d901e1c6d47a0ee91f0b02a66496c6cd276feb7856c9ab1",
+        "ff6-game": "4248653c51e133100081abee759485e311775991e495a256108020518d1cfd88",
         "ff6-inspector": "456a155822a48fc78a74e55bacc1d419f017b36b007b43e967878d46d6a95269"
       },
       "start": 76,
@@ -53827,8 +53866,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "32cb6644031bf32b137363a1df32a26fd7f94d87f29720920834293bdfc191e8",
-        "ff6-inspector": "d4fb7a85617f20bd7445db9b8fc81dfe6bc63ea846c16f0892bda6e453e709b0"
+        "ff6-game": "8b05c5db86d5f1269a89b82e5dfc246422bb05d0a9c7d6da59b6708801e607f3",
+        "ff6-inspector": "3a371f2a819d1857d6ad86be547750a6565562d42fd5ecebcb1301016ed96e15"
       },
       "start": 212,
       "size": 216
@@ -53929,8 +53968,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "8932509624678e055511892cf088df3a9706a336a1c38ea029e54e8441ff5b24",
-        "ff6-inspector": "c180d0902da893f9c807131ef6e9baab5a7b02a2cf1d2f241b1cf9f914eb4bbf"
+        "ff6-game": "60cd67eaef4278ac4243e0cdd4119e6697079f1887231b7edad212493173b04a",
+        "ff6-inspector": "a8b9b274bf2a8343e34ff4e8730c2c5c27c021d9b05d73a3dcd577c34cdc5e5a"
       },
       "start": 468,
       "size": 312
@@ -54044,8 +54083,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "d7a04eb94851662449df903be451f22a6e5e55f746bf1b7fb395e9097d973f5d",
-        "ff6-inspector": "92a20833b6c109a6621e5566080cc86432ffe51b596875ef85c5d66a1c3e7d78"
+        "ff6-game": "eb614518893f88d759acb081786fc75ab65ecc5b0742abdddad82038dfd9ef7e",
+        "ff6-inspector": "10395b883cd1a438228ec7968d8f7acab48dacf3afcfd1e1a0af01dd7b285bbb"
       },
       "start": 352,
       "size": 388
@@ -54887,8 +54926,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "2ec69330f17e2fbe4cb0b40b58acb88375d7b3923fb9c2ffc57a1a208b6bac68",
-        "ff6-inspector": "72c47c659b2a9349c783bc0d00f40c3c89b07d0badf2d0034dd58cb5b7747750"
+        "ff6-game": "f65b7a45f2d7408461539109960b56c057ccc5ebb270cb183d4449c1fc55d938",
+        "ff6-inspector": "e6a3458d0cb2b24aad0b0b4a96ede74e9de0aaa049db85b0aee42bcff5d9c789"
       },
       "start": 260,
       "size": 3312
@@ -54924,8 +54963,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "49bdb3377540c7a918a352d6144e9a83f3562b3d2f84cd4cf1257b2e9bc1109e",
-        "ff6-inspector": "9fc44498066e91e5e0510fef2389cc17ea881d767ccb8acbe23b2d92141c6961"
+        "ff6-game": "a1a561ca02e4363d80fb9d4316351385c80705f2c7dcd7c7e8f0b092cf999c75",
+        "ff6-inspector": "8426e48f6025d03af85e893beb427c3a1119f70dc8c2d00fa92c8c01fafa1c8e"
       },
       "start": 180,
       "size": 940
@@ -55455,8 +55494,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "e28dc073bc7c238c1670ebfe12e29fb4916228acf3ce0db1d325cb82fece15ba",
-        "ff6-inspector": "de59a0fd90ffd3c3aac311be1a49cf054c82fa4285ef53095c54e2ded22d2f17"
+        "ff6-game": "0d5c640fe06a88f8833be9902328a63d80ccb105b8c2c16050d730aaa350d4b5",
+        "ff6-inspector": "fac3c733fd337b905c378ab26c87621bb09e1317ea59ace0ffcacff98fbdfc20"
       },
       "start": 780,
       "size": 3584
@@ -55531,8 +55570,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "0ec63691fe8eeb58b75f03d050a8bc406457388942aa8d60b01d635e4bff73a8",
-        "ff6-inspector": "2124589d4fc2af52e8a2e2afbd39b7cd1fd0706d7fbbd67dd979fb069d1f4464"
+        "ff6-game": "f0e4fbb5bb200f6d7be926fe9ccf906f04958be8f96f2318fc007379a64dbf79",
+        "ff6-inspector": "a6f8f59e73ed32bcb8648e69807bdf67927c55ac0e38c6dab5a7cf3cfc0e0ed5"
       },
       "start": 224,
       "size": 684
@@ -56411,8 +56450,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "b183508ac455b8110283608c9a7cc216c6742cde905dd4ceec1d1a23b93160e9",
-        "ff6-inspector": "e9b10e74e1ee6b52526f358da0c00b3fd5b4ac53b58057c064784240ce7bc4e0"
+        "ff6-game": "b8393983b25c25964001135c8211741badc50d2f4871e4a6434c71e3404eb50d",
+        "ff6-inspector": "f7d94c103c8c1d4c1f7a8a489c5aecdd7726a3443b75385bdbcd7c04a3b01158"
       },
       "start": 3364,
       "size": 4952
@@ -56682,8 +56721,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "28b994f4c49359d822d7bda773676cc755544fffcec7ebd95edd4dcb11f99ee7",
-        "ff6-inspector": "cc17b0854cf0ea860ad72727831a5d2ed1e8f1364568e745871e0677d45b69af"
+        "ff6-game": "b6e816f9c6913ce89d2e85ebe70f35ccc8037189abc4f8bab3d1f7a99609cf21",
+        "ff6-inspector": "635374d248927716cca47cc0e8665297703f7cfe40d8d048a06f279131b8652e"
       },
       "start": 1564,
       "size": 660
@@ -56693,8 +56732,8 @@
       "start": 420,
       "size": 2768,
       "sha256": {
-        "ff6-game": "7cc53526ce3c532226a039cee590d7148c71d0bc51569aff8aea0ec02802f7d0",
-        "ff6-inspector": "0258097c6a615bbff6fa769169bb85f5a7b2663a0335d6e1d2757f5cf5b0df26"
+        "ff6-game": "4eb715b5f6785066fa129eff397d7db761da620af9c10040b9c50f269a54b0ee",
+        "ff6-inspector": "d85306d7077334a0f419e87d56aa37a7a42da264ca7b829cc6cea41db37c3957"
       },
       "fields": [
         {
@@ -58178,8 +58217,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "a3915d837c2437a5ea095f4c4b5eab421aecfccf9c293091518044242015ae6a",
-        "ff6-inspector": "1987f946482a94cf19c420cccaecf400357ec3a3ffd9176f8e6cb066365cf722"
+        "ff6-game": "04160824ca12f21906b1b2a5adcca096b36ccf9c6a3f9aa57d1cfd1ab686ac7c",
+        "ff6-inspector": "59d4bafb3e2e7730bf0b0e8e33b7cec1d076616a3246bde3a99ac684a7fad060"
       },
       "start": 40,
       "size": 224
@@ -58261,8 +58300,8 @@
           56
         ],
         "sha256": {
-          "ff6-game": "fd0b4dba67610282463cc34e85d1cbc22681db998637164d224742a270b2feda",
-          "ff6-inspector": "d285b61ccc4fe8b0dda55727e2ce2a1fda825d5e3f33f5f97a20aae5d2e9f99b"
+          "ff6-game": "5938e6b905b269ab75be8f33fd8fe16c3d9e2db0fd7aadccee3aba326201c481",
+          "ff6-inspector": "c98e04015f12cdba795289b378e74342609ad9dcad900dc5092f95d93c4fc934"
         }
       },
       "start": 4,
@@ -58295,8 +58334,8 @@
           72
         ],
         "sha256": {
-          "ff6-game": "a30387e9355ef5c3ad445c6a94c1568ae64cf00ad0c4a61cf8622c6a4c29ef46",
-          "ff6-inspector": "75532254c889694d9e36acc1ac9e696f9fe774f4276e38ccaebc75c42be435aa"
+          "ff6-game": "21ec47a7d03686af03eb4c005c957bebb50f2d083686753d4e54c8e22195f271",
+          "ff6-inspector": "4cd3970bfe9c360253982a3bb7bb5147bb80e6b0387232a506bb5961e755fe78"
         }
       },
       "start": 0,
@@ -58409,8 +58448,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "ee414c27b72794ae0b1c4641fa49a7b89198758c54a5be7fbca3bbc38d243f6b",
-        "ff6-inspector": "964746448823648055471aa1f7b4481408c85e3260daf86baf6ea07d872b8b03"
+        "ff6-game": "fa7aebf0600dddc659fa69bfaa0776699890720c2a0e32523b20f11165cc8325",
+        "ff6-inspector": "8740d6df573039c88fa7681d54f47926d059a031e9759f1c997653489430918a"
       },
       "start": 4,
       "size": 564
@@ -58589,7 +58628,7 @@
       "symbol": "__ZN3ff619BattleScriptedEvent14advance_scriptERNS_16BattleActorSceneERNS_21BattleActorSceneRulesERKNS_11BattlePartyEt",
       "fields": [
         {
-          "offset": 836,
+          "offset": 804,
           "material": "battle_dialogue_scroll_step",
           "first": 0,
           "count": 1,
@@ -58602,46 +58641,7 @@
           "projection": "sum"
         },
         {
-          "offset": 3744,
-          "material": "battle_animation_capture_origin",
-          "first": 0,
-          "count": 1,
-          "multiplier": 1,
-          "addend": 0,
-          "divisor_shift": 0,
-          "destination_shift": 10,
-          "width": 12,
-          "source_stride": 1,
-          "projection": "sum"
-        },
-        {
-          "offset": 3764,
-          "material": "battle_animation_capture_origin",
-          "first": 0,
-          "count": 1,
-          "multiplier": 1,
-          "addend": -1,
-          "divisor_shift": 0,
-          "destination_shift": 5,
-          "width": 16,
-          "source_stride": 1,
-          "projection": "sum"
-        },
-        {
-          "offset": 3768,
-          "material": "battle_animation_magitek_origin",
-          "first": 0,
-          "count": 1,
-          "multiplier": 1,
-          "addend": -1,
-          "divisor_shift": 0,
-          "destination_shift": 5,
-          "width": 16,
-          "source_stride": 1,
-          "projection": "sum"
-        },
-        {
-          "offset": 4500,
+          "offset": 4832,
           "material": "battle_dialogue_fixed_wait",
           "first": 0,
           "count": 1,
@@ -58654,7 +58654,7 @@
           "projection": "sum"
         },
         {
-          "offset": 4808,
+          "offset": 5112,
           "material": "battle_dialogue_last_line",
           "first": 0,
           "count": 1,
@@ -58667,7 +58667,7 @@
           "projection": "sum"
         },
         {
-          "offset": 4816,
+          "offset": 5120,
           "material": "battle_dialogue_scroll_step",
           "first": 0,
           "count": 1,
@@ -58681,14 +58681,14 @@
         }
       ],
       "sha256": {
-        "ff6-game": "6f6ba5a076a8a5848449a71765ce979452477a949397ee131c46abe1993be160",
-        "ff6-inspector": "c8ae28f9e5126d2c3b4d0f3d826f7654f8b41e7edf91cb5bcc1bf1bddaf27629"
+        "ff6-game": "a22ac25c64027483d2293e3c431a5eebdbd01c9fa8bfe78e69af38bc8fb5e6cf",
+        "ff6-inspector": "8f897b51525a9fcae81841f09733ebcd1097d9824abbf3bc762339db4202f57a"
       },
-      "start": 836,
-      "size": 3984
+      "start": 804,
+      "size": 4320
     },
     {
-      "symbol": "__ZN3ff612_GLOBAL__N_15pointERKNS_19BattleEffectContextEjNS_20BattleEffectGraphicsEhbNSt3__18optionalINS_20BattleAnimationPointEEE",
+      "symbol": "__ZN3ff628battle_effect_actor_positionERKNS_19BattleEffectContextEjNS_20BattleEffectGraphicsEhbNSt3__18optionalINS_20BattleAnimationPointEEE",
       "fields": [
         {
           "offset": 84,
@@ -59845,8 +59845,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "1bd6a6e13d7af16232d1d72b2d5fc2417cc64858470e86fe12c4cec4b589259b",
-        "ff6-inspector": "7c7814689528d268d83fbd468d62fb06377418e32fa8a58f1167e6f7649815ba"
+        "ff6-game": "7621ea91f8fb38f449a88fa1deedbc098a2f3c775c1d645f4d121486ec10415a",
+        "ff6-inspector": "934e751f74a33a820c575d658af031a6bbff9c676db4ee570b1c1af2efa8debe"
       },
       "start": 140,
       "size": 3020
@@ -60480,8 +60480,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "ceb27cfb5962af4649ecc63d435e0c1471501b2b55756f2f7231eac8ac7c419c",
-        "ff6-inspector": "2c1ec3d6044df612a7f6eea01eedd515467c98deec805167bb3b790f8b00a4af"
+        "ff6-game": "19c585ff71b8a5dbc25779ca7deca9ad482ff1535e8fb77e71461d1a2843df69",
+        "ff6-inspector": "d24fa6eb42df14111757c124bdaf9fe826729fdf43e147947a2a852857d33216"
       },
       "start": 216,
       "size": 2668
@@ -60582,8 +60582,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "67aff35dd9751841089af7280fcd57d9dd069a288114e6aaee853831ce73eb8d",
-        "ff6-inspector": "ba948cf54513c55003f8bdc1015c563600dacb099dc947dc7698694f0f75f3b1"
+        "ff6-game": "ba5cbdbd26ce88979f99ca45c88d6cd277305508629f0c0ae0cccfffd9a243e2",
+        "ff6-inspector": "97d6c447da33ef02838959267dfebba3aa1bacad534dca41adfeefe17311d24b"
       },
       "start": 208,
       "size": 2020
@@ -60659,7 +60659,7 @@
       "size": 632,
       "sha256": {
         "ff6-game": "6b89d0ceab0ad814fb8b70a75fc895e5058310b06fa3303f01a5aba867e8f94b",
-        "ff6-inspector": "06205bfef9af9870bf5a6847a5a25d2e20661122882ca03fa3946ac6c63196f1"
+        "ff6-inspector": "4494da9cb82a8f6351671c66c0bb30655e6705fd1cb6c8fcda80f9b7a30b5d7d"
       }
     },
     {
@@ -60671,8 +60671,8 @@
         ],
         "load_width": 8,
         "sha256": {
-          "ff6-game": "8ec18960ffb17028b73f715ab650c383225936b56cdc975228c9a18d3a817685",
-          "ff6-inspector": "a616d6b612ac0638d05b32038b5771673a790d21b4f584e1672b8acabc3b9c11"
+          "ff6-game": "ba0dfe870344520b219a0f0cde3b7e1f50127678f12d33aeb473c4bb2f908937",
+          "ff6-inspector": "ac39e56a5ff09ddeab71fc70c1c2a7ca56465523e4379fbcc715a87a04f2b51a"
         }
       },
       "fields": [
@@ -64919,8 +64919,8 @@
       "start": 720,
       "size": 3184,
       "sha256": {
-        "ff6-game": "4d267956888d90eac667c695dc37a1f50bf1f293872bea6dbfb919362fa36a28",
-        "ff6-inspector": "7cc4d1632095c0e9153c888ed0d7457ddef0723cd74b673e3cb8ba055fe955bf"
+        "ff6-game": "742240aed64304fa96fc747a52cac60a807c716d76ef826e2f6203420e8e5544",
+        "ff6-inspector": "9ecb8aed9f8fa8518180c837212bc011dc358daf7c2a0eccf904c32d13a1c4bb"
       }
     },
     {
@@ -65014,8 +65014,8 @@
         ],
         "load_width": 8,
         "sha256": {
-          "ff6-game": "75edefb7a66cb5aa0ae54142b8bec8ee43ce2e2e49ebaa6eff65d803a3ea175f",
-          "ff6-inspector": "cef85bc00fbd0c937a60d423cb6ee06b2b016d4de78d372e59dc54abf905fe52"
+          "ff6-game": "7ce11eea7fc81ae955b46e616b4b88e70a055d56706c7bd9b670ba202bf5a899",
+          "ff6-inspector": "72b64babb0dc2b88b9ca3c0988cb8640e6ccb2c9437a884892015b932214c4c8"
         }
       },
       "start": 0,
@@ -65477,8 +65477,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "fbf4ab929934f787d51a0721fc07a462ef983a35c2e5d84c8c095c22e1ff6ef4",
-        "ff6-inspector": "c60558f7319ed168b60df05b1495dd443976f27bb1a01d90a1a3d3210141e630"
+        "ff6-game": "6a7e03a40fbaef40a63bffbae526320cc8c7b52f634c040429d69f187f7b9b41",
+        "ff6-inspector": "25760ef46755e931acce5477736e35feeea653b84182391644f3de7cbe7d98f7"
       },
       "start": 532,
       "size": 8216
@@ -65701,8 +65701,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "ebb2b164b94b9020f9b62c08b2723695788a636b0c9930d0d45b74f0a28d2d25",
-        "ff6-inspector": "6a2865c6527f93b698edcd75068018e25922aa258527e0681ed73fe92cb8e87f"
+        "ff6-game": "c7b8c60e6e841927f9f5282ec2a25809b108c5c7fbcdbe0802d924d7893da3a8",
+        "ff6-inspector": "03e8cfea4eafc31573e65ef5f766741513ebb20b29b8d99b12a1d52bdf05374c"
       },
       "start": 44,
       "size": 564
@@ -65912,8 +65912,8 @@
       "start": 416,
       "size": 776,
       "sha256": {
-        "ff6-game": "f03e0cc46d800708e29f640d3098deed785f2bd4bacb8ebd26397c6e551d2f68",
-        "ff6-inspector": "38671c2d1d94b69eb47ebcdb636015b830d1927f8952f999954b19a36f614f90"
+        "ff6-game": "e3a70605c8c7238a92148f81aef5511e972ad0a1504c9990fa71ff1bcdcba138",
+        "ff6-inspector": "0e3d6c4331f14bf957145f9c1ccf1133e11c56ec6b76fe4d870d66d0b924afc0"
       },
       "fields": [
         {
@@ -66066,8 +66066,8 @@
       "start": 144,
       "size": 3708,
       "sha256": {
-        "ff6-game": "cd1177f301f56387e93d032cf89b59c22abf6f38a74a60a6450f98913969101b",
-        "ff6-inspector": "568ab49e52c4213c4192d85d72a0ab308ea2dba6fdcb713da5a5cb303be20e6b"
+        "ff6-game": "3be01f7c2517c301a7d222010ed75439a12f81c62c19d5cca7c1ea793a0cd3cc",
+        "ff6-inspector": "ff1e833de13c3ba5b73f4d9624d2a47cc3f2d340dd54580b99a2f4014e229b08"
       },
       "fields": [
         {
@@ -66229,8 +66229,8 @@
           1356
         ],
         "sha256": {
-          "ff6-game": "2f6e5ee5a4dee7d2f85eb3c0c7ac9c784598f13f902ca7d963e25feaf8f8f003",
-          "ff6-inspector": "b020e72f2a32d627b80152711992ca7dc24bea418c159f8baea51408b127964d"
+          "ff6-game": "8ce7aa8d8bd65ba25d40b8f3596e60da3f6c6c4dfa9be03225ba63455c3ba37d",
+          "ff6-inspector": "a9c7c95e2555b45ce50f71c526250f45c645163fda4c281a7b4b7b05a8139f3b"
         }
       }
     },
@@ -66288,27 +66288,14 @@
           "width": 16,
           "source_stride": 1,
           "projection": "packed_bytes"
-        },
-        {
-          "offset": 736,
-          "material": "world_airship_initial_frame",
-          "first": 0,
-          "count": 1,
-          "multiplier": 1,
-          "addend": 0,
-          "divisor_shift": 0,
-          "destination_shift": 5,
-          "width": 16,
-          "source_stride": 1,
-          "projection": "sum"
         }
       ],
       "sha256": {
-        "ff6-game": "3544443de2737152eefe5286a6fae0b709d2a510eec9e8615ab5f90a57eabdca",
-        "ff6-inspector": "3356a607e80f58f2e224d34cdc00e27d6a1482ace41dca5760e3c1cf46a85d2c"
+        "ff6-game": "b381195469bd075ea5f8af4cec7546f3e06beccd62cc81621c9b4a09cfb2de98",
+        "ff6-inspector": "5ec4c32a37841ba38ee7f5bf447f4eed6d524d8f92efaca9990bfba14486d93d"
       },
       "start": 288,
-      "size": 452
+      "size": 356
     },
     {
       "symbol": "__ZN3ff621begin_airship_landingERNS_10WorldStateE",
@@ -66367,8 +66354,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "288295bd36ed7a86a712f54b454a95280d5d184f959db28baa7dad8bbeb59ab7",
-        "ff6-inspector": "535d95256b7f09c6cb63f7e2566ac7505ac081ff7591386674aa9cff96dcdc18"
+        "ff6-game": "8e0dc58e317d1aa67b33e468bbde375d60de44e591ba222948db0b99eae11d5e",
+        "ff6-inspector": "cc37986d0e6c1c020003339e4875cbb44c8d386d3f45cf30620ae062880712a5"
       },
       "start": 64,
       "size": 52
@@ -66403,8 +66390,8 @@
         ],
         "load_width": 8,
         "sha256": {
-          "ff6-game": "6d582ccda0518807192c19105f5924d50b0326a13275c82f6f27d12bfafae917",
-          "ff6-inspector": "6b59a6ae17e5ce89e2172ee67a22e1528834c17c5cb005c7d3948affba534725"
+          "ff6-game": "d8c3ef2893f507bd52e632f488e037575154dd8f8ba424cdf32bb12993f6c136",
+          "ff6-inspector": "a7dcedf9eb56cd5daec6de3164cb3d1ae0c0dac5ef85230887292e6d981ac663"
         }
       }
     },
@@ -66486,8 +66473,8 @@
         ],
         "load_width": 8,
         "sha256": {
-          "ff6-game": "14b8a78ae24ae1d6c78356096166dd4e59089d82485ce1f3901561039274a694",
-          "ff6-inspector": "6064e3e7a81c72f431a69aadcd0ac0a77cb287e6cd5f8f10d4cd1b3e0c62fc26"
+          "ff6-game": "037564d42edf26cc644c6829cad1bc400adb0a07342dc02c2dbc37dc8d96cacc",
+          "ff6-inspector": "3153dde7c1d7455de887e95a0ab041005edcd3993044adb9077d62ac4b65611a"
         }
       }
     },
@@ -66648,8 +66635,8 @@
     {
       "symbol": "__ZZN3ff619compose_world_sceneERKNS_11WorldAssetsERKNS_10WorldStateEhhhtRKNS_17WorldPresentationEENK3$_4clEjii",
       "sha256": {
-        "ff6-game": "219020482a49ed522d0a7c12597e3dd4d7e7b028189c0d1870b4eebb35468468",
-        "ff6-inspector": "a09a38f83caed8b97463d66c57133194397ee705df2b73fc6c58b78cb4629ba6"
+        "ff6-game": "d46b7b88c0a4594be51717efc9d4b90d3985e5e8726fcbca459ec1421865b05e",
+        "ff6-inspector": "f4f01e3c783a5fe1873c194827b27f4045c7c5730afeaa489f5a7a5107cfc536"
       },
       "start": 240,
       "size": 356,
@@ -68230,8 +68217,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "316eebb8583e3598082b1e56cd48335682f116eb606fd5bb33c2cf634efd2308",
-        "ff6-inspector": "b283008ccdb5dcedb4a246fb31e4c13c50f6ef36a8e5fb451fcabd0a08b9e9b4"
+        "ff6-game": "1e778b79bcfdb7c13e1fa4837c7477d545eb452215b5c0825833b82745bebb80",
+        "ff6-inspector": "7a340d791c8ba70318c0d4cf4218636ee9fa29c60f84ea3e020fb8fdead7ce3b"
       },
       "start": 1568,
       "size": 18992
@@ -68317,8 +68304,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "132658397ff713655ffd434a5a63690adfbb5aac5254973e5dbb1af8de4cde58",
-        "ff6-inspector": "d7c7fe619ac0029f28c72b0dd6a5e542e32af92c83c7c0d4e08840d4c442235b"
+        "ff6-game": "b3ab9474fb55b312f135d6c2334f22a6c771dcfbcc9dc1cf4ecd7a4f13dd2e6e",
+        "ff6-inspector": "b9a5747fefcd40e6577cce625dc7083e8041024fc19878398a4efd0af8fb8ffa"
       },
       "start": 1184,
       "size": 172
@@ -68393,8 +68380,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "0472f36b785737ec5b367f5b4c3e13c7420d3433513cfb7e078b8f73aac960af",
-        "ff6-inspector": "8431ebe050b1619ce7ec7c5215ed0797b6d0ff561726b3dab4a616fed280d264"
+        "ff6-game": "b66d035c6d91e19c0be79daf6178dd294a3a96e5822d216e6c21a6ec3c9320e5",
+        "ff6-inspector": "59322a96b77e8c5f58e0de461e24f434f9e6269e5314be9fe185ea6e9a0a21e9"
       },
       "start": 116,
       "size": 760
@@ -68408,8 +68395,8 @@
         ],
         "load_width": 8,
         "sha256": {
-          "ff6-game": "0cfd92265e99bb6c631932328b61d480a0c219f40dcd8504bf92d613294353c9",
-          "ff6-inspector": "1f2be78c5882e90fa6028682db30c1d65eab9d56f1030931fa60c22c7fd6fef6"
+          "ff6-game": "d15ff423ab3f518ce957f451416e242acdd1954f4ace9037b64234c4f342e662",
+          "ff6-inspector": "c06a2d8f2e221ac90b0d327e5a8193cf671dd85498ca0f7fbbcf194f3cdfcad1"
         }
       },
       "fields": [
@@ -68443,8 +68430,8 @@
         ],
         "load_width": 8,
         "sha256": {
-          "ff6-game": "93425699e1fc42c325f978b9076b5db0db8fe468ed32ee18cfa786fb7f1d6a18",
-          "ff6-inspector": "0fe0063c04e2115ed82f76cf868f4386db4c0c6f248d814e402c74f2e24350df"
+          "ff6-game": "4f564b04da6d492a045b2d672498fcc26999cf609cf8006fa93190a053e3dc8d",
+          "ff6-inspector": "0ba1f375a7e617cd488262beb97f3a458d0f7d35779c7a22a5a2edc69d7d0492"
         }
       },
       "fields": [
@@ -68478,8 +68465,8 @@
         ],
         "load_width": 8,
         "sha256": {
-          "ff6-game": "abba5f9bb9e6fd7c30d147bf456de5755db438380d5653a02713e36e847ec92c",
-          "ff6-inspector": "fb90ba4374387d2613ff899c8c52f952045aa82bee1d6b2476b890b016b6d280"
+          "ff6-game": "e68c3ca519c57bcf120c9685ebb812583b94c04e8ae09582f180c03a64c570f5",
+          "ff6-inspector": "2cc1891db149d112ddc51e4a53cd8100f4661f29e6d022cd53a3040b2789ff5d"
         }
       },
       "fields": [
@@ -69036,8 +69023,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "92aedf09e2a2e40567ce2d390a319a393d2182124d22f4aa8531c265e25567a9",
-        "ff6-inspector": "be6a1f2bbdf40a0f306f6ecba0e43c694f6e727fe8c548e0a8971795b58b778a"
+        "ff6-game": "68b64f759a5379c479deb2eb531b94df97ce8bb7f07ed1442bc525fc85c35e9f",
+        "ff6-inspector": "23d243486e2bc7eeac5f9d24dece3e1ee6780caa46d7ffdc690b2c0a35973c77"
       },
       "start": 492,
       "size": 11736
@@ -69255,8 +69242,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "9a5fcfe3ffac503a1d20411e0bac4ae92d8653fdfb55e1a2f45580ab67a7e312",
-        "ff6-inspector": "8006a98de195a8bb7a3659af92cc25b27966f71b09371a362ba47d4bfef477ef"
+        "ff6-game": "72f9dcb7ebc4c9715b1883c8e1382a0d766a64cc0f8e4518d54dabd8604e24ae",
+        "ff6-inspector": "041b71ffac186e0474c2121e72f268c742042f6866a60d94e38ae22bf20977b6"
       },
       "start": 52,
       "size": 4320
@@ -69967,8 +69954,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "938fb7d59b688426eb2df8a9a749cc9324357e5dd07b31acd9a92400a881d6fd",
-        "ff6-inspector": "97dd0db973b68c5fa5371d9cb2565dc055e97b8ac825cb8f91c66ee5da775e52"
+        "ff6-game": "7d79604b2264aec9392faac4034e3e5378b373f287b4836e1afd2723f2139dab",
+        "ff6-inspector": "53977323915f1f25d286f65474acb0f5da18f51c7c2b0a669a8f4ac138e40e66"
       },
       "start": 124,
       "size": 1072
@@ -70171,8 +70158,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "644b737b2b70708c0d22a7e5a3ca9ead648780c2cf133ed57944680c14df8949",
-        "ff6-inspector": "bc68b054ad777116d230cf813a0935e71c44b2e6f14ef09a5d45c86e34c90dc5"
+        "ff6-game": "9ab120d3d9d3ebd94ad580777c19d0ac6a77c59aef0a22a86326a89efcb8222e",
+        "ff6-inspector": "1a0f4824b1a9598d93dc802dc43342a38deb567ac40507ac9d1eda5b98527a89"
       },
       "start": 20,
       "size": 552
@@ -70206,8 +70193,8 @@
           16
         ],
         "sha256": {
-          "ff6-game": "bf1940be8941f70f087221ffb99b45ea106fd08e27d35fed756cb99bd0d84227",
-          "ff6-inspector": "465dc7b5d0a01556b21cd159b37b85db0f9c35d3b3f8e27b3117b51acc8d9200"
+          "ff6-game": "8844fad948fbfe4c4c31aa043fdfd6b744fdc2d98594c101009dd15cb164d7eb",
+          "ff6-inspector": "5bd25df4c7edfb5dbf40c49ad6fabc5fce039087bb7fec33660181fa36cac721"
         }
       }
     },
@@ -70283,8 +70270,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "695a403923a683a9bf52d615985a4bca2be225dff4bb97ff2f4e17576a6f7017",
-        "ff6-inspector": "78bd3a4624d4308fc76f1b63ff7ef3c42e7522f2611abe8dde18169b69f66436"
+        "ff6-game": "2d5884051377856d93889ec59bb5181b4f3788d7dbfd46721fb1730ad53ac0a8",
+        "ff6-inspector": "03c7fbf6387482126ea9f28a7df8293602adc6463bec04a6772babf2d3909524"
       }
     },
     {
@@ -70596,8 +70583,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "ce574b77b7a389cbcc8f6920dd0e20025275ba8768792568e476eac108bde0b1",
-        "ff6-inspector": "72ff0ab642c1dbf1b42e74dc117b011c48f6911d9fbf6b36137015408e26f492"
+        "ff6-game": "f615ee741af30c2033d99d5d25c9bdb81875a44b2aaa3ac86a161b15e7f620d6",
+        "ff6-inspector": "68ac32b42c0c500d56aedd59ca96f36e5f5166c0cf9fe5dbca36e51d10741c9d"
       }
     },
     {
@@ -70698,8 +70685,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "82c57d74ccdedfcb6e82b26f889720b5c61f2eba1d3f658cfe30576ad89158e3",
-        "ff6-inspector": "a4c37155298d3ac1dc12930ec24abafdb1b39da069a09569cd95ef746e59bb2e"
+        "ff6-game": "213d9ca07d78ff8054c7dfe083ed817652b00e2308f3ddb24a077807e53a5e2d",
+        "ff6-inspector": "1689b62b49f0c19d14254662008389ab7b45fdf9e59ca844b46e1de0a4e489c0"
       }
     },
     {
@@ -70707,8 +70694,8 @@
       "start": 104,
       "size": 2700,
       "sha256": {
-        "ff6-game": "a3a4d40a43f5706cf1e135d8b29f7763c155668336d351f9411a85a125362af3",
-        "ff6-inspector": "a1acc9ed575554021510de71ee424c9b0c3427bb8b79568931543353b777db4d"
+        "ff6-game": "9253ee90f75b8eb38b22eab34a7dad1795fe1a334551ea7276edc17c6bd87de1",
+        "ff6-inspector": "6edd1e3877f10fa7748760ceeec6068e2f742b8c718218cf39b8ed678b8d8652"
       },
       "fields": [
         {
@@ -70961,8 +70948,8 @@
       "start": 692,
       "size": 1628,
       "sha256": {
-        "ff6-game": "d1ff8bb4cfe45828358b6d99421d6328dc14111674fba9b2a4628515b67d27bb",
-        "ff6-inspector": "7611011ae2d0d12c34da6e2d7d6b759d0ded768d00df49a55c56fe21ad1d06c1"
+        "ff6-game": "2b8a1a5ad46ea1f8a6b3ee5479b0281617952c87758af070d6c5d48cb63129b1",
+        "ff6-inspector": "f44ee2b5f7c8600318bb45f3524c7a7f08349e09626dd022e69a65a31cf61fc6"
       },
       "fields": [
         {
@@ -70996,8 +70983,8 @@
     {
       "symbol": "__ZN3ff69FieldMenu10item_sceneEv",
       "sha256": {
-        "ff6-game": "761ef6dc50741d99c57c8f485bd09c358ccb98ce1edf4ef518a68782c3b4a7f3",
-        "ff6-inspector": "01af093da3a20b4d559e9b3f08997376c5814a7c29dc958f6a21cf75d0465ef1"
+        "ff6-game": "cccb6216991cdeca023bfa70c451760c982910b905b1ec9b652e1609a1f047e5",
+        "ff6-inspector": "594be5527a5811719bf50bd528d52b29e4f9156177fe7823882202b22a1afa1f"
       },
       "fields": [
         {
@@ -72607,7 +72594,7 @@
       "symbol": "__ZN3ff69FieldMenu10enter_pageEv",
       "sha256": {
         "ff6-game": "af00431c41888520d394ac2a9fab299cedeaa04b8a63b31710f9e3ec45719e20",
-        "ff6-inspector": "317dd9549c46cfcc195d58fe3eb53f38fdd9f00f841bbeda4eeb0f33d109dc56"
+        "ff6-inspector": "1efbacd6d35246b4bf66fd51a66964d752ce0779e39e71e7da268eacd0e7023d"
       },
       "fields": [
         {
@@ -72645,8 +72632,8 @@
       "start": 48,
       "size": 1284,
       "sha256": {
-        "ff6-game": "ddb9810307277d3b9d66882fd4e7195fa27cbb4e1873eeb656085d268be28940",
-        "ff6-inspector": "52704ed86675d9eeaed404487bf9fd1e52673cea7b3bd0bbc3d4d33a40a17571"
+        "ff6-game": "ebb09c278cc47187f88d5396b4927ac683787577d07424391a572085e2a9031c",
+        "ff6-inspector": "81753a5f16cb1108e1bbbf50f3fa76400b5605b36beb6611ab77f3b7df8bd980"
       },
       "fields": [
         {
@@ -73785,8 +73772,8 @@
       "start": 548,
       "size": 428,
       "sha256": {
-        "ff6-game": "12fbef6d3f14dec95c30aaf9255adff9467c23bf266b819fd5fc5dcd8019ab7d",
-        "ff6-inspector": "1b5ec5d7e175f45d1a427034b3ce3029fa6601ad04325146677044b61b1f034b"
+        "ff6-game": "0a9bf5d640ca2955d2d0659eae1f9a65c56d9365128b9d4d2947c7f8fdb67b68",
+        "ff6-inspector": "93a51914feb54bede0c3e16958ecbb844ae3e82b6bd3b119f9cb15e76ade836a"
       },
       "fields": [
         {
@@ -74795,8 +74782,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "826d4aba33e8b7a2415282038aa9902b9f697e7a12cf9ce235c02c15047cbccb",
-        "ff6-inspector": "bf5d40053452fe166d49c19fb7c29e87b22e2e62c8722199f6fba63332a2d243"
+        "ff6-game": "386e0226857209d59c65d0e516269ba8a29c0a0b8f9a4935ac7e7ce39bdc8239",
+        "ff6-inspector": "5ad1bea96355ede3d6a11d501ddc296850d0b8ccf0cdc6ed2aaa30ffe0c3da5e"
       },
       "start": 728,
       "size": 636
@@ -74845,8 +74832,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "88b17c4005f6b9335a58fb07f04df7baabe633be3bc44b7d3be5f75168386deb",
-        "ff6-inspector": "b9e39ddc6180f0d61b435f2bc4194c205bd9fe639d10520dcb9a987e7410774d"
+        "ff6-game": "f652dcd35c0a04746335327f8c4bd118de77ce99b16f0d3e5bad03ec44f73bc8",
+        "ff6-inspector": "49af8cc4c61cfae7d00c680209ad60642eedb950706473814f660ac906543834"
       },
       "start": 508,
       "size": 100
@@ -74908,8 +74895,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "088798e6181fc6490027feb21c50fb33ef9d82df7d492ac452c79e8b1cdcd886",
-        "ff6-inspector": "e20ba9f8553cc52ef83e81db8943a2894b33b3befdc5fd87eb2645b20155fc88"
+        "ff6-game": "e84866aa0491fe554db2c3f088b4d11b7adff6578e530fda9a7ff9e15e157db7",
+        "ff6-inspector": "9ee70a05857aa90642c4b6b30ce2ab9c5ec0dd180f082ada76dc0beb7560c5bb"
       },
       "start": 768,
       "size": 228
@@ -74928,8 +74915,8 @@
           712
         ],
         "sha256": {
-          "ff6-game": "d75940a363eed353e3c4a9090b2124de4aaa3e5eb0d4646f2473196db2c61f73",
-          "ff6-inspector": "96f0816351cdcc66f7999bbd7b035b9beb33f18480286a16e5791c72de457085"
+          "ff6-game": "d205a80836480dcd6838e7e50491f9373d1db0b4742d71cbedf046f4250aaddd",
+          "ff6-inspector": "0d87ed5808010cc71f189b941f9248730a6b7434962dbccf4efbd68c5cb6f6fd"
         }
       },
       "fields": [
@@ -74962,8 +74949,8 @@
           1320
         ],
         "sha256": {
-          "ff6-game": "30530c2ad6e88ef5f5f2993ba20aa017e84cc9b7686de1012783d0d307933665",
-          "ff6-inspector": "c7746faf087473a9602cbdf9acad631c4dd996f5c71aa856ee8af80ee0b58369"
+          "ff6-game": "a447a2c950d8beba2424837af3704c6bfcff8c795ba598254588b7f97ce53db9",
+          "ff6-inspector": "0637a0ba1bb5a7a862b929a9eafee6b11adfcff6a1213c22a300d79fb6e6e25f"
         }
       },
       "fields": [
@@ -74996,8 +74983,8 @@
           1344
         ],
         "sha256": {
-          "ff6-game": "770ad478c31bc51b1e596dec27142f82805739364db1292dfedd3489bfb214a8",
-          "ff6-inspector": "d944cb439a74a61cde0780e9b9206fb1ace01423b5cf6e483966dd73987c54d1"
+          "ff6-game": "6a1948cf04f37529156d023db7ab89ced0811d8bade7ceaf6a809f2338f15a87",
+          "ff6-inspector": "c9385dd46fe7575128c0366dfc0035ff8bb37141f268e09c5e9ad990ad900ac7"
         }
       },
       "fields": [
@@ -75452,8 +75439,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "c0a7866a2c04360f67ec51ef7a20fa17bb18c5053d0145d9fb626b5b11675eb0",
-        "ff6-inspector": "af30e95fe334635e4755ba6fb99cc8787a55c93eb75a0a1c993de07cbab5c0b6"
+        "ff6-game": "0cb1928367309b2a4727ab34f29da673c617e79c323f5403981f917f7180fc96",
+        "ff6-inspector": "9a5e30f4773ded9069324b11f0872fffcb54fd5348332c78beb035bdd87cdbe9"
       }
     },
     {
@@ -75824,8 +75811,8 @@
       "start": 636,
       "size": 656,
       "sha256": {
-        "ff6-game": "3768df7531eca983f7aca5b08d3738ec89f9443c292cfd5cc063d12c6495fb31",
-        "ff6-inspector": "e4bce4f0a5cbe353b2ae44169f175622e3f560b41b27f5dbefe3e5b61e650ef3"
+        "ff6-game": "20245b309e89f0943a08890c43467bf5ba6dbbc5342928562b197d474a1219ec",
+        "ff6-inspector": "b8c2b70147c4974167a09ba948d3d6b194804744221afccea1b508c78d07d18a"
       },
       "fields": [
         {
@@ -76147,8 +76134,8 @@
       "start": 500,
       "size": 112,
       "sha256": {
-        "ff6-game": "7daa36f785ba02334385eb8dd30b30134d2de4eced2df80b7c3ea5f518e9af30",
-        "ff6-inspector": "1fb7198574ab1f710e39b9bfe91785d7076c8e0f58bb0e733e9bb4d611f094d2"
+        "ff6-game": "4dec47a24a187ad59042cac225a53f20275927ba51f0f474058097eb91cc299a",
+        "ff6-inspector": "ca358d8a043ddff8e2425113aff79ef0d166b8595c2737ace227a435d505a61a"
       },
       "fields": [
         {
@@ -76206,8 +76193,8 @@
           2852
         ],
         "sha256": {
-          "ff6-game": "3552dbe3342476ba5ecbc9ecf2b6ab5f94310f94d9b783c0144ed61696d5d4bd",
-          "ff6-inspector": "dc4813dd928228611ed8be2c98d01e3148900a4fb62fc4c1f3d8b2e813399678"
+          "ff6-game": "9f6779b89059ac8b70db038b7a19a47267636b8d1611e9c8ef928f9a35dcb5e2",
+          "ff6-inspector": "7ba2ab7eb0dbb8204bd26d071640d86bac7feef65311ab3ad13d24a695897dcd"
         }
       },
       "fields": [
@@ -76333,8 +76320,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "709bfc4a2791d949bead8f9b889f80cf48da5d4886ee0bb0661e2c801fa45540",
-        "ff6-inspector": "bf3df88591b8980d4114549a17b5d06ee56eaa4d5f11d8321717184bb579ebbd"
+        "ff6-game": "9b836f66e9c7837212bfadd847498befe9344595c395a2d04f5d4c0bc0e12689",
+        "ff6-inspector": "36bbc9e2ad71c8ba0c3de7236055f8c98cacc8c917a954b80294881b9e246d47"
       },
       "start": 916,
       "size": 788
@@ -76353,8 +76340,8 @@
           2084
         ],
         "sha256": {
-          "ff6-game": "34dbc89ea82b48a4c5056c89631a4713e3f245e9f34f6544d298489f02e0c6a9",
-          "ff6-inspector": "243e02c3dbefd72cb2004fcdde3945a8994f71b53daaa594256a5216ea9c20c8"
+          "ff6-game": "d327905d76bfa3538efc9d6f0036c11ca60b0082d76f3b561dcad2f8444dd5c7",
+          "ff6-inspector": "61acd7d77a4cb8d15f10c584df472d18e9e1922e551ee7b1ab936cbe9ccb1d91"
         }
       },
       "fields": [
@@ -76387,8 +76374,8 @@
           2104
         ],
         "sha256": {
-          "ff6-game": "0707e172e7e230e27a9078a2ebfca8248fab8191e08752988e54c8a54a13ff8f",
-          "ff6-inspector": "98eb3eefe19bb05b1e7eed42401744a4f7a3c602deedd46b37f4f6679903a652"
+          "ff6-game": "bcad2d6e583f95cd62ebc144ebe761c46c6ebac23c8c2c6a96674a7eec5d6c0f",
+          "ff6-inspector": "5ab55e229b2442202531e1a0cd743550a710fc188a97f84d61c1cfec4f038b39"
         }
       },
       "fields": [
@@ -76525,8 +76512,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "677dcff26140c9afc0c61ae5f2623aa235a4142b88efd9c1d7adee55e38cf974",
-        "ff6-inspector": "b0541c328bf4e5b603b648acb8d47484d8b3b1d585c928664c7cbe4240ca2dc2"
+        "ff6-game": "058f27d13b9ae5c03c5351c412acaf611af311b135996153fce4a0b89b3bdc89",
+        "ff6-inspector": "beda508cea3a93eb98ad1699a29b0717bc7e340f4aec20297db06ae49755cd47"
       },
       "start": 152,
       "size": 632
@@ -76754,8 +76741,8 @@
       "start": 1996,
       "size": 6692,
       "sha256": {
-        "ff6-game": "bf4910d81f7495b13291a1ab14a34d67270c3a4836b6c9b5bed99dde3f2c4fd8",
-        "ff6-inspector": "ee96362b051c590b9aa0ae85254c0143c524ac55ad22ae4de4cfe9b1379ea7ba"
+        "ff6-game": "3053c27fcc773d429797f5713250432eacb8f4182694268533d904931a6622ef",
+        "ff6-inspector": "cea4178cc9672019a970e40e7c81b77759bccdd38b1a81d5503622ea75a02568"
       },
       "fields": [
         {
@@ -76959,8 +76946,8 @@
         ],
         "load_width": 16,
         "sha256": {
-          "ff6-game": "38a7f49dc4d19fdd57f5b10ce163088c8fa7bfc4e822b3782d8e293114242d0d",
-          "ff6-inspector": "59f71b8461593f752c9b69ef340fadf00c38aa9e9609c17b10b6aa464832f1ee"
+          "ff6-game": "421c6cb119c6dd49dd07c93fd316e71f85dd9b4e8d0655dbf757ce7cc0ccee40",
+          "ff6-inspector": "1b492e6e72a180a638a2823d7b25d8da8ddea9c4eb3a64a3c098a7a99b9c3a6a"
         }
       }
     },
@@ -76969,8 +76956,8 @@
       "start": 888,
       "size": 4548,
       "sha256": {
-        "ff6-game": "dd5b5a14de4786bc417bc50bff3e2513a68a55c649e9d91caee572d00bf889c7",
-        "ff6-inspector": "4da54da71e561a14f7c80d9313a950cfeb9c3d59f0c9bb0d99741a5dff4e5f75"
+        "ff6-game": "597997900df2ea5ab42944cb9715033c8ad93ec072ae99e87d2bed915115e2ba",
+        "ff6-inspector": "e63627de3d1965a2679d5bc8adde92957d4673f6fb52d7d1311324f0f56d0cd0"
       },
       "fields": [
         {
@@ -77167,7 +77154,7 @@
         }
       ],
       "sha256": {
-        "ff6-inspector": "3472b81b72ed5830cc434beac779b2474b4378f6c45c7d04efd243a4b3c9680f"
+        "ff6-inspector": "08ed39d6aa9e241a7d1940f9c410ac62c6b56b934a35370bb445ebce11ef7ca6"
       },
       "binary": "ff6-inspector",
       "start": 5892,
@@ -77203,8 +77190,8 @@
         ],
         "load_width": 8,
         "sha256": {
-          "ff6-game": "7dd77d269a6ce37b3e66375efe9054f52b2dcc7efec5df77aa522a68040701e0",
-          "ff6-inspector": "463c6073b25b2e3adaa26454a3a8fc0162fcb859823fce928e4a44ebe41232ad"
+          "ff6-game": "cd11d43cb8a8cf5a37dfeead5164d9daa1f29f885ee02206619460c5ba755867",
+          "ff6-inspector": "6ffb86a2e6c510db2c56f1b45c6caf1575db622456c7b4317b7ec3b0c7312194"
         }
       }
     },
@@ -77391,8 +77378,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "a054b64b7dbb84f85213e04b28a112f4650282c6b8dfbbfc2050c45d60c8008e",
-        "ff6-inspector": "60f9381a344168e2b4a3dcdb5e7f55dfd3f0ac39ff66c948dc8bdd71a764d4ba"
+        "ff6-game": "63957f5153f4222a60d95ae07ffeeb1f6828d8905d020b69747d296e7b1a383c",
+        "ff6-inspector": "9bf7667af6f96a2f677a867b20866a7f05bb8f3259382dc411f0567c8a953c55"
       }
     },
     {
@@ -77654,8 +77641,8 @@
         }
       ],
       "sha256": {
-        "ff6-game": "6f58740ee6e6434cf8fcd36ee590fbc67036e0e08cc73710cd7186bc751318aa",
-        "ff6-inspector": "e89ca3bc0ebb5052971dc99c30bb90c2e9731bbeda56db15fc3f6138576e532f"
+        "ff6-game": "ccbfb6035751f781707a56273f04e7c71b59afb7443ba9947b575d3ffd586616",
+        "ff6-inspector": "4aaa65da2381d43f9eb038424598ea5c245605c988bdbc8612831d1ea50ffb0c"
       },
       "start": 3296,
       "size": 5212
@@ -78350,8 +78337,8 @@
         "ff6-inspector": "credits_gray_native_inspector"
       },
       "sha256": {
-        "ff6-game": "22f292e534d6691796d832971b503087d8fbdba4d47194a0585f65b4c1800bbe",
-        "ff6-inspector": "7a5d70d9f4fc0bda4922a962b5ba89e8ec25c32564600ca1dd3d8f94e372449f"
+        "ff6-game": "9b508edc0f39fc1d90fd801ec200ae2203f068238a5d73fef26794534fcce6f8",
+        "ff6-inspector": "711a434d5dcd74abb20eb81e340408fa877c5a87e453da61d1941bf8143bf27e"
       },
       "inputs": [
         "credits_gray_lengths",
@@ -79221,8 +79208,8 @@
         "ff6-inspector": "config_color_caption_0_native_inspector"
       },
       "sha256": {
-        "ff6-game": "d89e20c92097fa33b5e19bc4c37c8c97b40253d798a08197d0f89c132b494432",
-        "ff6-inspector": "469ae191ef505b9448d5693915e5ef615847347f05da12d31900f08fdb87d6d2"
+        "ff6-game": "4c462d4b36b5ddfa82dd947de53ffa6a8582113b25e351ea98cefaa7cefc44cf",
+        "ff6-inspector": "8d3c78a7d1a8416447e583f27f32c346d8865edfbc0f04f87287b28b06a11a0f"
       }
     },
     {
@@ -79239,8 +79226,8 @@
         "ff6-inspector": "config_color_caption_1_native_inspector"
       },
       "sha256": {
-        "ff6-game": "d1b9fca0f1a4a092623af2497ef1d285335c315ac3a041a77516e54f4e5f66c4",
-        "ff6-inspector": "79ccb92511662cc191fceca55af6d10305995acdbba2138779d58f97dcf3889f"
+        "ff6-game": "5918e296b1d04e3f5df5d1ce005285055351db97051535dee3b4b644bdce030d",
+        "ff6-inspector": "b8288be4c81cfe09f8bb4aec6c51542cde37612d608ae033aca38daa8a0e53d2"
       }
     },
     {
@@ -79407,8 +79394,8 @@
         "ff6-inspector": "title_initial_rows_native_inspector"
       },
       "sha256": {
-        "ff6-game": "f1d8d88ba2c77e7261b489eea7de5c396feabe453d2a87497a35393418c5e7f9",
-        "ff6-inspector": "50022af7f81d2b4732a0249d124e35ae1263e86261ea1e7452112f9b1932a121"
+        "ff6-game": "d0d816e204f2137a375ad6649b351d884895ed9fe378a05625b815c5b9ef36d6",
+        "ff6-inspector": "b5c736e78a330f2a2d6a42b6b060217582eb9d32d3af07c2f45dcb05efe7e1ac"
       }
     },
     {
@@ -79550,7 +79537,7 @@
       },
       "sha256": {
         "ff6-game": "c091bef987dca7a33aa781b6c84411276174aa8a7bae8b964b368ae5fe50ad11",
-        "ff6-inspector": "75e9a6a76f6fae53062eb5016570dd4337474d3c495eb3a180a473de6d84eb01"
+        "ff6-inspector": "a3d1464aaf546e2ba1a51354e0b851f8a9da4c95466ae4ab7c3420bea3ada84d"
       },
       "inputs": [
         "world_castle_particle_strip"
@@ -79844,7 +79831,7 @@
         "ff6-inspector": "config_cue_publication_6_native_inspector"
       },
       "sha256": {
-        "ff6-game": "dec5a136911b077eae7b9ff017c6836c1b1c320cde315cb3a90e7b696d8f3712",
+        "ff6-game": "24499f02a0bdc8f0bbcac3fcca2c85fe4b339f0d85e4c501e0a71f0de4f47992",
         "ff6-inspector": "3708bad23149564268ff349955a7d13aa0a9ff67c04416e0d3004d46cce2fedc"
       }
     },
@@ -79860,7 +79847,7 @@
         "ff6-inspector": "config_cue_publication_7_native_inspector"
       },
       "sha256": {
-        "ff6-game": "e7d71fe77282ea6e35e615518fd77de402dd0a118fdc3ba03ea938b314b06408",
+        "ff6-game": "af8568b6e6faaacb6f131b40c75c66fce6c0759eab476c5dc1cdbad6869790d3",
         "ff6-inspector": "ab8f05a21c886ad5912acbb6ea597d5a8e1ee5200ba8712075c3a802e1b125e6"
       }
     },
@@ -79876,7 +79863,7 @@
         "ff6-inspector": "config_cue_publication_8_native_inspector"
       },
       "sha256": {
-        "ff6-game": "354718793554dda1da1e3d3ff76eb751bde00cc8a92ece97958e9121311b2db6",
+        "ff6-game": "07edde640af13f25f82c5c01cd91a39dfca91c6b0045f64021c5806e877ebabc",
         "ff6-inspector": "02d6b6b36c917dc7f0f3ee5c424f32fc2bb48b526847d0a3da8772043a2f3cdf"
       }
     },
@@ -79908,7 +79895,7 @@
         "ff6-inspector": "skills_cue_publication_0_native_inspector"
       },
       "sha256": {
-        "ff6-game": "a4e212e8a288dc6db738d05d3cfc2e251174958459669123b809becebca8564b",
+        "ff6-game": "54db9962c8569c4e44c6f36ac9f70366cd3f89a4d378e06305c00261a260a14c",
         "ff6-inspector": "1fe3a86ac19c2c32846a8e034a875b4109f6bbf7c95c41d5a262467c79f430bd"
       }
     },
@@ -79924,7 +79911,7 @@
         "ff6-inspector": "skills_cue_publication_1_native_inspector"
       },
       "sha256": {
-        "ff6-game": "e576efa69fa8f87ad698c58d1de6d0a080f0b80f5701830bb66900f17def973b",
+        "ff6-game": "e6ea225bed9bfc1923ce4f7c12c67401192be73b7a7dbfd689c691a867001202",
         "ff6-inspector": "2fc9cb986efdbf9632a12d74e196a6f6d1953d3ab10d39886682346a766c51a7"
       }
     },
@@ -79940,7 +79927,7 @@
         "ff6-inspector": "skills_cue_publication_2_native_inspector"
       },
       "sha256": {
-        "ff6-game": "54646656b4ad3cc08c0b24af35d87b8d6cf36f154422522a783c377203ee81e4",
+        "ff6-game": "5228100e30f3e73843e1170933c47441f7fd9c5ce71ab5d946bd305c6c34ba5a",
         "ff6-inspector": "1dcdeed02c4792d28d3289a5e116c49885e6ba161f283c798d320f380c362a06"
       }
     },
@@ -79956,7 +79943,7 @@
         "ff6-inspector": "skills_cue_publication_3_native_inspector"
       },
       "sha256": {
-        "ff6-game": "c2bd04370741f2cf4c8bc84c244dfdaaa8f411cce57b32737797c73402705c9e",
+        "ff6-game": "162f93fd99da0363c009f940fc746848ee5167d25e72bce9e87fecde92a6cefe",
         "ff6-inspector": "895df0b8660c7e7a8615628af276682506390720ed0a178ca85f287650abab39"
       }
     },
@@ -79972,7 +79959,7 @@
         "ff6-inspector": "skills_cue_publication_4_native_inspector"
       },
       "sha256": {
-        "ff6-game": "8ec8c8a085dacfb6824bc2c149d22096c21c4abf608e9709bd069857c0a372cc",
+        "ff6-game": "f24dc1264beff64ed6ee5d4d6c72121a92f350abbdd393fd4d208ebf74236fb4",
         "ff6-inspector": "2d9716801dcb09d3f5920fd4860e1836b040539be66f48b2472829b6704c43a1"
       }
     },

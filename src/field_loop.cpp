@@ -459,13 +459,23 @@ void FieldLoop::finish_startup() {
             FieldFadeDirection::brighter};
     auto& field = owned_.state.field;
     auto& actor = field.objects[*field.update_order[0]];
-    owned_.player.local = field_local_tiles(assets_.map, actor.x, actor.y);
-    owned_.actions.player_tile = owned_.player.local.cells[7];
-    initialize_field_player_terrain(actor, owned_.actions.player_terrain, owned_.player.local,
-                                    owned_.travel.saved_level);
-    update_field_overlay(owned_.player.overlay, assets_.player.overlay, assets_.player.layouts,
-                         assets_.map, actor, owned_.actions.player_terrain, owned_.player.local,
-                         overlay_view(owned_.actions.scroll));
+    // Scripted movement can cross the top of a scrolling map and return from
+    // battle there. UpdateLocalTiles (C0/5044) leaves its central row unmasked,
+    // so the original samples unrelated storage beyond BG1's 64 terrain rows.
+    // Retain navigation state while such an actor is script-owned; its authored
+    // position/graphics continue normally. A player-controlled arrival or later
+    // player visit still requires real terrain and refreshes this cache.
+    const bool scripted_outside_terrain = actor.movement.mode != 2 &&
+                                         wrap8(actor.y >> 12U) >= 64;
+    if (!scripted_outside_terrain) {
+        owned_.player.local = field_local_tiles(assets_.map, actor.x, actor.y);
+        owned_.actions.player_tile = owned_.player.local.cells[7];
+        initialize_field_player_terrain(actor, owned_.actions.player_terrain, owned_.player.local,
+                                        owned_.travel.saved_level);
+        update_field_overlay(owned_.player.overlay, assets_.player.overlay, assets_.player.layouts,
+                             assets_.map, actor, owned_.actions.player_terrain, owned_.player.local,
+                             overlay_view(owned_.actions.scroll));
+    }
     owned_.startup.reset();
     if (owned_.map_presentation_pending) {
         if (const auto song = field_map_song(assets_.map.definition.song,

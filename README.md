@@ -7,6 +7,11 @@ SNES emulator. This is an unofficial fan project, not affiliated with Square Eni
 **Version 0.5.3 is a prerelease.** Stability is not established. Bugs, incomplete
 behavior and audiovisual differences remain; keep backups of your saves.
 
+The current source includes additional fixes for Terra's transformation and
+flight, scripted raft battle returns, and enemy Steal/Capture. These fixes are
+available when compiling the Builder from source; the downloadable 0.5.3 Builder
+predates them.
+
 ## Build your game
 
 1. Download **FFVI-Builder-0.5.3-macOS-arm64.zip** from the

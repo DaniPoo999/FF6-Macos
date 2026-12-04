@@ -1,3 +1,5 @@
+#include "rom-materials/physical_monster_steal_chance.macros.inc"
+#include "rom-materials/physical_monster_steal_low_byte.macros.inc"
 #include "ff6/battle_physical.hpp"
 #include "rom-materials/physical_desperation_wait.macros.inc"
 #include "rom-materials/physical_desperation_lottery.macros.inc"
@@ -207,7 +209,7 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
             "Physical attack requires a present participant");
     const bool character = attacker < 4;
     const bool jumping = command.command == 22;
-    const bool capture = character && command.command == 6;
+    const bool capture = command.command == 6;
     auto b = battle;
     auto env = environment;
     const auto nullified_elements = static_cast<std::uint8_t>(env.nullified_elements | b.nullified_elements);
@@ -519,29 +521,46 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
         // zero-power commands. C2/399E preserves the two-slot steal lottery:
         // selecting an empty rare/common slot fails without falling back.
         if ((technique && technique->special == 82) || stealing_weapon) {
-            auto& stock = b.steal_stock[slot].items;
-            unsigned message = 1;
-            if (stock[0] != 255 || stock[1] != 255) {
-                message = 2;
-                const int chance = int{b.stats[attacker].level} + FF6_ROM_VALUE_PHYSICAL_STEAL_LEVEL_BONUS_0 - b.stats[slot].level;
-                // ADC starts with carry set; SBC then consumes its borrow.
-                const bool automatic =
-                    unsigned{b.stats[attacker].level} + FF6_ROM_VALUE_PHYSICAL_STEAL_LEVEL_BONUS_0 + 1U >= 256 || chance >= 128;
-                const unsigned threshold =
-                    chance < 0
-                        ? 0U
-                        : unsigned(chance) * ((b.stats[attacker].relic_effects[1] & 1U) ? 2U : 1U);
-                if (automatic || (chance >= 0 && (unsigned{draw()} * 100U >> 8U) < threshold)) {
-                    const auto item = stock[draw() < FF6_ROM_VALUE_PHYSICAL_STEAL_RARE_CHANCE_0 ? 0 : 1];
-                    if (item != 255) {
-                        queue_battle_item(b.inventory, data.inventory, item);
-                        stock.fill(255);
-                        result.messages.push_back({3, {item}});
-                        message = 3;
+            if (!character) {
+                // C2/3A09: monsters steal gil, not the target's item stock.
+                // XBA keeps the level in the high byte; the low byte comes from the source operand.
+                unsigned message = 2;
+                std::uint32_t taken = 0;
+                if (draw() < FF6_ROM_VALUE_PHYSICAL_MONSTER_STEAL_CHANCE_0) {
+                    const unsigned amount = (unsigned{b.stats[attacker].level} << 8U) | unsigned{FF6_ROM_VALUE_PHYSICAL_MONSTER_STEAL_LOW_BYTE_0};
+                    taken = std::min(b.inventory.gil, amount);
+                    b.inventory.gil -= taken;
+                    auto& reward = b.monster_information[attacker - 4].remaining_gil;
+                    reward = static_cast<std::uint16_t>(
+                        std::min(unsigned{reward} + taken, 65535U));
+                    message = taken ? 63U : 1U;
+                }
+                result.messages.push_back({static_cast<std::uint8_t>(message), {0, taken}});
+            } else {
+                auto& stock = b.steal_stock[slot].items;
+                unsigned message = 1;
+                if (stock[0] != 255 || stock[1] != 255) {
+                    message = 2;
+                    const int chance = int{b.stats[attacker].level} + FF6_ROM_VALUE_PHYSICAL_STEAL_LEVEL_BONUS_0 - b.stats[slot].level;
+                    // ADC starts with carry set; SBC then consumes its borrow.
+                    const bool automatic =
+                        unsigned{b.stats[attacker].level} + FF6_ROM_VALUE_PHYSICAL_STEAL_LEVEL_BONUS_0 + 1U >= 256 || chance >= 128;
+                    const unsigned threshold =
+                        chance < 0
+                            ? 0U
+                            : unsigned(chance) * ((b.stats[attacker].relic_effects[1] & 1U) ? 2U : 1U);
+                    if (automatic || (chance >= 0 && (unsigned{draw()} * 100U >> 8U) < threshold)) {
+                        const auto item = stock[draw() < FF6_ROM_VALUE_PHYSICAL_STEAL_RARE_CHANCE_0 ? 0 : 1];
+                        if (item != 255) {
+                            queue_battle_item(b.inventory, data.inventory, item);
+                            stock.fill(255);
+                            result.messages.push_back({3, {item}});
+                            message = 3;
+                        }
                     }
                 }
+                if (message != 3) result.messages.push_back({static_cast<std::uint8_t>(message), {}});
             }
-            if (message != 3) result.messages.push_back({static_cast<std::uint8_t>(message), {}});
             if (!stealing_weapon) continue;
         }
         if (technique && technique->special == 85) {
@@ -800,7 +819,7 @@ BattlePhysicalResult resolve_battle_monster_physical(BattleState& battle,
     // payload. FightAttack/C2:161B selects weapon properties regardless of
     // that payload; only SPECIAL selects the monster's additional effect.
     // Match the character Fight path instead of treating zero as Fire.
-    if (command.command == 0 && command.attack != 239)
+    if ((command.command == 0 || command.command == 6) && command.attack != 239)
         command.attack = 238;
     return resolve_physical(battle, environment, data, attacker, command);
 }
@@ -844,7 +863,7 @@ BattlePhysicalResult resolve_battle_steal(BattleState& battle,
                                           BattlePhysicalEnvironment& environment,
                                           const BattlePhysicalData& data, std::uint8_t attacker,
                                           BattleQueuedCommand command) {
-    require(attacker < 4 && command.command == 5, "Character Steal requires its command");
+    require(command.command == 5, "Steal requires its command");
     BattleMagicEffect effect;
     effect.flags = 1;
     effect.options = 34;

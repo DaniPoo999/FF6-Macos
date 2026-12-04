@@ -260,6 +260,11 @@ struct BattleEffectContext {
     bool freeze_character_palettes = false, hide_characters = false;
     bool hide_character_indicator = false, menus_disabled = false;
 };
+// Shared by ordinary attacks and standalone battle-event threads. Alignment
+// is the upper three bits of the script header; event geometry is one by one.
+BattleAnimationPoint battle_effect_actor_position(const BattleEffectContext& context,
+    unsigned actor, BattleEffectGraphics graphics, std::uint8_t alignment, bool target,
+    std::optional<BattleAnimationPoint> overlay);
 void apply_battle_effect_actor_state(const BattleEffectContext& context, BattleActorScene& actors,
                                      BattleActorSceneRules& rules);
 void apply_battle_effect_display(const BattleEffectDisplay& context, RasterScene& scene);
