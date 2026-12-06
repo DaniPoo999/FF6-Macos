@@ -13,6 +13,9 @@
 #include "ff6/party_menu.hpp"
 #include "ff6/video.hpp"
 #include "field_session_host.hpp"
+#ifdef __APPLE__
+#include "ff6/pixel_music.hpp"
+#endif
 #include "sdl_input.hpp"
 #include <SDL3/SDL.h>
 #include <charconv>
@@ -519,6 +522,10 @@ int main(int argc, char** argv) {
         }
         const auto pack = ff6::decode_pack(ff6::read_file(input));
         ff6::verify_canonical(pack);
+        std::shared_ptr<const ff6::StreamedMusicSource> soundtrack;
+#ifdef __APPLE__
+        soundtrack = ff6::load_pixel_music_source(input.parent_path() / "PixelMusic");
+#endif
         const auto menu = ff6::load_main_menu(pack);
         std::unique_ptr<ff6::MusicPlayer> music;
         bool silent_audio_test = false;
@@ -541,7 +548,7 @@ int main(int argc, char** argv) {
             }
             if (!SDL_WasInit(SDL_INIT_AUDIO))
                 require(SDL_InitSubSystem(SDL_INIT_AUDIO));
-            auto next = std::make_unique<ff6::MusicPlayer>(pack, song);
+            auto next = std::make_unique<ff6::MusicPlayer>(pack, song, soundtrack);
             pause_requested = false;
             mono_requested = false;
             if (audio_controls_smoke) {
@@ -639,7 +646,7 @@ int main(int argc, char** argv) {
         bool scene_audio_active = false;
         const auto restart_scene = [&] {
             field_session = std::make_unique<FieldSessionHost>(
-                pack, startup_entry ? std::nullopt : std::optional{scene_entry});
+                pack, startup_entry ? std::nullopt : std::optional{scene_entry}, soundtrack);
             if (save_folder.empty()) {
                 char* location = SDL_GetPrefPath("FFVI Native", "Final Fantasy VI");
                 if (!location)

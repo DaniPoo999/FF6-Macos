@@ -4,6 +4,7 @@
 #include "ff6/mixer.hpp"
 #include "ff6/playback_pan.hpp"
 #include "ff6/playback_volume.hpp"
+#include "ff6/streamed_music.hpp"
 #include <bitset>
 #include <memory>
 
@@ -60,9 +61,11 @@ class MusicPlayer {
     std::unique_ptr<Impl> impl_;
 
   public:
-    MusicPlayer(const ContentPack& pack, std::uint8_t song);
+    MusicPlayer(const ContentPack& pack, std::uint8_t song,
+                std::shared_ptr<const StreamedMusicSource> replacement_music = {});
     MusicPlayer(MusicScripts scripts, SampleBank samples, EchoFilterPresets filters,
-                NotePitchTable pitches, std::uint8_t song, std::bitset<85> song_policy = {});
+                NotePitchTable pitches, std::uint8_t song, std::bitset<85> song_policy = {},
+                std::shared_ptr<const StreamedMusicSource> replacement_music = {});
     ~MusicPlayer();
     MusicPlayer(const MusicPlayer&) = delete;
     MusicPlayer& operator=(const MusicPlayer&) = delete;

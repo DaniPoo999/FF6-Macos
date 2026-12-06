@@ -1,28 +1,28 @@
 {
   "schema": 1,
-  "scope": "Expected main/public Enemy Steal/Capture fix (2026-12-03). Hashes and link metadata only; original extraction/restoration remains authoritative.",
+  "scope": "Expected main/public optional Switch music and bundled Builder conversion (2026-12-05). Hashes and link metadata only; original extraction/restoration remains authoritative.",
   "bundles": {
     "FFVI Content Inspector.app": {
       "Contents/Info.plist": "bede9bee205a6ef6f0e72eebc7ea96dc0b93596f8e9be7e0a61b601fce2dfd94",
-      "Contents/MacOS/ff6-inspector": "01174b7b83e229bd74fbeaffc836e99ec07a60b646eab472381c19cdfe0f14b9",
+      "Contents/MacOS/ff6-inspector": "279484b08156903fb5732aab7b89ac12cda7b4b11708db89564e30ea9a805fe3",
       "Contents/Resources/LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
       "Contents/Resources/SDL-LICENSE.txt": "1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd",
-      "Contents/Resources/THIRD_PARTY.md": "b873cdf1fd10d96c95f1d0d9f20939c0f3401b1b6462ffc588ad090dbcd0881b",
+      "Contents/Resources/THIRD_PARTY.md": "c2a8fe6a8536991a868d75db1489a77bf96c3f28eef80db54a1e2b1003e9e0f6",
       "Contents/Resources/content-manifest.json": "e8e600f376c126aa05149fba83a1ea96c7aabbf1fe4c3a97f26f48276465ba07",
       "Contents/Resources/content.ff6pack": "23c3688c654ed0306b03505b61e28051bddf126ec021b96430ea5ea0f0f5fbc2",
-      "Contents/_CodeSignature/CodeResources": "6cde1ef66799c2f2d8595c8c7fef8a9356270835b7bf78fa501b8ca081954a22"
+      "Contents/_CodeSignature/CodeResources": "71f5217bd8986f746b42ea507195982a2fb4cec48730048a91e70ab4db992269"
     },
     "Final Fantasy VI.app": {
       "Contents/Info.plist": "6082e80a29dc6645d57ef0cbe2082db7ccff23af1308cd5fd161725a154ebc51",
-      "Contents/MacOS/ff6-game": "a4b6f98c7e3bb70fc4e796644f3e2d16f48170662358608088e1e185245c73f7",
+      "Contents/MacOS/ff6-game": "76e8c0327f2371d8c50b325053c94a67096814f791b02c1e334d4e8b52367896",
       "Contents/Resources/GameIcon.icns": "4b29a99f34cc56b05eacd1511d905a72db87d12446673f52b43f294bb160bb9a",
       "Contents/Resources/LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
       "Contents/Resources/SDL-LICENSE.txt": "1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd",
-      "Contents/Resources/THIRD_PARTY.md": "b873cdf1fd10d96c95f1d0d9f20939c0f3401b1b6462ffc588ad090dbcd0881b",
+      "Contents/Resources/THIRD_PARTY.md": "c2a8fe6a8536991a868d75db1489a77bf96c3f28eef80db54a1e2b1003e9e0f6",
       "Contents/Resources/content-manifest.json": "e8e600f376c126aa05149fba83a1ea96c7aabbf1fe4c3a97f26f48276465ba07",
       "Contents/Resources/content.ff6pack": "23c3688c654ed0306b03505b61e28051bddf126ec021b96430ea5ea0f0f5fbc2",
       "Contents/Resources/crt.metallib": "c48398f32963cd7fd10bf7e39e9c78fc784b2162dca36f8eac6e9015e83d300f",
-      "Contents/_CodeSignature/CodeResources": "30b518d9aa9e4513e142e823284c4e0a8d62af3786fbaa01228207199357b48d"
+      "Contents/_CodeSignature/CodeResources": "2c0ee6bcaa0b69051c02d574c10dbb572c414068c5d6fcdf787987e753def15f"
     }
   }
 }

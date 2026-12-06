@@ -1,5 +1,14 @@
 # Source provenance
 
+The Builder includes a separate FFmpeg 9.0.2 audio-conversion executable under
+LGPL-2.1-or-later (https://ffmpeg.org/). Copyright the FFmpeg developers and
+contributors. The complete, unmodified corresponding source archive, original
+notices, license and rebuild instructions are included in the Builder at
+`Contents/Resources/FFmpeg`, accessible through its application menu. Its build
+disables GPL/nonfree components and external codec libraries. FFmpeg is used
+only during building and is not included in the generated games. No game audio
+or key material is supplied with it.
+
 The optional CRT presentation is independently implemented from the fixed-preset
 beam/scanline/aperture-grille equations studied in **Sony Megatron Colour Video
 Monitor v2**, by **Major Pain The Cactus**, distributed in libretro/slang-shaders.

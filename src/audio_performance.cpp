@@ -57,11 +57,19 @@ struct AudioPerformance::Impl {
     History<StereoGain> echo_gain_;
     History<std::int8_t> feedback_;
     History<std::uint8_t> echo_, noise_, modulation_, noise_rate_, starts_, releases_{255};
+    History<std::uint8_t> effect_note_owners_;
+    std::uint8_t effect_voice_mask_ = 0;
     std::uint8_t pending_starts_ = 0, previous_starts_ = 0;
     std::optional<SoundTime> previous_frame_;
 
   public:
     explicit Impl(const SampleBank& bank) : bank_(bank) {}
+    void append_effect_note_owners(SoundTime at, std::uint8_t effects) {
+        effect_note_owners_.append(at, effects);
+    }
+    std::uint8_t effect_voice_mask() const {
+        return effect_voice_mask_;
+    }
     void append(const PublishedVoiceChange& change) {
         if (change.voice >= voices_.size())
             throw std::invalid_argument("Invalid music publication voice");
@@ -146,6 +154,9 @@ struct AudioPerformance::Impl {
             on = pending_starts_;
             off = releases_.before(at - 58);
             previous_starts_ = on;
+            const auto owners = effect_note_owners_.before(at - 58);
+            effect_voice_mask_ = static_cast<std::uint8_t>((effect_voice_mask_ & ~on) |
+                                                           (owners & on));
         }
         const auto noise = noise_.before(at - 62), echo = echo_.before(at - 62);
         const auto modulation = modulation_.before(at - 64);
@@ -192,6 +203,12 @@ struct AudioPerformance::Impl {
 };
 AudioPerformance::AudioPerformance(const SampleBank& bank) : impl_(std::make_unique<Impl>(bank)) {}
 AudioPerformance::~AudioPerformance() = default;
+void AudioPerformance::append_effect_note_owners(SoundTime at, std::uint8_t effects) {
+    impl_->append_effect_note_owners(at, effects);
+}
+std::uint8_t AudioPerformance::effect_voice_mask() const {
+    return impl_->effect_voice_mask();
+}
 void AudioPerformance::append(const PublishedVoiceChange& change) {
     impl_->append(change);
 }

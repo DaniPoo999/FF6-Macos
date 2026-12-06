@@ -192,6 +192,31 @@ TitleAnimation::TitleAnimation(TitleAnimationAssets assets, const TitleSplashSta
             static_cast<std::int16_t>(row >= FF6_ROM_VALUE_TITLE_INITIAL_HIDDEN_BAND_0 && row <= FF6_ROM_VALUE_TITLE_INITIAL_HIDDEN_BAND_0 + FF6_ROM_VALUE_TITLE_INITIAL_HIDDEN_BAND_1 - 1 ? FF6_ROM_VALUE_TITLE_INITIAL_HIDDEN_BAND_2 : 0),
             FF6_ROM_VALUE_TITLE_TOWN_VERTICAL_OFFSET_0};
 }
+void TitleAnimation::set_artwork(TitleArtwork artwork) {
+    require(!prepared_, "Title artwork must be selected before presentation");
+    artwork_ = std::move(artwork);
+    state_.colors[artwork_->sprite_palettes[0]] = artwork_->initial;
+    for (unsigned row = 0; row < state_.rows[0].size(); ++row) {
+        if (row > artwork_->band_end)
+            state_.rows[0][row].x = 0;
+        if (row >= artwork_->underline_start &&
+            row < artwork_->underline_start + artwork_->underline_rows)
+            state_.rows[0][row].y = 0;
+    }
+}
+void TitleAnimation::expand_artwork(unsigned& height) {
+    if (height == artwork_->height)
+        return;
+    const unsigned step = (artwork_->height * 256U) / height;
+    std::uint16_t accumulated = 0;
+    for (unsigned i = 0; i < artwork_->reveal_rows; ++i) {
+        const auto difference = wrap8((accumulated >> 8U) + 256U - i);
+        state_.rows[0][FF6_ROM_VALUE_TITLE_EXPANSION_ROWS_1 + artwork_->reveal_rows - i].y =
+            i > height ? FF6_ROM_VALUE_TITLE_EXPANSION_HIDDEN_OFFSET_0 : signed_word(wrap16(65536U - difference));
+        accumulated = wrap16(accumulated + step);
+    }
+    ++height;
+}
 void TitleAnimation::create(unsigned priority, Task task) {
     require(priority <= 2, "Invalid title task priority");
     for (std::size_t i = priority * 16; i < tasks_.size(); ++i)
@@ -343,6 +368,19 @@ void TitleAnimation::animate(Cursor& cursor, const std::vector<TitleAnimationFra
     advance_cutscene_animation(cursor, frames);
 }
 bool TitleAnimation::run(Task& task) {
+    if (artwork_) {
+        if (auto* expand = std::get_if<Expand>(&task)) {
+            if (state_.frame_counter & 1U)
+                expand_artwork(expand->height);
+            return expand->height != artwork_->height;
+        }
+        if (const auto* legal = std::get_if<Legal>(&task)) {
+            if (state_.hide_legal)
+                return false;
+            draw_artwork_group(legal->group);
+            return true;
+        }
+    }
     return std::visit(
         [&](auto& current) -> bool {
             using T = std::decay_t<decltype(current)>;
@@ -466,6 +504,13 @@ bool TitleAnimation::run(Task& task) {
         },
         task);
 }
+void TitleAnimation::draw_artwork_group(unsigned group) {
+    const auto split = assets_.base.first_legal_group_size;
+    const auto begin = group == 0 ? 0 : split;
+    const auto end = group == 0 ? split : assets_.base.legal_text.size();
+    for (auto i = begin; i < end; ++i)
+        sprites_.push_back({assets_.base.legal_text[i], artwork_->sprite_palettes[group]});
+}
 bool TitleAnimation::prepare() {
     if (state_.complete)
         return false;
@@ -476,6 +521,9 @@ bool TitleAnimation::prepare() {
     }
     if (!state_.fading) {
         const bool terminal = state_.stage == TitleStage::finished;
+        if (artwork_ && state_.stage == TitleStage::logo && !state_.remaining)
+            fade(artwork_->sprite_palettes[0], artwork_->illustration,
+                 static_cast<std::uint8_t>(artwork_->fade_period));
         if (!terminal)
             advance_stage();
         if (terminal || state_.input.pressed) {
@@ -486,10 +534,19 @@ bool TitleAnimation::prepare() {
             create(FF6_ROM_VALUE_TITLE_FOREGROUND_TASK_PRIORITY_0, Brightness{});
         }
     }
+    if (artwork_ && state_.row_effects && underline_columns_ < artwork_->underline.size()) {
+        ++underline_columns_;
+        std::copy_n(artwork_->underline.begin(), underline_columns_,
+                    assets_.base.backgrounds[0].cells.begin() + 13 * 64 + 32);
+    }
     sprites_.clear();
     for (auto& task : tasks_)
         if (!run(task))
             task = std::monostate{};
+    // The Japanese illustration appears one phase before the English footer.
+    // Once that phase ends, the regular Legal task owns the same sprite group.
+    if (artwork_ && state_.stage == TitleStage::legal_delay && !state_.hide_legal)
+        draw_artwork_group(0);
     require(sprites_.size() <= 128, "Title sprite capacity exceeded");
     return true;
 }

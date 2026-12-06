@@ -1,17 +1,19 @@
 {
   "schema": 1,
-  "scope": "Expected main/public Enemy Steal/Capture fix (2026-12-03). Hashes and link metadata only; original extraction/restoration remains authoritative.",
+  "scope": "Expected main/public optional Switch music and bundled Builder conversion (2026-12-05). Hashes and link metadata only; original extraction/restoration remains authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 7466656,
-      "signed_prefix_size": 7451824,
-      "masked_prefix_sha256": "6de137857f7432eaa78b98c404a9069824f236594ef1fb0008f5d41b60e3e257",
-      "restored_prefix_sha256": "68f5c44d65d947bc63924bb5719c298462d2f1d0e6582ebf2a7a7beef9c88e75",
+      "image_size": 7549376,
+      "signed_prefix_size": 7534384,
+      "masked_prefix_sha256": "26873d0a15281dcc784c624c83f09a91b6e2de8d54b1fbab880ae4b231b28e45",
+      "restored_prefix_sha256": "2fb2e245d2f74ee73f1b8420a3b2c6cfdbe617f0759f79a9209fe767c9ebe485",
       "fields": {
-        "uuid": "e95677eed28a3ff486dd61b67a14ff9e",
+        "uuid": "d8329e1d90a030c4a08f4b43fc8d7a7c",
         "sdk": 1769984,
         "linker": 1776419072,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,
+        "dependency:/System/Library/Frameworks/AudioToolbox.framework/Versions/A/AudioToolbox": 65536000,
+        "dependency:/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation": 329449736,
         "dependency:/System/Library/Frameworks/CoreMedia.framework/Versions/A/CoreMedia": 221842949,
         "dependency:/System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo": 50856448,
         "dependency:/System/Library/Frameworks/Cocoa.framework/Versions/A/Cocoa": 1572864,
@@ -20,9 +22,7 @@
         "dependency:/System/Library/Frameworks/ForceFeedback.framework/Versions/A/ForceFeedback": 65538,
         "dependency:/System/Library/Frameworks/Carbon.framework/Versions/A/Carbon": 11141120,
         "dependency:/System/Library/Frameworks/CoreAudio.framework/Versions/A/CoreAudio": 65536,
-        "dependency:/System/Library/Frameworks/AudioToolbox.framework/Versions/A/AudioToolbox": 65536000,
         "dependency:/System/Library/Frameworks/AVFoundation.framework/Versions/A/AVFoundation": 131072,
-        "dependency:/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation": 329449736,
         "dependency:/System/Library/Frameworks/GameController.framework/Versions/A/GameController": 917762,
         "dependency:/System/Library/Frameworks/Metal.framework/Versions/A/Metal": 25100544,
         "dependency:/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore": 80153105,
@@ -36,12 +36,12 @@
       }
     },
     "ff6-inspector": {
-      "image_size": 7493136,
-      "signed_prefix_size": 7478240,
-      "masked_prefix_sha256": "4e9533cc18fde2f9f38b35b8ea63180239825572992209c75ace7f601b94e320",
-      "restored_prefix_sha256": "a2692271f090e5ec801e4d26f2b399b68f43167d935df7064c99f91201010368",
+      "image_size": 7559504,
+      "signed_prefix_size": 7544480,
+      "masked_prefix_sha256": "a1faa5caaa044107842f4fa1b53d8f895bbf62da05e8bf2626088a559f877ddd",
+      "restored_prefix_sha256": "98ff5c50b723fcc23ee4b18ba6d7a670bf11bfe3eb4e5afa89f9b70af9df7a71",
       "fields": {
-        "uuid": "3a29e5c1fe8c3ee69b971f7fcca94efe",
+        "uuid": "782e5c5c84943db480b27d95590162e5",
         "sdk": 1769984,
         "linker": 1776419072,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

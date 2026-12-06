@@ -1200,7 +1200,7 @@ def field_value(data, element_width, field):
 def symbol_offsets(path, data):
     # nm is a developer-packaging dependency only. The distributed Builder has
     # the bounded locations and expressions already, and uses no developer tools.
-    output = subprocess.check_output(['/usr/bin/nm', '-nm', str(path)], text=True)
+    output = subprocess.check_output(['/usr/bin/nm', '-n', str(path)], text=True)
     symbols = {}
     count, commands_size = struct.unpack_from('<II', data, 16)
     cursor, mappings = 32, []
@@ -1214,13 +1214,17 @@ def symbol_offsets(path, data):
                 mappings.append((address, address + extent, offset))
         cursor += size
     for line in output.splitlines():
-        parts = line.split()
-        if len(parts) < 2 or not re.fullmatch('[0-9a-fA-F]{16}', parts[0]):
+        # Preserve the complete name: Objective-C methods and their block
+        # helpers contain spaces. Keeping only the last token aliases e.g.
+        # two different classes' drawRect: methods and loses a function start.
+        parts = line.split(maxsplit=2)
+        if (len(parts) != 3 or len(parts[1]) != 1 or
+                not re.fullmatch('[0-9a-fA-F]{16}', parts[0])):
             continue
         address = int(parts[0], 16)
         for start, stop, offset in mappings:
             if start <= address < stop:
-                symbols[parts[-1]] = offset + address - start
+                symbols[parts[2]] = offset + address - start
     return symbols
 
 

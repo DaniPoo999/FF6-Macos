@@ -4,17 +4,16 @@ A native C++20 port of the SNES game for **Apple Silicon and macOS 13 or later**
 using SDL3 for input, audio and display. It runs native game logic rather than a
 SNES emulator. This is an unofficial fan project, not affiliated with Square Enix.
 
-**Version 0.5.4 is a prerelease.** Stability is not established. Bugs, incomplete
+**Version 0.5.5 is a prerelease.** Stability is not established. Bugs, incomplete
 behavior and audiovisual differences remain; keep backups of your saves.
 
-Builder 0.5.4 includes fixes for Terra's transformation and flight, scripted raft
-battle returns, and enemy Steal/Capture, alongside the earlier save and battle
-completion fixes.
+Builder 0.5.5 adds optional Japanese title and artwork restoration and a
+Switch Pixel Remaster soundtrack preview, including the inn and tent jingle.
 
 ## Build your game
 
-1. Download **FFVI-Builder-0.5.4-macOS-arm64.zip** from the
-   [0.5.4 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.5.4).
+1. Download **FFVI-Builder-0.5.5-macOS-arm64.zip** from the
+   [0.5.5 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.5.5).
 2. Unzip it and open **FFVI Builder.app**.
 3. Select your legally obtained **Final Fantasy III (USA) (Rev 1)** SNES ROM.
 4. Choose an empty output folder and click **Build Apps**.
@@ -49,6 +48,50 @@ The headerless payload must be 3,145,728 bytes, with SHA-256:
 
 An optional 512-byte copier header is accepted only when its removal yields that
 payload. Other revisions, translations and patched ROMs are rejected.
+
+### Optional version features (current source builds)
+
+Current source builds have a blue, silver-edged Builder with separate **Game
+source**, **Destination** and **Optional features** panels. Native Liquid Glass
+is used on macOS 26+, with a matching fallback on older macOS versions. Its
+styling is drawn in code, using system fonts and icons.
+
+Under **Japanese SNES**, enable **Final Fantasy VI title artwork**
+and choose a **Final Fantasy VI (Japan)** SNES ROM. This adds the orange VI
+wordmark and Magitek illustration and skips the US-only white III splash, as the
+Japanese version does. **Game text, menus and dialogue remain English.** Leaving
+that option off keeps the original US title presentation.
+
+The separate **Restore original artwork** checkbox restores the original Japanese
+SFC summon/enemy artwork, final-battle tower art, smoking effects and **PUB** signs.
+English localization, fonts, menus and text-bearing effects (including **MUTE**)
+remain unchanged. Select either or both options using the same Japanese ROM.
+Both options default off; leave both unchecked for the original US experience.
+
+The optional ROM must have a 3,145,728-byte payload with SHA-256
+`7187333502021addc80ce27d5b0b4316dcac9318871e1c3ed5ed474b10177b65`.
+A 512-byte copier header is also accepted. All artwork is extracted locally when
+you build; none is included in the repository or Builder. You still need the
+USA Rev 1 base ROM.
+
+Under **Nintendo Switch**, enable **Pixel Remaster music · Preview** and choose
+your legally obtained base-game **NSP** and **prod.keys** file. The Builder includes
+the audio converter; no FFmpeg installation or executable selection is needed.
+It converts 58 tracks, including title, opening narration, marching credits, and
+the inn and tent jingle, while keeping the original SNES sound effects. Opera, final-battle sections,
+ending music and unsupported music controls still use the SNES soundtrack.
+The current mixer outputs at its original 32,040 Hz rate. This is a preview,
+not the completed soundtrack mod.
+
+The supported Switch profile is FFVI `0100AA001415E000`, base release, with
+key-area-encrypted Program NCA resources. Updates, ticket/title-key packages
+and other container profiles are rejected. Keys and music remain local; neither
+is included in this repository or the Builder. PlayStation and GBA options are
+not implemented yet. All optional features default off.
+
+The Builder CLI accepts the same options: `--build US_ROM OUTPUT --japanese-title-rom JP_ROM` and/or
+`--japanese-restoration-rom JP_ROM`. For music, add
+`--switch-music-nsp BASE_NSP --switch-keys KEY_FILE`.
 
 ### Controls
 
@@ -96,7 +139,10 @@ cd FF6-Macos
 open "build/FFVI Builder.app"
 ```
 
-The first build downloads hash-pinned **SDL 3.4.16**. The ROM is needed to generate
+The first build downloads hash-pinned **SDL 3.4.16** and **FFmpeg 9.0.2** source.
+A minimal standalone LGPL FFmpeg helper is built automatically with HCA decoding
+and ALAC encoding; it has no external runtime dependencies beyond macOS.
+The ROM is needed to generate
 private compilation inputs; packaging strips these from the executable templates
 and includes validated restoration recipes. The downloaded Builder restores them
 from each user's ROM. No disassembly repository or private development cache is
@@ -149,6 +195,13 @@ compatibility. Before committing, stage the intended source and run
 Original graphics, text, names, scripts, music, samples and gameplay data are
 derived from the supplied ROM. The repository contains native implementations,
 extraction algorithms and functional metadata such as offsets and hashes.
+
+The Builder's separate FFmpeg helper is LGPL-2.1-or-later. Its complete,
+unmodified matching source archive, license and rebuild instructions are included
+inside the Builder, available through **FFmpeg Source and License…** in the app
+menu. FFmpeg is not included in the generated games. The build disables GPL,
+nonfree and external codec components. License obligations apply regardless of
+whether the project is sold.
 
 Keep [LICENSE](LICENSE), [THIRD_PARTY.md](THIRD_PARTY.md) and
 [DEPENDENCY_NOTICES.txt](DEPENDENCY_NOTICES.txt). Source is provided under

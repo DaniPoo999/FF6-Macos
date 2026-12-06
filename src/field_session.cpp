@@ -475,7 +475,7 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
                     cutscene && cutscene->scene == EventCutscene::title) {
                     // The field's cold profile retains a zero cutscene RNG seed.
                     // The unused field outline routine is its only other writer.
-                    title_.emplace(load_title_animation_assets(pack), 0);
+                    title_.emplace(pack, 0);
                     cutscene_request_ = scene_.state().events.pending_request()->identity;
                     stopped_ = false;
                 } else if (cutscene && cutscene->scene == EventCutscene::opening_credits) {

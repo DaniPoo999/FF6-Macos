@@ -4,6 +4,12 @@
 namespace ff6 {
 TitlePresentation::TitlePresentation(TitleAnimationAssets assets, std::uint8_t random_index)
     : assets_(std::move(assets)), splash_(assets_.base), random_index_(random_index) {}
+TitlePresentation::TitlePresentation(const ContentPack& pack, std::uint8_t random_index)
+    : TitlePresentation(load_title_animation_assets(pack), random_index) {
+    artwork_ = apply_optional_title_art(pack, assets_.base);
+    if (artwork_)
+        splash_.skip();
+}
 TitlePresentationTick TitlePresentation::advance(bool held_a, bool audio_ready) {
     TitlePresentationTick result;
     if (complete())
@@ -36,6 +42,8 @@ TitlePresentationTick TitlePresentation::advance(bool held_a, bool audio_ready) 
             return result;
         }
         animation_.emplace(std::move(assets_), splash_.state(), random_index_, input_);
+        if (artwork_)
+            animation_->set_artwork(std::move(*artwork_));
         phase_ = TitlePresentationPhase::animation;
     }
     if (phase_ == TitlePresentationPhase::restarting) {

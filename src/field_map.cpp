@@ -1,4 +1,5 @@
 #include "ff6/field_map.hpp"
+#include "ff6/optional_mods.hpp"
 #include "rom-materials/field_camera_minimum_x.macros.inc"
 #include "rom-materials/field_camera_shared_edge.macros.inc"
 #include "rom-materials/field_camera_center_tiles.macros.inc"
@@ -257,7 +258,7 @@ FieldMap load_field_map(const ContentPack& pack, std::uint16_t identity) {
         const auto start = read24(pointers, std::size_t{definition.graphics[group]} * 3);
         require(start < raw.size() && start % 32 == 0, "Invalid map graphics pointer");
         const auto available = std::min<std::size_t>(256, (raw.size() - start) / 32);
-        const auto tiles = decode_tiles(slice(raw, start, available * 32), 4);
+        const auto tiles = load_field_graphics_tiles(pack, start, available * 32);
         for (std::size_t i = 0; i < 256; ++i)
             map.characters[starts[group] + i] =
                 i < tiles.size() ? std::optional{tiles[i]} : std::nullopt;

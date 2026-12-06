@@ -25,6 +25,7 @@ using MonsterGraphicsAllocations = std::array<std::array<MonsterGraphicsAllocati
 MonsterGraphicsAllocations decode_monster_graphics_allocations(ByteView bytes);
 MonsterGraphic decode_monster_graphic(ByteView property, ByteView graphics, ByteView small_stencils,
                                       ByteView large_stencils, ByteView palettes);
+MonsterGraphic load_battle_monster_graphic(const ContentPack& pack, unsigned identity);
 struct BattleMonsterGraphicsData {
     std::array<MonsterGraphic, 416> records;
     MonsterGraphicsAllocations allocations;

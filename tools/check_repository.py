@@ -9,11 +9,11 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 ROOT_FILES = {'.gitignore', 'CMakeLists.txt', 'DEPENDENCY_NOTICES.txt', 'LICENSE',
               'README.md', 'THIRD_PARTY.md', 'build.sh'}
-CONFIG_FILES = {'BuilderInfo.plist.in', 'artifact_probe_reviews.json',
+CONFIG_FILES = {'ffmpeg.json', 'BuilderInfo.plist.in', 'artifact_probe_reviews.json',
                 'dependency_notices.json', 'game_output_identity.json',
                 'metal_identity.json', 'native_fields.json', 'native_link_identity.json',
                 'rom_inventory.json', 'rom_materials.json'}
-TOOL_FILES = {'audit_builder_payload.py', 'build_metal.py', 'builder_icon_main.cpp',
+TOOL_FILES = {'build_ffmpeg.py', 'package_ffmpeg.py', 'audit_builder_payload.py', 'build_metal.py', 'builder_icon_main.cpp',
               'check_repository.py', 'dependency_notices.py', 'generate_inventory.py',
               'generate_material_metadata.py', 'native_fields.py', 'native_template.py',
               'prepare_builder.py', 'release_builder.py', 'rom_input_source.hpp',

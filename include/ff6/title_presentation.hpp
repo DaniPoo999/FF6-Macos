@@ -18,6 +18,7 @@ using TitlePresentationTick = CutscenePresentationTick;
 class TitlePresentation {
   public:
     explicit TitlePresentation(TitleAnimationAssets assets, std::uint8_t random_index = 0);
+    explicit TitlePresentation(const ContentPack& pack, std::uint8_t random_index = 0);
     TitlePresentationTick advance(bool held_a, bool audio_ready);
     TitlePresentationPhase phase() const {
         return phase_;
@@ -39,5 +40,6 @@ class TitlePresentation {
     CutsceneInput input_{};
     TitlePresentationPhase phase_ = TitlePresentationPhase::start;
     std::optional<RasterScene> visible_;
+    std::optional<TitleArtwork> artwork_;
 };
 } // namespace ff6

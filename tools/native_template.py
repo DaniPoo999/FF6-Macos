@@ -195,22 +195,82 @@ def material_probes(materials, representations, specs=None):
                 specs[index]['count'] == 1)]
 
 
-def load_artifact_probe_reviews(path, root, specs):
-    """Admit only hash-bound reviews of incidental short icon-byte matches.
+def code_signature_hash_intervals(data):
+    """Recognize only recomputed page digests, never arbitrary signature bytes.
 
-    This never exempts executable data or a material recipe from stripping.
-    Compressed independently drawn pixels may contain the same few bytes by
-    chance. Review pins the entire artifact, its producers and every match;
-    neither a filename nor absence of a long-byte probe clears an artifact.
+    Format reference: Apple's xnu/osfmk/kern/cs_blobs.h CodeDirectory and
+    SuperBlob. This independently written reader accepts the current ad-hoc
+    SHA-256 profile. Normalizing link identities can invalidate page zero before
+    re-signing; an unmatched hash is never admitted, even in that case.
+    """
+    if data[:4] != b'\xcf\xfa\xed\xfe':
+        return []
+    signature, _ = layout(data)
+    if len(data) - signature < 12:
+        return []
+    magic, size, count = struct.unpack_from('>3I', data, signature)
+    if magic != 0xfade0cc0 or not 1 <= count <= 16 or not 12+8*count <= size <= len(data)-signature:
+        return []
+    blobs, directory = [], None
+    for i in range(count):
+        kind, offset = struct.unpack_from('>II', data, signature+12+i*8)
+        if offset < 12+8*count or offset+8 > size:
+            return []
+        start = signature+offset
+        blob_magic, length = struct.unpack_from('>II', data, start)
+        if length < 8 or offset+length > size or any(start < b and a < start+length for a,b in blobs):
+            return []
+        blobs.append((start,start+length))
+        if kind == 0:
+            if directory is not None or blob_magic != 0xfade0c02:
+                return []
+            directory = (start,length)
+    if directory is None or directory[1] < 88:
+        return []
+    start, length = directory
+    version, flags, hashes, identifier, specials, pages, limit = struct.unpack_from('>7I',data,start+8)
+    hash_size, hash_type, platform, exponent = data[start+36:start+40]
+    if (version != 0x20400 or flags != 2 or hash_size != 32 or hash_type != 2 or platform != 0 or
+            exponent not in (12,14) or limit != signature or
+            pages != (limit+(1<<exponent)-1)//(1<<exponent) or
+            not 88 <= identifier < hashes-specials*32 or hashes+pages*32 != length or
+            b'\0' not in data[start+identifier:start+hashes-specials*32] or
+            any(data[start+40:start+64])):
+        return []
+    result = []
+    for i in range(pages):
+        at = start+hashes+i*32
+        page = data[i*(1<<exponent):min((i+1)*(1<<exponent),limit)]
+        if sha(page) == data[at:at+32]:
+            result.append((at,at+32))
+    return result
+
+
+def load_artifact_probe_reviews(path, root, specs):
+    """Admit hash-bound incidental matches in icons and the licensed converter.
+
+    Game executables and material recipes remain subject to stripping. The
+    separately built FFmpeg helper and its exact upstream source archive can
+    share short/repetitive values with game tables. Review pins the complete
+    artifact, build recipe and every match, never a path alone. The helper is
+    independently built from unmodified source without any game input.
     """
     doc = json.loads(Path(path).read_text())
     if set(doc) != {'schema', 'artifacts'} or doc['schema'] != 1:
         raise ValueError('Invalid artifact probe review schema')
     identities = {row['id'] for row in specs}
+    converter = json.loads((Path(root) / 'config/ffmpeg.json').read_text())
+    archive = 'Contents/Resources/FFmpeg/ffmpeg-' + converter['version'] + '.tar.xz'
     for name, row in doc['artifacts'].items():
         target = Path(name)
+        helper = name == 'Contents/Helpers/ffmpeg'
+        source = name == archive
+        icon = target.parts[:2] == ('Contents', 'Resources') and target.suffix == '.icns'
+        if (source and row['sha256'] != converter['sha256']) or ((helper or source) and
+                set(row['producers']) != {'tools/build_ffmpeg.py'}):
+            raise ValueError('Converter artifact review does not match pinned source/recipe')
         if (target.is_absolute() or '..' in target.parts or
-                target.parts[:2] != ('Contents', 'Resources') or target.suffix != '.icns' or
+                not (icon or helper or source) or
                 set(row) != {'sha256', 'producers', 'matches', 'evidence'} or
                 not re.fullmatch('[0-9a-f]{64}', row['sha256']) or
                 not row['producers'] or not row['matches'] or
@@ -227,12 +287,15 @@ def load_artifact_probe_reviews(path, root, specs):
             if (set(match) != {'material', 'offset', 'length'} or
                     match['material'] not in identities or type(match['offset']) is not int or
                     match['offset'] < 0 or type(match['length']) is not int or
-                    not 1 <= match['length'] <= 4):
+                    not 1 <= match['length'] <= (8 if helper else 4)):
                 raise ValueError('Invalid incidental artifact match review')
     return doc['artifacts']
 
 
 def check_artifact_probe_matches(name, data, matches, reviews):
+    hashes = code_signature_hash_intervals(data) if matches else []
+    matches = [m for m in matches if not any(a <= m['offset'] and
+        m['offset']+m['length'] <= b for a,b in hashes)]
     review = reviews.get(name)
     if review is not None:
         if sha(data).hex() != review['sha256'] or matches != review['matches']:
@@ -482,6 +545,99 @@ def extraction_spec_scalar_intervals(data, specs, symbols, sections):
     return intervals
 
 
+def objc_instance_extent_metadata(data, symbols):
+    """Authenticate the two compiler-owned class instance extent words.
+
+    Adding GUI properties can make instanceStart/instanceSize incidentally equal
+    a short game table. Require the Objective-C class/ivar symbols, bounded ABI
+    sections and the full independent ivar extent calculation. No game data,
+    method code, strings, pointers or neighboring metadata is admitted.
+    """
+    sections = {}
+    cursor = 32
+    for _ in range(struct.unpack_from('<I', data, 16)[0]):
+        command, length = struct.unpack_from('<II', data, cursor)
+        if command == 0x19:
+            for i in range(struct.unpack_from('<I', data, cursor + 64)[0]):
+                at = cursor + 72 + i * 80
+                name = data[at:at+16].rstrip(b'\0')
+                extent = struct.unpack_from('<Q', data, at+40)[0]
+                offset = struct.unpack_from('<I', data, at+48)[0]
+                if name in (b'__objc_const', b'__objc_ivar'):
+                    if offset + extent > len(data):
+                        raise ValueError('Unbounded Objective-C metadata section')
+                    sections[name] = (offset, offset + extent)
+        cursor += length
+    def bounded(name, at, size):
+        start, end = sections.get(name, (0, 0))
+        return start <= at and at + size <= end
+    # Pinned arm64 chained-rebase target field; all decoded targets must also
+    # equal independently resolved symbols in the appropriate bounded section.
+    def pointer(at):
+        return struct.unpack_from('<Q', data, at)[0] & ((1 << 36) - 1)
+    result = []
+    for name, at in symbols.items():
+        prefix = '__OBJC_CLASS_RO_$_'
+        if not name.startswith(prefix):
+            continue
+        owner = name[len(prefix):]
+        table = symbols.get('__OBJC_$_INSTANCE_VARIABLES_' + owner)
+        if table is None or not bounded(b'__objc_const', at, 72) or not bounded(b'__objc_const', table, 8):
+            continue
+        start, end, reserved = struct.unpack_from('<III', data, at + 4)
+        stride, count = struct.unpack_from('<II', data, table)
+        if (reserved or stride != 32 or not 1 <= count <= 256 or
+                pointer(at + 48) != table or not bounded(b'__objc_const', table, 8 + count * stride)):
+            continue
+        slots = {value for key, value in symbols.items() if key.startswith('_OBJC_IVAR_$_' + owner + '.')}
+        extents = []
+        for i in range(count):
+            entry = table + 8 + i * stride
+            slot = pointer(entry)
+            alignment, size = struct.unpack_from('<II', data, entry + 24)
+            if slot not in slots or not bounded(b'__objc_ivar', slot, 4) or alignment > 4 or size not in (1, 2, 4, 8, 16):
+                break
+            offset = struct.unpack_from('<I', data, slot)[0]
+            if offset % (1 << alignment) or offset < start or offset + size > end:
+                break
+            extents.append((offset, offset + size))
+        if (len(extents) == count == len(slots) and min(a for a, _ in extents) == start and
+                (max(b for _, b in extents) + 7) // 8 * 8 == end):
+            result.append((at + 4, at + 12))
+    return result
+
+
+def coreaudio_pcm_format_intervals(data, symbols, sections):
+    """Authenticate the CAF reader's standard stereo signed-16-bit PCM format.
+
+    This is Apple's AudioStreamBasicDescription ABI, not game material. Admit
+    only its six complete format words, referenced by the reviewed two literal
+    loads in CafStream's constructor; never adjacent constants or instructions.
+    """
+    symbol = '__ZN3ff612_GLOBAL__N_19CafStreamC1ERKNSt3__14__fs10filesystem4pathERKNS_17StreamedMusicInfoE'
+    base = symbols.get(symbol)
+    if base is None or base + 0x158 > len(data):
+        return []
+    def load(offset, opcode, scale):
+        at = base + offset
+        page, instruction = struct.unpack_from('<II', data, at)
+        if page & 0x9f00001f != 0x90000008 or instruction & 0xffc003ff != opcode:
+            return -1
+        immediate = ((page >> 29) & 3) | (((page >> 5) & 0x7ffff) << 2)
+        if immediate & 0x100000:
+            immediate -= 0x200000
+        return (at & ~4095) + immediate * 4096 + ((instruction >> 10) & 4095) * scale
+    begin, tail = load(0x144, 0x3dc00100, 16), load(0x150, 0xfd400100, 8)
+    # kAudioFormatLinearPCM, signed+packed flags, bytes/packet, frames/packet,
+    # bytes/frame and stereo channels. Rate and bit depth are outside this pool.
+    expected = struct.pack('<6I', int.from_bytes(b'lpcm', 'big'), 12, 4, 1, 4, 2)
+    if (begin < 0 or tail != begin + 16 or
+            not any(a <= begin and begin + 24 <= b for a, b in sections) or
+            data[begin:begin + 24] != expected):
+        return []
+    return [(begin, begin + 24)]
+
+
 def check_extraction_group_matches(data, matches, specs, symbols):
     """Identify incidental equality inside generated extraction-layout metadata.
 
@@ -496,6 +652,7 @@ def check_extraction_group_matches(data, matches, specs, symbols):
     """
     _, sections = layout(data)
     intervals = extraction_spec_scalar_intervals(data, specs, symbols, sections)
+    intervals += coreaudio_pcm_format_intervals(data, symbols, sections)
     for row in specs:
         if row['transform'] not in ('grouped_equal_unsigned', 'unsigned_bit_fields', 'arm64_number_choice',
                                     'arm64_banked_word_copy', 'palette_group_index',
@@ -602,8 +759,12 @@ def check_extraction_group_matches(data, matches, specs, symbols):
     intervals = covered
     unwind = compressed_unwind_function_entries(data, symbols)
     fixups = chained_fixup_segment_metadata(data)
+    objc_extents = objc_instance_extent_metadata(data, symbols)
     for match in matches:
         at, length = match['offset'], match['length']
+        if (type(at) is int and type(length) is int and length in (4, 8) and at % 4 == 0 and
+                any(start <= at and at+length <= end for start,end in objc_extents)):
+            continue
         if (type(at) is int and type(length) is int and length == 4 and
                 any(start <= at and at+length <= end for start,end in unwind)):
             continue
@@ -678,6 +839,7 @@ def strip_image(path, materials, representations=None, specs=None, profiles=None
                 raise ValueError('Unreviewed duplicate generated native fragment')
             cursor = found + 1
     probes = material_probes(materials, representations, specs)
+    signature_hashes = code_signature_hash_intervals(original)
     for material, value in probes:
         # Count globally, then require each occurrence to be inside reviewed
         # constant sections. An optimizer moving it elsewhere must fail closed.
@@ -693,6 +855,8 @@ def strip_image(path, materials, representations=None, specs=None, profiles=None
                 continue
             raise ValueError('Native material no longer has a reviewed contiguous representation')
         for at in positions:
+            if any(start <= at and at + len(value) <= stop for start, stop in signature_hashes):
+                continue
             if not any(start <= at and at + len(value) <= stop for start, stop in sections):
                 raise ValueError('Native material occurrence is outside reviewed data sections')
             ranges.append((at, material))
@@ -721,8 +885,15 @@ def strip_image(path, materials, representations=None, specs=None, profiles=None
     # Check the complete output: this also catches new matches introduced by
     # scalar clearing, which checking only the intermediate array pass misses.
     for _, value in probes:
-        if value in result:
-            raise ValueError('Original material survived stripping')
+        cursor = 0
+        while (at := result.find(value, cursor)) >= 0:
+            # The old signature is replaced immediately after stripping. Only
+            # digests authenticated against the ORIGINAL image qualify here;
+            # an equal occurrence anywhere in the stripped runtime still fails.
+            if not any(a <= at and at+len(value) <= b and
+                       result[a:b] == original[a:b] for a,b in signature_hashes):
+                raise ValueError('Original material survived stripping')
+            cursor = at+1
     path.write_bytes(result)
     return prefix, sha(original[:prefix]), ranges, fields
 

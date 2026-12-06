@@ -1,6 +1,7 @@
 #pragma once
 #include "ff6/cutscene_animation.hpp"
 #include "ff6/title.hpp"
+#include "ff6/title_mod.hpp"
 #include <variant>
 #include "rom-materials/title_palette_initial_wait.macros.inc"
 #include "rom-materials/title_expansion_initial_height.macros.inc"
@@ -67,6 +68,7 @@ class TitleAnimation {
   public:
     TitleAnimation(TitleAnimationAssets assets, const TitleSplashState& splash,
                    std::uint8_t random_index, CutsceneInput input = {});
+    void set_artwork(TitleArtwork artwork);
     bool advance(bool held_a = false);
     const TitleAnimationState& state() const {
         return published_;
@@ -125,6 +127,10 @@ class TitleAnimation {
     std::vector<Sprite> published_sprites_;
     std::vector<RasterCell> published_layout_;
     std::vector<TitleSoundRequest> sounds_;
+    std::optional<TitleArtwork> artwork_;
+    unsigned underline_columns_ = 0;
+    void expand_artwork(unsigned& height);
+    void draw_artwork_group(unsigned group);
     void create(unsigned priority, Task task);
     void fade(unsigned group, const CutscenePalette& target, std::uint8_t period);
     void advance_stage();

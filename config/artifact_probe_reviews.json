@@ -20,6 +20,324 @@
         }
       ],
       "evidence": "Both three-byte matches lie inside PNG IDAT compressed data in the ic14 and ic09 renditions of the independently drawn procedural crystal/forge icon. Reviewed generator has no ROM input or original artwork on this path; optional artwork is not selected. Complete icon hash, producer hashes, material identities, lengths and positions are pinned. This incidental equality does not waive any source, native-template or executable check; changed artwork/producer/output requires new review."
+    },
+    "Contents/Resources/FFmpeg/ffmpeg-9.0.2.tar.xz": {
+      "sha256": "8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e",
+      "matches": [
+        {
+          "material": "opening_armor_x",
+          "offset": 304986,
+          "length": 3
+        },
+        {
+          "material": "opening_armor_y",
+          "offset": 525167,
+          "length": 3
+        },
+        {
+          "material": "opening_armor_y",
+          "offset": 1806126,
+          "length": 3
+        },
+        {
+          "material": "near_fatal_relic_spells",
+          "offset": 8853896,
+          "length": 3
+        }
+      ],
+      "producers": {
+        "tools/build_ffmpeg.py": "140c9215f667496ca860c0ef8f9c8abce61d447e80718fabd1e88b4de54f19d9"
+      },
+      "evidence": "Unmodified FFmpeg 9.0.2 upstream source archive, SHA-256 authenticated by config/ffmpeg.json. Four incidental three-byte matches are in XZ-compressed data. Complete corresponding source is distributed for LGPL compliance. The archive is downloaded directly from ffmpeg.org; no project or game data is added."
+    },
+    "Contents/Helpers/ffmpeg": {
+      "sha256": "16f2d98deaeede303e4a09cf00d97bb22c7d2d29e05993f1b23cce255ff9f02d",
+      "matches": [
+        {
+          "material": "ending_credit_font_attributes",
+          "offset": 1061472,
+          "length": 8
+        },
+        {
+          "material": "ending_credit_font_attributes",
+          "offset": 1386572,
+          "length": 8
+        },
+        {
+          "material": "ending_credit_font_attributes",
+          "offset": 1448852,
+          "length": 8
+        },
+        {
+          "material": "ending_credit_font_attributes",
+          "offset": 1451092,
+          "length": 8
+        },
+        {
+          "material": "ending_credit_font_attributes",
+          "offset": 1452244,
+          "length": 8
+        },
+        {
+          "material": "ending_credit_font_attributes",
+          "offset": 1452948,
+          "length": 8
+        },
+        {
+          "material": "ending_credit_font_attributes",
+          "offset": 1454036,
+          "length": 8
+        },
+        {
+          "material": "ending_credit_font_attributes",
+          "offset": 1454740,
+          "length": 8
+        },
+        {
+          "material": "ending_decoration_sparkle_counts",
+          "offset": 1083512,
+          "length": 8
+        },
+        {
+          "material": "ending_decoration_sparkle_counts",
+          "offset": 1365568,
+          "length": 8
+        },
+        {
+          "material": "ending_decoration_sparkle_counts",
+          "offset": 1366384,
+          "length": 8
+        },
+        {
+          "material": "ending_decoration_sparkle_counts",
+          "offset": 1366576,
+          "length": 8
+        },
+        {
+          "material": "ending_decoration_sparkle_counts",
+          "offset": 1504540,
+          "length": 8
+        },
+        {
+          "material": "ending_decoration_sparkle_counts",
+          "offset": 1504652,
+          "length": 8
+        },
+        {
+          "material": "ending_decoration_sparkle_counts",
+          "offset": 1513500,
+          "length": 8
+        },
+        {
+          "material": "ending_decoration_sparkle_counts",
+          "offset": 1513612,
+          "length": 8
+        },
+        {
+          "material": "battle_message_window_columns",
+          "offset": 1060872,
+          "length": 8
+        },
+        {
+          "material": "battle_message_window_columns",
+          "offset": 1472904,
+          "length": 8
+        },
+        {
+          "material": "battle_message_window_columns",
+          "offset": 1472936,
+          "length": 8
+        },
+        {
+          "material": "battle_message_window_columns",
+          "offset": 1472968,
+          "length": 8
+        },
+        {
+          "material": "battle_message_window_columns",
+          "offset": 1473000,
+          "length": 8
+        },
+        {
+          "material": "battle_message_window_columns",
+          "offset": 1473032,
+          "length": 8
+        },
+        {
+          "material": "battle_message_window_columns",
+          "offset": 1518960,
+          "length": 8
+        },
+        {
+          "material": "battle_message_window_columns",
+          "offset": 1519640,
+          "length": 8
+        },
+        {
+          "material": "battle_message_window_columns",
+          "offset": 1527512,
+          "length": 8
+        },
+        {
+          "material": "battle_message_window_columns",
+          "offset": 1528192,
+          "length": 8
+        },
+        {
+          "material": "battle_message_window_columns",
+          "offset": 1536064,
+          "length": 8
+        },
+        {
+          "material": "battle_message_window_columns",
+          "offset": 1536744,
+          "length": 8
+        },
+        {
+          "material": "ending_airship_trail_layout",
+          "offset": 1372464,
+          "length": 8
+        },
+        {
+          "material": "battle_monster_strength_parameters",
+          "offset": 1230832,
+          "length": 8
+        },
+        {
+          "material": "world_ship_sprite_origin",
+          "offset": 1069495,
+          "length": 8
+        },
+        {
+          "material": "world_ship_sprite_origin",
+          "offset": 1517196,
+          "length": 8
+        },
+        {
+          "material": "world_ship_sprite_origin",
+          "offset": 1518285,
+          "length": 8
+        },
+        {
+          "material": "world_ship_sprite_origin",
+          "offset": 1525748,
+          "length": 8
+        },
+        {
+          "material": "world_ship_sprite_origin",
+          "offset": 1526837,
+          "length": 8
+        },
+        {
+          "material": "world_ship_sprite_origin",
+          "offset": 1534300,
+          "length": 8
+        },
+        {
+          "material": "world_ship_sprite_origin",
+          "offset": 1535389,
+          "length": 8
+        },
+        {
+          "material": "actor_status_kneeling_frames",
+          "offset": 1294732,
+          "length": 8
+        },
+        {
+          "material": "actor_status_kneeling_frames",
+          "offset": 1341988,
+          "length": 8
+        },
+        {
+          "material": "actor_status_kneeling_frames",
+          "offset": 1345156,
+          "length": 8
+        },
+        {
+          "material": "battle_list_bands",
+          "offset": 1509096,
+          "length": 8
+        },
+        {
+          "material": "battle_list_bands",
+          "offset": 1509208,
+          "length": 8
+        },
+        {
+          "material": "battle_list_bands",
+          "offset": 1511336,
+          "length": 8
+        },
+        {
+          "material": "battle_list_bands",
+          "offset": 1511448,
+          "length": 8
+        },
+        {
+          "material": "battle_stance_clear_region",
+          "offset": 1520256,
+          "length": 8
+        },
+        {
+          "material": "battle_stance_clear_region",
+          "offset": 1520392,
+          "length": 8
+        },
+        {
+          "material": "battle_stance_clear_region",
+          "offset": 1528808,
+          "length": 8
+        },
+        {
+          "material": "battle_stance_clear_region",
+          "offset": 1528944,
+          "length": 8
+        },
+        {
+          "material": "battle_stance_clear_region",
+          "offset": 1537360,
+          "length": 8
+        },
+        {
+          "material": "battle_stance_clear_region",
+          "offset": 1537496,
+          "length": 8
+        },
+        {
+          "material": "battle_equipment_cursor_columns",
+          "offset": 1416268,
+          "length": 8
+        },
+        {
+          "material": "battle_tools_cursor_columns",
+          "offset": 1416268,
+          "length": 8
+        },
+        {
+          "material": "battle_generic_list_bands",
+          "offset": 1509096,
+          "length": 8
+        },
+        {
+          "material": "battle_generic_list_bands",
+          "offset": 1509208,
+          "length": 8
+        },
+        {
+          "material": "battle_generic_list_bands",
+          "offset": 1511336,
+          "length": 8
+        },
+        {
+          "material": "battle_generic_list_bands",
+          "offset": 1511448,
+          "length": 8
+        }
+      ],
+      "producers": {
+        "tools/build_ffmpeg.py": "140c9215f667496ca860c0ef8f9c8abce61d447e80718fabd1e88b4de54f19d9"
+      },
+      "evidence": "Standalone LGPL FFmpeg 9.0.2 built twice, independently in main and public, from the pinned unmodified upstream archive with the reviewed minimal build recipe and no game inputs. Both helper hashes are identical. These eight-byte matches are repetitive native table/unwind data from that licensed dependency, not copied game material. Exact helper hash, every offset/length/material and build script hash are pinned. Changed source, compiler output or recipe requires review; no game template or restoration exemption is granted."
     }
   }
 }

@@ -1,4 +1,5 @@
 #include "ff6/battle_monster_graphics.hpp"
+#include "ff6/optional_mods.hpp"
 #include "rom-materials/battle_monster_imp_graphic.macros.inc"
 #include "rom-materials/battle_train_dimensions.macros.inc"
 #include <algorithm>
@@ -86,6 +87,22 @@ MonsterGraphic decode_monster_graphic(ByteView property, ByteView graphics, Byte
         three_bit);
     return result;
 }
+MonsterGraphic load_battle_monster_graphic(const ContentPack& pack, unsigned identity) {
+    require(identity < 416, "Invalid monster graphics identity");
+    const auto restored = japanese_restored_art(pack, RestoredArtKind::monster, identity);
+    if (!restored.empty()) {
+        const auto property = slice(restored, 0, 5);
+        const auto extent = (property[2] & 0x80U) ? 32U : 8U;
+        const auto stencil = slice(restored, 5, extent);
+        return decode_monster_graphic(property, restored.subspan(5 + extent), stencil, stencil,
+                                       pack.get("monster_graphics_monster_pal_pal"));
+    }
+    return decode_monster_graphic(slice(pack.get("monster_tables_properties"), identity * 5, 5),
+        pack.get("monster_graphics_monster_gfx_stc"),
+        pack.get("monster_graphics_monster_stencil_small_stn"),
+        pack.get("monster_graphics_monster_stencil_large_stn"),
+        pack.get("monster_graphics_monster_pal_pal"));
+}
 BattleMonsterGraphicsData load_battle_monster_graphics_data(const ContentPack& pack) {
     const auto properties = pack.get("monster_tables_properties");
     const auto overlap = pack.get("auxiliary_monster_overlap");
@@ -93,11 +110,7 @@ BattleMonsterGraphicsData load_battle_monster_graphics_data(const ContentPack& p
             "Invalid monster graphics table extent");
     BattleMonsterGraphicsData result;
     for (unsigned i = 0; i < result.records.size(); ++i) {
-        result.records[i] = decode_monster_graphic(
-            slice(properties, i * 5, 5), pack.get("monster_graphics_monster_gfx_stc"),
-            pack.get("monster_graphics_monster_stencil_small_stn"),
-            pack.get("monster_graphics_monster_stencil_large_stn"),
-            pack.get("monster_graphics_monster_pal_pal"));
+        result.records[i] = load_battle_monster_graphic(pack, i);
         if (i < overlap.size())
             result.records[i].dimensions.overlap_y = overlap[i];
     }

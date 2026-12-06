@@ -6,6 +6,7 @@
 #include "game_presenter.hpp"
 #ifdef __APPLE__
 #include "macos_settings.hpp"
+#include "ff6/pixel_music.hpp"
 #endif
 #include <algorithm>
 #include <filesystem>
@@ -56,6 +57,10 @@ int main(int argc, char** argv) {
         const auto pack = ff6::decode_pack(ff6::read_file(
             std::filesystem::path(base) / "content.ff6pack"));
         ff6::verify_canonical(pack);
+        std::shared_ptr<const ff6::StreamedMusicSource> soundtrack;
+#ifdef __APPLE__
+        soundtrack = ff6::load_pixel_music_source(std::filesystem::path(base) / "PixelMusic");
+#endif
         if (!save_folder.empty() && preferences_folder.empty())
             preferences_folder = save_folder.string() + ".preferences";
         if (save_folder.empty() || preferences_folder.empty()) {
@@ -75,7 +80,7 @@ int main(int argc, char** argv) {
         auto settings = presentation::make_settings_window(presenter);
 #endif
         std::vector<std::unique_ptr<SDL_Gamepad, decltype(&SDL_CloseGamepad)>> controllers;
-        auto host = std::make_unique<FieldSessionHost>(pack, std::nullopt);
+        auto host = std::make_unique<FieldSessionHost>(pack, std::nullopt, soundtrack);
         host->set_save_folder(save_folder);
         bool running = true;
         while (running) {

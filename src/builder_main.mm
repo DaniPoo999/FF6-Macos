@@ -1,8 +1,11 @@
 #include "ff6/content.hpp"
+#include "ff6/optional_mods.hpp"
+#include "ff6/switch_music_build.hpp"
 #include "ff6/io.hpp"
 #include "ff6/rom_material.hpp"
 #include "builder_icon.hpp"
 #import <AppKit/AppKit.h>
+#import "builder_theme.hpp"
 #include <array>
 #include <atomic>
 #include <cerrno>
@@ -12,6 +15,7 @@
 #include <stdio.h>
 #include <system_error>
 #include <sys/stat.h>
+#include <unistd.h>
 
 namespace {
 namespace fs = std::filesystem;
@@ -35,12 +39,19 @@ void signing_task(NSArray<NSString*>* arguments) {
 }
 
 std::array<fs::path, 3> build_apps(const fs::path& rom_path, const fs::path& folder,
+                                  const fs::path& japanese_title_rom,
+                                  const fs::path& japanese_restoration_rom,
+                                  const ff6::SwitchMusicBuildOptions& switch_music,
                                   const std::function<bool()>& cancelled,
                                   const std::function<void(const std::string&)>& progress) {
     const auto checkpoint = [&] {
         if (cancelled())
             throw std::runtime_error("Build cancelled; no completed output was published.");
     };
+    switch_music.validate();
+    const auto converter = fs::path(NSBundle.mainBundle.bundlePath.UTF8String) / "Contents/Helpers/ffmpeg";
+    if (switch_music.enabled() && (!fs::is_regular_file(converter) || access(converter.c_str(), X_OK) != 0))
+        throw std::runtime_error("Bundled audio converter is missing. Rebuild or reinstall FFVI Builder.");
     if (!fs::is_directory(folder))
         throw std::runtime_error("Choose an existing output folder.");
     const std::array<fs::path, 3> destinations{
@@ -55,7 +66,18 @@ std::array<fs::path, 3> build_apps(const fs::path& rom_path, const fs::path& fol
     const auto rom = ff6::validate_rom(ff6::read_file(rom_path, ff6::rom_size + 512));
     checkpoint();
     progress("Extracting verified data resources…");
-    const auto pack = ff6::extract(rom);
+    auto pack = ff6::extract(rom);
+    if (!japanese_title_rom.empty()) {
+        checkpoint();
+        progress("Validating and extracting Japanese SNES title graphics…");
+        ff6::add_japanese_title_mod(pack, ff6::read_file(japanese_title_rom, ff6::rom_size + 512));
+    }
+    if (!japanese_restoration_rom.empty()) {
+        checkpoint();
+        progress("Validating and extracting Japanese SNES original artwork…");
+        ff6::add_japanese_restoration_mod(pack,
+            ff6::read_file(japanese_restoration_rom, ff6::rom_size + 512));
+    }
     const auto bytes = ff6::encode_pack(pack);
     ff6::verify_canonical(ff6::decode_pack(bytes));
     const auto manifest = ff6::manifest_json(pack);
@@ -72,6 +94,8 @@ std::array<fs::path, 3> build_apps(const fs::path& rom_path, const fs::path& fol
             fs::remove_all(path, ignored);
         }
     } cleanup{staging};
+    if (switch_music.enabled())
+        ff6::build_switch_music(switch_music, staging / "PixelMusic", converter, cancelled, progress);
     const std::array<NSString*, 2> templates{@"GameTemplate.app", @"InspectorTemplate.app"};
     std::array<fs::path, 3> staged;
     std::array<struct stat, 3> identities{};
@@ -107,6 +131,11 @@ std::array<fs::path, 3> build_apps(const fs::path& rom_path, const fs::path& fol
         ff6::write_new_file(staged[i] / "Contents/Resources/content.ff6pack", bytes);
         ff6::write_new_file(staged[i] / "Contents/Resources/content-manifest.json",
                            ff6::Bytes(manifest.begin(), manifest.end()));
+        if (switch_music.enabled()) {
+            checkpoint();
+            fs::copy(staging / "PixelMusic", staged[i] / "Contents/Resources/PixelMusic",
+                     fs::copy_options::recursive);
+        }
         checkpoint();
         if (i == 0) {
             progress("Creating the game icon from the supplied ROM…");
@@ -153,6 +182,15 @@ std::array<fs::path, 3> build_apps(const fs::path& rom_path, const fs::path& fol
 @property(strong) NSTextField* romField;
 @property(strong) NSTextField* outputField;
 @property(strong) NSTextField* status;
+@property(strong) NSButton* japaneseTitleCheck;
+@property(strong) NSButton* japaneseRestorationCheck;
+@property(strong) NSButton* japaneseRomButton;
+@property(strong) NSTextField* japaneseRomField;
+@property(copy) NSString* japaneseRomPath;
+@property(strong) NSButton* switchMusicCheck;
+@property(strong) NSArray<NSButton*>* switchInputButtons;
+@property(strong) NSArray<NSTextField*>* switchInputFields;
+@property(strong) NSMutableArray<NSString*>* switchInputPaths;
 @property(strong) NSButton* buildButton;
 @property(strong) NSButton* romButton;
 @property(strong) NSButton* folderButton;
@@ -162,62 +200,220 @@ std::array<fs::path, 3> build_apps(const fs::path& rom_path, const fs::path& fol
 @end
 
 @implementation BuilderDelegate
-- (NSTextField*)label:(NSString*)text frame:(NSRect)frame {
-    NSTextField* label = [NSTextField labelWithString:text];
-    label.frame = frame;
-    [self.window.contentView addSubview:label];
-    return label;
-}
-- (NSButton*)button:(NSString*)title action:(SEL)action frame:(NSRect)frame {
-    NSButton* button = [NSButton buttonWithTitle:title target:self action:action];
-    button.frame = frame;
-    [self.window.contentView addSubview:button];
-    return button;
-}
 - (void)applicationDidFinishLaunching:(NSNotification*)notification {
     (void)notification;
     cancellation_ = false;
-    self.window =
-        [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 650, 330)
-                                    styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
-                                              NSWindowStyleMaskMiniaturizable
-                                      backing:NSBackingStoreBuffered
-                                        defer:NO];
-    NSString* version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
-    self.window.title = [NSString stringWithFormat:@"FFVI Builder %@ — Prerelease", version];
+    self.window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 900, 724)
+        styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
+                  NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskFullSizeContentView
+        backing:NSBackingStoreBuffered defer:NO];
+    self.window.title = @"FFVI Builder";
+    self.window.titleVisibility = NSWindowTitleHidden;
+    self.window.titlebarAppearsTransparent = YES;
+    self.window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
     self.window.delegate = self;
+    NSView* root = FFBuilderBackdrop(NSMakeRect(0,0,900,724));
+    self.window.contentView = root;
     [self.window center];
-    NSTextField* heading = [self label:@"Build Final Fantasy VI"
-                                 frame:NSMakeRect(24, 278, 600, 28)];
-    heading.font = [NSFont boldSystemFontOfSize:22];
-    [self label:@"Creates the game and a content inspector. Prerelease: stability is not established."
-          frame:NSMakeRect(24, 244, 602, 24)];
-    self.romField = [self label:@"Choose a Final Fantasy III USA Rev 1 ROM"
-                          frame:NSMakeRect(24, 192, 450, 24)];
+
+    FFBuilderLabel(root, @"MACOS  /  BUILDER", NSMakeRect(32,681,680,18), 11,
+                   NSFontWeightBold, FFBuilderAccent());
+    NSTextField* heading = FFBuilderLabel(root, @"Final Fantasy VI", NSMakeRect(30,632,680,46),
+                                          36, NSFontWeightRegular, FFBuilderInk());
+    NSFont* titleFont = [NSFont fontWithName:@"Baskerville" size:38];
+    if (titleFont) heading.font = titleFont;
+    FFBuilderLabel(root, @"A classic adventure. Made for your Mac.", NSMakeRect(33,610,680,23),
+                   15, NSFontWeightRegular, FFBuilderMuted());
+
+    NSView* source = FFBuilderPanel(root, NSMakeRect(28,386,354,204));
+    FFBuilderLabel(source, @"01", NSMakeRect(22,157,30,22), 13, NSFontWeightBold, FFBuilderAccent());
+    FFBuilderLabel(source, @"Game source", NSMakeRect(54,153,276,27), 20, NSFontWeightSemibold, FFBuilderInk());
+    FFBuilderLabel(source, @"Final Fantasy III · USA Rev 1", NSMakeRect(22,127,310,21),
+                   13, NSFontWeightRegular, FFBuilderMuted());
+    self.romField = FFBuilderLabel(source, @"No game ROM selected", NSMakeRect(22,84,310,24),
+                                    14, NSFontWeightMedium, FFBuilderInk());
     self.romField.lineBreakMode = NSLineBreakByTruncatingMiddle;
-    self.romButton = [self button:@"Choose ROM…"
-                           action:@selector(chooseRom:)
-                            frame:NSMakeRect(487, 187, 140, 32)];
-    self.outputField = [self label:@"Choose the output folder" frame:NSMakeRect(24, 145, 450, 24)];
+    self.romButton = FFBuilderButton(source, @"Choose game ROM…", @"doc.badge.plus", self,
+                                     @selector(chooseRom:), NSMakeRect(22,26,310,40));
+
+    NSView* destination = FFBuilderPanel(root, NSMakeRect(28,170,354,200));
+    FFBuilderLabel(destination, @"02", NSMakeRect(22,153,30,22), 13, NSFontWeightBold, FFBuilderAccent());
+    FFBuilderLabel(destination, @"Destination", NSMakeRect(54,149,276,27), 20, NSFontWeightSemibold, FFBuilderInk());
+    FFBuilderLabel(destination, @"Save the game and Content Inspector here.", NSMakeRect(22,123,310,21),
+                   13, NSFontWeightRegular, FFBuilderMuted());
+    self.outputField = FFBuilderLabel(destination, @"No folder selected", NSMakeRect(22,80,310,24),
+                                       14, NSFontWeightMedium, FFBuilderInk());
     self.outputField.lineBreakMode = NSLineBreakByTruncatingMiddle;
-    self.folderButton = [self button:@"Choose Folder…"
-                              action:@selector(chooseFolder:)
-                               frame:NSMakeRect(487, 140, 140, 32)];
-    self.progress = [[NSProgressIndicator alloc] initWithFrame:NSMakeRect(24, 108, 600, 8)];
-    self.progress.indeterminate = YES;
-    [self.window.contentView addSubview:self.progress];
-    self.status = [self label:@"Works offline. The ROM is read only."
-                        frame:NSMakeRect(24, 68, 600, 30)];
-    self.status.lineBreakMode = NSLineBreakByTruncatingTail;
-    self.buildButton = [self button:@"Build Apps"
-                             action:@selector(build:)
-                              frame:NSMakeRect(460, 20, 168, 34)];
-    self.cancelButton = [self button:@"Cancel"
-                              action:@selector(cancel:)
-                               frame:NSMakeRect(354, 20, 100, 34)];
+    self.folderButton = FFBuilderButton(destination, @"Choose folder…", @"folder", self,
+                                        @selector(chooseFolder:), NSMakeRect(22,24,310,40));
+
+    NSView* mods = FFBuilderPanel(root, NSMakeRect(398,170,474,420));
+    FFBuilderLabel(mods, @"03", NSMakeRect(22,373,30,22), 13, NSFontWeightBold, FFBuilderAccent());
+    FFBuilderLabel(mods, @"Optional features", NSMakeRect(54,369,390,27), 20, NSFontWeightSemibold, FFBuilderInk());
+    NSScrollView* optionalScroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0,16,474,338)];
+    optionalScroll.hasVerticalScroller = YES;
+    optionalScroll.autohidesScrollers = NO;
+    optionalScroll.drawsBackground = NO;
+    NSView* optionalDocument = [[NSView alloc] initWithFrame:NSMakeRect(0,0,454,682)];
+    optionalScroll.documentView = optionalDocument;
+    [mods addSubview:optionalScroll];
+    mods = optionalDocument;
+    FFBuilderLabel(mods, @"JAPANESE SNES", NSMakeRect(22,640,430,19), 11, NSFontWeightBold, FFBuilderAccent());
+    self.japaneseTitleCheck = [NSButton checkboxWithTitle:@"Final Fantasy VI title artwork"
+                                                   target:self action:@selector(optionalModsChanged:)];
+    self.japaneseTitleCheck.frame = NSMakeRect(20,608,432,26);
+    self.japaneseTitleCheck.font = [NSFont systemFontOfSize:15 weight:NSFontWeightSemibold];
+    self.japaneseTitleCheck.contentTintColor = FFBuilderInk();
+    self.japaneseTitleCheck.state = NSControlStateValueOff;
+    self.japaneseTitleCheck.toolTip = @"Orange VI logo and Magitek illustration. Skips the white III splash; all game text stays English. Requires your Japanese SNES ROM.";
+    [mods addSubview:self.japaneseTitleCheck];
+    FFBuilderLabel(mods, @"Orange VI logo + Magitek. Skips the white III splash.", NSMakeRect(42,587,410,19),
+                   12, NSFontWeightRegular, FFBuilderMuted());
+    self.japaneseRestorationCheck = [NSButton checkboxWithTitle:@"Restore original artwork"
+                                                   target:self action:@selector(optionalModsChanged:)];
+    self.japaneseRestorationCheck.frame = NSMakeRect(20,558,432,26);
+    self.japaneseRestorationCheck.font = [NSFont systemFontOfSize:15 weight:NSFontWeightSemibold];
+    self.japaneseRestorationCheck.contentTintColor = FFBuilderInk();
+    self.japaneseRestorationCheck.state = NSControlStateValueOff;
+    self.japaneseRestorationCheck.toolTip = @"Original summon, enemy and final-battle artwork, smoking effects and PUB signs. All game text and effects stay English. Requires your Japanese SNES ROM.";
+    [mods addSubview:self.japaneseRestorationCheck];
+    FFBuilderLabel(mods, @"Uncensored art, smoking and PUB signs. Keeps English.", NSMakeRect(42,537,410,19),
+                   12, NSFontWeightRegular, FFBuilderMuted());
+    self.japaneseRomField = FFBuilderLabel(mods, @"No Japanese ROM selected", NSMakeRect(22,509,430,22),
+                                           13, NSFontWeightMedium, FFBuilderMuted());
+    self.japaneseRomField.lineBreakMode = NSLineBreakByTruncatingMiddle;
+    self.japaneseRomButton = FFBuilderButton(mods, @"Choose Japanese ROM…", @"doc.badge.plus", self,
+                                             @selector(chooseJapaneseRom:), NSMakeRect(22,462,430,38));
+    self.japaneseRomButton.enabled = NO;
+    FFBuilderRule(mods, NSMakeRect(22,446,410,1));
+    FFBuilderLabel(mods, @"NINTENDO SWITCH", NSMakeRect(22,414,410,19), 11, NSFontWeightBold, FFBuilderAccent());
+    self.switchMusicCheck = [NSButton checkboxWithTitle:@"Pixel Remaster music · Preview"
+                                                target:self action:@selector(optionalModsChanged:)];
+    self.switchMusicCheck.frame = NSMakeRect(20,382,410,26);
+    self.switchMusicCheck.font = [NSFont systemFontOfSize:15 weight:NSFontWeightSemibold];
+    self.switchMusicCheck.contentTintColor = FFBuilderInk();
+    self.switchMusicCheck.state = NSControlStateValueOff;
+    self.switchMusicCheck.toolTip = @"58 songs including the title, opening narration, marching credits and rest jingle; original SNES effects. Opera, final-battle sections, ending and unsupported music controls keep SNES music for now. Requires the reviewed base-release NSP and your own keys. Audio conversion is included; keys are never bundled in the game.";
+    [mods addSubview:self.switchMusicCheck];
+    FFBuilderLabel(mods, @"Arranged music with original SNES sound effects.", NSMakeRect(42,359,388,19),
+                   12, NSFontWeightRegular, FFBuilderMuted());
+    FFBuilderLabel(mods, @"Opera and ending retain SNES music for now.", NSMakeRect(42,339,388,19),
+                   12, NSFontWeightRegular, FFBuilderMuted());
+    NSMutableArray<NSButton*>* buttons = [NSMutableArray array];
+    NSMutableArray<NSTextField*>* fields = [NSMutableArray array];
+    self.switchInputPaths = [NSMutableArray arrayWithArray:@[@"", @""]];
+    NSArray<NSString*>* titles = @[@"Choose base game NSP…", @"Choose prod.keys…"];
+    NSArray<NSString*>* empty = @[@"No Switch package selected", @"No key file selected"];
+    for (NSInteger i = 0; i < 2; ++i) {
+        CGFloat y = 302 - static_cast<CGFloat>(i) * 84;
+        NSTextField* field = FFBuilderLabel(mods, empty[static_cast<NSUInteger>(i)], NSMakeRect(22,y,410,22),
+                                            13, NSFontWeightMedium, FFBuilderMuted());
+        field.lineBreakMode = NSLineBreakByTruncatingMiddle;
+        NSButton* button = FFBuilderButton(mods, titles[static_cast<NSUInteger>(i)], @"doc.badge.plus", self,
+                                           @selector(chooseSwitchInput:), NSMakeRect(22,y-42,410,36));
+        button.tag = i;
+        button.enabled = NO;
+        [fields addObject:field];
+        [buttons addObject:button];
+    }
+    self.switchInputButtons = buttons;
+    self.switchInputFields = fields;
+    FFBuilderLabel(mods, @"Audio conversion is included. No extra installation.", NSMakeRect(22,121,410,22),
+                   12, NSFontWeightRegular, FFBuilderMuted());
+    FFBuilderRule(mods, NSMakeRect(22,73,410,1));
+    FFBuilderLabel(mods, @"PlayStation / Game Boy Advance · Not yet available", NSMakeRect(22,43,410,21),
+                   12, NSFontWeightRegular, FFBuilderMuted());
+    FFBuilderLabel(mods, @"Leave unchecked for the original US experience.", NSMakeRect(22,16,410,19),
+                   12, NSFontWeightRegular, FFBuilderMuted());
+    [optionalScroll.contentView scrollToPoint:NSMakePoint(0,344)];
+    [optionalScroll reflectScrolledClipView:optionalScroll.contentView];
+
+    NSView* actions = FFBuilderPanel(root, NSMakeRect(28,28,844,118), true);
+    self.status = FFBuilderLabel(actions, @"Choose your game ROM to begin.", NSMakeRect(22,72,490,23),
+                                  14, NSFontWeightMedium, FFBuilderInk());
+    FFBuilderLabel(actions, @"Offline builds · Your ROMs stay untouched", NSMakeRect(22,46,490,20),
+                   12, NSFontWeightRegular, FFBuilderMuted());
+    FFBuilderLabel(root, @"PRERELEASE", NSMakeRect(33,6,550,15),
+                   9, NSFontWeightSemibold, FFBuilderMuted());
+    self.buildButton = FFBuilderButton(actions, @"Build apps", @"sparkles", self,
+                                       @selector(build:), NSMakeRect(644,42,178,44), true);
+    self.buildButton.keyEquivalent = @"\r";
+    self.cancelButton = FFBuilderButton(actions, @"Cancel", nil, self,
+                                        @selector(cancel:), NSMakeRect(542,47,90,34));
+    self.cancelButton.keyEquivalent = @"\x1b";
     self.cancelButton.enabled = NO;
+    self.cancelButton.hidden = YES;
+    self.progress = [[NSProgressIndicator alloc] initWithFrame:NSMakeRect(22,19,800,4)];
+    self.progress.indeterminate = YES;
+    self.progress.displayedWhenStopped = NO;
+    [actions addSubview:self.progress];
+    self.romButton.nextKeyView = self.folderButton;
+    self.folderButton.nextKeyView = self.japaneseTitleCheck;
+    self.japaneseTitleCheck.nextKeyView = self.japaneseRestorationCheck;
+    self.japaneseRestorationCheck.nextKeyView = self.japaneseRomButton;
+    self.japaneseRomButton.nextKeyView = self.switchMusicCheck;
+    self.switchMusicCheck.nextKeyView = self.switchInputButtons[0];
+    self.switchInputButtons[0].nextKeyView = self.switchInputButtons[1];
+    self.switchInputButtons[1].nextKeyView = self.buildButton;
+    self.buildButton.nextKeyView = self.cancelButton;
+    self.cancelButton.nextKeyView = self.romButton;
+    self.window.initialFirstResponder = self.romButton;
+    [self updateReadiness];
+
+    NSMenu* menu = [[NSMenu alloc] initWithTitle:@"Main"];
+    NSMenuItem* appItem = [[NSMenuItem alloc] initWithTitle:@"FFVI Builder" action:nil keyEquivalent:@""];
+    [menu addItem:appItem];
+    NSMenu* appMenu = [[NSMenu alloc] initWithTitle:@"FFVI Builder"];
+    NSMenuItem* about = [appMenu addItemWithTitle:@"About FFVI Builder" action:@selector(showAbout:) keyEquivalent:@""];
+    about.target = self;
+    NSMenuItem* sources = [appMenu addItemWithTitle:@"FFmpeg Source and License…" action:@selector(showFFmpegSources:) keyEquivalent:@""];
+    sources.target = self;
+    [appMenu addItem:NSMenuItem.separatorItem];
+    [appMenu addItemWithTitle:@"Quit FFVI Builder" action:@selector(terminate:) keyEquivalent:@"q"];
+    appItem.submenu = appMenu;
+    // Keep standard editing shortcuts available in native file-picker fields.
+    NSMenuItem* editItem = [[NSMenuItem alloc] initWithTitle:@"Edit" action:nil keyEquivalent:@""];
+    NSMenu* editMenu = [[NSMenu alloc] initWithTitle:@"Edit"];
+    [editMenu addItemWithTitle:@"Cut" action:@selector(cut:) keyEquivalent:@"x"];
+    [editMenu addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"];
+    [editMenu addItemWithTitle:@"Paste" action:@selector(paste:) keyEquivalent:@"v"];
+    [editMenu addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
+    editItem.submenu = editMenu;
+    [menu addItem:editItem];
+    NSApp.mainMenu = menu;
     [self.window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
+}
+- (void)showAbout:(id)sender {
+    (void)sender;
+    NSAttributedString* credits = [[NSAttributedString alloc] initWithString:
+        @"Includes FFmpeg under LGPL 2.1 or later. Complete corresponding source, licenses and rebuild instructions are included. See FFmpeg Source and License in the application menu."];
+    [NSApp orderFrontStandardAboutPanelWithOptions:@{NSAboutPanelOptionCredits: credits}];
+}
+- (void)showFFmpegSources:(id)sender {
+    (void)sender;
+    NSURL* folder = [NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"FFmpeg" isDirectory:YES];
+    [NSWorkspace.sharedWorkspace openURL:folder];
+}
+- (BOOL)usesJapaneseRom {
+    return self.japaneseTitleCheck.state == NSControlStateValueOn ||
+           self.japaneseRestorationCheck.state == NSControlStateValueOn;
+}
+- (void)updateReadiness {
+    if (self.busy) return;
+    NSString* hint = nil;
+    if (self.romField.toolTip.length == 0) hint = @"Choose your game ROM to begin.";
+    else if (self.outputField.toolTip.length == 0) hint = @"Choose where to save your apps.";
+    else if ([self usesJapaneseRom] && !self.japaneseRomPath.length)
+        hint = @"Choose a Japanese ROM for the selected features.";
+    else if (self.switchMusicCheck.state == NSControlStateValueOn &&
+             [self.switchInputPaths containsObject:@""])
+        hint = @"Choose the Switch NSP and key file below.";
+    self.buildButton.enabled = hint == nil;
+    self.status.stringValue = hint ? hint : (self.switchMusicCheck.state == NSControlStateValueOn
+        ? @"Ready to build · Pixel Remaster music preview" : ([self usesJapaneseRom]
+        ? @"Ready to build · Japanese SNES options" : @"Ready to build · Original US game"));
+    self.status.toolTip = self.status.stringValue;
 }
 - (void)chooseRom:(id)sender {
     (void)sender;
@@ -225,8 +421,51 @@ std::array<fs::path, 3> build_apps(const fs::path& rom_path, const fs::path& fol
     panel.canChooseFiles = YES;
     panel.canChooseDirectories = NO;
     panel.allowsMultipleSelection = NO;
-    if ([panel runModal] == NSModalResponseOK)
+    if ([panel runModal] == NSModalResponseOK) {
         self.romField.stringValue = panel.URL.path;
+        self.romField.toolTip = panel.URL.path;
+        [self updateReadiness];
+    }
+}
+- (void)optionalModsChanged:(id)sender {
+    (void)sender;
+    self.japaneseRomButton.enabled = !self.busy &&
+        [self usesJapaneseRom];
+    self.japaneseRomField.textColor = self.japaneseRomButton.enabled ? FFBuilderInk() : FFBuilderMuted();
+    const BOOL useMusic = !self.busy && self.switchMusicCheck.state == NSControlStateValueOn;
+    for (NSUInteger i = 0; i < self.switchInputButtons.count; ++i) {
+        self.switchInputButtons[i].enabled = useMusic;
+        self.switchInputFields[i].textColor = useMusic ? FFBuilderInk() : FFBuilderMuted();
+    }
+    [self updateReadiness];
+}
+- (void)chooseSwitchInput:(NSButton*)sender {
+    NSOpenPanel* panel = [NSOpenPanel openPanel];
+    panel.title = sender.title;
+    panel.canChooseFiles = YES;
+    panel.canChooseDirectories = NO;
+    panel.allowsMultipleSelection = NO;
+    if ([panel runModal] == NSModalResponseOK) {
+        const auto i = static_cast<NSUInteger>(sender.tag);
+        self.switchInputPaths[i] = panel.URL.path;
+        self.switchInputFields[i].stringValue = panel.URL.lastPathComponent;
+        self.switchInputFields[i].toolTip = panel.URL.path;
+        [self updateReadiness];
+    }
+}
+- (void)chooseJapaneseRom:(id)sender {
+    (void)sender;
+    NSOpenPanel* panel = [NSOpenPanel openPanel];
+    panel.title = @"Choose the Japanese SNES ROM for the selected features";
+    panel.canChooseFiles = YES;
+    panel.canChooseDirectories = NO;
+    panel.allowsMultipleSelection = NO;
+    if ([panel runModal] == NSModalResponseOK) {
+        self.japaneseRomPath = panel.URL.path;
+        self.japaneseRomField.stringValue = self.japaneseRomPath;
+        self.japaneseRomField.toolTip = self.japaneseRomPath;
+        [self updateReadiness];
+    }
 }
 - (void)chooseFolder:(id)sender {
     (void)sender;
@@ -234,15 +473,23 @@ std::array<fs::path, 3> build_apps(const fs::path& rom_path, const fs::path& fol
     panel.canChooseFiles = NO;
     panel.canChooseDirectories = YES;
     panel.canCreateDirectories = YES;
-    if ([panel runModal] == NSModalResponseOK)
+    if ([panel runModal] == NSModalResponseOK) {
         self.outputField.stringValue = panel.URL.path;
+        self.outputField.toolTip = panel.URL.path;
+        [self updateReadiness];
+    }
 }
 - (void)setBusyControls:(BOOL)busy {
     self.busy = busy;
     self.buildButton.enabled = !busy;
     self.romButton.enabled = !busy;
     self.folderButton.enabled = !busy;
+    self.switchMusicCheck.enabled = !busy;
+    self.japaneseTitleCheck.enabled = !busy;
+    self.japaneseRestorationCheck.enabled = !busy;
+    [self optionalModsChanged:nil];
     self.cancelButton.enabled = busy;
+    self.cancelButton.hidden = !busy;
     if (busy)
         [self.progress startAnimation:nil];
     else
@@ -252,6 +499,22 @@ std::array<fs::path, 3> build_apps(const fs::path& rom_path, const fs::path& fol
     (void)sender;
     if (self.busy)
         return;
+    const bool useJapaneseTitle = self.japaneseTitleCheck.state == NSControlStateValueOn;
+    const bool useJapaneseRestoration = self.japaneseRestorationCheck.state == NSControlStateValueOn;
+    if ((useJapaneseTitle || useJapaneseRestoration) && self.japaneseRomPath.length == 0) {
+        NSAlert* alert = [[NSAlert alloc] init];
+        alert.messageText = @"Japanese SNES ROM required";
+        alert.informativeText = @"Choose a Japanese SNES ROM, or uncheck both Japanese SNES features to build the original US game.";
+        [alert beginSheetModalForWindow:self.window completionHandler:nil];
+        return;
+    }
+    const fs::path japaneseRom(useJapaneseTitle ? self.japaneseRomPath.UTF8String : "");
+    const fs::path restorationRom(useJapaneseRestoration ? self.japaneseRomPath.UTF8String : "");
+    ff6::SwitchMusicBuildOptions switchMusic;
+    if (self.switchMusicCheck.state == NSControlStateValueOn) {
+        switchMusic = {self.switchInputPaths[0].UTF8String, self.switchInputPaths[1].UTF8String};
+        if ([self.switchInputPaths containsObject:@""]) { [self updateReadiness]; return; }
+    }
     const fs::path rom(self.romField.stringValue.UTF8String);
     const fs::path folder(self.outputField.stringValue.UTF8String);
     cancellation_ = false;
@@ -262,7 +525,7 @@ std::array<fs::path, 3> build_apps(const fs::path& rom_path, const fs::path& fol
           NSArray<NSURL*>* completedURLs = nil;
           try {
               auto output = build_apps(
-                  rom, folder, [&] { return self->cancellation_.load(); },
+                  rom, folder, japaneseRom, restorationRom, switchMusic, [&] { return self->cancellation_.load(); },
                   [&](const std::string& text) {
                       NSString* update = [NSString stringWithUTF8String:text.c_str()];
                       dispatch_async(dispatch_get_main_queue(), ^{
@@ -272,7 +535,7 @@ std::array<fs::path, 3> build_apps(const fs::path& rom_path, const fs::path& fol
               completedURLs = @[
                   [NSURL fileURLWithPath:[NSString stringWithUTF8String:output[0].c_str()]],
                   [NSURL fileURLWithPath:[NSString stringWithUTF8String:output[1].c_str()]] ];
-              message = @"Built both apps and their companion dependency notices.";
+              message = @"Built Final Fantasy VI.app and FFVI Content Inspector.app.";
           } catch (const std::exception& error) {
               message = [NSString stringWithUTF8String:error.what()];
           }
@@ -296,6 +559,8 @@ std::array<fs::path, 3> build_apps(const fs::path& rom_path, const fs::path& fol
 - (void)cancel:(id)sender {
     (void)sender;
     cancellation_ = true;
+    self.cancelButton.enabled = NO;
+    self.status.stringValue = @"Cancelling…";
 }
 - (BOOL)windowShouldClose:(NSWindow*)sender {
     (void)sender;
@@ -322,11 +587,21 @@ std::array<fs::path, 3> build_apps(const fs::path& rom_path, const fs::path& fol
 int main(int argc, char** argv) {
     @autoreleasepool {
         // The CLI exercises exactly the same offline packaging path as the GUI.
-        if (argc == 4 && (std::string_view(argv[1]) == "--build" ||
+        if ((argc >= 4 && argc % 2 == 0) && (std::string_view(argv[1]) == "--build" ||
                           std::string_view(argv[1]) == "--build-inspector")) {
             try {
+                fs::path title, restoration;
+                ff6::SwitchMusicBuildOptions switchMusic;
+                for (int i = 4; i < argc; i += 2) {
+                    const std::string_view flag(argv[i]);
+                    if (flag == "--japanese-title-rom" && title.empty()) title = argv[i+1];
+                    else if (flag == "--japanese-restoration-rom" && restoration.empty()) restoration = argv[i+1];
+                    else if (flag == "--switch-music-nsp" && switchMusic.nsp.empty()) switchMusic.nsp = argv[i+1];
+                    else if (flag == "--switch-keys" && switchMusic.keys.empty()) switchMusic.keys = argv[i+1];
+                    else throw std::invalid_argument("Unknown or duplicate optional feature flag");
+                }
                 const auto output = build_apps(
-                    argv[2], argv[3], [] { return false; },
+                    argv[2], argv[3], title, restoration, switchMusic, [] { return false; },
                     [](const std::string& text) { std::cout << text << '\n'; });
                 for (const auto& app : output)
                     std::cout << app << '\n';
@@ -335,6 +610,10 @@ int main(int argc, char** argv) {
                 std::cerr << error.what() << '\n';
                 return 1;
             }
+        }
+        if (argc != 1) {
+            std::cerr << "Usage: ff6-builder --build US_ROM OUTPUT [--japanese-title-rom JP_ROM] [--japanese-restoration-rom JP_ROM] [--switch-music-nsp NSP --switch-keys KEYS]\n";
+            return 1;
         }
         [NSApplication sharedApplication];
         [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];

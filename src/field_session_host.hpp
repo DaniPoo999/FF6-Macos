@@ -18,10 +18,11 @@ class FieldSessionHost {
     bool initial_start = false;
     std::uint64_t audio_frames = 0, commands = 0;
     std::uint64_t max_queued_bytes = 0;
-    FieldSessionHost(const ff6::ContentPack& pack, std::optional<std::uint16_t> map)
+    FieldSessionHost(const ff6::ContentPack& pack, std::optional<std::uint16_t> map,
+                     std::shared_ptr<const ff6::StreamedMusicSource> soundtrack = {})
         : session(map ? ff6::make_development_field_session(pack, *map)
                       : ff6::make_initial_field_session(pack)),
-          music(pack, 0), initial_start(!map) {
+          music(pack, 0, std::move(soundtrack)), initial_start(!map) {
         if (!SDL_WasInit(SDL_INIT_AUDIO))
             check(SDL_InitSubSystem(SDL_INIT_AUDIO));
         const SDL_AudioSpec spec{SDL_AUDIO_S16, 2, static_cast<int>(ff6::music_sample_rate)};

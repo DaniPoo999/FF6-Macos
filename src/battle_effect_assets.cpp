@@ -172,7 +172,6 @@ BattleEffectLibrary load_battle_effects(const ContentPack& pack) {
     out.monster_dissolve_masks.emplace();
     for (unsigned i = 0; i < 56; ++i) (*out.monster_dissolve_masks)[i] = read16(masks, i * 2);
 
-    const auto monsters = pack.get("monster_tables_properties");
     const auto summon_palettes = pack.get("monster_graphics_monster_pal_pal");
     // Tiger Break deliberately uses character palette zero instead of the
     // monster/summon palette stored with its stencil (C2/EBCB).
@@ -183,16 +182,9 @@ BattleEffectLibrary load_battle_effects(const ContentPack& pack) {
         (*out.tigerbreak_palette)[color] = read16(character_palettes, color * 2) & 0x7fffU;
     out.sketch_monsters.reserve(384);
     for (unsigned i = 0; i < 384; ++i)
-        out.sketch_monsters.push_back(decode_monster_graphic(slice(monsters, i * 5, 5),
-            pack.get("monster_graphics_monster_gfx_stc"),
-            pack.get("monster_graphics_monster_stencil_small_stn"),
-            pack.get("monster_graphics_monster_stencil_large_stn"), summon_palettes));
+        out.sketch_monsters.push_back(load_battle_monster_graphic(pack, i));
     for (unsigned i = 0; i < out.summons.size(); ++i) {
-        out.summons[i] = decode_monster_graphic(
-            slice(monsters, (384 + i) * 5, 5), pack.get("monster_graphics_monster_gfx_stc"),
-            pack.get("monster_graphics_monster_stencil_small_stn"),
-            pack.get("monster_graphics_monster_stencil_large_stn"),
-            pack.get("monster_graphics_monster_pal_pal"));
+        out.summons[i] = load_battle_monster_graphic(pack, 384 + i);
         const auto next = std::size_t{out.summons[i].palette_identity} * 16 + 32;
         if (next + 32 <= summon_palettes.size()) {
             auto& colors = out.summon_following_colors[i].emplace();

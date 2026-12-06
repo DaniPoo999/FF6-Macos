@@ -12,3 +12,14 @@ __pycache__/
 *.ff6pack
 *.icns
 *.png
+
+# Optional-version private packages, keys and audio
+*.nsp
+*.nca
+*.nso
+*.nro
+prod.key
+prod.keys
+*.hca
+*.mab
+*.caf

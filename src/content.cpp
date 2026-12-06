@@ -1,5 +1,6 @@
 #include "ff6/content.hpp"
 #include "ff6/codecs.hpp"
+#include "ff6/optional_mods.hpp"
 #include <algorithm>
 #include <array>
 #include <set>
@@ -191,9 +192,10 @@ void verify_canonical(const ContentPack& pack) {
     if (pack.source_hash != parse_digest(rom_hash) ||
         pack.recipe_hash != parse_digest(inventory_hash))
         throw std::runtime_error("Wrong ROM profile or extraction recipe");
-    if (pack.resources.size() != std::size(resource_specs))
+    if (pack.resources.size() < std::size(resource_specs))
         throw std::runtime_error("Incomplete resource inventory");
-    for (std::size_t i = 0; i < pack.resources.size(); ++i) {
+    verify_optional_mods(pack);
+    for (std::size_t i = 0; i < std::size(resource_specs); ++i) {
         const auto& spec = resource_specs[i];
         const auto& resource = pack.resources[i];
         if (resource.id != spec.id || resource.bytes.size() != spec.size ||
@@ -215,7 +217,21 @@ std::string manifest_json(const ContentPack& pack) {
             << ", \"sha256\": \"" << hex(sha256(resource.bytes)) << "\"}"
             << (i + 1 == pack.resources.size() ? "\n" : ",\n");
     }
-    out << "  ]\n}\n";
+    out << "  ]";
+    if (has_japanese_title_mod(pack) || has_japanese_restoration_mod(pack)) {
+        out << ",\n  \"optional_mods\": [";
+        bool first = true;
+        for (const auto& entry : {std::pair{has_japanese_title_mod(pack), "jp_snes_title_v1"},
+                                 std::pair{has_japanese_restoration_mod(pack), "jp_snes_restoration_v1"}}) {
+            if (!entry.first) continue;
+            if (!first) out << ", ";
+            out << "{\"id\": \"" << entry.second << "\", \"source_rom_sha256\": \""
+                << japanese_snes_rom_hash << "\"}";
+            first = false;
+        }
+        out << "]";
+    }
+    out << "\n}\n";
     return out.str();
 }
 } // namespace ff6

@@ -39,6 +39,11 @@ class TitleSplash {
     // One logical presentation visit. False means no new frame at completion.
     // The original splash has no input gate, independent of held buttons.
     bool advance();
+    // The Japanese TitleMain omits the US-only splash entirely.
+    void skip() {
+        state_.phase = SplashPhase::complete;
+        state_.remaining = 0;
+    }
     const TitleSplashState& state() const {
         return state_;
     }

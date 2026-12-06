@@ -1,4 +1,5 @@
 #include "ff6/battle_background.hpp"
+#include "ff6/optional_mods.hpp"
 #include <algorithm>
 
 namespace ff6 {
@@ -53,6 +54,8 @@ BattleBackgroundGraphicsData load_battle_background_graphics(const ContentPack& 
                                                              std::uint8_t identity) {
     const auto pointers = pack.get("background_tables_gfx_pointers");
     require(identity < 75 && pointers.size() == 225, "Invalid battle graphics pointer table");
+    const auto restored = japanese_restored_art(pack, RestoredArtKind::background, identity);
+    if (!restored.empty()) return {decode_tiles(restored, 4), true};
     const auto pointer = read24(pointers, std::size_t{identity} * 3);
     // Only the serialized data adapter knows original address conventions.
     // Raw field aliases select an 8 KiB window, even for a 4 KiB destination.
@@ -64,7 +67,7 @@ BattleBackgroundGraphicsData load_battle_background_graphics(const ContentPack& 
                 "Invalid field graphics alias extent");
         // The last field resource ends before the original blind 8 KiB read.
         // Preserve only extracted graphics; unowned trailing bytes stay unknown.
-        return {decode_tiles(slice(raw, start, std::min<std::size_t>(8192, raw.size() - start)), 4),
+        return {load_field_graphics_tiles(pack, start, std::min<std::size_t>(8192, raw.size() - start)),
                 false};
     }
     require(pointer >= 0xe7a9e7U, "Battle graphics pointer outside compressed resources");

@@ -2,10 +2,12 @@
 """Developer-only packaging: the resulting builder invokes no Python or build tools."""
 from pathlib import Path
 import json
+from itertools import chain
 import plistlib
 import shutil
 import subprocess
 import sys
+from package_ffmpeg import package_ffmpeg
 from native_template import (check_artifact_probe_matches, check_extraction_group_matches,
                              check_restoration_format_matches,
                              load_artifact_probe_reviews,
@@ -18,7 +20,7 @@ link_identity = json.loads((ROOT / 'config/native_link_identity.json').read_text
 if (set(link_identity) != {'schema', 'scope', 'images'} or link_identity['schema'] != 1 or
         set(link_identity['images']) != {'ff6-game', 'ff6-inspector'}):
     raise ValueError('Invalid frozen native link identities')
-builder, inspector, game, sdl_license, crt_library, builder_icon, private_materials = map(Path, sys.argv[1:])
+builder, inspector, game, sdl_license, crt_library, builder_icon, private_materials, ffmpeg_directory = map(Path, sys.argv[1:])
 # SDL's own license does not cover every bundled third-party component. Keep
 # their complete notices with the distributed templates, outside the frozen apps.
 supplemental_notices = checked_notices(sdl_license.parent)
@@ -29,6 +31,7 @@ resources = builder / 'Contents/Resources'
 resources.mkdir(parents=True, exist_ok=True)
 (resources / NOTICE_NAME).write_bytes(supplemental_notices)
 shutil.copy2(builder_icon, resources / 'BuilderIcon.icns')
+package_ffmpeg(builder, ffmpeg_directory)
 templates = [
     ('InspectorTemplate.app', inspector, 'ff6-inspector', 'org.ff6native.inspector', 'FFVI Content Inspector'),
     ('GameTemplate.app', game, 'ff6-game', 'org.ff6native.game', 'Final Fantasy VI'),
@@ -74,7 +77,7 @@ for name, _, binary, *_ in templates:
     generated_maps[map_path.relative_to(builder).as_posix()] = write_map(
         map_path, executable, recipe, stripped)
 seen = set()
-for path in resources.rglob('*'):
+for path in chain(resources.rglob('*'), (builder / 'Contents/Helpers').rglob('*')):
     if path.is_file():
         content = path.read_bytes()
         name = path.relative_to(builder).as_posix()

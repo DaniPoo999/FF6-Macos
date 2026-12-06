@@ -4,8 +4,8 @@ if(APPLE)
 endif()
 project(ff6_native VERSION 0.1.0 LANGUAGES CXX)
 # Builder releases are independent of the frozen extractor/game format version.
-set(FF6_BUILDER_VERSION "0.5.4")
-set(FF6_BUILDER_BUILD "9")
+set(FF6_BUILDER_VERSION "0.5.5")
+set(FF6_BUILDER_BUILD "10")
 if(APPLE)
   enable_language(OBJC OBJCXX)
   set(CMAKE_OBJCXX_STANDARD 20)
@@ -34,7 +34,7 @@ add_custom_command(OUTPUT "${inventory_header}"
 add_library(ff6_foundation src/sha256.cpp src/io.cpp)
 target_include_directories(ff6_foundation PUBLIC include)
 target_link_libraries(ff6_foundation PUBLIC ff6_options)
-add_library(ff6_content src/content.cpp src/codecs.cpp src/content_audit.cpp "${inventory_header}")
+add_library(ff6_content src/content.cpp src/optional_mods.cpp src/artwork_mod.cpp src/codecs.cpp src/content_audit.cpp "${inventory_header}")
 target_include_directories(ff6_content PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_definitions(ff6_content PRIVATE FF6_EXTRACTOR_VERSION="${PROJECT_VERSION}")
 target_link_libraries(ff6_content PUBLIC ff6_foundation)
@@ -87,6 +87,15 @@ target_link_libraries(ff6_audio PUBLIC ff6_content)
 target_include_directories(ff6_audio PUBLIC "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_sources(ff6_audio PRIVATE src/music_player.cpp src/audio_performance.cpp)
 
+if(APPLE)
+  add_library(ff6_switch_package src/switch_package.cpp)
+  target_link_libraries(ff6_switch_package PUBLIC ff6_foundation)
+  add_library(ff6_pixel_music src/pixel_music.cpp src/pixel_music_macos.mm)
+  target_link_libraries(ff6_pixel_music PUBLIC ff6_audio "-framework AudioToolbox" "-framework Foundation")
+  target_compile_options(ff6_pixel_music PRIVATE -fobjc-arc)
+  add_library(ff6_switch_music_build src/switch_music_build.cpp)
+  target_link_libraries(ff6_switch_music_build PUBLIC ff6_switch_package ff6_pixel_music)
+endif()
 add_library(ff6_input src/input.cpp)
 target_link_libraries(ff6_input PUBLIC ff6_foundation)
 # Public input-state defaults use private ROM inputs in every consuming target.
@@ -215,7 +224,7 @@ target_link_libraries(ff6_field_session PUBLIC ff6_world)
 add_library(ff6_saves src/saved_game_codec.cpp src/saved_game.cpp src/save_store.cpp src/save_menu.cpp)
 target_link_libraries(ff6_saves PUBLIC ff6_field_loop ff6_menu)
 target_link_libraries(ff6_field_session PUBLIC ff6_field_loop ff6_audio ff6_battle_formation ff6_battle_party ff6_battle_state ff6_battle_entrance ff6_battle_menu_session)
-add_library(ff6_title src/title.cpp src/title_animation.cpp src/title_presentation.cpp src/opening_landscape.cpp src/cutscene_animation.cpp src/opening_assets.cpp src/opening.cpp src/opening_presentation.cpp)
+add_library(ff6_title src/title.cpp src/title_mod.cpp src/title_animation.cpp src/title_presentation.cpp src/opening_landscape.cpp src/cutscene_animation.cpp src/opening_assets.cpp src/opening.cpp src/opening_presentation.cpp)
 target_link_libraries(ff6_title PUBLIC ff6_video ff6_content ff6_audio)
 # Opening state defaults are shared by the title owner's public interfaces.
 # Their data-only includes remain private build products, never repository assets.
@@ -255,6 +264,8 @@ if(FF6_BUILD_INSPECTOR OR FF6_BUILD_BUILDER)
   add_executable(ff6-inspector src/inspector_main.cpp)
   target_link_libraries(ff6-inspector PRIVATE ff6_menu ff6_field_session ff6_battle_background SDL3::SDL3)
   add_executable(ff6-game src/game_main.cpp)
+  target_link_libraries(ff6-game PRIVATE ff6_pixel_music)
+  target_link_libraries(ff6-inspector PRIVATE ff6_pixel_music)
   add_library(ff6_presentation src/presentation.cpp src/game_presenter.cpp)
   target_include_directories(ff6_presentation PUBLIC src)
   target_link_libraries(ff6_presentation PUBLIC ff6_video SDL3::SDL3)
@@ -307,18 +318,37 @@ if(FF6_BUILD_BUILDER)
     COMMAND ff6-builder-icon-generator ${builder_icon_arguments}
     DEPENDS ${builder_icon_dependencies} "${CMAKE_CURRENT_BINARY_DIR}/generated/builder-icon-input.txt" VERBATIM)
   add_custom_target(ff6-builder-icon DEPENDS "${builder_icon}")
-  add_executable(ff6-builder MACOSX_BUNDLE src/builder_main.mm)
-  target_link_libraries(ff6-builder PRIVATE ff6_builder_icon ff6_rom_material "-framework AppKit" "-framework Foundation")
+  add_executable(ff6-builder MACOSX_BUNDLE src/builder_main.mm src/builder_theme.mm)
+  target_link_libraries(ff6-builder PRIVATE ff6_builder_icon ff6_rom_material ff6_switch_music_build "-framework AppKit" "-framework Foundation")
   target_compile_options(ff6-builder PRIVATE -fobjc-arc)
   set_target_properties(ff6-builder PROPERTIES OUTPUT_NAME "FFVI Builder"
     MACOSX_BUNDLE_GUI_IDENTIFIER "org.ff6native.builder"
     MACOSX_BUNDLE_BUNDLE_NAME "FFVI Builder"
     MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/config/BuilderInfo.plist.in")
   add_dependencies(ff6-builder ff6-inspector ff6-game)
+  set(ffmpeg_directory "${CMAKE_CURRENT_BINARY_DIR}/ffmpeg")
+  set(FF6_FFMPEG_SOURCE_ARCHIVE "" CACHE FILEPATH "Optional local copy of the pinned FFmpeg source archive")
+  set(ffmpeg_source_args)
+  if(FF6_FFMPEG_SOURCE_ARCHIVE)
+    list(APPEND ffmpeg_source_args --source-archive "${FF6_FFMPEG_SOURCE_ARCHIVE}")
+  endif()
+  set(ffmpeg_arch "${CMAKE_OSX_ARCHITECTURES}")
+  if(NOT ffmpeg_arch)
+    set(ffmpeg_arch "${CMAKE_SYSTEM_PROCESSOR}")
+  endif()
+  file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/ffmpeg-build-input.txt"
+    CONTENT "${ffmpeg_arch}\n${CMAKE_OSX_DEPLOYMENT_TARGET}\n${FF6_FFMPEG_SOURCE_ARCHIVE}\n")
+  add_custom_command(OUTPUT "${ffmpeg_directory}/ffmpeg"
+    COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tools/build_ffmpeg.py"
+      --output "${ffmpeg_directory}" --arch "${ffmpeg_arch}"
+      --deployment-target "${CMAKE_OSX_DEPLOYMENT_TARGET}" ${ffmpeg_source_args}
+    DEPENDS tools/build_ffmpeg.py config/ffmpeg.json
+      "${CMAKE_CURRENT_BINARY_DIR}/generated/ffmpeg-build-input.txt" VERBATIM)
+  add_custom_target(ff6-builder-converter DEPENDS "${ffmpeg_directory}/ffmpeg")
   # Re-seal both templates and the outer bundle after either host changes.
   add_custom_target(ff6-builder-package ALL
     COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_builder.py"
-      "$<TARGET_BUNDLE_DIR:ff6-builder>" "$<TARGET_FILE:ff6-inspector>" "$<TARGET_FILE:ff6-game>" "${sdl3_SOURCE_DIR}/LICENSE.txt" "${crt_library}" "${builder_icon}" "${material_directory}"
-    DEPENDS ff6-builder ff6-inspector ff6-game ff6-crt-shaders ff6-builder-icon
+      "$<TARGET_BUNDLE_DIR:ff6-builder>" "$<TARGET_FILE:ff6-inspector>" "$<TARGET_FILE:ff6-game>" "${sdl3_SOURCE_DIR}/LICENSE.txt" "${crt_library}" "${builder_icon}" "${material_directory}" "${ffmpeg_directory}"
+    DEPENDS ff6-builder ff6-inspector ff6-game ff6-crt-shaders ff6-builder-icon ff6-builder-converter
     VERBATIM)
 endif()

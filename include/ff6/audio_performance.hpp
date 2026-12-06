@@ -21,6 +21,11 @@ class AudioPerformance {
     void append(const VoicePublication& publication);
     void append(const GlobalPublication& publication);
     void append(const DriverServicePublication& publication);
+    // Optional mix separation: tag the owner of the notes in a published start
+    // mask. Ownership follows actual note consumption, rather than a future
+    // allocation that could expose the previous music note as a sound effect.
+    void append_effect_note_owners(SoundTime at, std::uint8_t effects);
+    std::uint8_t effect_voice_mask() const;
     // Consecutive frames are 64 ticks apart; first time must be at least 76.
     // The producer must supply publications through at+38 before this call.
     // consume_notes is the caller's alternating note phase, not device timing.

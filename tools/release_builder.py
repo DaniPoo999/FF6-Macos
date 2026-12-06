@@ -12,9 +12,10 @@ import tempfile
 import zipfile
 from audit_builder_payload import inspect, private_pack
 from check_repository import ROOT
+from package_ffmpeg import packaged_files, check_packaged_ffmpeg
 
-VERSION = '0.5.4'
-BUILD = '9'
+VERSION = '0.5.5'
+BUILD = '10'
 NOTICES = 'FFVI Dependency Notices.txt'
 
 def sha(path):
@@ -43,7 +44,7 @@ def builder_files():
                      'Resources/THIRD_PARTY.md', 'Resources/SDL-LICENSE.txt'])
         if exe == 'ff6-game':
             names.add(base + 'Resources/crt.metallib')
-    return names
+    return names | packaged_files()
 
 def signature(app):
     subprocess.run(['/usr/bin/codesign', '--verify', '--deep', '--strict', str(app)], check=True)
@@ -61,6 +62,7 @@ def check_builder(builder):
         raise ValueError('Release requires the original procedural Builder icon')
     if actual['Contents/Resources/' + NOTICES].read_bytes() != (ROOT / 'DEPENDENCY_NOTICES.txt').read_bytes():
         raise ValueError('Dependency notices mismatch')
+    check_packaged_ffmpeg(builder)
     signature(builder)
     return actual
 
