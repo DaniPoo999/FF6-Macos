@@ -1,4 +1,5 @@
 #pragma once
+#include "ff6/actor_names.hpp"
 #include "ff6/battle_formation.hpp"
 #include "ff6/party.hpp"
 
@@ -38,6 +39,7 @@ struct BattleCharacterScript {
 struct BattlePartyData {
     std::array<BattleCharacterScript, 24> scripts;
     std::array<BattleAiProgram, 384> ai;
+    ActorNames actor_names{};
 };
 BattlePartyData decode_battle_party_data(ByteView characters, ByteView pointers, ByteView script);
 BattlePartyData load_battle_party_data(const ContentPack& pack);

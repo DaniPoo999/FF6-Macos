@@ -124,10 +124,10 @@ RasterScene FieldMenu::status_scene() {
             if (!show_mp && (id == "statusmptext" || id == "statusmpslashtext"))
                 continue;
             const unsigned row = label.row + (label.page == 2 ? 32U : 0U);
-            canvas.text(label.glyphs, label.column * 8, label.body ? int(row * 8) - 1 : text_y(row),
+            canvas.text(label, label.column * 8, label.body ? int(row * 8) - 1 : text_y(row),
                         id.ends_with("percenttext") || id.ends_with("slashtext") ? 0 : FF6_ROM_VALUE_STATUS_LABEL_PALETTE_0);
         }
-    canvas.text(c.name, FF6_ROM_VALUE_STATUS_UPPER_CELLS_0 * 8, FF6_ROM_VALUE_STATUS_UPPER_CELLS_1 * 8 - 1);
+    canvas.text(assets_.shared.actor_names(c), FF6_ROM_VALUE_STATUS_UPPER_CELLS_0 * 8, FF6_ROM_VALUE_STATUS_UPPER_CELLS_1 * 8 - 1);
     canvas.status(c.status, c.persistent_effects, FF6_ROM_VALUE_STATUS_ICON_ORIGIN_0, FF6_ROM_VALUE_STATUS_ICON_ORIGIN_1);
     if (c.esper)
         canvas.text(assets_.esper_names.at(*c.esper), FF6_ROM_VALUE_STATUS_UPPER_CELLS_2 * 8, FF6_ROM_VALUE_STATUS_UPPER_CELLS_3 * 8 - 1);

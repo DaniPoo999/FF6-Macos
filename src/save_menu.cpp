@@ -242,7 +242,7 @@ RasterScene SaveMenu::scene() const {
             const auto& c = saved.roster.characters[**who];
             // C3/171D..188D and C3/197F share the three-slot layout.
             const int dy = int(i) * FF6_ROM_VALUE_SAVE_MENU_ROW_STEP_0;
-            row.text(c.name, FF6_ROM_VALUE_SAVE_MENU_NAME_COLUMNS_0 * 8,
+            row.text(assets_.shared.actor_names(c), FF6_ROM_VALUE_SAVE_MENU_NAME_COLUMNS_0 * 8,
                      FF6_ROM_VALUE_SAVE_MENU_TEXT_ROWS_2 * 8 - 1 + dy);
             row.caption(prefix + "timetext", FF6_ROM_VALUE_PARTY_LABEL_PALETTE_0);
             row.caption(prefix + "timecolontext");

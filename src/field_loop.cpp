@@ -56,6 +56,7 @@ FieldLoopAssets load_field_loop_assets(const ContentPack& pack, std::uint16_t ma
     result.actions = load_field_action_data(pack);
     result.player = load_field_player_data(pack, map);
     result.party = load_party_data(pack);
+    result.actor_names = ActorNames(pack);
     result.equipment = load_equipment_data(pack);
     result.menu_items = load_menu_items(pack);
     result.dialogue = load_field_dialogue(pack);
@@ -856,7 +857,7 @@ FieldLoopResult FieldLoop::advance_impl(Buttons first, Buttons second, std::size
     display_.refresh_text_color(owned_.font_color);
     FieldDialogueValues substitutions;
     for (std::size_t i = 0; i < substitutions.names.size(); ++i)
-        substitutions.names[i] = owned_.state.roster.characters[i].name;
+        substitutions.names[i] = assets_.actor_names(owned_.state.roster.characters[i]);
     substitutions.gil = owned_.player.treasure.message_gil;
     substitutions.item = owned_.player.treasure.message_item;
     substitutions.spell = owned_.message_spell;

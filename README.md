@@ -4,21 +4,23 @@ A native C++20 port of the SNES game for **Apple Silicon and macOS 13 or later**
 using SDL3 for input, audio and display. It runs native game logic rather than a
 SNES emulator. This is an unofficial fan project, not affiliated with Square Enix.
 
-**Version 0.5.7 is a prerelease.** Bugs and audiovisual differences remain.
+**Version 0.5.8 is a prerelease.** Bugs and audiovisual differences remain.
 Keep backups of your saves.
 
-Builder 0.5.7 adds optional PlayStation opening and ending movies with live CRT
-settings. It also fixes the brief portrait swap when casting field magic, an
-item detail crash and other field menu issues. Rebuild your game to get the fixes.
+Builder 0.5.8 adds an optional **Pixel Remaster English text** preview.
+Use it with either soundtrack and with any selection of artwork and movies.
+Rebuild your game to use the new option. Existing game apps stay unchanged.
 
 ## Build your game
 
-1. Download **FFVI-Builder-0.5.7-macOS-arm64.zip** from the
-   [0.5.7 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.5.7).
+1. Download **FFVI-Builder-0.5.8-macOS-arm64.zip** from the
+   [0.5.8 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.5.8).
 2. Unzip it and open **FFVI Builder.app**.
 3. Select your legally obtained **Final Fantasy III (USA) (Rev 1)** SNES ROM.
-4. Choose an empty output folder and click **Build game**.
-5. Open **Final Fantasy VI.app** to play.
+4. For the original SNES experience, leave **Optional features** unchecked.
+   To use a feature, select it and supply the files described below.
+5. Choose an empty output folder and click **Build game**.
+6. Open **Final Fantasy VI.app** to play.
 
 The Builder works offline, with no Xcode, compiler, Python or Homebrew required.
 It builds **Final Fantasy VI.app** and writes **FFVI Dependency Notices.txt**
@@ -48,12 +50,9 @@ The headerless payload must be 3,145,728 bytes, with SHA-256:
 An optional 512-byte copier header is accepted only when its removal yields that
 payload. Other revisions, translations and patched ROMs are rejected.
 
-### Optional version features (current source builds)
+## Optional features
 
-Current source builds have a blue, silver-edged Builder with separate **Game
-source**, **Destination** and **Optional features** panels. Native Liquid Glass
-is used on macOS 26+, with a matching fallback on older macOS versions. Its
-styling is drawn in code, using system fonts and icons.
+### Japanese SNES
 
 Under **Japanese SNES**, enable **Final Fantasy VI title artwork**
 and choose a **Final Fantasy VI (Japan)** SNES ROM. This adds the orange VI
@@ -73,24 +72,39 @@ A 512-byte copier header is also accepted. All artwork is extracted locally when
 you build; none is included in the repository or Builder. You still need the
 USA Rev 1 base ROM.
 
-Under **Nintendo Switch**, enable **Pixel Remaster music · Preview** and choose
-your legally obtained base-game **NSP** and **prod.keys** file. The Builder includes
-the audio converter; no FFmpeg installation or executable selection is needed.
+### Nintendo Switch
+
+Select either or both Pixel Remaster options and choose your legally obtained
+base-game **NSP** and **prod.keys** file once.
+
+**Pixel Remaster English text · Preview** changes opening narration, dialogue,
+character and ability names, descriptions, menu labels and battle text. With
+the SNES soundtrack, the translated Opera choices keep the original timing.
+With the arranged soundtrack, the captions follow the recorded performance.
+
+The preview retains some SNES prompts, labels and dialogue, plus the original
+credits and text in artwork. The title and signs follow your Japanese SNES
+artwork choices. Longer labels can look condensed. Custom names are preserved.
+A name matching the original six saved bytes displays as the default name.
+
+**Pixel Remaster music · Preview** includes audio conversion. No separate
+FFmpeg installation or executable selection is needed.
 It converts 74 recordings, including the opening, rest jingle, English Opera,
 Dancing Mad and the ending credits. The Opera score, lyric choices and timed
 captions follow the remaster. During the final battle, the music changes at
 musical breaks. A quick victory can skip part of a movement.
 The inn waits for the full rest jingle. The Phantom Train melody follows the
-story cue, and the final confrontation uses the arranged soundtrack. Other
-dialogue and sound effects, including train sounds, wind and crowd noise,
-stay in their original SNES form. The game mixes the recordings
+story cue, and the final confrontation uses the arranged soundtrack. The music
+option alone leaves other dialogue unchanged. The original sound effects,
+including train sounds, wind and crowd noise, remain. The game mixes the recordings
 at 44.1 kHz. Vanilla builds still output 32,040 Hz.
 The soundtrack option remains a preview.
 
 The supported Switch profile is FFVI `0100AA001415E000`, base release, with
 key-area-encrypted Program NCA resources. Updates, ticket/title-key packages
-and other container profiles are rejected. Keys, recordings, lyrics and extracted
-timing data stay local and are excluded from the repository and Builder. All optional features default off.
+and other container profiles are rejected. Keys, text, recordings, lyrics and
+timing data stay local and are excluded from the repository and Builder.
+All optional features default off.
 
 ### PlayStation movies
 
@@ -102,10 +116,14 @@ replay the ending. Press **A**, **B** (Backspace) or **Start** to skip.
 Both movies play their own audio, including with Pixel Remaster music enabled.
 They follow the game's CRT settings and keep their original 4:3 framing.
 
-The Builder CLI accepts the same options: `--build US_ROM OUTPUT --japanese-title-rom JP_ROM` and/or
-`--japanese-restoration-rom JP_ROM`. For music, add
-`--switch-music-nsp BASE_NSP --switch-keys KEY_FILE`. For PlayStation movies,
-use `--ps1-opening BIN` or `--ps1-ending BIN`, or both with the same BIN path.
+### Command line
+
+Start with `--build US_ROM OUTPUT` and add the flags for the features you want.
+
+- Japanese artwork uses `--japanese-title-rom JP_ROM`, `--japanese-restoration-rom JP_ROM` or both.
+- Switch text uses `--switch-text-nsp BASE_NSP` and music uses `--switch-music-nsp BASE_NSP`.
+  Use the same NSP for both, and pass `--switch-keys KEY_FILE` once for either or both.
+- PlayStation movies use `--ps1-opening BIN` or `--ps1-ending BIN`, or both with the same BIN path.
 
 ### Controls
 

@@ -191,13 +191,13 @@ RasterScene ColosseumMenu::scene() const {
         c.actor(actors_[gfx], colors_[gfx], x, y + FF6_ROM_VALUE_COLOSSEUM_ACTOR_Y_COMPONENTS_3);
     };
     for (unsigned pos = 0; pos < 4; ++pos) if (const auto* who = character(pos)) {
-        c.text(who->name, FF6_ROM_VALUE_COLOSSEUM_TEXT_COLUMNS_5 * 8 + int(pos) * FF6_ROM_VALUE_COLOSSEUM_PARTY_STEP_0,
+        c.text(assets_.shared.actor_names(*who), FF6_ROM_VALUE_COLOSSEUM_TEXT_COLUMNS_5 * 8 + int(pos) * FF6_ROM_VALUE_COLOSSEUM_PARTY_STEP_0,
                FF6_ROM_VALUE_COLOSSEUM_TEXT_ROWS_5 * 8 - 1);
         actor(*who, FF6_ROM_VALUE_COLOSSEUM_ACTOR_X_0 + int(pos) * FF6_ROM_VALUE_COLOSSEUM_PARTY_STEP_0,
               FF6_ROM_VALUE_COLOSSEUM_ACTOR_Y_COMPONENTS_0);
     }
     if (const auto* who = character(cursor_)) {
-        c.text(who->name, FF6_ROM_VALUE_COLOSSEUM_TEXT_COLUMNS_3 * 8, FF6_ROM_VALUE_COLOSSEUM_TEXT_ROWS_3 * 8 - 1);
+        c.text(assets_.shared.actor_names(*who), FF6_ROM_VALUE_COLOSSEUM_TEXT_COLUMNS_3 * 8, FF6_ROM_VALUE_COLOSSEUM_TEXT_ROWS_3 * 8 - 1);
         actor(*who, FF6_ROM_VALUE_COLOSSEUM_ACTOR_X_4, FF6_ROM_VALUE_COLOSSEUM_ACTOR_Y_COMPONENTS_1);
     }
     c.text(assets_.monster_names[selected.monster], FF6_ROM_VALUE_COLOSSEUM_TEXT_COLUMNS_2 * 8,
@@ -205,7 +205,7 @@ RasterScene ColosseumMenu::scene() const {
     if (selected.shadow) {
         const auto it = std::ranges::find(values_.roster.characters, std::optional<std::uint8_t>{3}, &Character::properties);
         if (it == values_.roster.characters.end()) throw std::invalid_argument("Coliseum Shadow lacks roster identity");
-        c.text(it->name, FF6_ROM_VALUE_COLOSSEUM_TEXT_COLUMNS_4 * 8, FF6_ROM_VALUE_COLOSSEUM_TEXT_ROWS_4 * 8 - 1);
+        c.text(assets_.shared.actor_names(*it), FF6_ROM_VALUE_COLOSSEUM_TEXT_COLUMNS_4 * 8, FF6_ROM_VALUE_COLOSSEUM_TEXT_ROWS_4 * 8 - 1);
         // DrawColosseumShadow flips each sixteen-pixel-wide actor piece.
         auto facing = actors_[3];
         for (unsigned row = 0; row < 3; ++row)

@@ -95,9 +95,11 @@ BattlePartyData decode_battle_party_data(ByteView characters, ByteView pointers,
     return result;
 }
 BattlePartyData load_battle_party_data(const ContentPack& pack) {
-    return decode_battle_party_data(pack.get("data_d0fd00_character_ai_properties"),
-                                    pack.get("ptr_table_cf8400"),
-                                    pack.get("data_cf8700_ai_scripts"));
+    auto result = decode_battle_party_data(pack.get("data_d0fd00_character_ai_properties"),
+                                            pack.get("ptr_table_cf8400"),
+                                            pack.get("data_cf8700_ai_scripts"));
+    result.actor_names = ActorNames(pack);
+    return result;
 }
 BattleScriptedPresentation battle_scripted_presentation(const BattlePartyData& data,
                                                        const BattleParty& party) {
@@ -145,7 +147,7 @@ BattleParty initialize_battle_party(const BattlePartyData& data, const Roster& r
     BattleParty result;
     for (const auto& character : roster.characters)
         if (character.properties && !result.dialogue_names[*character.properties])
-            result.dialogue_names[*character.properties] = character.name;
+            result.dialogue_names[*character.properties] = data.actor_names(character);
     result.final_order = context.final_order;
     result.gau_may_return = context.gau_may_return;
     if (formation.formation.character_ai_enabled)
@@ -253,7 +255,7 @@ BattleParty initialize_battle_party(const BattlePartyData& data, const Roster& r
             slot.roster_index = static_cast<std::uint8_t>(index);
             slot.graphics = graphics.value_or(character.graphics);
             slot.back_row = roster.membership[index].back_row;
-            slot.name = character.name;
+            slot.name = data.actor_names(character);
             // All matching roster entries are visited. A prior match leaves
             // its storage index in the selector used as the next graphics ID.
             graphics = static_cast<std::uint8_t>(index);

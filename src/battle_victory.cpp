@@ -49,7 +49,7 @@ BattleVictory::BattleVictory(std::shared_ptr<const BattleVictoryAssets> assets,
             if (learned.character == slot) add(50, learned.spell, slot);
     }
     for (const auto lore : rewards.learned_lores) add(45, lore, 0);
-    if (rewards.learned_dance) add(40, 0, 0);
+    if (rewards.learned_dance) add(0x40, 0, 0); // C2/5EFB loads $40 before ShowMsg.
     if (rewards.dispelled_cursed_shield) add(42, 0, 0); // C2/5F00, before drops/gil.
     for (const auto item : rewards.items) add(item.quantity > 1 ? 33 : 32, item.item, item.quantity);
     if (rewards.gil) add(38, 0, rewards.gil);

@@ -1,4 +1,5 @@
 #include "ff6/ending_characters.hpp"
+#include "ff6/actor_names.hpp"
 #include "rom-materials/ending_large_text_waits.macros.inc"
 #include "rom-materials/ending_large_text_vertical_origin.macros.inc"
 #include "rom-materials/ending_large_text_vertical_speed.macros.inc"
@@ -305,9 +306,11 @@ EndingCharacterAssets load_ending_character_assets(const ContentPack& pack, Kind
             out.jump[i] = value < 128 ? value : value - 256;
         }
     }
+    const ActorNames actor_names(pack);
     auto name = [&](unsigned character) {
         EndingCharacterName resolved;
-        resolved.player = player_name(pack, ending_player_name(roster, character));
+        resolved.player = player_name(pack, actor_names(static_cast<std::uint8_t>(character),
+                                                       ending_player_name(roster, character)));
         for (unsigned part = 0; part < 2; ++part) {
             const unsigned at = 0x8de4 - 0x8a70 + character * 6 + part * 3;
             const auto stream = animation(data, 0x8a70, read16(data, at), tiles);

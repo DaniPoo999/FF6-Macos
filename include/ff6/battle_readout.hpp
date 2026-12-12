@@ -1,11 +1,13 @@
 #pragma once
 #include "ff6/battle_display.hpp"
 #include "ff6/menu_windows.hpp"
+#include <memory>
 
 namespace ff6 {
 struct BattleReadoutRectangle {
     std::uint8_t x = 0, y = 0, width = 0, height = 0;
 };
+struct BattleLabelTiles;
 struct BattleReadoutAssets {
     MenuWindowSkins skins;
     std::array<std::uint8_t, 36> window_pattern{};
@@ -15,6 +17,7 @@ struct BattleReadoutAssets {
     std::array<Tile, 256> font{};
     std::array<Rgb555, 32> font_colors{};
     std::array<std::array<std::uint8_t, 10>, 384> monster_names{};
+    std::shared_ptr<const BattleLabelTiles> labels{};
 };
 BattleReadoutAssets load_battle_readout_assets(const ContentPack& pack);
 struct BattleReadoutCharacter {

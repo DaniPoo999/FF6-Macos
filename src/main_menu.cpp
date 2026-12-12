@@ -20,6 +20,8 @@
 #include "rom-materials/main_menu_disabled_palette.macros.inc"
 #include "rom-materials/main_menu_primary_font_slot.macros.inc"
 #include "rom-materials/main_menu_paired_font_slots.macros.inc"
+#include "ff6/fit_text.hpp"
+#include "ff6/pixel_text.hpp"
 #include <algorithm>
 
 namespace ff6 {
@@ -169,6 +171,20 @@ MainMenuAssets load_main_menu(const ContentPack& pack) {
     require(wounded.size() == 8 && std::find(wounded.begin(), wounded.end(), 0) == wounded.end(),
             "Invalid wounded label");
     assets.wounded_label.assign(wounded.begin(), wounded.end());
+    assets.actor_names = ActorNames(pack);
+    if (has_pixel_text(pack)) {
+        const auto replace = [&](MenuLabel& entry, std::size_t index, std::size_t cells) {
+            if (const auto row = pixel_text(pack, "menu", index); !row.empty()) {
+                entry.cells = cells;
+                entry.glyphs = small_menu_text(row);
+            }
+        };
+        for (std::size_t i = 0; i < assets.labels.size(); ++i)
+            replace(assets.labels[i], i, i >= 20 && i < 27 ? 6U : 5U);
+        replace(assets.order_label, 31, 5);
+        if (const auto ko = pixel_text(pack, "menu", 32); !ko.empty())
+            assets.wounded_label = small_menu_text(ko);
+    }
     for (std::size_t slot = 0; slot < 4; ++slot) {
         const auto positions = pack.get("menu_main_number_positions_" + std::to_string(slot + 1));
         require(positions.size() == 10, "Invalid character number positions");
@@ -253,22 +269,30 @@ static RasterScene make_party_menu(const MainMenuAssets& assets, const MainMenuV
         body.lines[y].offset_x = target ? static_cast<std::int32_t>(FF6_ROM_VALUE_MAIN_MENU_TARGET_SCROLL_0) - 65536 : 0;
         sidebar.lines[y].offset_y = std::int32_t{assets.sidebar_scroll[y]} + 1;
     }
-    const auto text = [&](MenuTextPosition position, ByteView glyphs, unsigned palette) {
+    const auto text = [&](MenuTextPosition position, ByteView glyphs, unsigned palette,
+                          std::size_t cells = 0) {
         auto& layer = position.plane == MenuTextPlane::body ? body : sidebar;
         require(position.column < 64 && position.row < 32 && palette < layer.palettes.size(),
                 "Invalid menu text placement");
         const auto start =
             (std::size_t{position.column} / 32) * 1024 + position.row * 32 + position.column % 32;
-        require(glyphs.size() <= 2048 - start, "Menu text extends outside canvas");
-        for (std::size_t i = 0; i < glyphs.size() && glyphs[i] != 0; ++i) {
+        const auto offset = static_cast<std::uint32_t>(layer.tiles.size());
+        const bool fit = cells && glyphs.size() > cells;
+        if (fit) {
+            const auto tiles = fit_text(layer.tiles, glyphs, cells);
+            layer.tiles.insert(layer.tiles.end(), tiles.begin(), tiles.end());
+        }
+        const auto width = fit ? cells : glyphs.size();
+        require(width <= 2048 - start, "Menu text extends outside canvas");
+        for (std::size_t i = 0; i < width && glyphs[i] != 0; ++i) {
             const auto cell = start + i;
             const auto at = (cell % 1024) / 32 * 64 + (cell / 1024) * 32 + cell % 32;
-            layer.cells[at].tile = glyphs[i];
+            layer.cells[at].tile = fit ? offset + static_cast<std::uint32_t>(i) : glyphs[i];
             layer.cells[at].palette = palette;
         }
     };
     const auto draw_label = [&](const MenuLabel& item, unsigned palette) {
-        text(item.position, item.glyphs, palette);
+        text(item.position, item.glyphs, palette, item.cells);
     };
     // The label sequence is a resource schema; original strings stay in the pack.
     for (std::size_t i = 20; i < 27; ++i)
@@ -297,7 +321,8 @@ static RasterScene make_party_menu(const MainMenuAssets& assets, const MainMenuV
         for (std::size_t label = 0; label < 5; ++label)
             draw_label(assets.labels[slot * 5 + label], label < 3 ? FF6_ROM_VALUE_MAIN_MENU_BODY_LABEL_PALETTE_0 : palette);
         const auto row = static_cast<std::uint8_t>(FF6_ROM_VALUE_MAIN_MENU_NAME_POSITIONS_1 + slot * FF6_ROM_VALUE_MAIN_MENU_NAME_ROW_STEP_0);
-        text({MenuTextPlane::body, FF6_ROM_VALUE_MAIN_MENU_NAME_POSITIONS_0, row}, character.name, palette);
+        text({MenuTextPlane::body, FF6_ROM_VALUE_MAIN_MENU_NAME_POSITIONS_0, row},
+             assets.actor_names(character.properties, character.name), palette);
         if (character.wounded)
             text({MenuTextPlane::body, FF6_ROM_VALUE_MAIN_MENU_NAME_POSITIONS_2, row}, assets.wounded_label, palette);
         const auto& positions = assets.number_positions[slot];

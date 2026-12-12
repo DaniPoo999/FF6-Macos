@@ -1,4 +1,5 @@
 #pragma once
+#include "ff6/actor_names.hpp"
 #include "ff6/menu_windows.hpp"
 
 namespace ff6 {
@@ -10,6 +11,7 @@ struct MenuTextPosition {
 struct MenuLabel {
     MenuTextPosition position;
     Bytes glyphs;
+    std::size_t cells = 0;
 };
 struct MainMenuAssets {
     MenuWindowAssets windows;
@@ -27,12 +29,14 @@ struct MainMenuAssets {
     Bytes wounded_label;
     std::array<std::array<MenuTextPosition, 5>, 4> number_positions;
     std::array<std::uint16_t, 224> sidebar_scroll;
+    ActorNames actor_names{};
 };
 struct MenuCharacterView {
     std::array<std::uint8_t, 6> name{}; // Original glyph encoding; zero terminates.
     std::uint8_t level = 1, portrait = 0;
     std::uint16_t hp = 0, maximum_hp = 0, mp = 0, maximum_mp = 0;
     bool show_mp = false, wounded = false, back_row = false;
+    std::optional<std::uint8_t> properties{};
 };
 struct MainMenuView {
     std::array<std::optional<MenuCharacterView>, 4> party;

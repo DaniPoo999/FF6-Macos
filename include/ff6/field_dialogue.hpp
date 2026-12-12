@@ -3,8 +3,14 @@
 #include "ff6/field_events.hpp"
 #include "ff6/input.hpp"
 #include "ff6/raster.hpp"
+#include <memory>
 
 namespace ff6 {
+struct FieldDialogueTranslation {
+    std::vector<std::string> messages;
+    std::array<std::string, 255> items;
+    std::array<std::string, 54> spells;
+};
 struct FieldDialogueAssets {
     Bytes script, item_names, spell_names;
     std::vector<std::uint32_t> messages;
@@ -21,6 +27,7 @@ struct FieldDialogueAssets {
     std::array<std::uint8_t, 72> text_scroll{};
     std::array<std::uint8_t, 12> cursor{};
     bool recorded_opera = false;
+    std::shared_ptr<const FieldDialogueTranslation> translation;
 };
 FieldDialogueAssets load_field_dialogue(const ContentPack& pack);
 // Map-entry presentation used by the ending: two fade edges and a reserved
@@ -97,6 +104,10 @@ class FieldDialogue {
     // Zero restores the underlying field; otherwise retain the opening phase
     // which last wrote this strip. Closing removes outer strips without scaling.
     std::array<std::uint8_t, 9> bands_{};
+    // Measure against live character and treasure values on the first visit.
+    // Transactional copies on later visits share this immutable message.
+    std::optional<std::uint16_t> translation_id_;
+    std::shared_ptr<const Bytes> translation_script_;
     void update_text(const FieldDialogueAssets&, const FieldDialogueValues&, Buttons);
     void update_window();
     std::uint8_t word_width(const FieldDialogueAssets&, const FieldDialogueValues&) const;

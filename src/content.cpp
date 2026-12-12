@@ -1,6 +1,7 @@
 #include "ff6/content.hpp"
 #include "ff6/codecs.hpp"
 #include "ff6/optional_mods.hpp"
+#include "ff6/pixel_text.hpp"
 #include <algorithm>
 #include <array>
 #include <set>
@@ -218,7 +219,8 @@ std::string manifest_json(const ContentPack& pack) {
             << (i + 1 == pack.resources.size() ? "\n" : ",\n");
     }
     out << "  ]";
-    if (has_japanese_title_mod(pack) || has_japanese_restoration_mod(pack) || !pixel_opera(pack).empty()) {
+    if (has_japanese_title_mod(pack) || has_japanese_restoration_mod(pack) ||
+        !pixel_opera(pack).empty() || has_pixel_text(pack)) {
         out << ",\n  \"optional_mods\": [";
         bool first = true;
         for (const auto& entry : {std::pair{has_japanese_title_mod(pack), "jp_snes_title_v1"},
@@ -232,6 +234,11 @@ std::string manifest_json(const ContentPack& pack) {
         if (!pixel_opera(pack).empty()) {
             if (!first) out << ", ";
             out << R"({"id": "pr_opera_en_v1"})";
+            first = false;
+        }
+        if (has_pixel_text(pack)) {
+            if (!first) out << ", ";
+            out << R"({"id": "pr_text_en_v1"})";
         }
         out << "]";
     }

@@ -210,11 +210,16 @@ RasterScene PartySelectionMenu::scene() {
         "partytitlewindow", "party1window", "party2window", "party3window"};
     c.windows(std::span{windows}.first(5 + selection_.parties()));
     c.caption("partytitletext", FF6_ROM_VALUE_PARTY_LABEL_PALETTE_0, 0, -FF6_ROM_VALUE_PARTY_CAPTION_SCROLL_0);
-    c.caption(error_ ? (selection_.parties() == 1 ? "partyerrormsg2text" : "partyerrormsg1text")
-                     : "partymsgtext", 0, 0, -FF6_ROM_VALUE_PARTY_CAPTION_SCROLL_0);
-    if (!error_ || selection_.parties() > 1)
-        c.number(selection_.parties(), 1, error_ ? FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_2 :
-                     FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_0, FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_1);
+    const auto& prompt = assets_.party_prompts.at(selection_.parties() - 1);
+    if (!error_ && !prompt.empty())
+        c.text(prompt, 80, FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_1, 0, 20);
+    else {
+        c.caption(error_ ? (selection_.parties() == 1 ? "partyerrormsg2text" : "partyerrormsg1text")
+                         : "partymsgtext", 0, 0, -FF6_ROM_VALUE_PARTY_CAPTION_SCROLL_0);
+        if (!error_ || selection_.parties() > 1)
+            c.number(selection_.parties(), 1, error_ ? FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_2 :
+                         FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_0, FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_1);
+    }
     static_assert(FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_1 == FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_3);
     const auto id = selection_.character(cursor_);
     if (id) {
@@ -224,7 +229,7 @@ RasterScene PartySelectionMenu::scene() {
                    FF6_ROM_VALUE_PARTY_PORTRAIT_X_0, FF6_ROM_VALUE_PARTY_PORTRAIT_Y_0);
         c.status(ch.status, ch.persistent_effects,
                  FF6_ROM_VALUE_PARTY_STATUS_X_0, FF6_ROM_VALUE_PARTY_STATUS_Y_0);
-        c.text(ch.name, FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_4, FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_5);
+        c.text(assets_.shared.actor_names(ch), FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_4, FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_5);
         if (ch.esper) c.text(assets_.esper_names.at(*ch.esper),
                              FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_6, FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_7);
         c.caption("partyleveltext", FF6_ROM_VALUE_PARTY_LABEL_PALETTE_0, 0, -FF6_ROM_VALUE_PARTY_CAPTION_SCROLL_1);

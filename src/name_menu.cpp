@@ -70,6 +70,9 @@ NameMenuAssets load_name_menu(const ContentPack& pack) {
     out.heading_x = static_cast<std::uint8_t>(cell % 32);
     out.heading_y = static_cast<std::uint8_t>(cell / 32);
     out.heading.assign(heading.begin() + 8, heading.end() - 1);
+    if (const auto title = pixel_text(pack, "name_prompt", 0); !title.empty())
+        out.translated_heading = fit_text(out.shared.sidebar_font, small_menu_text(title),
+                                          out.heading.size());
     const auto sprites = decode_tiles(pack.get("menu_graphics_menu_sprite_4bpp"), 4);
     const auto arrow = pack.get("menu_name_arrow");
     // Frame identity is resource metadata; placement and holds are ROM-selected.
@@ -130,6 +133,13 @@ std::vector<std::uint8_t> NameMenu::advance(const NameMenuAssets& assets, Button
     }
     if (previous_row != row_ || previous_column != column_)
         sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
+    // Apply the display alias once. An edited prefix may happen to match
+    // the original name while the player is still entering letters.
+    if (!edited_ && !held(pressed, Button::start) &&
+        (held(pressed, Button::a) || held(pressed, Button::b))) {
+        name_ = assets.shared.actor_names(portrait_, name_);
+        edited_ = true;
+    }
     if (held(pressed, Button::start)) {
         if (std::ranges::all_of(name_, [](auto v) { return v == 0xff; })) {
             sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_BOUND_0);
@@ -180,14 +190,22 @@ RasterScene NameMenu::scene(const NameMenuAssets& assets, const MenuWindowAppear
         line.offset_y = 1;
     // The extracted row combines the authored origin, lower glyph displacement,
     // matching scroll bands and cursor spacing into native cell positions.
-    const auto put = [&](unsigned x, unsigned y, std::uint8_t glyph) {
+    const auto put = [&](unsigned x, unsigned y, unsigned glyph) {
         require(x < 32 && y < 32, "Naming text outside canvas");
         text.cells[y * 32 + x].tile = glyph;
     };
-    for (unsigned i = 0; i < assets.heading.size(); ++i)
-        put(assets.heading_x + i, assets.heading_y, assets.heading[i]);
+    if (assets.translated_heading.empty()) {
+        for (unsigned i = 0; i < assets.heading.size(); ++i)
+            put(assets.heading_x + i, assets.heading_y, assets.heading[i]);
+    } else {
+        for (unsigned i = 0; i < assets.translated_heading.size(); ++i) {
+            put(assets.heading_x + i, assets.heading_y, static_cast<unsigned>(text.tiles.size()));
+            text.tiles.push_back(assets.translated_heading[i]);
+        }
+    }
+    const auto visible = edited_ ? name_ : shared.actor_names(portrait_, name_);
     for (unsigned i = 0; i < 6; ++i)
-        put(FF6_ROM_VALUE_NAME_TEXT_CELL_0 % 32 + i, FF6_ROM_VALUE_NAME_TEXT_CELL_0 / 32, name_[i]);
+        put(FF6_ROM_VALUE_NAME_TEXT_CELL_0 % 32 + i, FF6_ROM_VALUE_NAME_TEXT_CELL_0 / 32, visible[i]);
     constexpr std::array<unsigned, 10> alphabet_cells{
         FF6_ROM_VALUE_NAME_ALPHABET_CELLS_0,
         FF6_ROM_VALUE_NAME_ALPHABET_CELLS_1,

@@ -47,4 +47,7 @@ struct UnityTextAsset {
 // Data extraction only: never loads or executes Unity/IL2CPP game code.
 // Reviewed UnityFS v6..8, raw/LZ4 blocks, serialized v22 little-endian assets.
 std::vector<UnityTextAsset> extract_unity_text_assets(ByteView bundle);
+struct ContentPack;
+// Headerless field-caption records for the original sequenced performance.
+std::string switch_opera_captions(const ContentPack& pack, const std::vector<UnityTextAsset>& assets);
 } // namespace ff6

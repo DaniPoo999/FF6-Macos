@@ -14,19 +14,68 @@
 #include "rom-materials/battle_window_gradient_geometry.macros.inc"
 #include "rom-materials/battle_message_gradient_period.macros.inc"
 #include "rom-materials/battle_window_gradient_period.macros.inc"
+#include "battle_translation.hpp"
 #include <algorithm>
 #include "rom-materials/battle_message_first_wait.macros.inc"
 #include "rom-materials/battle_message_wait_steps.macros.inc"
 #include <stdexcept>
 namespace ff6 {
-// Extraction checks every consecutive table difference before supplying the scale.
-
+struct BattleWordings {
+    std::array<Bytes, 256> attacks, items, messages;
+    std::array<Bytes, 8> bushido;
+    std::array<Bytes, 32> commands;
+};
 namespace {
+// Bind remaster placeholders to the corresponding native operands. Parsing
+// happens once per resource, before any user-selected names are substituted.
+Bytes battle_template(std::string_view text, unsigned id) {
+    Bytes out;
+    const auto emit = [&](std::string_view part) {
+        const auto glyphs = small_menu_text(part);
+        out.insert(out.end(), glyphs.begin(), glyphs.end());
+    };
+    while (!text.empty()) {
+        const auto at = text.find('(');
+        if (at == text.npos) {
+            emit(text);
+            break;
+        }
+        emit(text.substr(0, at));
+        const auto end = text.find(')', at);
+        if (end == text.npos) return {};
+        const auto name = text.substr(at, end + 1 - at);
+        if (name == "(CHA_N)") out.insert(out.end(), {18, 0});
+        else if (name == "(ITEM_N)") out.insert(out.end(), {18, 1});
+        else if (name == "(MAGC_N)") out.insert(out.end(), {18, 2});
+        else if (name == "(FC_0)" || name == "(MC_0)" || name == "(LV_V)") out.push_back(16);
+        else if (name == "(FC_9)" || name == "(MC_9)") out.push_back(17);
+        else if (name == "(NUM)") out.push_back(id == 33 || id == 38 || id == 63 ? 17 : 16);
+        else return {};
+        text.remove_prefix(end + 1);
+    }
+    if (!out.empty()) out.push_back(0);
+    return out;
+}
+std::shared_ptr<const BattleWordings> wordings(const ContentPack& pack) {
+    if (!has_pixel_text(pack)) return {};
+    auto out = std::make_shared<BattleWordings>();
+    for (unsigned id = 0; id < 256; ++id) {
+        out->items[id] = battle_label(pack, "item", id);
+        out->attacks[id] = id >= 54 && id < 81 ? battle_label(pack, "esper", id - 54)
+                                              : battle_label(pack, "attack", id);
+        if (id < 8) out->bushido[id] = battle_label(pack, "bushido", id);
+        if (id < 32) out->commands[id] = battle_label(pack, "command", id);
+        const auto wording = battle_ascii(pixel_text(pack, "battle_message", id));
+        out->messages[id] = battle_template(wording, id);
+    }
+    return out;
+}
 void require(bool ok, const char* message) { if (!ok) throw std::invalid_argument(message); }
 }
 BattleMessageAssets load_battle_message_assets(const ContentPack& pack) {
     BattleMessageAssets out;
     const auto own = [&](const char* id) { const auto bytes = pack.get(id); return Bytes(bytes.begin(), bytes.end()); };
+    out.wordings = wordings(pack);
     out.messages = own("text_attack_msg_bin");
     out.pointers = own("text_attack_msg_ptr_bin");
     out.item_names = own("text_item_name_bin");
@@ -45,6 +94,8 @@ BattleMessageAssets load_battle_message_assets(const ContentPack& pack) {
     return out;
 }
 BattleMessage format_battle_ability_name(const BattleMessageAssets& assets, std::uint8_t attack) {
+    if (assets.wordings && !assets.wordings->attacks[attack].empty())
+        return {assets.wordings->attacks[attack], false, {}, true};
     // C1/5FB8–6042 chooses the table by attack identity. Spell names omit
     // their category symbol; Rage can dispatch any of these ordinary spells.
     const auto name = attack < 54 ? slice(assets.magic_names, unsigned{attack} * 7U + 1U, 6)
@@ -62,6 +113,8 @@ BattleMessage format_battle_ability_name(const BattleMessageAssets& assets, std:
 BattleMessage format_battle_command_name(const BattleMessageAssets& assets, std::uint8_t command) {
     // C1/5F16: seven-byte command names, stopping at their padding sentinel.
     require(command < 32, "Invalid battle command name identity");
+    if (assets.wordings && !assets.wordings->commands[command].empty())
+        return {assets.wordings->commands[command], false, {}, true};
     BattleMessage message;
     message.attack_name = true;
     for (auto glyph : slice(assets.command_names, unsigned{command} * 7U, 7)) {
@@ -73,6 +126,8 @@ BattleMessage format_battle_command_name(const BattleMessageAssets& assets, std:
 }
 BattleMessage format_battle_bushido_name(const BattleMessageAssets& assets, std::uint8_t attack) {
     require(attack >= 85 && attack <= 92, "Invalid SwdTech name identity");
+    if (assets.wordings && !assets.wordings->bushido[attack - 85U].empty())
+        return {assets.wordings->bushido[attack - 85U], false, {}, true};
     BattleMessage message;
     message.attack_name = true;
     for (auto glyph : slice(assets.bushido_names, unsigned{attack - 85U} * 12U, 12)) {
@@ -83,6 +138,8 @@ BattleMessage format_battle_bushido_name(const BattleMessageAssets& assets, std:
     return message;
 }
 BattleMessage format_battle_item_name(const BattleMessageAssets& assets, std::uint8_t item) {
+    if (assets.wordings && !assets.wordings->items[item].empty())
+        return {assets.wordings->items[item], false, {}, true};
     BattleMessage message;
     message.attack_name = true;
     // The icon occupies the first byte; the centered battle name excludes it.
@@ -101,7 +158,20 @@ BattleMessage format_battle_message(const BattleMessageAssets& assets, std::uint
     std::size_t at = pointer - 0xf000U;
     BattleMessage result;
     auto& glyphs = result.glyphs;
-    const auto read = [&] { require(at < assets.messages.size(), "Truncated battle message"); return assets.messages[at++]; };
+    ByteView program = assets.messages;
+    if (assets.wordings && !assets.wordings->messages[message].empty()) {
+        // Confirmation is owned by the native interaction, independent of
+        // changes to the result screen layout in the remaster.
+        while (at < program.size() && program[at]) {
+            const auto code = program[at++];
+            if (code == 18) ++at;
+            if (code == 7) result.wait_for_confirm = true;
+        }
+        require(at < program.size(), "Unterminated battle message");
+        program = assets.wordings->messages[message];
+        at = 0;
+    }
+    const auto read = [&] { require(at < program.size(), "Truncated battle message"); return program[at++]; };
     const auto name = [&](ByteView text) {
         for (const auto c : text) { if (c == 255) break; glyphs.push_back(c); }
     };
@@ -121,7 +191,8 @@ BattleMessage format_battle_message(const BattleMessageAssets& assets, std::uint
                 name(party.slots[values[1]].name);
             } else if (type == 1) {
                 require(values[0] < 256, "Battle message item outside inventory");
-                name(slice(assets.item_names, values[0] * 13 + 1, 12));
+                const auto item = format_battle_item_name(assets, static_cast<std::uint8_t>(values[0]));
+                glyphs.insert(glyphs.end(), item.glyphs.begin(), item.glyphs.end());
             } else if (type == 2) {
                 require(values[0] < 256, "Battle message attack outside ability table");
                 const auto ability = format_battle_ability_name(assets, static_cast<std::uint8_t>(values[0]));
@@ -202,7 +273,12 @@ void compose_battle_message(RasterScene& scene, const BattleReadoutAssets& asset
     // Keep the message surface independent of the command-list canvases.
     auto window = make_battle_readout_layers(assets, readout).windows;
     window.cells.assign(256, RasterCell{28, 0, 20});
-    const bool narrow = message.attack_name && !dialogue;
+    unsigned width = 0;
+    if (!dialogue)
+        for (auto glyph : message.glyphs)
+            width += text_assets.widths[wrap8(unsigned{glyph} - 96U)];
+    const bool translated = !!text_assets.wordings;
+    const bool narrow = message.attack_name && !dialogue && (!translated || width <= FF6_ROM_VALUE_BATTLE_ATTACK_NAME_CAPACITY_0);
     draw_battle_window(assets, {static_cast<std::uint8_t>(narrow ? FF6_ROM_VALUE_BATTLE_MESSAGE_WINDOW_COLUMNS_1 : FF6_ROM_VALUE_BATTLE_MESSAGE_WINDOW_COLUMNS_0), 0,
                                static_cast<std::uint8_t>(narrow ? FF6_ROM_VALUE_BATTLE_MESSAGE_WINDOW_SIZES_1 : FF6_ROM_VALUE_BATTLE_MESSAGE_WINDOW_SIZES_0),
                                static_cast<std::uint8_t>(dialogue ? FF6_ROM_VALUE_BATTLE_MESSAGE_WINDOW_SIZES_3 : FF6_ROM_VALUE_BATTLE_MESSAGE_WINDOW_SIZES_2)}, window);
@@ -220,13 +296,10 @@ void compose_battle_message(RasterScene& scene, const BattleReadoutAssets& asset
     // Original strip origins/extents come from the tile-row writers. Convert
     // two-byte cells to eight-pixel columns without embedding selected layout.
     text.x = dialogue ? FF6_ROM_VALUE_BATTLE_DIALOGUE_TEXT_COLUMN_0 * 8 : FF6_ROM_VALUE_BATTLE_ANNOUNCEMENT_TEXT_COLUMN_0 * 8;
-    if (narrow) {
-        unsigned width = 0;
-        for (auto glyph : message.glyphs)
-            width += text_assets.widths[wrap8(unsigned{glyph} - 96U)];
-        require(width <= FF6_ROM_VALUE_BATTLE_ATTACK_NAME_CAPACITY_0, "Battle ability name exceeds narrow window");
+    if (message.attack_name && !dialogue) {
+        require(translated || width <= FF6_ROM_VALUE_BATTLE_ATTACK_NAME_CAPACITY_0, "Battle ability name exceeds narrow window");
         // C1/9887 centers the proportional text within the narrow message.
-        text.x = FF6_ROM_VALUE_BATTLE_ATTACK_NAME_CENTER_0 - static_cast<int>(width / 2);
+        text.x = FF6_ROM_VALUE_BATTLE_ATTACK_NAME_CENTER_0 - static_cast<int>(std::min(width, FF6_ROM_VALUE_BATTLE_MESSAGE_TEXT_WIDTHS_1 * 4U) / 2);
     }
     text.y = dialogue ? FF6_ROM_VALUE_BATTLE_DIALOGUE_TEXT_ORIGIN_0 : FF6_ROM_VALUE_BATTLE_MESSAGE_INK_ORIGIN_0 - 1;
     text.width = narrow ? FF6_ROM_VALUE_BATTLE_ATTACK_NAME_CAPACITY_0 : dialogue ? FF6_ROM_VALUE_BATTLE_MESSAGE_TEXT_WIDTHS_0 * 4 : FF6_ROM_VALUE_BATTLE_MESSAGE_TEXT_WIDTHS_1 * 4;
@@ -248,7 +321,11 @@ void compose_battle_message(RasterScene& scene, const BattleReadoutAssets& asset
         for (unsigned y = 0; y < 11; ++y)
             for (unsigned x = 0; x < 16; ++x)
                 if (text_assets.glyphs[glyph][y] & (1U << (15U - x))) {
-                    const auto dx = static_cast<int>(cursor + x) - 4;
+                    auto dx = static_cast<int>(cursor + x) - 4;
+                    // Extended reward labels can exceed the full message strip
+                    // after item, character and numeric substitutions.
+                    if (translated && width > text.width && dx >= 0)
+                        dx = static_cast<int>(static_cast<unsigned>(dx) * (text.width - 1U) / width);
                     if (dx >= 0 && static_cast<unsigned>(dx + 1) < text.width) {
                         auto& shadow = text.pixels[(row + y + 1) * text.width + static_cast<unsigned>(dx + 1)];
                         if (!shadow) shadow = 2;
@@ -260,7 +337,7 @@ void compose_battle_message(RasterScene& scene, const BattleReadoutAssets& asset
     // The original publishes 26 dialogue tiles, while the proportional cursor
     // can extend beyond them (including authored tutorial text). Clip the ink
     // to that surface; a line's advance width is not malformed script data.
-    if (!dialogue)
+    if (!dialogue && !translated)
         require(cursor <= text.width, "Battle message exceeds its window");
     require(scroll <= 16, "Invalid message scroll displacement");
     if (scroll) {

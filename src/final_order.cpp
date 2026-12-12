@@ -78,11 +78,11 @@ RasterScene FinalOrderMenu::scene() const {
         canvas.number(row + 1, 2, FF6_ROM_VALUE_FINAL_ORDER_TEXT_COLUMNS_5 * 8, y);
         if (const auto id = selection_.available()[row]) {
             const bool selected = std::ranges::find(selection_.order(), id) != selection_.order().end();
-            canvas.text(values_.roster.characters[*id].name,
+            canvas.text(assets_.shared.actor_names(values_.roster.characters[*id]),
                         FF6_ROM_VALUE_FINAL_ORDER_TEXT_COLUMNS_2 * 8, y, selected ? 1 : 0);
         }
         if (const auto id = selection_.order()[row])
-            canvas.text(values_.roster.characters[*id].name,
+            canvas.text(assets_.shared.actor_names(values_.roster.characters[*id]),
                         FF6_ROM_VALUE_FINAL_ORDER_TEXT_COLUMNS_3 * 8, y);
     }
     canvas.cursor(cursor_ == 0 || cursor_ == 13 ? FF6_ROM_VALUE_FINAL_ORDER_CURSOR_ANCHORS_0

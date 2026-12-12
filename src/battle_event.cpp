@@ -2,6 +2,7 @@
 #include "rom-materials/battle_dialogue_fixed_wait.macros.inc"
 #include "rom-materials/battle_dialogue_scroll_step.macros.inc"
 #include "rom-materials/battle_dialogue_last_line.macros.inc"
+#include "battle_translation.hpp"
 #include <algorithm>
 
 namespace ff6 {
@@ -18,10 +19,135 @@ std::size_t message_offset(ByteView data, ByteView pointers, unsigned identity, 
     return pointer - base;
 }
 }
+struct BattleCaptions {
+    std::array<std::string, 256> events, monsters;
+    std::array<Bytes, 14> defaults{};
+    std::array<std::uint8_t, 256> widths{};
+};
+namespace {
+std::shared_ptr<const BattleCaptions> captions(const ContentPack& pack) {
+    if (!has_pixel_text(pack)) return {};
+    auto result = std::make_shared<BattleCaptions>();
+    for (unsigned id = 0; id < result->defaults.size(); ++id)
+        result->defaults[id] = battle_label(pack, "character", id);
+    for (unsigned id = 0; id < 256; ++id) {
+        result->events[id] = battle_ascii(pixel_text(pack, "battle_dialogue", id));
+        result->monsters[id] = battle_ascii(pixel_text(pack, "monster_dialogue", id));
+    }
+    const auto widths = pack.get("font_tables_widths");
+    require(widths.size() == result->widths.size(), "Invalid dialogue widths");
+    std::ranges::copy(widths, result->widths.begin());
+    return result;
+}
+
+// Keep the original distinction between timed and confirmed entries. A PR
+// pause inside an automatic event must not introduce a new button requirement.
+Bytes caption_stream(const BattleEventAssets& assets, const BattleParty& party,
+                     unsigned id, std::size_t original, bool monster, bool top) {
+    if (!assets.captions) return {};
+    const auto& captions = *assets.captions;
+    std::string_view text = (monster ? captions.monsters : captions.events).at(id);
+    if (text.empty()) return {};
+    const auto& native = monster ? assets.monster_dialogue : assets.dialogue;
+    bool confirm = false;
+    unsigned trailing_waits = 0;
+    for (auto i = original; i < native.size() && native[i]; ++i) {
+        const auto op = native[i];
+        if (op == 7) confirm = true;
+        if (op == 2 || op == 6) ++i;
+        trailing_waits = op == 5 ? trailing_waits + 1U : 0U;
+    }
+
+    // Expand live names before word wrapping, including renamed characters
+    // who aren't participating in the battle. Do not retain views into saves.
+    constexpr std::string_view actors[] = {
+        "(TINA)", "(ROCK)", "(KAIEN)", "(SHADOW)", "(EDGAR)", "(MASH)", "(CELES)",
+        "(STRAGUS)", "(RELM)", "(SETZER)", "(MOG)", "(GAU)", "(GOGO)", "(UMARO)"
+    };
+    Bytes stream, word;
+    const unsigned limit = top ? 222U : 206U;
+    const auto advance = [&](std::uint8_t glyph) -> unsigned { return captions.widths[wrap8(unsigned{glyph} - 96U)]; };
+    unsigned cursor = 0;
+    bool space = false;
+    const auto newline = [&] {
+        if (top && cursor && stream.back() != 5 && stream.back() != 7) stream.push_back(5);
+        if (cursor) stream.push_back(1);
+        cursor = 0;
+        space = false;
+    };
+    const auto emit = [&] {
+        if (word.empty()) return;
+        unsigned width = 0;
+        for (auto glyph : word) width += advance(glyph);
+        if (cursor && cursor + (space ? advance(255) : 0U) + width > limit) newline();
+        if (cursor && space) {
+            stream.push_back(255);
+            cursor += advance(255);
+        }
+        for (auto glyph : word) {
+            if (cursor + advance(glyph) > limit) newline();
+            stream.push_back(glyph);
+            cursor += advance(glyph);
+        }
+        word.clear();
+        space = false;
+    };
+    while (!text.empty()) {
+        if (text.front() == ' ') {
+            emit();
+            space = true;
+            text.remove_prefix(1);
+        } else if (text.starts_with("\\n") || text.front() == '\n') {
+            emit();
+            newline();
+            text.remove_prefix(text.front() == '\n' ? 1 : 2);
+        } else if (text.front() == '<') {
+            const auto end = text.find('>');
+            if (end == text.npos) return {};
+            const auto tag = text.substr(0, end + 1);
+            emit();
+            if (tag == "<PRESS>" || tag == "<P>") stream.push_back(confirm ? 7 : 5);
+            else if (tag.starts_with("<WAIT")) stream.push_back(5);
+            else return {};
+            text.remove_prefix(tag.size());
+        } else if (text.front() == '(') {
+            const auto end = text.find(')');
+            if (end == text.npos) return {};
+            const auto name = text.substr(0, end + 1);
+            const auto actor = std::ranges::find(actors, name);
+            if (actor == std::end(actors)) return {};
+            const auto index = static_cast<std::size_t>(actor - std::begin(actors));
+            if (const auto& live = party.dialogue_names.at(index)) {
+                for (auto c : *live) {
+                    if (c == 255) break;
+                    word.push_back(c);
+                }
+            } else {
+                const auto& fallback = captions.defaults.at(index);
+                word.insert(word.end(), fallback.begin(), fallback.end());
+            }
+            text.remove_prefix(name.size());
+        } else {
+            const auto next = text.find_first_of(" (\\<\n");
+            if (next == 0) return {};
+            const auto glyphs = small_menu_text(text.substr(0, next));
+            word.insert(word.end(), glyphs.begin(), glyphs.end());
+            text.remove_prefix(std::min(next, text.size()));
+        }
+    }
+    emit();
+    if (stream.empty()) return {};
+    if (confirm && stream.back() != 7) stream.push_back(7);
+    stream.insert(stream.end(), trailing_waits, 5);
+    stream.push_back(0);
+    return stream;
+}
+} // namespace
 BattleEventAssets load_battle_event_assets(const ContentPack& pack) {
     const auto own = [&](const char* name) { auto data = pack.get(name); return Bytes(data.begin(), data.end()); };
     BattleEventAssets out{own("data_d09800_battle_event_scripts_and_pointers"), own("text_battle_dlg_bin"),
         own("text_battle_dlg_ptr_bin"), own("text_monster_dlg_bin"), own("text_monster_dlg_ptr_bin"), load_battle_menu_transition_assets(pack), {}};
+    out.captions = captions(pack);
     const auto properties = pack.get("battle_event_animation_properties");
     require(properties.size() == 40, "Invalid battle event animation directory");
     for (unsigned i = 0; i < 20; ++i) {
@@ -67,9 +193,10 @@ BattleMessage format_dialogue_stream(ByteView data, std::size_t at, const Battle
 } // namespace
 BattleMessage format_monster_message(const BattleEventAssets& assets, std::uint8_t identity,
                                      const BattleParty& party) {
-    return format_dialogue_stream(
-        assets.monster_dialogue,
-        message_offset(assets.monster_dialogue, assets.monster_pointers, identity, 0xe1e0), party);
+    const auto entry = message_offset(assets.monster_dialogue, assets.monster_pointers, identity, 0xe1e0);
+    const auto stream = caption_stream(assets, party, identity, entry, true, true);
+    return stream.empty() ? format_dialogue_stream(assets.monster_dialogue, entry, party)
+                          : format_dialogue_stream(stream, 0, party);
 }
 
 BattleScriptedEvent::BattleScriptedEvent(std::shared_ptr<const BattleEventAssets> assets,
@@ -155,12 +282,13 @@ void BattleScriptedEvent::advance_script(BattleActorScene& actors, BattleActorSc
             text_.glyphs.push_back(name_glyphs_[name_at_++]);
             return;
         }
-        require(text_at_ < assets_->dialogue.size(), "Truncated battle dialogue");
-        const auto op = assets_->dialogue[text_at_++];
+        const auto& dialogue = caption_.empty() ? assets_->dialogue : caption_;
+        require(text_at_ < dialogue.size(), "Truncated battle dialogue");
+        const auto op = dialogue[text_at_++];
         if (!op) { text_active_ = false; return; }
         if (op == 5 || op == 6) {
-            if (op == 6) require(text_at_ < assets_->dialogue.size(), "Missing dialogue wait length");
-            waits_ = op == 5 ? unsigned{FF6_ROM_VALUE_BATTLE_DIALOGUE_FIXED_WAIT_0} : assets_->dialogue[text_at_++];
+            if (op == 6) require(text_at_ < dialogue.size(), "Missing dialogue wait length");
+            waits_ = op == 5 ? unsigned{FF6_ROM_VALUE_BATTLE_DIALOGUE_FIXED_WAIT_0} : dialogue[text_at_++];
             return;
         }
         if (op == 7) { key_wait_ = true; return; }
@@ -176,8 +304,8 @@ void BattleScriptedEvent::advance_script(BattleActorScene& actors, BattleActorSc
             return;
         }
         if (op == 2) {
-            require(text_at_ < assets_->dialogue.size(), "Missing battle dialogue name");
-            const auto id = assets_->dialogue[text_at_++];
+            require(text_at_ < dialogue.size(), "Missing battle dialogue name");
+            const auto id = dialogue[text_at_++];
             name_glyphs_.clear();
             name_at_ = 0;
             // C1/5EAC searches all sixteen persistent characters. An absent
@@ -306,9 +434,11 @@ void BattleScriptedEvent::advance_script(BattleActorScene& actors, BattleActorSc
             return;
         }
         if (op == 0) {
-            const auto entry =
-                message_offset(assets_->dialogue, assets_->dialogue_pointers, read(), 0xd200);
-            top_message_.emplace(format_dialogue_stream(assets_->dialogue, entry, party),
+            const auto id = read();
+            const auto entry = message_offset(assets_->dialogue, assets_->dialogue_pointers, id, 0xd200);
+            const auto stream = caption_stream(*assets_, party, id, entry, false, true);
+            top_message_.emplace(stream.empty() ? format_dialogue_stream(assets_->dialogue, entry, party)
+                                                : format_dialogue_stream(stream, 0, party),
                                  message_speed_);
             message_window_uses_ = wrap8(unsigned{message_window_uses_} + 1U);
             return;
@@ -316,6 +446,8 @@ void BattleScriptedEvent::advance_script(BattleActorScene& actors, BattleActorSc
         if (op == 1) {
             dialogue_identity_ = read();
             text_at_ = message_offset(assets_->dialogue, assets_->dialogue_pointers, dialogue_identity_, 0xd200);
+            caption_ = caption_stream(*assets_, party, dialogue_identity_, text_at_, false, false);
+            if (!caption_.empty()) text_at_ = 0;
             text_.glyphs.clear(); lines_ = 0; text_active_ = true; return;
         }
         throw std::invalid_argument("Unsupported battle event command " + std::to_string(op));

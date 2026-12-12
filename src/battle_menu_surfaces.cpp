@@ -29,6 +29,7 @@
 #include "rom-materials/battle_readout_copy_region.macros.inc"
 #include "rom-materials/battle_bushido_clear_region.macros.inc"
 #include "rom-materials/battle_stance_clear_region.macros.inc"
+#include "battle_translation.hpp"
 #include <algorithm>
 #include <stdexcept>
 
@@ -135,6 +136,25 @@ BattleMenuSurfaceAssets load_battle_menu_surface_assets(const ContentPack& pack)
     const auto equipment = pack.get("battle_equipment_header_program");
     require(equipment.size() == 19, "Invalid equipment header extent");
     a.equipment_program.assign(equipment.begin(), equipment.end());
+    if (has_pixel_text(pack)) {
+        // Keep the command operands and MP cost in place. The remaster's
+        // six-cell heading also occupies one of the two trailing spaces.
+        const auto title = battle_label(pack, "skillsgenjutext", 0);
+        if (!title.empty() && title.size() <= 6) {
+            std::fill_n(a.summon_program.begin() + 2, 6, 255);
+            std::ranges::copy(title, a.summon_program.begin() + 2);
+        }
+        // Both seven-cell hand labels consume one more blank in their column.
+        // Expand from right to left so the original offsets remain valid.
+        for (const auto offset : {10, 2}) {
+            const auto hand = battle_label(pack, offset == 2 ? "equiprhandtext" : "equiplhandtext", 0);
+            if (hand.size() != 7) continue;
+            auto& header = a.equipment_program;
+            --header[static_cast<std::size_t>(offset + 7)];
+            header.insert(header.begin() + offset, 255);
+            std::ranges::copy(hand, header.begin() + offset);
+        }
+    }
     names(pack.get("text_attack_name_bin"), a.names.attacks);
     names(pack.get("text_dance_name_bin"), a.names.dances);
     const auto windows = pack.get("battle_menu_window_rectangles");
@@ -371,8 +391,14 @@ void prepare_battle_stance_surface(BattleMenuSurfaces& s, const BattleMenuSurfac
             text.cells[line * 32 + column] = {255, 0, 10};
     // Command names are ROM-owned content; no game text is embedded in source.
     Bytes label{4, FF6_ROM_VALUE_BATTLE_TEXT_INITIAL_FLAGS_0, 255, 255};
-    const auto& name = a.names.commands[defend ? 21 : 20];
-    label.insert(label.end(), name.begin(), name.begin() + 5);
+    const auto command = static_cast<std::uint8_t>(defend ? 21 : 20);
+    if (a.readout.labels) {
+        label.push_back(13);
+        label.push_back(command);
+    } else {
+        const auto& name = a.names.commands[command];
+        label.insert(label.end(), name.begin(), name.begin() + 5);
+    }
     label.push_back(0);
     draw_battle_text(a.readout, {},
                      {static_cast<std::uint8_t>(x), static_cast<std::uint8_t>(y), FF6_ROM_VALUE_BATTLE_STANCE_CLEAR_REGION_0, 2}, label,

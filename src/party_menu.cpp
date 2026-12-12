@@ -36,7 +36,7 @@ void populate_party_menu(Roster& roster, MainMenuView& view) {
                               static_cast<std::uint16_t>(show_mp ? maximum_mp : 0),
                               show_mp,
                               (character.status & 0x80U) != 0,
-                              roster.membership[*party[slot]].back_row};
+                              roster.membership[*party[slot]].back_row, character.properties};
     }
     roster.characters = characters;
     view = std::move(next);

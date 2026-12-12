@@ -187,7 +187,7 @@ RasterScene FieldMenu::item_scene() {
         // second panel contains statistics; the first keeps elemental affinity
         // and the initialized characters whose properties match the equip mask.
         if (item.type == 1) {
-            canvas.text(assets_.captions.at("itemattackelementtext").glyphs,
+            canvas.text(assets_.captions.at("itemattackelementtext"),
                         FF6_ROM_VALUE_ITEM_DETAIL_ELEMENT_LEFT_0 * 8,
                         FF6_ROM_VALUE_ITEM_DETAIL_ELEMENT_TOP_0 * 6 + 9,
                         FF6_ROM_VALUE_ITEM_DETAIL_LABEL_PALETTE_0);
@@ -208,22 +208,27 @@ RasterScene FieldMenu::item_scene() {
                 const int y = (FF6_ROM_VALUE_ITEM_DETAIL_ELEMENT_TOP_0 + int(i / 2) *
                     (FF6_ROM_VALUE_ITEM_DETAIL_ELEMENT_BOTTOM_0 -
                      FF6_ROM_VALUE_ITEM_DETAIL_ELEMENT_TOP_0)) * 6 + 9;
-                canvas.text(assets_.captions.at(labels[i]).glyphs, x, y,
+                canvas.text(assets_.captions.at(labels[i]), x, y,
                             FF6_ROM_VALUE_ITEM_DETAIL_LABEL_PALETTE_0);
                 canvas.elements(masks[i], x, y + 8);
             }
         }
-        Bytes usage = assets_.item_names[id];
-        const auto padding = std::find(usage.begin() + 1, usage.end(), 255);
-        usage.erase(padding, usage.end());
+        Bytes usage = assets_.item_names[id].glyphs;
+        if (assets_.item_names[id].cells) {
+            // In translated names a normal space separates words.
+            while (usage.size() > 1 && usage.back() == 255) usage.pop_back();
+        } else {
+            const auto padding = std::find(usage.begin() + 1, usage.end(), 255);
+            usage.erase(padding, usage.end());
+        }
         const auto& suffix = assets_.data.at("itemusagetext");
         usage.insert(usage.end(), suffix.begin(), suffix.end());
         canvas.text(usage, FF6_ROM_VALUE_ITEM_DETAIL_USAGE_COLUMN_0 * 8,
                     FF6_ROM_VALUE_ITEM_DETAIL_USAGE_ROW_0 * 6 + 9,
-                    FF6_ROM_VALUE_ITEM_DETAIL_LABEL_PALETTE_0);
+                    FF6_ROM_VALUE_ITEM_DETAIL_LABEL_PALETTE_0, 28);
         unsigned printed = 0;
         for (const auto who : menu_item_users(values_.roster, values_.initialized_characters, item)) {
-            canvas.text(values_.roster.characters[who].name,
+            canvas.text(assets_.shared.actor_names(values_.roster.characters[who]),
                         FF6_ROM_VALUE_ITEM_DETAIL_USER_COLUMN_0 * 8 +
                             int(printed % 3) * FF6_ROM_VALUE_ITEM_DETAIL_USER_COLUMN_STEP_0 * 4,
                         FF6_ROM_VALUE_ITEM_DETAIL_USER_ROW_0 * 6 + 9 + int(printed / 3) * 12, FF6_ROM_VALUE_ITEM_DETAIL_DEFAULT_PALETTE_0);
@@ -254,7 +259,7 @@ RasterScene FieldMenu::item_scene() {
         for (unsigned i = 0; i < names.size(); ++i) {
             const int y = FF6_ROM_VALUE_ITEM_DETAIL_STAT_FIRST_ROW_0 * 6 + 9 +
                           int(i) * FF6_ROM_VALUE_ITEM_DETAIL_STAT_ROW_STEP_0 * 6;
-            stats.text(assets_.captions.at(names[i]).glyphs,
+            stats.text(assets_.captions.at(names[i]),
                        (FF6_ROM_VALUE_ITEM_DETAIL_STAT_COLUMN_0 + 1) * 8, y,
                        FF6_ROM_VALUE_ITEM_DETAIL_LABEL_PALETTE_0);
             stats.glyph(FF6_ROM_VALUE_ITEM_DETAIL_SEPARATOR_GLYPH_0,
@@ -271,7 +276,7 @@ RasterScene FieldMenu::item_scene() {
                     id == FF6_ROM_VALUE_ITEM_UNKNOWN_POWER_IDS_2 ||
                     id == FF6_ROM_VALUE_ITEM_UNKNOWN_POWER_IDS_1 ||
                     id == FF6_ROM_VALUE_ITEM_UNKNOWN_POWER_IDS_0)
-                    stats.text(assets_.captions.at("itemunknownattacktext").glyphs,
+                    stats.text(assets_.captions.at("itemunknownattacktext"),
                                (FF6_ROM_VALUE_ITEM_DETAIL_VALUE_COLUMN_0 + 1) * 8, y, FF6_ROM_VALUE_ITEM_DETAIL_DEFAULT_PALETTE_0);
                 else
                     stats.number(record.power, 3, (FF6_ROM_VALUE_ITEM_DETAIL_VALUE_COLUMN_0 + 1) * 8, y, FF6_ROM_VALUE_ITEM_DETAIL_DEFAULT_PALETTE_0);
@@ -290,15 +295,15 @@ RasterScene FieldMenu::item_scene() {
         }
         if (item.type == 1) {
             if (item.effects & 128U)
-                stats.text(assets_.captions.at("itemrunictext").glyphs,
+                stats.text(assets_.captions.at("itemrunictext"),
                            (FF6_ROM_VALUE_ITEM_DETAIL_STAT_COLUMN_0 + 1) * 8,
                            FF6_ROM_VALUE_ITEM_DETAIL_RUNIC_ROW_0 * 6 + 9, FF6_ROM_VALUE_ITEM_DETAIL_DEFAULT_PALETTE_0);
             if (item.two_handed)
-                stats.text(assets_.captions.at("item2handtext").glyphs,
+                stats.text(assets_.captions.at("item2handtext"),
                            (FF6_ROM_VALUE_ITEM_DETAIL_STAT_COLUMN_0 + 1) * 8,
                            FF6_ROM_VALUE_ITEM_DETAIL_TWO_HAND_ROW_0 * 6 + 9, FF6_ROM_VALUE_ITEM_DETAIL_DEFAULT_PALETTE_0);
             if (item.effects & 2U)
-                stats.text(assets_.captions.at("itembushidotext").glyphs,
+                stats.text(assets_.captions.at("itembushidotext"),
                            (FF6_ROM_VALUE_ITEM_DETAIL_STAT_COLUMN_0 + 1) * 8,
                            FF6_ROM_VALUE_ITEM_DETAIL_SWDTECH_ROW_0 * 6 + 9, FF6_ROM_VALUE_ITEM_DETAIL_DEFAULT_PALETTE_0);
         } else if (item.learn_rate && item.learned_spell < 54) {
@@ -381,7 +386,7 @@ RasterScene FieldMenu::equipment_scene() {
         for (unsigned slot = 0; slot < 4; ++slot)
             if (party[slot]) {
                 const auto& c = values_.roster.characters[*party[slot]];
-                canvas.text(c.name, FF6_ROM_VALUE_PARTY_EQUIP_LEFT_COLUMN_0 * 8,
+                canvas.text(assets_.shared.actor_names(c), FF6_ROM_VALUE_PARTY_EQUIP_LEFT_COLUMN_0 * 8,
                             (FF6_ROM_VALUE_PARTY_EQUIP_ITEM_LAST_ROW_0 -
                              FF6_ROM_VALUE_PARTY_EQUIP_NAME_ROW_GAP_0) * 6 + 1 +
                                 static_cast<int>(slot) * FF6_ROM_VALUE_PARTY_EQUIP_CHARACTER_ROW_STEP_0 * 6, FF6_ROM_VALUE_PARTY_EQUIP_DEFAULT_PALETTE_0);
@@ -397,12 +402,14 @@ RasterScene FieldMenu::equipment_scene() {
             }
         return canvas.finish();
     }
-    if (page_ == FieldMenuPage::equipment)
+    if (assets_.translated && reequip_ticks_)
+        canvas.windows({"equipbtmwindow1", "equiptopwindow1", "reequipnotice"});
+    else if (page_ == FieldMenuPage::equipment)
         canvas.windows({"equipbtmwindow1", "equiptopwindow1", "equipoptionswindow"});
     else
         canvas.windows({"equipbtmwindow2", "equiptopwindow2", "equiptitlewindow"});
     const auto& c = values_.roster.characters[selected_character()];
-    canvas.text(c.name, FF6_ROM_VALUE_EQUIP_VALUE_COLUMN_0 * 8,
+    canvas.text(assets_.shared.actor_names(c), FF6_ROM_VALUE_EQUIP_VALUE_COLUMN_0 * 8,
                 FF6_ROM_VALUE_EQUIP_NAME_ROW_0 * 6 + 1, FF6_ROM_VALUE_EQUIP_NAME_PALETTE_0);
     canvas.portrait((c.status & 32U) ? FF6_ROM_VALUE_MENU_IMP_PORTRAIT_0 : c.properties == 1 ? 1 : c.graphics,
                     FF6_ROM_VALUE_EQUIP_PORTRAIT_X_0, FF6_ROM_VALUE_EQUIP_PORTRAIT_Y_0);
@@ -412,7 +419,7 @@ RasterScene FieldMenu::equipment_scene() {
     const int top = relics_ ? FF6_ROM_VALUE_EQUIP_RELIC_FIRST_ROW_0 * 6 + 1
                             : FF6_ROM_VALUE_EQUIP_SLOT_FIRST_ROW_0 * 6 + 1;
     for (unsigned i = 0; i < count; ++i) {
-        canvas.text(assets_.captions.at(labels[first + i]).glyphs,
+        canvas.text(assets_.captions.at(labels[first + i]),
                     FF6_ROM_VALUE_EQUIP_SLOT_LABEL_COLUMN_0 * 8,
                     top + static_cast<int>(i) * FF6_ROM_VALUE_EQUIP_TEXT_ROW_STEP_0 * 6,
                     FF6_ROM_VALUE_EQUIP_LABEL_PALETTE_0);
@@ -422,9 +429,14 @@ RasterScene FieldMenu::equipment_scene() {
                         top + static_cast<int>(i) * FF6_ROM_VALUE_EQUIP_TEXT_ROW_STEP_0 * 6, FF6_ROM_VALUE_EQUIP_CONTENT_DEFAULT_PALETTE_0);
     }
     if (reequip_ticks_) {
-        canvas.caption("equipchangedmsgtext", FF6_ROM_VALUE_EQUIP_OPTIONS_PALETTE_0, 0, -4);
-        canvas.caption(values_.preferences.remove_equipment ? "equipemptymsgtext"
-                                                            : "equipoptimummsgtext", FF6_ROM_VALUE_EQUIP_OPTIONS_PALETTE_0, 0, -4);
+        const auto message = values_.preferences.remove_equipment ? "equipemptymsgtext"
+                                                                 : "equipoptimummsgtext";
+        if (assets_.translated) {
+            canvas.description(assets_.data.at(message), 16, 15);
+        } else {
+            canvas.caption("equipchangedmsgtext", FF6_ROM_VALUE_EQUIP_OPTIONS_PALETTE_0, 0, -4);
+            canvas.caption(message, FF6_ROM_VALUE_EQUIP_OPTIONS_PALETTE_0, 0, -4);
+        }
     } else if (page_ == FieldMenuPage::equipment) {
         if (relics_) {
             canvas.caption("relicoptionequiptext", FF6_ROM_VALUE_EQUIP_OPTIONS_PALETTE_0, 0, -4);
@@ -433,13 +445,16 @@ RasterScene FieldMenu::equipment_scene() {
                                   : FF6_ROM_VALUE_EQUIP_OPTION_CURSOR_Y_0,
                           FF6_ROM_VALUE_EQUIP_OPTION_CURSOR_Y_0);
         } else {
-            for (auto label : {"equipoptionequiptext", "equipoptionoptimumtext",
-                               "equipoptionremovetext", "equipoptionemptytext"})
+            constexpr std::array options{"equipoptionequiptext", "equipoptionoptimumtext",
+                                        "equipoptionremovetext", "equipoptionemptytext"};
+            for (auto label : options)
                 canvas.caption(label, FF6_ROM_VALUE_EQUIP_OPTIONS_PALETTE_0, 0, -4);
             constexpr std::array x{
 #include "rom-materials/equipment_option_cursor_x.inc"
             };
-            canvas.cursor(x[option_], FF6_ROM_VALUE_EQUIP_OPTION_CURSOR_Y_0);
+            const auto left = assets_.translated ? int(assets_.captions.at(options[option_]).column) * 8 - 16
+                                                 : x[option_];
+            canvas.cursor(left, FF6_ROM_VALUE_EQUIP_OPTION_CURSOR_Y_0);
         }
     } else {
         canvas.caption(removing_ ? "equiptitleremovetext" : "equiptitleequiptext", FF6_ROM_VALUE_EQUIP_TITLE_PALETTE_0, 0, -4);
@@ -504,7 +519,7 @@ RasterScene FieldMenu::equipment_scene() {
     for (unsigned i = 0; i < names.size(); ++i) {
         const int y = FF6_ROM_VALUE_EQUIP_STAT_FIRST_ROW_0 * 6 + 1 +
                       static_cast<int>(i) * FF6_ROM_VALUE_EQUIP_TEXT_ROW_STEP_0 * 6;
-        canvas.text(assets_.captions.at(names[i]).glyphs,
+        canvas.text(assets_.captions.at(names[i]),
                     FF6_ROM_VALUE_EQUIP_STAT_LABEL_COLUMN_0 * 8, y,
                     FF6_ROM_VALUE_EQUIP_LABEL_PALETTE_0);
         canvas.number(old_values[i], 3, FF6_ROM_VALUE_EQUIP_VALUE_COLUMN_0 * 8, y, FF6_ROM_VALUE_EQUIP_CONTENT_DEFAULT_PALETTE_0);

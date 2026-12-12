@@ -12,6 +12,7 @@ struct NameMenuAssets {
     std::array<Tile, 2> arrows{};
     Bytes heading;
     std::uint8_t heading_x = 0, heading_y = 0;
+    std::vector<Tile> translated_heading;
 };
 NameMenuAssets load_name_menu(const ContentPack& pack);
 enum class NameMenuPhase { fading_in, editing, fading_out, complete };
@@ -31,6 +32,7 @@ class NameMenu {
   private:
     std::array<std::uint8_t, 6> name_;
     std::uint8_t portrait_, position_ = 0, row_ = 0, column_ = 0, intensity_ = 0;
+    bool edited_ = false;
     unsigned ticks_ = 0, invalid_ticks_ = 0;
     NameMenuPhase phase_ = NameMenuPhase::fading_in;
 };

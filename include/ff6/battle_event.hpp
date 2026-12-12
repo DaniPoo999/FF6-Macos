@@ -4,10 +4,12 @@
 #include "ff6/battle_menu_transition.hpp"
 
 namespace ff6 {
+struct BattleCaptions;
 struct BattleEventAssets {
     Bytes programs, dialogue, dialogue_pointers, monster_dialogue, monster_pointers;
     BattleMenuTransitionAssets windows;
     std::vector<std::uint16_t> attack_properties;
+    std::shared_ptr<const BattleCaptions> captions{};
 };
 BattleEventAssets load_battle_event_assets(const ContentPack& pack);
 BattleMessage format_monster_message(const BattleEventAssets& assets, std::uint8_t identity,
@@ -73,7 +75,7 @@ class BattleScriptedEvent {
          key_wait_ = false, confirm_held_ = false, complete_ = false;
     unsigned lines_ = 0, dialogue_scroll_ = 0;
     std::uint8_t dialogue_identity_ = 0;
-    Bytes name_glyphs_;
+    Bytes name_glyphs_, caption_;
     std::size_t name_at_ = 0;
 };
 } // namespace ff6

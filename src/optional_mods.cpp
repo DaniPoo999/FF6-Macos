@@ -1,5 +1,6 @@
 #include "ff6/optional_mods.hpp"
 #include "ff6/codecs.hpp"
+#include "ff6/pixel_text.hpp"
 #include <algorithm>
 
 namespace ff6 {
@@ -20,22 +21,28 @@ void verify_optional_mods(const ContentPack& pack) {
     const auto base_count = inventory().size();
     if (pack.resources.size() == base_count)
         return;
-    if (pack.resources.size() > base_count + 3)
+    if (pack.resources.size() > base_count + 4)
         throw std::runtime_error("Unsupported optional mod inventory");
-    bool title = false, restoration = false;
+    bool title = false, restoration = false, opera = false;
     for (std::size_t i = base_count; i < pack.resources.size(); ++i) {
         const auto& resource = pack.resources[i];
-        if (resource.id == japanese_title_resource && !title && !restoration) {
+        if (resource.id == japanese_title_resource && !title && !restoration && !opera) {
             if (resource.bytes.size() != title_size || hex(sha256(resource.bytes)) != title_hash)
                 throw std::runtime_error("Invalid Japanese SNES title resource");
             title = true;
-        } else if (resource.id == japanese_restoration_resource && !restoration) {
+        } else if (resource.id == japanese_restoration_resource && !restoration && !opera) {
             verify_japanese_restoration(resource.bytes);
             restoration = true;
-        } else if (resource.id == pixel_opera_resource && i + 1 == pack.resources.size()) {
+        } else if (resource.id == pixel_opera_resource && !opera) {
+            opera = true;
             if (hex(sha256(resource.bytes)) !=
                 "1c169c371d93d8e71e3b722bf9358e5fac779fabca14c05fa625798f24b63414")
                 throw std::runtime_error("Invalid English Opera resource");
+        } else if (resource.id == pixel_text_resource && i + 1 == pack.resources.size()) {
+            if (hex(sha256(resource.bytes)) !=
+                "90e8edf8602cc52e345efa22522c53a1daed909fb82298477159b9f64b86f25e")
+                throw std::runtime_error("Invalid Pixel Remaster English text");
+            verify_pixel_text(resource.bytes);
         } else {
             throw std::runtime_error("Unsupported, duplicate or unordered optional mod resource");
         }

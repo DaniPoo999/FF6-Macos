@@ -243,7 +243,7 @@ RasterScene FieldMenu::configuration_scene() {
         const auto party = current_menu_party(values_.roster);
         for (unsigned i = 0; i < 4; ++i)
             if (party[i]) {
-                canvas.text(values_.roster.characters[*party[i]].name, 32, 47 + int(i) * 40);
+                canvas.text(assets_.shared.actor_names(values_.roster.characters[*party[i]]), 32, 47 + int(i) * 40);
                 canvas.number(1, 1, 136, 47 + int(i) * 40,
                               (prefs.second_player_characters & (1U << i))
                                   ? FF6_ROM_VALUE_CONFIG_PAIR_DISABLED_PALETTE_0
@@ -276,14 +276,22 @@ RasterScene FieldMenu::configuration_scene() {
         constexpr std::array row_text_y{
 #include "rom-materials/config_arrange_all_text_y.inc"
         };
+        // Verify that the extracted rows share a single pitch before using
+        // the same layout calculation as the development build.
+        static_assert([=] {
+            for (unsigned i = 0; i < row_text_y.size(); ++i)
+                if (row_text_y[i] != y[i % 4] + int(i / 4) * FF6_ROM_VALUE_CONFIG_ARRANGE_ROW_PITCH_0)
+                    return false;
+            return true;
+        }());
         for (unsigned i = 0; i < 4; ++i)
             if (party[i]) {
                 const auto& c = values_.roster.characters[*party[i]];
-                canvas.text(c.name, name_column * 8, row_text_y[i * 4],
+                canvas.text(assets_.shared.actor_names(c), name_column * 8, row_text_y[0] + int(i) * FF6_ROM_VALUE_CONFIG_ARRANGE_ROW_PITCH_0,
                             FF6_ROM_VALUE_CONFIG_ARRANGE_PALETTE_0);
                 const auto stats = calculate_equipment(c, party_, equipment_);
                 for (unsigned j = 0; j < 4; ++j)
-                    draw_command(canvas, c, stats, j, x[j], row_text_y[i * 4 + j]);
+                    draw_command(canvas, c, stats, j, x[j], y[j] + int(i) * FF6_ROM_VALUE_CONFIG_ARRANGE_ROW_PITCH_0);
             }
         if (page_ == FieldMenuPage::command_arrange)
             canvas.cursor(FF6_ROM_VALUE_CONFIG_ARRANGE_CURSOR_X_0, cursor_ == 4 ? FF6_ROM_VALUE_CONFIG_ARRANGE_RESET_Y_0 : FF6_ROM_VALUE_CONFIG_ARRANGE_CURSOR_Y_0 + int(cursor_) * FF6_ROM_VALUE_CONFIG_ARRANGE_ROW_PITCH_0);

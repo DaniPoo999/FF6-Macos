@@ -12,9 +12,140 @@
 #include "rom-materials/canvas_element_row.macros.inc"
 #include "rom-materials/canvas_element_limit.macros.inc"
 #include "rom-materials/canvas_wounded_palette.macros.inc"
+#include "ff6/fit_text.hpp"
+#include "ff6/pixel_text.hpp"
 #include <algorithm>
 
 namespace ff6 {
+namespace {
+// Prefer the native two-line font. For longer descriptions compose three
+// compact lines in the same 28-pixel panel. Reserve the right end of the last
+// row for the MP-cost or item-count inset, and balance complete words.
+Bytes wrap_description(const MenuLayoutAssets& assets, std::string_view value, unsigned last) {
+    auto encoded = small_menu_text(value);
+    if (encoded.size() > 160)
+        throw std::invalid_argument("Excessive translated description length");
+    std::vector<std::size_t> spaces;
+    std::vector<unsigned> length{0};
+    for (std::size_t i = 0; i < encoded.size(); ++i) {
+        if (encoded[i] == 0xff)
+            spaces.push_back(i);
+        length.push_back(length.back() + assets.widths.at(encoded[i] - 96));
+    }
+    if (length.back() <= 222) return encoded;
+    for (auto i = spaces.rbegin(); i != spaces.rend(); ++i)
+        if (length[*i] <= 222 && length.back() - length[*i + 1] <= last * 8 - 2) {
+            encoded[*i] = 1;
+            return encoded;
+        }
+    std::size_t a = 0, b = 0;
+    unsigned best = 0;
+    for (auto first : spaces)
+        for (auto second : spaces) {
+            if (first >= second) continue;
+            const auto need = std::max({length[first] * last,
+                                        (length[second] - length[first + 1]) * last,
+                                        (length.back() - length[second + 1]) * 28});
+            if (best && need >= best) continue;
+            best = need;
+            a = first;
+            b = second;
+        }
+    if (!best) throw std::invalid_argument("Unsupported translated description layout");
+    encoded[a] = encoded[b] = 1;
+    return encoded;
+}
+
+void localize_menu(MenuLayoutAssets& assets, const ContentPack& pack) {
+    assets.translated = true;
+    // The full relic notice needs a third row above the portrait at y=48.
+    assets.windows.emplace("reequipnotice", MenuWindowPlacement{0, 1, 1, 28, 3});
+    for (auto& [id, label] : assets.captions) {
+        // The hand occupies x=96..111 on the first configuration page.
+        // Move every left-hand label together, including native options.
+        if (id.starts_with("config") && label.column == 3 && label.page == 0)
+            label.column = 2;
+        const auto row = pixel_text(pack, id, 0);
+        if (row.empty()) continue;
+        if (id == "equipoptimummsgtext" || id == "equipemptymsgtext") {
+            assets.data[id] = wrap_description(assets, row, 28);
+            continue;
+        }
+        label.cells = label.glyphs.size();
+        if (id.starts_with("config") && label.column == 2) label.cells = 10;
+        if (id == "configtitletext") {
+            // Unused space to the left of the header can fit the full title.
+            auto& box = assets.windows.at("configlabelwindow");
+            box.column = 16;
+            box.interior_columns = 13;
+            label.column = 17;
+            label.cells = box.interior_columns;
+        }
+        if (id == "equipoptionoptimumtext") label.cells = 6;
+        if (id == "equipoptionremovetext" || id == "equipoptionemptytext")
+            --label.column;
+        if (id == "equipoptionemptytext") label.cells = 6;
+        if (id.ends_with("strengthtext") || id.ends_with("speedtext"))
+            label.cells = std::max(label.cells, std::size_t{7});
+        if (id == "itemmagdeftext" || id == "itemmblocktext") label.cells = 8;
+        if (id == "statusmagdeftext" || id == "statusmagevadetext") label.cells = 9;
+        if (id.starts_with("shop") && label.column == 11) label.cells = 19;
+        if (id.starts_with("game") && label.column == 23) label.cells = 7;
+        if (id == "itemoptionraretext") label.cells = 6;
+        if (id == "itemattackelementtext" || id == "itemrunictext" ||
+            id == "item2handtext" || id == "itembushidotext") label.cells = 12;
+        if (id == "finalordermsgtext") {
+            label.column = 2;
+            label.cells = 28;
+        }
+        label.glyphs = small_menu_text(row);
+    }
+    if (const auto row = pixel_text(pack, "genjuatleveluptext", 0); !row.empty())
+        assets.data.at("genjuatleveluptext") = small_menu_text(row);
+    if (const auto row = pixel_text(pack, "genjuequiperrormsgtext", 0); !row.empty())
+        assets.data.at("genjuequiperrormsgtext") = small_menu_text(row);
+    for (std::size_t i = 0; i < assets.party_prompts.size(); ++i)
+        assets.party_prompts[i] = small_menu_text(pixel_text(pack, "party_prompt", i + 1));
+    const auto names = [&](auto& table, std::string_view key) {
+        for (std::size_t i = 0; i < table.size(); ++i) {
+            const auto row = pixel_text(pack, key, i);
+            if (row.empty()) continue;
+            auto& name = table[i];
+            auto translated = small_menu_text(row);
+            name.cells = name.glyphs.size();
+            if (key == "item" || (key == "attack" && i < assets.magic_descriptions.size()))
+                translated.insert(translated.begin(), name.glyphs.front());
+            name.glyphs = std::move(translated);
+        }
+    };
+    names(assets.item_names, "item");
+    names(assets.rare_names, "rare");
+    names(assets.attack_names, "attack");
+    names(assets.command_names, "command");
+    names(assets.esper_names, "esper");
+    names(assets.bushido_names, "bushido");
+    names(assets.dance_names, "dance");
+    names(assets.monster_names, "monster");
+    names(assets.esper_bonus_names, "bonus");
+    const auto descriptions = [&](auto& table, std::string_view key, std::size_t base = 0,
+                                  unsigned last = 20) {
+        for (std::size_t i = 0; i < table.size(); ++i)
+            if (const auto row = pixel_text(pack, key, base + i); !row.empty())
+                table[i] = wrap_description(assets, row, last);
+    };
+    // Both item panels reserve the last four cells for the inventory count.
+    descriptions(assets.item_descriptions, "item_desc", 0, 24);
+    descriptions(assets.rare_descriptions, "rare_desc", 0, 24);
+    descriptions(assets.magic_descriptions, "attack_desc");
+    descriptions(assets.bushido_descriptions, "attack_desc", 85);
+    descriptions(assets.blitz_descriptions, "attack_desc", 93);
+    descriptions(assets.lore_descriptions, "attack_desc", 139);
+    descriptions(assets.dance_descriptions, "dance_desc");
+    descriptions(assets.esper_descriptions, "esper_desc");
+    descriptions(assets.esper_bonus_descriptions, "bonus_desc");
+}
+} // namespace
+
 MenuLayoutAssets load_menu_layouts(const ContentPack& pack) {
     MenuLayoutAssets result;
     result.shared = load_main_menu(pack);
@@ -56,7 +187,7 @@ MenuLayoutAssets load_menu_layouts(const ContentPack& pack) {
         throw std::invalid_argument("Invalid item names");
     for (unsigned i = 0; i < 256; ++i) {
         const auto name = names.subspan(i * 13, 13);
-        result.item_names[i].assign(name.begin(), name.end());
+        result.item_names[i].glyphs.assign(name.begin(), name.end());
     }
     const auto symbols = pack.get("text_item_symbol_name_bin");
     if (symbols.size() % 7 || symbols.size() > 17 * 7)
@@ -105,8 +236,8 @@ MenuLayoutAssets load_menu_layouts(const ContentPack& pack) {
         if (bytes.size() != count * width || first + count > destination.size())
             throw std::invalid_argument(std::string{"Invalid menu names: "} + id);
         for (unsigned i = 0; i < count; ++i)
-            destination[first + i].assign(bytes.begin() + i * width,
-                                          bytes.begin() + (i + 1) * width);
+            destination[first + i].glyphs.assign(bytes.begin() + i * width,
+                                                 bytes.begin() + (i + 1) * width);
     };
     fixed(result.attack_names, "text_magic_name_bin", 0, 54, 7);
     fixed(result.attack_names, "text_genju_attack_name_bin", 54, 27, 10);
@@ -121,7 +252,7 @@ MenuLayoutAssets load_menu_layouts(const ContentPack& pack) {
     if (rare.size() != 20 * 13)
         throw std::invalid_argument("Invalid rare item names");
     for (unsigned i = 0; i < 20; ++i)
-        result.rare_names[i].assign(rare.begin() + i * 13, rare.begin() + (i + 1) * 13);
+        result.rare_names[i].glyphs.assign(rare.begin() + i * 13, rare.begin() + (i + 1) * 13);
     result.large_font = decode_glyphs(pack.get("large_font_large_font_rows_1bpp"));
     const auto widths = pack.get("font_tables_widths");
     result.widths.assign(widths.begin(), widths.end());
@@ -137,6 +268,7 @@ MenuLayoutAssets load_menu_layouts(const ContentPack& pack) {
         throw std::invalid_argument("Invalid Blitz inputs");
     for (unsigned i = 0; i < 8; ++i)
         std::copy_n(blitz.begin() + i * 12, 10, result.blitz_inputs[i].begin());
+    if (has_pixel_text(pack)) localize_menu(result, pack);
     return result;
 }
 MenuCanvas::MenuCanvas(const MenuLayoutAssets& assets, const MenuWindowAppearance& appearance,
@@ -222,7 +354,7 @@ void MenuCanvas::swatch(Rgb555 color, int x, int y) {
     layer.tiles[0].fill(1);
     layer.palettes[0][1] = color;
 }
-void MenuCanvas::text(ByteView glyphs, int x, int y, unsigned color) {
+void MenuCanvas::text(ByteView glyphs, int x, int y, unsigned color, std::size_t cells) {
     if (color >= 8 || glyphs.size() > 64)
         throw std::invalid_argument("Invalid menu text");
     if (glyphs.empty())
@@ -235,12 +367,18 @@ void MenuCanvas::text(ByteView glyphs, int x, int y, unsigned color) {
     std::copy_n(assets_.shared.text_colors.begin() + color * 4, 4, layer.palettes[0].begin());
     if (color == 0)
         layer.palettes[0][3] = font_color_;
-    bool ended = false;
-    for (auto glyph : glyphs) {
-        ended = ended || glyph == 0;
-        layer.cells.push_back({static_cast<std::uint32_t>(layer.tiles.size()), 0, 11 * 256});
-        layer.tiles.push_back(ended ? Tile{} : assets_.shared.sidebar_font.at(glyph));
+    if (cells && glyphs.size() > cells) {
+        layer.tiles = fit_text(assets_.shared.sidebar_font, glyphs, cells);
+        layer.columns = static_cast<std::uint16_t>(layer.tiles.size());
+    } else {
+        bool ended = false;
+        for (auto glyph : glyphs) {
+            ended = ended || glyph == 0;
+            layer.tiles.push_back(ended ? Tile{} : assets_.shared.sidebar_font.at(glyph));
+        }
     }
+    for (std::uint32_t i = 0; i < layer.columns; ++i)
+        layer.cells.push_back({i, 0, 11 * 256});
     layer.lines.resize(224);
     for (auto& line : layer.lines) {
         line.offset_x = -x;
@@ -250,7 +388,7 @@ void MenuCanvas::text(ByteView glyphs, int x, int y, unsigned color) {
 }
 void MenuCanvas::caption(std::string_view name, unsigned color, int x, int y) {
     const auto& label = assets_.captions.at(std::string{name});
-    text(label.glyphs, label.column * 8 + x, label.row * 8 - 1 + y, color);
+    text(label, label.column * 8 + x, label.row * 8 - 1 + y, color);
 }
 void MenuCanvas::number(std::uint32_t value, unsigned digits, int x, int y, unsigned color) {
     text(menu_number(value, digits, digits), x, y, color);
@@ -282,6 +420,30 @@ void MenuCanvas::image(std::span<const Tile> tiles, unsigned columns,
     scene_.objects->sprites.insert(scene_.objects->sprites.begin(), std::move(sprite));
 }
 void MenuCanvas::description(ByteView text, int x, int y, unsigned revealed) {
+    if (assets_.translated && std::ranges::count(text, 1) == 2) {
+        for (int row = 0; row < 3 && revealed; ++row) {
+            const auto end = std::ranges::find(text, 1);
+            const auto count = static_cast<unsigned>(end - text.begin());
+            if (!count) break;
+            const auto cells = row < 2 ? 28U : y == 17 ? 20U : y == 43 ? 24U : 28U;
+            // The skills title inset starts at y=32. Finish the second
+            // full-width row above it and reserve space on the final line.
+            const int top = y == 17 ? 15 : y;
+            this->text(text.first(count), x, top + row * 9, 0, cells);
+            if (revealed <= count) {
+                // Compose the whole line before revealing it. Re-fitting each
+                // prefix would move every preceding letter as the text types.
+                const unsigned width = 8 * std::min(count, cells) * revealed / count;
+                for (auto& line : scene_.layers.back().lines)
+                    line.right = static_cast<std::uint16_t>(std::clamp(x + int(width), 0, 256));
+                break;
+            }
+            if (end == text.end()) break;
+            text = text.subspan(count + 1);
+            revealed -= count + 1;
+        }
+        return;
+    }
     RasterSprite sprite;
     sprite.x = x;
     sprite.y = y;

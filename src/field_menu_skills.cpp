@@ -394,25 +394,33 @@ RasterScene FieldMenu::skill_scene() {
             }
         if (esper.bonus < 17) {
             auto text = assets_.data.at("genjuatleveluptext");
-            text.insert(text.end(), assets_.esper_bonus_names[esper.bonus].begin(),
-                        assets_.esper_bonus_names[esper.bonus].end());
+            const auto& bonus = assets_.esper_bonus_names[esper.bonus].glyphs;
+            text.insert(text.end(), bonus.begin(), bonus.end());
             canvas.text(text, FF6_ROM_VALUE_SKILLS_ESPER_BONUS_COLUMN_0 * 8,
-                        FF6_ROM_VALUE_SKILLS_ESPER_BONUS_ROW_0 * 6 + 25, FF6_ROM_VALUE_SKILLS_ESPER_DETAIL_PALETTE_0);
+                        FF6_ROM_VALUE_SKILLS_ESPER_BONUS_ROW_0 * 6 + 25, FF6_ROM_VALUE_SKILLS_ESPER_DETAIL_PALETTE_0, 25);
         }
         canvas.cursor(cursor_ ? FF6_ROM_VALUE_SKILLS_ESPER_CURSOR_DETAIL_X_0 : FF6_ROM_VALUE_SKILLS_ESPER_CURSOR_NAME_X_0,
                       cursor_ ? FF6_ROM_VALUE_SKILLS_ESPER_CURSOR_Y_0 + int(cursor_) * FF6_ROM_VALUE_SKILLS_ESPER_CURSOR_PITCH_0
                               : FF6_ROM_VALUE_SKILLS_ESPER_CURSOR_Y_0);
         if (esper_error_ticks_ && esper_owner_) {
             Bytes message;
-            for (auto glyph : values_.roster.characters[*esper_owner_].name) {
+            const auto& wording = assets_.data.at("genjuequiperrormsgtext");
+            if (assets_.translated) {
+                message = assets_.esper_names[selected_].glyphs;
+                message.insert(message.end(), wording.begin(), wording.end());
+            }
+            for (auto glyph : assets_.shared.actor_names(values_.roster.characters[*esper_owner_])) {
                 if (glyph == 255)
                     break;
                 message.push_back(glyph);
             }
-            const auto& suffix = assets_.data.at("genjuequiperrormsgtext");
-            message.insert(message.end(), suffix.begin(), suffix.end());
+            if (assets_.translated)
+                message.push_back(0xc5);
+            else
+                message.insert(message.end(), wording.begin(), wording.end());
             canvas.text(message, FF6_ROM_VALUE_SKILLS_ESPER_ERROR_COLUMN_0 * 8,
-                        FF6_ROM_VALUE_SKILLS_ESPER_ERROR_ROW_0 * 8 - 1, FF6_ROM_VALUE_SKILLS_ESPER_ERROR_PALETTE_0);
+                        FF6_ROM_VALUE_SKILLS_ESPER_ERROR_ROW_0 * 8 - 1, FF6_ROM_VALUE_SKILLS_ESPER_ERROR_PALETTE_0,
+                        assets_.translated ? 28 : 0);
         } else if (cursor_ == 0)
             canvas.description(assets_.esper_descriptions[selected_], FF6_ROM_VALUE_SKILLS_DESCRIPTION_COLUMN_0 * 8,
                                FF6_ROM_VALUE_SKILLS_DESCRIPTION_SCROLLED_Y_0 + 3, description_ticks_);
@@ -464,7 +472,9 @@ RasterScene FieldMenu::skill_scene() {
                                          : assets_.dance_names[id];
         // C3/55D4–56DE draws only learned input sequences in the Blitz list.
         // The supported USA Rev 1 submenu intentionally has no attack-name labels.
-        if (skill_ != 3)
+        if (skill_ == 3 && name.cells)
+            canvas.text(name.glyphs, x + 8, y, 3, 12);
+        else if (skill_ != 3)
             canvas.text(name, x, y, color);
         if (skill_ == 0) {
             canvas.glyph(0xc7, x + 64, y, color);
@@ -481,7 +491,8 @@ RasterScene FieldMenu::skill_scene() {
                 const auto glyph = read16(table, command * 2);
                 if (!glyph)
                     break;
-                canvas.glyph(static_cast<std::uint8_t>(glyph), x + 8 + int(input) * 8, y, FF6_ROM_VALUE_SKILLS_BLITZ_INPUT_PALETTE_0,
+                canvas.glyph(static_cast<std::uint8_t>(glyph), x + 8 + int(input) * 8,
+                             y + (name.cells ? 10 : 0), FF6_ROM_VALUE_SKILLS_BLITZ_INPUT_PALETTE_0,
                              (glyph & 0x4000U) != 0, (glyph & 0x8000U) != 0);
             }
         }
@@ -513,6 +524,8 @@ RasterScene FieldMenu::skill_scene() {
                                    : skill_ == 2 ? &assets_.bushido_descriptions[id]
                                    : skill_ == 3 ? &assets_.blitz_descriptions[id]
                                    : skill_ == 4 ? &assets_.lore_descriptions[id]
+                                   : skill_ == 6 && !assets_.dance_descriptions[id].empty()
+                                       ? &assets_.dance_descriptions[id]
                                                  : nullptr;
         if (description)
             canvas.description(*description, FF6_ROM_VALUE_SKILLS_DESCRIPTION_COLUMN_0 * 8,

@@ -21,7 +21,9 @@
 #include "rom-materials/field_dialogue_ending_bands.macros.inc"
 #include "rom-materials/field_viewport_bounds.macros.inc"
 #include "ff6/optional_mods.hpp"
+#include "ff6/pixel_text.hpp"
 #include <algorithm>
+#include <charconv>
 
 namespace ff6 {
 namespace {
@@ -45,6 +47,306 @@ Bytes name_glyphs(ByteView bytes) {
 ByteView item_name(const FieldDialogueAssets& a, std::uint8_t item) {
     return slice(a.item_names, std::size_t{item} * 13 + 1, 12);
 }
+
+// Remaster text uses the same eleven-row glyphs. Most US advances include
+// two blank columns. Keep one for ink separation, without scaling glyphs.
+unsigned translated_advance(const FieldDialogueAssets& a, std::uint8_t glyph) {
+    const unsigned width = a.widths[glyph];
+    if (glyph == 127) return std::min(width, 3U);
+    if (glyph == 0x29 || glyph == 0x6c || glyph >= 0x74 || width < 3) return width;
+    return width - 1;
+}
+bool take(std::string_view& text, std::string_view prefix) {
+    if (!text.starts_with(prefix)) return false;
+    text.remove_prefix(prefix.size());
+    return true;
+}
+std::uint8_t translated_glyph(std::string_view& text, bool& quoted) {
+    if (take(text, "...") || take(text, "…")) return 0x67;
+    if (take(text, "♪")) return 0x71;
+    if (take(text, "—")) return 0x64;
+    const char c = text.front();
+    text.remove_prefix(1);
+    if (c >= 'A' && c <= 'Z') return static_cast<std::uint8_t>(c - 'A' + 0x20);
+    if (c >= 'a' && c <= 'z') return static_cast<std::uint8_t>(c - 'a' + 0x3a);
+    if (c >= '0' && c <= '9') return static_cast<std::uint8_t>(c - '0' + 0x54);
+    switch (c) {
+    case ' ': return 127;
+    case '!': return 0x5e;
+    case '?': return 0x5f;
+    case '/': return 0x60;
+    case ':': return 0x61;
+    case '"': quoted = !quoted; return quoted ? 0x73 : 0x62;
+    case '\'': return 0x63;
+    case '-': return 0x64;
+    case '.': return 0x65;
+    case ',': return 0x66;
+    case ';': return 0x68;
+    case '#': return 0x69;
+    case '&': // Use + for combined shop labels. The US font lacks an ampersand.
+    case '+': return 0x6a;
+    case '(': return 0x6b;
+    case ')': return 0x6c;
+    case '%': return 0x6d;
+    case '~': return 0x6e;
+    case '*': return 0x6f;
+    case '@': return 0x70;
+    case '=': return 0x72;
+    default: return 0x5f;
+    }
+}
+Bytes translated_label(std::string_view text) {
+    Bytes result;
+    bool quoted = false;
+    while (!text.empty()) result.push_back(translated_glyph(text, quoted));
+    return result;
+}
+
+// The original event still decides which branches exist, whether the message
+// dismisses itself and how long a timed confirmation remains available.
+struct MessageRules {
+    unsigned choices = 0;
+    bool automatic = false, spell = false;
+    Bytes deadlines, final_hold;
+};
+MessageRules message_rules(const FieldDialogueAssets& a, std::size_t id) {
+    MessageRules result;
+    std::uint8_t last = 0;
+    for (std::size_t i = a.messages.at(id); i < a.script.size(); ++i) {
+        const auto token = a.script[i];
+        if (!token) {
+            result.automatic = last == 18;
+            return result;
+        }
+        if (token == 21) ++result.choices;
+        if (token == 27) result.spell = true;
+        if (token == 18) {
+            result.final_hold.clear();
+            if (last == 16) result.final_hold.push_back(last);
+            if (last == 17) result.final_hold = {last, a.script.at(i - 1)};
+        }
+        if (token == 17 || token == 20 || token == 22) {
+            const auto arg = a.script.at(++i);
+            if (token == 22) result.deadlines.push_back(arg);
+        }
+        last = token;
+    }
+    throw std::invalid_argument("Unterminated field dialogue");
+}
+
+struct TextRow {
+    Bytes tokens;
+    unsigned width = 0;
+    bool centered = false;
+};
+using Rows = std::vector<TextRow>;
+
+class MessageLayout {
+    const FieldDialogueAssets& a;
+    const FieldDialogueValues& values;
+    MessageRules rules;
+    bool quoted = false;
+    std::size_t deadline = 0;
+    Bytes out;
+
+    // Name placeholders use the saved six-byte name, including renames. Item
+    // and spell placeholders share one spelling in the remaster resource.
+    Bytes substitution(std::string_view& text) const {
+        constexpr std::string_view names[] = {
+            "(TINA)", "(ROCK)", "(KAIEN)", "(SHADOW)", "(EDGAR)", "(MASH)", "(CELES)",
+            "(STRAGUS)", "(RELM)", "(SETZER)", "(MOG)", "(GAU)", "(GOGO)", "(UMARO)"};
+        for (std::size_t i = 0; i < values.names.size(); ++i) {
+            if (take(text, names[i])) return name_glyphs(values.names[i]);
+        }
+        if (take(text, "(NUM)")) return translated_label(std::to_string(values.gil));
+        if (take(text, "(FULL_SPACE)")) return {127, 127};
+        if (take(text, "(ITEM_N)")) {
+            if (rules.spell && values.spell < a.translation->spells.size()) {
+                const auto& name = a.translation->spells[values.spell];
+                if (!name.empty()) return translated_label(name);
+                return name_glyphs(slice(a.spell_names, std::size_t{values.spell} * 7 + 1, 6));
+            }
+            if (!rules.spell && values.item < a.translation->items.size()) {
+                const auto& name = a.translation->items[values.item];
+                if (!name.empty()) return translated_label(name);
+                return name_glyphs(item_name(a, values.item));
+            }
+        }
+        return {};
+    }
+
+    // Break only between words, except when one run is longer than an
+    // entire line. Keep pauses inside words, including their operand bytes.
+    Rows wrap(std::string_view text, unsigned limit) {
+        Rows lines(1);
+        TextRow word;
+        unsigned spaces = 0;
+        const auto flush = [&]() {
+            if (word.tokens.empty()) return;
+            const auto centered = lines.back().centered;
+            const auto available = centered ? unsigned{FF6_ROM_VALUE_FIELD_DIALOGUE_TEXT_WIDTH_0} - 1U : limit;
+            const auto gap = spaces * translated_advance(a, 127);
+            if (lines.back().width + gap + word.width > available) {
+                if (lines.back().width) lines.push_back({{}, 0, centered});
+            } else {
+                lines.back().tokens.insert(lines.back().tokens.end(), spaces, 127);
+                lines.back().width += gap;
+            }
+            auto& line = lines.back();
+            append(line.tokens, word.tokens);
+            line.width += word.width;
+            word = {};
+            spaces = 0;
+        };
+        const auto letter = [&](std::uint8_t glyph) {
+            if (glyph == 127) {
+                flush();
+                ++spaces;
+            } else {
+                const auto width = translated_advance(a, glyph);
+                if (word.width + width > limit) flush();
+                word.tokens.push_back(glyph);
+                word.width += width;
+            }
+        };
+        while (!text.empty()) {
+            if (take(text, "\\n") || take(text, "\n")) {
+                flush();
+                spaces = 0;
+                // A blank line in a centered caption separates its stanzas.
+                // Continue centering the same caption until the page ends.
+                const bool centered = lines.back().centered;
+                lines.push_back({{}, 0, centered});
+            } else if (take(text, "<CT>")) {
+                lines.back().centered = true;
+            } else if (take(text, "<WAIT")) {
+                std::uint8_t delay = 0;
+                require(text.size() >= 3 && text[2] == '>', "Malformed field pause");
+                const auto end = text.data() + 2;
+                const auto value = std::from_chars(text.data(), end, delay, 16);
+                require(value.ec == std::errc{} && value.ptr == end, "Invalid field pause");
+                text.remove_prefix(3);
+                if (delay) word.tokens.insert(word.tokens.end(), {17, delay});
+                else word.tokens.push_back(16);
+            } else {
+                const auto size = text.size();
+                if (text.front() == '(') {
+                    for (auto glyph : substitution(text)) letter(glyph);
+                }
+                if (size == text.size()) letter(translated_glyph(text, quoted));
+            }
+        }
+        flush();
+        while (lines.size() > 1 && lines.back().tokens.empty()) lines.pop_back();
+        return lines;
+    }
+
+    Rows choices(std::string_view text) {
+        Rows result;
+        const auto columns = rules.choices > 4 ? 2U : 1U;
+        const auto cursor = translated_advance(a, 255);
+        const auto space = translated_advance(a, 127);
+        if (!space || cursor >= 102) return {};
+        for (unsigned index = 0; index < rules.choices; ++index) {
+            if (!take(text, "<CHOICE>")) return {};
+            const auto end = text.find("<CHOICE>");
+            auto option = wrap(text.substr(0, end), (columns == 2 ? 102U : 219U) - cursor);
+            text.remove_prefix(end == text.npos ? text.size() : end);
+            for (auto& line : option) {
+                if (line.centered || line.tokens.empty()) return {};
+                // Only the first row is selectable. A blank pointer glyph
+                // aligns the rest of the answer under its first letter.
+                line.tokens.insert(line.tokens.begin(), &line == &option.front() ? 21 : 255);
+                line.width += cursor;
+            }
+            // The six-entry clock prompts occupy two columns in row order.
+            // Align each hand to an empty eight-pixel half of a 16px block.
+            if (index % columns == 1) {
+                if (option.size() != 1) return {};
+                auto& row = result.back();
+                while (row.width < 111) {
+                    row.tokens.push_back(127);
+                    row.width += space;
+                }
+                append(row.tokens, option.front().tokens);
+                row.width += option.front().width;
+            } else {
+                if (columns == 2 && option.size() != 1) return {};
+                result.insert(result.end(), option.begin(), option.end());
+            }
+        }
+        if (!text.empty() || result.size() > 4) return {};
+        return result;
+    }
+
+    void page(std::span<const TextRow> lines, bool timed, bool final, bool spill) {
+        for (std::size_t i = 0; i < lines.size(); ++i) {
+            if (i) out.push_back(1);
+            if (lines[i].centered)
+                out.insert(out.end(), {28, static_cast<std::uint8_t>((unsigned{FF6_ROM_VALUE_FIELD_DIALOGUE_TEXT_WIDTH_0} - lines[i].width) / 2)});
+            append(out, lines[i].tokens);
+        }
+        if (timed) {
+            if (spill) out.insert(out.end(), {22, 8});
+            else if (!rules.deadlines.empty()) {
+                // Additional pages in a skippable speech must also accept A.
+                const auto index = std::min(deadline++, rules.deadlines.size() - 1);
+                out.insert(out.end(), {22, rules.deadlines[index]});
+            }
+            out.push_back(18);
+        }
+        out.push_back(final ? 0 : 19);
+    }
+
+  public:
+    MessageLayout(const FieldDialogueAssets& assets, const FieldDialogueValues& live,
+                  std::uint16_t id)
+        : a(assets), values(live), rules(message_rules(a, id)) {}
+
+    Bytes compile(std::string_view text) {
+        const auto first = text.find("<CHOICE>");
+        auto options = choices(first == text.npos ? std::string_view{} : text.substr(first));
+        if ((rules.choices && options.empty()) || (!rules.choices && first != text.npos)) return {};
+        text = text.substr(0, first);
+        do {
+            const auto end = std::min({text.find("<P>"), text.find("<PRESS>"),
+                                       text.find("<AUTO_P>")});
+            auto body = text.substr(0, end);
+            text.remove_prefix(end == text.npos ? text.size() : end);
+            const bool automatic = take(text, "<AUTO_P>");
+            if (!automatic && !take(text, "<P>")) take(text, "<PRESS>");
+            if (!take(text, "\\n")) take(text, "\n");
+            const bool final = text.empty();
+            const bool timed = final ? rules.automatic : automatic;
+            // Do not wait twice when an SNES skippable deadline replaces
+            // the remaster's trailing non-interactive pause.
+            const bool hold = body.size() >= 8 && body.substr(body.size() - 8).starts_with("<WAIT")
+                              && body.ends_with('>');
+            if (timed && !rules.deadlines.empty() && hold) body.remove_suffix(8);
+            auto rows = wrap(body, unsigned{FF6_ROM_VALUE_FIELD_DIALOGUE_TEXT_WIDTH_0} - FF6_ROM_VALUE_FIELD_DIALOGUE_INITIAL_X_0 - 1U);
+            // Some automatic captions rely entirely on the scene to keep
+            // them visible in the remaster. Retain the SNES reading time.
+            if (timed && final && !hold && rules.deadlines.empty())
+                append(rows.back().tokens, rules.final_hold);
+            if (final && !options.empty()) {
+                if (rows.size() == 1 && rows.front().tokens.empty()) rows.clear();
+                if (rows.size() % 4 + options.size() > 4) {
+                    for (std::size_t i = 0; i < rows.size(); i += 4)
+                        page(std::span(rows).subspan(i, std::min<std::size_t>(4, rows.size() - i)),
+                             false, false, false);
+                    rows.clear();
+                }
+                rows.insert(rows.end(), options.begin(), options.end());
+            }
+            for (std::size_t i = 0; i < rows.size(); i += 4) {
+                const bool spill = i + 4 < rows.size();
+                page(std::span(rows).subspan(i, std::min<std::size_t>(4, rows.size() - i)),
+                     timed, final && !spill, spill);
+            }
+        } while (!text.empty());
+        return out;
+    }
+};
 } // namespace
 
 FieldDialogueAssets load_field_dialogue(const ContentPack& pack) {
@@ -79,17 +381,59 @@ FieldDialogueAssets load_field_dialogue(const ContentPack& pack) {
         require(offset < a.script.size(), "Dialogue pointer outside text resource");
         a.messages.push_back(offset);
     }
-    const auto opera = pixel_opera(pack);
+    std::shared_ptr<FieldDialogueTranslation> translation;
+    if (has_pixel_text(pack)) {
+        translation = std::make_shared<FieldDialogueTranslation>();
+        translation->messages.resize(a.messages.size());
+        for (std::size_t id = 0; id < a.messages.size(); ++id)
+            translation->messages[id] = pixel_text(pack, "dialogue", id);
+        // Match directions and venue names to the actual signage, including
+        // the Vector hint that exists only in the original script.
+        if (has_japanese_restoration_mod(pack)) {
+            translation->messages[1346] = pixel_text(pack, "sign", 3);
+        } else {
+            translation->messages[1062] = pixel_text(pack, "sign", 0);
+            translation->messages[1606] = pixel_text(pack, "sign", 1);
+            translation->messages[2326] = pixel_text(pack, "sign", 2);
+        }
+        for (std::size_t id = 0; id < translation->items.size(); ++id)
+            translation->items[id] = pixel_text(pack, "item", id);
+        for (std::size_t id = 0; id < translation->spells.size(); ++id)
+            translation->spells[id] = pixel_text(pack, "attack", id);
+        // Keep the score, lyrics and timed answers tied to their performance.
+        // The music option installs its synchronized captions below.
+        for (auto id : {1190U, 1206U, 1209U, 1210U, 1211U, 1213U, 1214U, 1215U, 1216U,
+                        1218U, 1219U, 1231U, 1232U, 1233U, 1234U, 1235U})
+            translation->messages[id].clear();
+    }
+    auto opera = pixel_opera(pack);
     a.recorded_opera = !opera.empty();
-    for (std::size_t at = pixel_opera_cue_bytes; at < opera.size();) {
+    Bytes captions;
+    if (!a.recorded_opera && translation) {
+        const auto lines = pixel_text(pack, "opera", 0);
+        captions.assign(lines.begin(), lines.end());
+        opera = captions;
+    }
+    for (std::size_t at = a.recorded_opera ? pixel_opera_cue_bytes : 0; at < opera.size();) {
         const auto id = read16(opera, at), length = read16(opera, at + 2);
         const auto line = slice(opera, at + 4, length);
         require(!line.empty() && line.back() == 0, "Invalid Opera caption");
         a.messages.at(id) = static_cast<std::uint32_t>(a.script.size());
         append(a.script, line);
+        if (translation) translation->messages.at(id).clear();
         at += 4 + length;
     }
     copy_bytes(pack.get("font_tables_widths"), a.widths);
+    if (translation) {
+        for (std::size_t i = 0; i < a.titles.size(); ++i) {
+            if (a.titles[i].empty()) continue;
+            const auto title = translated_label(pixel_text(pack, "map", i));
+            unsigned width = 0;
+            for (auto glyph : title) width += a.widths[glyph];
+            if (!title.empty() && width < FF6_ROM_VALUE_FIELD_DIALOGUE_TEXT_WIDTH_0) a.titles[i] = title;
+        }
+        a.translation = std::move(translation);
+    }
     copy_bytes(pack.get("data_c0dfa0_dte_character_pairs"), a.pairs);
     const auto glyphs = decode_glyphs(pack.get("large_font_large_font_rows_1bpp"));
     require(glyphs.size() == a.glyphs.size(), "Invalid dialogue font");
@@ -171,6 +515,10 @@ void FieldDialogue::show(const FieldDialogueAssets& a, EventDialogue message, bo
             "Changing an open dialogue presentation requires retained mixed window ownership");
     // GetDlgPtr and event 48/4B do not reset the text cursor, page, buffer, waits
     // or choice result. Those are cleared by their actual consumers.
+    translation_script_.reset();
+    translation_id_.reset();
+    if (a.translation && !a.translation->messages.at(message.message).empty())
+        translation_id_ = message.message;
     state_.position = a.messages[message.message];
     state_.text_active = true;
     state_.end_pending = false;
@@ -287,14 +635,15 @@ void FieldDialogue::stage() {
     text_pending_ = true;
 }
 void FieldDialogue::draw(const FieldDialogueAssets& a, std::uint8_t glyph) {
-    const auto next_x = wrap8(unsigned{state_.x} + a.widths[glyph]);
+    const auto width = translation_script_ ? translated_advance(a, glyph) : a.widths[glyph];
+    const auto next_x = wrap8(unsigned{state_.x} + width);
     if (next_x >= FF6_ROM_VALUE_FIELD_DIALOGUE_TEXT_WIDTH_0) {
         newline(a, false);
         return;
     }
     paint(a, glyph);
     stage();
-    if (((state_.x & 15U) + a.widths[glyph]) >= 16) {
+    if (((state_.x & 15U) + width) >= 16) {
         for (auto& row : ink_)
             row <<= 16U;
         for (auto& row : shadow_)
@@ -390,7 +739,13 @@ void FieldDialogue::update_text(const FieldDialogueAssets& a, const FieldDialogu
         state_.text_active = false;
         return;
     }
-    if (unsigned{state_.x} + word_width(a, values) >= FF6_ROM_VALUE_FIELD_DIALOGUE_TEXT_WIDTH_0) {
+    if (translation_id_ && !translation_script_) {
+        const auto id = *translation_id_;
+        auto script = MessageLayout(a, values, id).compile(a.translation->messages.at(id));
+        if (script.empty()) translation_id_.reset(); // Never change a branch list's arity.
+        else translation_script_ = std::make_shared<const Bytes>(std::move(script));
+    }
+    if (!translation_script_ && unsigned{state_.x} + word_width(a, values) >= FF6_ROM_VALUE_FIELD_DIALOGUE_TEXT_WIDTH_0) {
         newline(a, false);
         return;
     }
@@ -398,8 +753,10 @@ void FieldDialogue::update_text(const FieldDialogueAssets& a, const FieldDialogu
         draw_buffer(a);
         return;
     }
-    const auto token = slice(a.script, state_.position, 1)[0];
-    if (token >= 128) {
+    const ByteView script = translation_script_ ? *translation_script_ : a.script;
+    const auto at = state_.position - (translation_id_ ? a.messages.at(*translation_id_) : 0U);
+    const auto token = slice(script, at, 1)[0];
+    if (token >= 128 && !translation_script_) {
         const auto at = std::size_t{token & 127U} * 2;
         buffer_ = {a.pairs[at], a.pairs[at + 1]};
         draw_buffer(a);
@@ -430,7 +787,7 @@ void FieldDialogue::update_text(const FieldDialogueAssets& a, const FieldDialogu
         break;
     case 17:
         state_.pause =
-            static_cast<std::uint16_t>(unsigned{slice(a.script, state_.position + 1U, 1)[0]} * FF6_ROM_VALUE_FIELD_DIALOGUE_PAUSE_UNIT_0);
+            static_cast<std::uint16_t>(unsigned{slice(script, at + 1U, 1)[0]} * FF6_ROM_VALUE_FIELD_DIALOGUE_PAUSE_UNIT_0);
         state_.position += 2;
         break;
     case 18:
@@ -442,7 +799,7 @@ void FieldDialogue::update_text(const FieldDialogueAssets& a, const FieldDialogu
         ++state_.position;
         break;
     case 20: {
-        const auto count = slice(a.script, state_.position + 1U, 1)[0];
+        const auto count = slice(script, at + 1U, 1)[0];
         require(count > 0 && count < 128, "Dialogue tab exceeds supported buffer");
         buffer_.assign(count, 127);
         ++state_.position;
@@ -456,7 +813,7 @@ void FieldDialogue::update_text(const FieldDialogueAssets& a, const FieldDialogu
         break;
     case 22:
         state_.key_timer = static_cast<std::uint16_t>(
-            0x8000U | (unsigned{slice(a.script, state_.position + 1U, 1)[0]} * FF6_ROM_VALUE_FIELD_DIALOGUE_PAUSE_UNIT_0));
+            0x8000U | (unsigned{slice(script, at + 1U, 1)[0]} * FF6_ROM_VALUE_FIELD_DIALOGUE_PAUSE_UNIT_0));
         state_.key_wait = 1;
         state_.position += 2;
         break;
@@ -481,6 +838,12 @@ void FieldDialogue::update_text(const FieldDialogueAssets& a, const FieldDialogu
         // silently replace it with the nominal seven-byte English name record.
         buffer_ = name_glyphs(slice(a.spell_names, std::size_t{values.spell} * 4 + 1, 4));
         draw_buffer(a);
+        break;
+    case 28: // Synthetic centered-line origin. No glyph publication or extra pause.
+        require(translation_script_ && state_.x == FF6_ROM_VALUE_FIELD_DIALOGUE_INITIAL_X_0, "Invalid centered field line");
+        state_.x = slice(script, at + 1U, 1)[0];
+        state_.block = state_.x / 16;
+        state_.position += 2;
         break;
     default:
         throw std::invalid_argument("Unsupported extended dialogue font command");

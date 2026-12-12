@@ -3,11 +3,13 @@
 #include "ff6/battle_state.hpp"
 #include "ff6/input.hpp"
 namespace ff6 {
+struct BattleWordings;
 struct BattleMessageAssets {
     Bytes messages, pointers, item_names;
     std::vector<Glyph> glyphs;
     std::array<std::uint8_t, 256> widths{};
     Bytes attack_names, magic_names, esper_names, bushido_names, command_names;
+    std::shared_ptr<const BattleWordings> wordings{};
 };
 BattleMessageAssets load_battle_message_assets(const ContentPack& pack);
 enum class BattleMessageStepKind { glyph, newline, wait, confirm };

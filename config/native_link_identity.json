@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game with field menu corrections (2026-12-12). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game with optional Switch English text (2026-12-12). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 7571632,
-      "signed_prefix_size": 7556576,
-      "masked_prefix_sha256": "932fc005c9cf9fda92a778b9a48d95862810d98803b9f898dc2f677f560a0621",
-      "restored_prefix_sha256": "dbf00d29e6136f652d8925dcaaef23580b1bed54d23fbb19b3ba7df5bb07eaf9",
+      "image_size": 7687088,
+      "signed_prefix_size": 7671808,
+      "masked_prefix_sha256": "b7fd3af1216dd5060e57653952e5ed846f74610d4e11df6a2e1aa54b285758d2",
+      "restored_prefix_sha256": "18d326c2a82cd80d77354c426209ad2427516ae9c3476003eef12e57fd90a88e",
       "fields": {
-        "uuid": "87535da020d930db900c231a83cbbd7d",
+        "uuid": "b08c57edb0373a9aa8d96442bc988efa",
         "sdk": 1769984,
         "linker": 1776419072,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

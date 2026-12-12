@@ -10,11 +10,72 @@
 #include "rom-materials/battle_readout_window_rows.macros.inc"
 #include "ff6/event_timer.hpp"
 #include "rom-materials/battle_timer_priority.macros.inc"
+#include "battle_translation.hpp"
 #include <algorithm>
+#include <map>
+#include "rom-materials/battle_stance_clear_region.macros.inc"
 #include <stdexcept>
 
 namespace ff6 {
+// The display transfers cells separately from their tile sheet. Build one
+// immutable atlas per font so partial row transfers, overlays and retained
+// text all agree on the tile IDs. The first 256 slots remain ROM glyphs.
+struct BattleLabelTiles {
+    using Run = std::vector<std::uint32_t>;
+    std::vector<Tile> extra;
+    std::array<Run, 384> monsters;
+    std::array<Run, 256> attacks, items;
+    std::array<Run, 32> commands;
+    std::array<Run, 8> dances;
+    std::array<Run, 2> stance;
+};
 namespace {
+std::shared_ptr<const BattleLabelTiles> make_labels(const ContentPack& pack, const BattleReadoutAssets& a) {
+    if (!has_pixel_text(pack)) return {};
+    auto out = std::make_shared<BattleLabelTiles>();
+    std::map<Tile, std::uint32_t> atlas;
+    for (unsigned i = 0; i < a.font.size(); ++i)
+        atlas.emplace(a.font[i], i);
+    const auto fit = [&](BattleLabelTiles::Run& dest, std::string_view text, unsigned width,
+                         std::uint8_t icon = 255) {
+        if (text.empty()) return;
+        auto glyphs = small_menu_text(battle_ascii(text));
+        if (icon != 255) {
+            dest.push_back(icon);
+            --width;
+        }
+        if (glyphs.size() <= width) {
+            dest.insert(dest.end(), glyphs.begin(), glyphs.end());
+            dest.resize(dest.size() + width - glyphs.size(), 255);
+            return;
+        }
+        for (const auto& tile : fit_text(a.font, glyphs, width)) {
+            const auto [it, inserted] = atlas.emplace(tile,
+                static_cast<std::uint32_t>(a.font.size() + out->extra.size()));
+            if (inserted) out->extra.push_back(tile);
+            dest.push_back(it->second);
+        }
+    };
+    const auto items = pack.get("text_item_name_bin"), magic = pack.get("text_magic_name_bin");
+    for (unsigned i = 0; i < out->monsters.size(); ++i)
+        fit(out->monsters[i], pixel_text(pack, "monster", i), 10);
+    for (unsigned i = 0; i < out->commands.size(); ++i)
+        fit(out->commands[i], pixel_text(pack, "command", i), 7);
+    for (unsigned i = 0; i < out->stance.size(); ++i)
+        fit(out->stance[i], pixel_text(pack, "command", 20 + i), 5);
+    for (unsigned i = 0; i < out->dances.size(); ++i)
+        fit(out->dances[i], pixel_text(pack, "dance", i), 12);
+    for (unsigned i = 0; i < out->items.size(); ++i) {
+        fit(out->items[i], pixel_text(pack, "item", i), 13, slice(items, i * 13, 1)[0]);
+        if (i < 54)
+            fit(out->attacks[i], pixel_text(pack, "attack", i), 7, slice(magic, i * 7, 1)[0]);
+        else if (i < 81)
+            fit(out->attacks[i], pixel_text(pack, "esper", i - 54), 8);
+        else
+            fit(out->attacks[i], pixel_text(pack, "attack", i), 10);
+    }
+    return out;
+}
 void require(bool condition, const char* reason) {
     if (!condition)
         throw std::invalid_argument(reason);
@@ -68,7 +129,7 @@ class ReadoutText {
                     if (identity == 255)
                         spaces(13);
                     else
-                        name(names_->items[identity]);
+                        name(names_->items[identity], &BattleLabelTiles::items, identity);
                 } else if (identity == 255 || names_->items[identity][0] == 255) {
                     spaces(7); // The English ListTextCmd_12 blank-width quirk.
                 } else {
@@ -83,7 +144,7 @@ class ReadoutText {
                     spaces(10);
                 else {
                     require(names_ && identity < 8, "Invalid Magitek name identity");
-                    name(names_->attacks[50U + identity]);
+                    name(names_->attacks[50U + identity], &BattleLabelTiles::attacks, 131U + identity);
                 }
             } else if (language_ == BattleTextLanguage::menu && command == 22) {
                 // English command layouts use the original unused-command
@@ -95,7 +156,12 @@ class ReadoutText {
                 else {
                     require(names_ && identity < names_->commands.size(),
                             "Invalid battle command name");
-                    name(names_->commands[identity]);
+                    if (region_.width == FF6_ROM_VALUE_BATTLE_STANCE_CLEAR_REGION_0 && column_ == 2 && (identity == 20 || identity == 21)) {
+                        const auto& original = names_->commands[identity];
+                        if (!translated(&BattleLabelTiles::stance, identity - 20U))
+                            for (unsigned i = 0; i < 5; ++i) glyph(original[i]);
+                    } else
+                        name(names_->commands[identity], &BattleLabelTiles::commands, identity);
                 }
             } else if ((command == 15 ||
                         (language_ == BattleTextLanguage::menu && command == 17))) {
@@ -105,11 +171,11 @@ class ReadoutText {
                 else {
                     require(names_ != nullptr, "Missing battle attack names");
                     if (identity < 54)
-                        name(names_->magic[identity]);
+                        name(names_->magic[identity], &BattleLabelTiles::attacks, identity);
                     else if (identity < 81)
-                        name(names_->esper[identity - 54U]);
+                        name(names_->esper[identity - 54U], &BattleLabelTiles::attacks, identity);
                     else
-                        name(names_->attacks[identity - 81U]);
+                        name(names_->attacks[identity - 81U], &BattleLabelTiles::attacks, identity);
                 }
                 if (command == 17 && (identity == 255 || identity < 54))
                     spaces(3);
@@ -118,7 +184,7 @@ class ReadoutText {
                 if (identity == 255) spaces(8);
                 else {
                     require(names_ && identity < 27, "Invalid summon menu identity");
-                    name(names_->summon_names[identity]);
+                    name(names_->summon_names[identity], &BattleLabelTiles::attacks, 54U + identity);
                 }
             } else if (language_ == BattleTextLanguage::list && command == 22) {
                 const auto value = next();
@@ -130,12 +196,12 @@ class ReadoutText {
                 if (identity == 255) spaces(12);
                 else {
                     require(names_ && identity < 8, "Invalid Dance menu identity");
-                    name(names_->dances[identity]);
+                    name(names_->dances[identity], &BattleLabelTiles::dances, identity);
                 }
             } else if (language_ == BattleTextLanguage::list && command == 24) {
                 const auto identity = next();
                 if (identity == 255) spaces(10);
-                else name(assets_.monster_names[identity]);
+                else name(assets_.monster_names[identity], &BattleLabelTiles::monsters, identity);
                 glyph(255); // English ListTextCmd_18 publishes an eleventh blank.
             } else if (language_ == BattleTextLanguage::menu && command >= 7 && command <= 10) {
                 character(command - 7U, next());
@@ -145,8 +211,7 @@ class ReadoutText {
                 if (const auto identity = view_.monsters[slot]) {
                     require(*identity < assets_.monster_names.size(),
                             "Invalid monster name identity");
-                    for (auto c : assets_.monster_names[*identity])
-                        glyph(c);
+                    name(assets_.monster_names[*identity], &BattleLabelTiles::monsters, *identity);
                 } else
                     spaces(10);
                 glyph(255);
@@ -161,7 +226,16 @@ class ReadoutText {
         for (const auto value : text)
             glyph(value);
     }
-    void glyph(std::uint8_t value) {
+    bool translated(auto member, unsigned identity) {
+        if (!assets_.labels) return false;
+        const auto& run = ((*assets_.labels).*member).at(identity);
+        for (auto tile : run) glyph(tile);
+        return !run.empty();
+    }
+    void name(const auto& original, auto member, unsigned identity) {
+        if (!translated(member, identity)) name(original);
+    }
+    void glyph(std::uint32_t value) {
         require(column_ < region_.width && row_ + 1 < region_.height,
                 "Battle readout text exceeds its region");
         require((flags_ & 0xe3U) == 0x21U, "Unsupported battle readout glyph bank/priority");
@@ -315,6 +389,7 @@ BattleReadoutAssets load_battle_readout_assets(const ContentPack& pack) {
                 programs.size() == 56,
             "Invalid battle readout resource extent");
     std::ranges::copy(font, a.font.begin());
+    a.labels = make_labels(pack, a);
     for (unsigned i = 0; i < 32; ++i)
         a.font_colors[i] = read16(palette, i * 2) & 32767U;
     for (unsigned i = 0; i < 384; ++i)
@@ -414,6 +489,8 @@ BattleReadoutLayers make_battle_readout_layers(const BattleReadoutAssets& assets
     text.rows = 8;
     text.wrap_x = text.wrap_y = false;
     text.tiles.assign(assets.font.begin(), assets.font.end());
+    if (assets.labels)
+        text.tiles.insert(text.tiles.end(), assets.labels->extra.begin(), assets.labels->extra.end());
     text.cells.assign(256, RasterCell{255, 0, 10});
     text.palettes.resize(8);
     for (unsigned palette = 0; palette < 8; ++palette)
