@@ -1,6 +1,7 @@
 #include "ff6/content.hpp"
 #include "ff6/optional_mods.hpp"
 #include "ff6/switch_music_build.hpp"
+#include "ps1_movies.hpp"
 #include "ff6/io.hpp"
 #include "ff6/rom_material.hpp"
 #include "builder_icon.hpp"
@@ -41,6 +42,7 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
                     const fs::path& japanese_title_rom,
                     const fs::path& japanese_restoration_rom,
                     const ff6::SwitchMusicBuildOptions& switch_music,
+                    const ff6::DiscMovies& movies,
                     const std::function<bool()>& cancelled,
                     const std::function<void(const std::string&)>& progress) {
     const auto checkpoint = [&] {
@@ -49,8 +51,9 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     };
     switch_music.validate();
     const auto converter = fs::path(NSBundle.mainBundle.bundlePath.UTF8String) / "Contents/Helpers/ffmpeg";
-    if (switch_music.enabled() && (!fs::is_regular_file(converter) || access(converter.c_str(), X_OK) != 0))
-        throw std::runtime_error("Bundled audio converter is missing. Rebuild or reinstall FFVI Builder.");
+    if ((switch_music.enabled() || movies.enabled()) &&
+        (!fs::is_regular_file(converter) || access(converter.c_str(), X_OK) != 0))
+        throw std::runtime_error("Bundled media converter is missing. Rebuild or reinstall FFVI Builder.");
     if (!fs::is_directory(folder))
         throw std::runtime_error("Choose an existing output folder.");
     const auto destination = folder / "Final Fantasy VI.app";
@@ -89,6 +92,7 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
             fs::remove_all(path, ignored);
         }
     } cleanup{staging};
+    ff6::build_disc_movies(movies, staging, converter, cancelled, progress);
     if (switch_music.enabled()) {
         auto opera = ff6::build_switch_music(switch_music, staging / "PixelMusic", converter,
                                             cancelled, progress);
@@ -115,6 +119,8 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     fs::rename(replacement, executable);
     checkpoint();
     const auto content = staged / "Contents/Resources";
+    if (movies.enabled())
+        fs::rename(staging / ff6::movie_directory, content / ff6::movie_directory);
     ff6::write_new_file(content / "content.ff6pack", bytes);
     ff6::write_new_file(content / "content-manifest.json",
                         ff6::Bytes(manifest.begin(), manifest.end()));
@@ -166,6 +172,10 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
 @property(strong) NSButton* japaneseRomButton;
 @property(strong) NSTextField* japaneseRomField;
 @property(copy) NSString* japaneseRomPath;
+@property(strong) NSButton* openingCheck;
+@property(strong) NSButton* endingCheck;
+@property(strong) NSButton* discButton;
+@property(strong) NSTextField* discField;
 @property(strong) NSButton* switchMusicCheck;
 @property(strong) NSArray<NSButton*>* switchInputButtons;
 @property(strong) NSArray<NSTextField*>* switchInputFields;
@@ -233,10 +243,11 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     optionalScroll.hasVerticalScroller = YES;
     optionalScroll.autohidesScrollers = NO;
     optionalScroll.drawsBackground = NO;
-    NSView* optionalDocument = [[NSView alloc] initWithFrame:NSMakeRect(0,0,454,682)];
+    NSView* optionalDocument = [[NSView alloc] initWithFrame:NSMakeRect(0,0,454,850)];
     optionalScroll.documentView = optionalDocument;
     [mods addSubview:optionalScroll];
-    mods = optionalDocument;
+    mods = [[NSView alloc] initWithFrame:NSMakeRect(0,168,454,682)];
+    [optionalDocument addSubview:mods];
     FFBuilderLabel(mods, @"JAPANESE SNES", NSMakeRect(22,640,430,19), 11, NSFontWeightBold, FFBuilderAccent());
     self.japaneseTitleCheck = [NSButton checkboxWithTitle:@"Final Fantasy VI title artwork"
                                                    target:self action:@selector(optionalModsChanged:)];
@@ -299,12 +310,37 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     self.switchInputFields = fields;
     FFBuilderLabel(mods, @"Audio conversion is included. No extra installation.", NSMakeRect(22,121,410,22),
                    12, NSFontWeightRegular, FFBuilderMuted());
+    mods = optionalDocument;
+    FFBuilderRule(mods, NSMakeRect(22,273,410,1));
+    FFBuilderLabel(mods, @"PLAYSTATION", NSMakeRect(22,243,410,19), 11, NSFontWeightBold, FFBuilderAccent());
+    self.openingCheck = [NSButton checkboxWithTitle:@"Opening movie" target:self action:@selector(optionalModsChanged:)];
+    self.endingCheck = [NSButton checkboxWithTitle:@"Ending movie" target:self action:@selector(optionalModsChanged:)];
+    self.openingCheck.frame = NSMakeRect(20,210,210,26);
+    self.endingCheck.frame = NSMakeRect(236,210,198,26);
+    for (NSButton* check in @[self.openingCheck, self.endingCheck]) {
+        check.font = [NSFont systemFontOfSize:15 weight:NSFontWeightSemibold];
+        check.contentTintColor = FFBuilderInk();
+        check.state = NSControlStateValueOff;
+        [mods addSubview:check];
+    }
+    self.openingCheck.toolTip = @"Plays before the title. Press A, B or Start to skip.";
+    self.endingCheck.toolTip = @"Press A or Start at The End to watch or replay. The full original ending stays intact.";
+    FFBuilderLabel(mods, @"Opening plays at launch. Press A or Start at The End to", NSMakeRect(22,184,410,19),
+                   12, NSFontWeightRegular, FFBuilderMuted());
+    FFBuilderLabel(mods, @"play the ending. Both use the US Anthology FFVI v1.1 BIN.", NSMakeRect(22,164,420,19),
+                   12, NSFontWeightRegular, FFBuilderMuted());
+    self.discField = FFBuilderLabel(mods, @"No PlayStation disc selected", NSMakeRect(22,132,410,22),
+                                    13, NSFontWeightMedium, FFBuilderMuted());
+    self.discField.lineBreakMode = NSLineBreakByTruncatingMiddle;
+    self.discButton = FFBuilderButton(mods, @"Choose FFVI disc image (.bin)…", @"opticaldisc", self,
+                                     @selector(chooseDisc:), NSMakeRect(22,89,410,36));
+    self.discButton.enabled = NO;
     FFBuilderRule(mods, NSMakeRect(22,73,410,1));
-    FFBuilderLabel(mods, @"PlayStation / Game Boy Advance · Not yet available", NSMakeRect(22,43,410,21),
+    FFBuilderLabel(mods, @"Game Boy Advance · Not yet available", NSMakeRect(22,43,410,21),
                    12, NSFontWeightRegular, FFBuilderMuted());
     FFBuilderLabel(mods, @"Leave unchecked for the original US experience.", NSMakeRect(22,16,410,19),
                    12, NSFontWeightRegular, FFBuilderMuted());
-    [optionalScroll.contentView scrollToPoint:NSMakePoint(0,344)];
+    [optionalScroll.contentView scrollToPoint:NSMakePoint(0,optionalDocument.frame.size.height - 338)];
     [optionalScroll reflectScrolledClipView:optionalScroll.contentView];
 
     NSView* actions = FFBuilderPanel(root, NSMakeRect(28,28,844,118), true);
@@ -333,7 +369,10 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     self.japaneseRomButton.nextKeyView = self.switchMusicCheck;
     self.switchMusicCheck.nextKeyView = self.switchInputButtons[0];
     self.switchInputButtons[0].nextKeyView = self.switchInputButtons[1];
-    self.switchInputButtons[1].nextKeyView = self.buildButton;
+    self.switchInputButtons[1].nextKeyView = self.openingCheck;
+    self.openingCheck.nextKeyView = self.endingCheck;
+    self.endingCheck.nextKeyView = self.discButton;
+    self.discButton.nextKeyView = self.buildButton;
     self.buildButton.nextKeyView = self.cancelButton;
     self.cancelButton.nextKeyView = self.romButton;
     self.window.initialFirstResponder = self.romButton;
@@ -378,6 +417,21 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     return self.japaneseTitleCheck.state == NSControlStateValueOn ||
            self.japaneseRestorationCheck.state == NSControlStateValueOn;
 }
+- (BOOL)usesDisc {
+    return self.openingCheck.state == NSControlStateValueOn || self.endingCheck.state == NSControlStateValueOn;
+}
+- (void)chooseDisc:(id)sender {
+    (void)sender;
+    NSOpenPanel* panel = [NSOpenPanel openPanel];
+    panel.title = @"Choose the US Anthology FFVI v1.1 disc image (.bin)";
+    panel.canChooseDirectories = NO;
+    panel.allowsMultipleSelection = NO;
+    if ([panel runModal] == NSModalResponseOK) {
+        self.discField.stringValue = panel.URL.lastPathComponent;
+        self.discField.toolTip = panel.URL.path;
+        [self updateReadiness];
+    }
+}
 - (void)updateReadiness {
     if (self.busy) return;
     NSString* hint = nil;
@@ -388,8 +442,10 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     else if (self.switchMusicCheck.state == NSControlStateValueOn &&
              [self.switchInputPaths containsObject:@""])
         hint = @"Choose the Switch NSP and key file below.";
+    else if ([self usesDisc] && !self.discField.toolTip.length)
+        hint = @"Choose a PlayStation FFVI disc image (.bin).";
     self.buildButton.enabled = hint == nil;
-    self.status.stringValue = hint ? hint : (self.switchMusicCheck.state == NSControlStateValueOn
+    self.status.stringValue = hint ? hint : [self usesDisc] ? @"Ready to build · PlayStation movies" : (self.switchMusicCheck.state == NSControlStateValueOn
         ? @"Ready to build · Pixel Remaster music preview" : ([self usesJapaneseRom]
         ? @"Ready to build · Japanese SNES options" : @"Ready to build · Original US game"));
     self.status.toolTip = self.status.stringValue;
@@ -411,6 +467,8 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     self.japaneseRomButton.enabled = !self.busy &&
         [self usesJapaneseRom];
     self.japaneseRomField.textColor = self.japaneseRomButton.enabled ? FFBuilderInk() : FFBuilderMuted();
+    self.discButton.enabled = !self.busy && [self usesDisc];
+    self.discField.textColor = self.discButton.enabled ? FFBuilderInk() : FFBuilderMuted();
     const BOOL useMusic = !self.busy && self.switchMusicCheck.state == NSControlStateValueOn;
     for (NSUInteger i = 0; i < self.switchInputButtons.count; ++i) {
         self.switchInputButtons[i].enabled = useMusic;
@@ -463,6 +521,8 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     self.buildButton.enabled = !busy;
     self.romButton.enabled = !busy;
     self.folderButton.enabled = !busy;
+    self.openingCheck.enabled = !busy;
+    self.endingCheck.enabled = !busy;
     self.switchMusicCheck.enabled = !busy;
     self.japaneseTitleCheck.enabled = !busy;
     self.japaneseRestorationCheck.enabled = !busy;
@@ -494,6 +554,13 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
         switchMusic = {self.switchInputPaths[0].UTF8String, self.switchInputPaths[1].UTF8String};
         if ([self.switchInputPaths containsObject:@""]) { [self updateReadiness]; return; }
     }
+    ff6::DiscMovies movies;
+    if ([self usesDisc]) {
+        if (!self.discField.toolTip.length) { [self updateReadiness]; return; }
+        movies.disc = self.discField.toolTip.UTF8String;
+        movies.opening = self.openingCheck.state == NSControlStateValueOn;
+        movies.ending = self.endingCheck.state == NSControlStateValueOn;
+    }
     const fs::path rom(self.romField.stringValue.UTF8String);
     const fs::path folder(self.outputField.stringValue.UTF8String);
     cancellation_ = false;
@@ -504,7 +571,7 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
           NSURL* completedGame = nil;
           try {
               auto output = build_game(
-                  rom, folder, japaneseRom, restorationRom, switchMusic, [&] { return self->cancellation_.load(); },
+                  rom, folder, japaneseRom, restorationRom, switchMusic, movies, [&] { return self->cancellation_.load(); },
                   [&](const std::string& text) {
                       NSString* update = [NSString stringWithUTF8String:text.c_str()];
                       dispatch_async(dispatch_get_main_queue(), ^{
@@ -566,6 +633,7 @@ int main(int argc, char** argv) {
         if (argc >= 4 && argc % 2 == 0 && std::string_view(argv[1]) == "--build") {
             try {
                 fs::path title, restoration;
+                ff6::DiscMovies movies;
                 ff6::SwitchMusicBuildOptions switchMusic;
                 for (int i = 4; i < argc; i += 2) {
                     const std::string_view flag(argv[i]);
@@ -573,10 +641,18 @@ int main(int argc, char** argv) {
                     else if (flag == "--japanese-restoration-rom" && restoration.empty()) restoration = argv[i+1];
                     else if (flag == "--switch-music-nsp" && switchMusic.nsp.empty()) switchMusic.nsp = argv[i+1];
                     else if (flag == "--switch-keys" && switchMusic.keys.empty()) switchMusic.keys = argv[i+1];
-                    else throw std::invalid_argument("Unknown or duplicate optional feature flag");
+                    else if ((flag == "--ps1-opening" && !movies.opening) ||
+                             (flag == "--ps1-ending" && !movies.ending)) {
+                        const fs::path disc(argv[i+1]);
+                        if (disc.empty() || (movies.enabled() && movies.disc != disc))
+                            throw std::invalid_argument("Select the same PlayStation disc for both movies");
+                        movies.disc = disc;
+                        if (flag == "--ps1-opening") movies.opening = true;
+                        else movies.ending = true;
+                    } else throw std::invalid_argument("Unknown or duplicate optional feature flag");
                 }
                 const auto output = build_game(
-                    argv[2], argv[3], title, restoration, switchMusic, [] { return false; },
+                    argv[2], argv[3], title, restoration, switchMusic, movies, [] { return false; },
                     [](const std::string& text) { std::cout << text << '\n'; });
                 std::cout << output << '\n';
                 return 0;
@@ -586,7 +662,7 @@ int main(int argc, char** argv) {
             }
         }
         if (argc != 1) {
-            std::cerr << "Usage: ff6-builder --build US_ROM OUTPUT [--japanese-title-rom JP_ROM] [--japanese-restoration-rom JP_ROM] [--switch-music-nsp NSP --switch-keys KEYS]\n";
+            std::cerr << "Usage: ff6-builder --build US_ROM OUTPUT [--japanese-title-rom JP_ROM] [--japanese-restoration-rom JP_ROM] [--switch-music-nsp NSP --switch-keys KEYS] [--ps1-opening BIN] [--ps1-ending BIN]\n";
             return 1;
         }
         [NSApplication sharedApplication];

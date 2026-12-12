@@ -1791,7 +1791,7 @@ Bytes derive_rom_material(ByteView source, unsigned source_width, unsigned nativ
         return wide;
     } else if (transform == "condition_choice_value") {
         require(source_width == 1 && native_width == 4 && output_count == 1 &&
-                    groups.size() == 4 && groups[3] < 2,
+                    groups.size() == 4 && groups[0] > 0 && groups[3] < source.size() / groups[0],
                 "Invalid condition choice value representation");
         const auto choices = native_condition_choices(source, groups[0], groups[1], groups[2]);
         append32(wide, choices[groups[3]]);

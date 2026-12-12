@@ -20,7 +20,8 @@ fragment half4 prepare_source(Vertex in [[stage_in]], texture2d<float> source [[
     return half4(half3(pow(source.read(uint2(in.position.xy)).rgb,float3(2.22f))),1);
 }
 float3 read_edge(texture2d<half> source, int2 p) {
-    return float3(source.read(uint2(clamp(p,int2(0),int2(255,223)))).rgb);
+    const int2 last=int2(source.get_width(),source.get_height())-1;
+    return float3(source.read(uint2(clamp(p,int2(0),last))).rgb);
 }
 fragment half4 diffuse_source(Vertex in [[stage_in]], texture2d<half> source [[texture(0)]],
                               constant int2& direction [[buffer(0)]]) {
@@ -30,8 +31,8 @@ fragment half4 diffuse_source(Vertex in [[stage_in]], texture2d<half> source [[t
     return half4(half3(light),1);
 }
 struct SurfaceSample { float2 position; float2 footprint; };
-SurfaceSample surface(float2 p, float2 viewport, float angle) {
-    if (angle<.0001f) return {(p+1)*float2(128,112),float2(256,224)/viewport};
+SurfaceSample surface(float2 p, float2 viewport, float angle, float2 size) {
+    if (angle<.0001f) return {(p+1)*(size*.5f),size/viewport};
     const float inverse_radius=sin(angle), eye=2, aspect=viewport.y/viewport.x;
     // A rectangular image lies on a convex sphere, with its center closest to
     // the viewer. Fit the short-axis extremum using one scale: no overscan and
@@ -56,10 +57,10 @@ SurfaceSample surface(float2 p, float2 viewport, float angle) {
     // Include cross derivatives when filtering curved beams and phosphors.
     const float cross=delta*direction.x*direction.y;
     const float2 diagonal=factor+delta*direction*direction;
-    const float2 footprint=edge*float2(256,224)*
+    const float2 footprint=edge*size*
         float2((abs(diagonal.x)+abs(cross))/viewport.x,
                (abs(diagonal.y)+abs(cross))/viewport.y);
-    return {(p*(factor*edge)+1)*float2(128,112),footprint};
+    return {(p*(factor*edge)+1)*(size*.5f),footprint};
 }
 float3 beam_integral(float distance,float3 signal) {
     const float3 radius=(.45f+.45f*signal)*.5f;
@@ -74,11 +75,18 @@ fragment half4 present_frame(Vertex in [[stage_in]], constant Uniforms& u [[buff
     const float2 local=in.position.xy-u.viewport.xy;
     if (any(local<0) || any(local>=u.viewport.zw)) return half4(0,0,0,1);
     const float2 p=local*2/u.viewport.zw-1;
-    if (crt_mode==0) return half4(half3(decode_srgb(raw.read(uint2(local*float2(256,224)/u.viewport.zw)).rgb)),1);
-    const auto projected=surface(p,u.viewport.zw,u.curvature);
+    const float2 size=float2(raw.get_width(),raw.get_height());
+    constexpr sampler bilinear(coord::normalized,address::clamp_to_edge,filter::linear);
+    if (crt_mode==0) {
+        // Keep unfiltered movies smooth and game pixels sharp.
+        const float3 rgb=raw.get_height()==240 ? raw.sample(bilinear,local/u.viewport.zw).rgb :
+                                               raw.read(uint2(local*size/u.viewport.zw)).rgb;
+        return half4(half3(decode_srgb(rgb)),1);
+    }
+    const auto projected=surface(p,u.viewport.zw,u.curvature,size);
     const float2 source=projected.position;
     const float2 footprint=max(projected.footprint,1e-5f);
-    const float2 edge=clamp(min(source,float2(256,224)-source)/footprint+.5f,0.0f,1.0f);
+    const float2 edge=clamp(min(source,size-source)/footprint+.5f,0.0f,1.0f);
     const float border=edge.x*edge.y;
     if (border==0) return half4(0,0,0,1);
     const int2 pixel=int2(floor(source-float2(.5f,0)));
@@ -97,16 +105,15 @@ fragment half4 present_frame(Vertex in [[stage_in]], constant Uniforms& u [[buff
             (beam_integral(distance+footprint.y*.5f,signal)-beam_integral(distance-footprint.y*.5f,signal))/footprint.y;
     }
     const float scan=u.detail*u.scanlines*(crt_mode==1 ? .25f : 1.0f);
-    const float triads=480/u.phosphor_size, width=footprint.x*triads/256;
+    const float triads=480/u.phosphor_size, width=footprint.x*triads/size.x;
     // Integrate each phosphor over this pixel's footprint; fade unresolved color
     // stripes towards their mean rather than letting them alias into broad bands.
     const float mask=u.detail*u.phosphor_strength*(crt_mode==1 ? .22f : 1.0f)*smoothstep(2.0f,4.0f,1/width);
-    const float3 phase=source.x*triads/256-float3(.5f,1.5f,2.5f)/3+.125f;
+    const float3 phase=source.x*triads/size.x-float3(.5f,1.5f,2.5f)/3+.125f;
     const float3 grille=(pulse_integral(phase+width*.5f)-pulse_integral(phase-width*.5f))/width;
     const float coverage=(1-.415f*scan)*(1-.75f*mask);
     float3 light=mix(base,beam,scan)*mix(float3(1),grille,mask);
-    constexpr sampler bilinear(coord::normalized,address::clamp_to_edge,filter::linear);
-    light=mix(light,float3(diffuse.sample(bilinear,source/float2(256,224)).rgb)*coverage,u.glow);
+    light=mix(light,float3(diffuse.sample(bilinear,source/size).rgb)*coverage,u.glow);
     if (crt_mode==2) {
         const float peak=max(light.r,max(light.g,light.b));
         light*=min(u.brightness/coverage,u.headroom/max(peak,.00001f));

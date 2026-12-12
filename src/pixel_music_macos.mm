@@ -3,9 +3,8 @@
 #import <AudioToolbox/AudioToolbox.h>
 #import <Foundation/Foundation.h>
 #include <algorithm>
-#include <chrono>
+#include "media_converter.hpp"
 #include <limits>
-#include <thread>
 #include <unistd.h>
 
 namespace ff6 {
@@ -143,17 +142,6 @@ class TemporaryDirectory {
 void check_cancelled(const std::function<bool()>& cancelled) {
     if (cancelled && cancelled()) fail("conversion cancelled");
 }
-void terminate(NSTask* task) {
-    if (!task.running) return;
-    [task terminate];
-    // FFmpeg normally exits on SIGTERM. Bound cancellation of a stuck external
-    // executable and signal only the process this conversion launched.
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-    while (task.running && std::chrono::steady_clock::now() < deadline)
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    if (task.running) kill(task.processIdentifier, SIGKILL);
-    [task waitUntilExit];
-}
 void run_ffmpeg(const std::filesystem::path& executable,
                 const std::filesystem::path& input,
                 const std::filesystem::path& output,
@@ -173,39 +161,7 @@ void run_ffmpeg(const std::filesystem::path& executable,
                            @"-i", file_url(input).path, @"-map_metadata", @"-1", @"-af",
                            [NSString stringWithUTF8String:trim.c_str()], @"-c:a", @"alac",
                            @"-sample_fmt", @"s16p", @"-f", @"caf", file_url(output).path];
-        task.standardInput = [NSFileHandle fileHandleWithNullDevice];
-        task.standardOutput = [NSFileHandle fileHandleWithNullDevice];
-        if (![[NSFileManager defaultManager] createFileAtPath:file_url(diagnostics).path
-                                                    contents:nil attributes:nil])
-            fail("cannot create converter diagnostics");
-        NSFileHandle* log = [NSFileHandle fileHandleForWritingAtPath:file_url(diagnostics).path];
-        task.standardError = log;
-        NSError* error = nil;
-        if (![task launchAndReturnError:&error]) {
-            [log closeFile];
-            fail("cannot launch the bundled audio converter");
-        }
-        try {
-            const auto deadline = std::chrono::steady_clock::now() + std::chrono::minutes(5);
-            while (task.running) {
-                check_cancelled(cancelled);
-                if (std::chrono::steady_clock::now() > deadline) fail("FFmpeg conversion timed out");
-                if (std::filesystem::file_size(diagnostics) > 1024U * 1024U)
-                    fail("FFmpeg produced excessive diagnostics");
-                if (std::filesystem::exists(output) && std::filesystem::file_size(output) > pixel_music_file_limit)
-                    fail("converted music exceeds the file limit");
-                std::this_thread::sleep_for(std::chrono::milliseconds(40));
-            }
-            [task waitUntilExit];
-            check_cancelled(cancelled);
-            if (task.terminationReason != NSTaskTerminationReasonExit || task.terminationStatus != 0)
-                fail("the bundled audio converter could not decode this HCA track");
-        } catch (...) {
-            terminate(task);
-            [log closeFile];
-            throw;
-        }
-        [log closeFile];
+        media::convert(task, output, diagnostics, pixel_music_file_limit, cancelled);
     }
 }
 } // namespace

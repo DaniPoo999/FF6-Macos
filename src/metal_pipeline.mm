@@ -48,13 +48,13 @@ MetalPipeline::MetalPipeline(const std::filesystem::path& path) {
         for (unsigned full=0;full<2;++full)
             present_[mode][full] = pipeline(device,library,@"present_frame",static_cast<int>(mode),full!=0);
 }
-MetalFrame MetalPipeline::make_frame() const {
+MetalFrame MetalPipeline::make_frame(unsigned width, unsigned height) const {
     MTLTextureDescriptor* raw = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
-                                width:256 height:224 mipmapped:NO];
+                                width:width height:height mipmapped:NO];
     raw.storageMode = MTLStorageModeShared;
     raw.usage = MTLTextureUsageShaderRead;
     MTLTextureDescriptor* linear = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA16Float
-                                   width:256 height:224 mipmapped:NO];
+                                   width:width height:height mipmapped:NO];
     linear.storageMode = MTLStorageModePrivate;
     linear.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
     MetalFrame result{[device newTextureWithDescriptor:raw], [device newTextureWithDescriptor:linear],
@@ -64,11 +64,12 @@ MetalFrame MetalPipeline::make_frame() const {
 }
 void MetalPipeline::upload(MetalFrame& frame, std::span<const std::uint32_t> pixels,
                            std::uint64_t generation) const {
-    if (pixels.size() != 256U*224U) throw std::invalid_argument("Expected a 256x224 frame");
+    const auto width = frame.raw.width, height = frame.raw.height;
+    if (pixels.size() != width*height) throw std::invalid_argument("Incorrect CRT frame size");
     if (frame.generation == generation) return;
     const auto bytes = unpack(pixels);
-    [frame.raw replaceRegion:MTLRegionMake2D(0,0,256,224) mipmapLevel:0
-                  withBytes:bytes.data() bytesPerRow:256*4];
+    [frame.raw replaceRegion:MTLRegionMake2D(0,0,width,height) mipmapLevel:0
+                  withBytes:bytes.data() bytesPerRow:width*4];
     frame.generation = generation;
     frame.prepared = false;
     frame.diffused = false;

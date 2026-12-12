@@ -417,12 +417,14 @@ def load_profiles(path, specs):
                         {by_id[key]['groups'][5] for key in block['inputs']} != {0,1,2}):
                     raise ValueError('Conditional cell differs from its declared inputs')
                 if spec['transform'] == 'arm64_condition_choice' and (
-                        len(block['inputs']) != 2 or source['native_width'] != 4 or source['count'] != 1 or
+                        len(block['inputs']) not in (2, 3) or
+                        len(block['inputs']) * spec['groups'][0] != spec['source_count'] or
+                        source['native_width'] != 4 or source['count'] != 1 or
                         source['groups'][:3] != spec['groups'][:3] or
                         not all(by_id.get(key,{}).get('transform') == 'condition_choice_value' and
                                 isinstance(by_id[key].get('groups'),list) and len(by_id[key]['groups']) == 4
                                 for key in block['inputs']) or
-                        {by_id[key]['groups'][3] for key in block['inputs']} != {0,1}):
+                        {by_id[key]['groups'][3] for key in block['inputs']} != set(range(len(block['inputs'])))):
                     raise ValueError('Condition choice differs from its declared inputs')
                 if spec['transform'] in ('arm64_byte_choice', 'arm64_dimension_choice') and (
                         len(block['inputs']) != 2 or source['native_width'] != 4 or source['count'] != 1 or

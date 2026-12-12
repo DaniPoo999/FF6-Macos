@@ -54,6 +54,14 @@ void learn_character_level_abilities(LearnedAbilities& learned, const PartyData&
     learn_natural(learned, data, character);
 }
 
+// The growth table records eighths of the actual EXP increment. Status
+// (C3 CalcLevelExpTotal), recruitment and battle rewards use the same units.
+std::uint32_t experience_at_level(const PartyData& data, unsigned level) {
+    std::uint32_t total = 0;
+    for (unsigned i = 0; i + 1U < level; ++i)
+        total += data.experience_growth.at(i);
+    return total * 8U;
+}
 PartyData load_party_data(const ContentPack& pack) {
     PartyData data{};
     const auto records = pack.get("data_ed7ca0_character_properties");
@@ -146,10 +154,7 @@ void normalize_character_level(Roster& roster, const PartyData& data, std::uint8
         character.level = average;
         learn_natural(learned, data, character);
     }
-    std::uint32_t experience = 0;
-    for (unsigned i = 0; i + 1U < character.level; ++i)
-        experience += data.experience_growth[i];
-    character.experience = (experience * 8U) & 0xffffffU;
+    character.experience = experience_at_level(data, character.level) & 0xffffffU;
     roster.characters[identity] = character;
     roster.abilities = learned;
 }
@@ -175,10 +180,7 @@ void assign_character_properties(Roster& roster, const PartyData& data, std::uin
     character.level = adjusted == 0 || adjusted >= 128 ? 1 : std::min<std::uint8_t>(adjusted, 99);
     character.hp = initial_vital(source.hp, data.hp_growth, character.level);
     character.mp = initial_vital(source.mp, data.mp_growth, character.level);
-    std::uint32_t experience = 0;
-    for (unsigned i = 0; i + 1 < character.level; ++i)
-        experience += data.experience_growth[i];
-    character.experience = (experience * 8U) & 0xffffffU;
+    character.experience = experience_at_level(data, character.level) & 0xffffffU;
     learn_natural(learned, data, character);
     roster.characters[identity] = character;
     roster.abilities = learned;

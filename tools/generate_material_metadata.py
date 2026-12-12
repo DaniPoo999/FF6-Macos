@@ -876,14 +876,16 @@ def load_specs(path):
                 raise ValueError('Invalid conditional cell source/native format')
         elif row['transform'] in ('condition_choice_value', 'arm64_condition_choice'):
             g = row['groups']; native = row['transform'] == 'arm64_condition_choice'
+            choices = 3 if (g and type(g[0]) is int and row['source_count'] == 3*g[0]) else 2
             if (any(type(row[k]) is not int for k in ('source_count','count','source_width','native_width')) or
                     row['source_width'] != 1 or len(g) not in ((5,7,8,9) if native else (4,)) or
                     any(type(v) is not int for v in g) or not 1 <= g[0] <= 256 or
                     not 1 <= g[2] <= 3 or not 0 <= g[1] <= 8-g[2] or
-                    row['source_count'] != 2*g[0] or row['native_width'] != (1 if native else 4) or
+                    row['source_count'] != choices*g[0] or row['native_width'] != (1 if native else 4) or
                     row['native_representation'] != ('generated_native_block' if native else 'generated_block_input') or
-                    (not native and (row['count'] != 1 or g[3] not in (0,1))) or
-                    (native and (row['count'] not in (range(8,21,4) if len(g) in (8,9) else (4,) if len(g)==7 else range(4,17,4)) or
+                    (not native and (row['count'] != 1 or g[3] not in range(choices))) or
+                    (native and choices == 3 and (len(g) != 8 or row['count'] not in range(12,25,4))) or
+                    (native and (row['count'] not in (range(12,25,4) if choices == 3 else range(8,21,4) if len(g) in (8,9) else (4,) if len(g)==7 else range(4,17,4)) or
                                  not 0 <= g[3] < 31 or not 0 <= g[4] < 14 or
                                  (len(g)==7 and (not 0 <= g[5] < 31 or not 0 <= g[6] < 8)) or
                                  (len(g)==9 and (g[5] not in (0,1) or not 0 <= g[6] < 31 or

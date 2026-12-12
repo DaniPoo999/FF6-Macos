@@ -22,6 +22,7 @@ struct FieldMenuValues {
     std::uint32_t steps = 0;
     std::bitset<28> rare_items;
     FieldItemPermissions permissions;
+    bool morph_available = false, on_veldt = false;
 };
 enum class FieldMenuPage {
     main,
@@ -81,7 +82,7 @@ class FieldMenu {
         return page_ == FieldMenuPage::main ? main_.cursor() : cursor_;
     }
     unsigned target_slot() const {
-        return character_slot_;
+        return page_ == FieldMenuPage::magic_target ? target_slot_ : character_slot_;
     }
     unsigned equipment_slot() const { return equip_slot_; }
     std::optional<std::uint8_t> equipment_candidate() const {
@@ -90,7 +91,8 @@ class FieldMenu {
                    : std::nullopt;
     }
     std::uint8_t selected_character() const;
-    void finish_save(std::optional<GameMenuState> saved = {});
+    void record_save(const GameMenuState& saved);
+    void finish_save();
     // Timer 0 replaces the ordinary main-menu clock. Expiry closes through the
     // normal fade/return owner, preserving any inventory/equipment changes.
     void event_timer(std::optional<std::uint16_t> frames, bool expired);
@@ -119,13 +121,16 @@ class FieldMenu {
     unsigned description_ticks_ = 0;
     unsigned detail_page_ = 0, reequip_ticks_ = 0, esper_error_ticks_ = 0;
     unsigned detail_scroll_ = 0, order_scroll_ = 0, order_target_ = 0, row_slide_ = 0;
-    unsigned swap_ticks_ = 0;
+    unsigned swap_ticks_ = 0, flash_start_ = 0;
+    bool party_selection_ = false, rare_options_ = false;
+    bool flashing_cursor() const { return (ticks_ - flash_start_) % 4 < 2; }
     unsigned config_scroll_ = 0;
     std::optional<std::uint8_t> esper_owner_;
-    unsigned skill_ = 0, caster_slot_ = 0, target_slot_ = 0, color_index_ = 0;
+    unsigned skill_ = 0, target_slot_ = 0, color_index_ = 0;
     unsigned saved_skill_cursor_ = 0, saved_skill_scroll_ = 0;
     bool magic_costs_ = false, multi_target_ = false;
     std::vector<std::uint8_t> skill_list_;
+    std::uint8_t target_item_ = 255;
     unsigned saved_item_cursor_ = 0, saved_item_scroll_ = 0;
     std::vector<std::uint8_t> candidates_;
     std::array<std::uint8_t, 2> old_relics_{};
@@ -133,7 +138,9 @@ class FieldMenu {
     void transition(FieldMenuPage target);
     void enter_page();
     void sidebar();
-    void move_list(unsigned size, unsigned height, Buttons repeat, FieldMenuUpdate& out);
+    bool move_list(unsigned size, unsigned height, Buttons repeat, FieldMenuUpdate& out,
+                   unsigned columns = 1, bool paging = true);
+    void move_grid(unsigned size, unsigned columns, Buttons repeat, FieldMenuUpdate& out);
     void move_character(Buttons repeat, FieldMenuUpdate& out);
     void swap_party_order();
     void reject(FieldMenuUpdate& out);
@@ -148,6 +155,8 @@ class FieldMenu {
     void prepare_skill_list();
     RasterScene item_scene();
     RasterScene equipment_scene();
+    void draw_command(MenuCanvas& canvas, const Character& character, const EquipmentStats& stats,
+                      unsigned slot, int x, int y) const;
     RasterScene status_scene();
     RasterScene skill_scene();
     RasterScene configuration_scene();

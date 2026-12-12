@@ -71,6 +71,12 @@ void FieldMenu::enter_page() {
     cursor_ = scroll_ = option_ = description_ticks_ = 0;
     if (page_ == FieldMenuPage::main)
         sidebar();
+    if (page_ == FieldMenuPage::party_equipment)
+        party_selection_ = false;
+    if (page_ == FieldMenuPage::items) {
+        naming_.reset();
+        rare_options_ = false;
+    }
     if (page_ == FieldMenuPage::items && values_.preferences.cursor_memory) {
         scroll_ = values_.preferences.cursors.items.scroll;
         cursor_ = scroll_ + values_.preferences.cursors.items.position.y;
@@ -81,6 +87,15 @@ void FieldMenu::enter_page() {
         (previous_page_ == FieldMenuPage::item_target || previous_page_ == FieldMenuPage::naming)) {
         cursor_ = saved_item_cursor_;
         scroll_ = saved_item_scroll_;
+    }
+    // Magic target initialization (C3/2A65) runs after the spell list has faded.
+    // The target cursor is independent of the caster throughout both fades.
+    if (page_ == FieldMenuPage::magic_target) {
+        const auto party = current_menu_party(values_.roster);
+        target_slot_ = 0;
+        while (!party.at(target_slot_))
+            ++target_slot_;
+        multi_target_ = false;
     }
     if (page_ == FieldMenuPage::skill_list && previous_page_ == FieldMenuPage::magic_target) {
         cursor_ = saved_skill_cursor_;
@@ -107,26 +122,65 @@ void FieldMenu::reject(FieldMenuUpdate& out) {
     out.sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_BOUND_0);
     invalid_ticks_ = FF6_ROM_VALUE_MENU_MOSAIC_ENVELOPE_0;
 }
-void FieldMenu::move_list(unsigned size, unsigned height, Buttons repeat, FieldMenuUpdate& out) {
+// C3/1F50 and C3/81C7. Scroll offsets are item indices. Page jumps retain
+// the visible row and column, even when the last jump is shorter than a page.
+bool FieldMenu::move_list(unsigned size, unsigned height, Buttons repeat, FieldMenuUpdate& out,
+                          unsigned columns, bool paging) {
     if (!size) {
         cursor_ = scroll_ = 0;
-        return;
+        return false;
     }
     const auto before = cursor_;
-    if (held(repeat, Button::up) && cursor_)
-        --cursor_;
-    else if (held(repeat, Button::down) && cursor_ + 1 < size)
-        ++cursor_;
-    else if (held(repeat, Button::l))
-        cursor_ = cursor_ > height ? cursor_ - height : 0;
-    else if (held(repeat, Button::r))
-        cursor_ = std::min(cursor_ + height, size - 1);
-    if (cursor_ < scroll_)
-        scroll_ = cursor_;
-    if (cursor_ >= scroll_ + height)
-        scroll_ = cursor_ - height + 1;
+    const auto page = height * columns;
+    const bool forward = held(repeat, Button::r);
+    const bool paged = paging && size > page && (forward || held(repeat, Button::l));
+    if (paged) {
+        const auto next = forward ? std::min(scroll_ + page, size - page)
+                                  : scroll_ > page ? scroll_ - page : 0U;
+        if (next == scroll_) {
+            cursor_ = next + (forward ? page - columns : 0U) + cursor_ % columns;
+            if (before != cursor_)
+                description_ticks_ = 0;
+            return true;
+        }
+        cursor_ = next + (cursor_ - scroll_);
+        scroll_ = next;
+    } else {
+        const bool horizontal = size > page || page_ != FieldMenuPage::equip_list;
+        if (held(repeat, Button::up)) {
+            if (cursor_ >= columns)
+                cursor_ -= columns;
+        } else if (held(repeat, Button::down)) {
+            if (cursor_ + columns < size)
+                cursor_ += columns;
+        } else if (horizontal && held(repeat, Button::left) && cursor_)
+            --cursor_;
+        else if (horizontal && held(repeat, Button::right) && cursor_ + 1 < size)
+            ++cursor_;
+        const auto row = cursor_ / columns * columns;
+        if (row < scroll_)
+            scroll_ = row;
+        if (row >= scroll_ + page)
+            scroll_ = row + columns - page;
+    }
     if (cursor_ != before) {
-        out.sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
+        out.sounds.push_back(menu_sound_effect(MenuSound::move));
+        description_ticks_ = 0;
+    }
+    return paged;
+}
+
+// Fixed ability and command grids use MoveCursor, not the scrolling list task.
+void FieldMenu::move_grid(unsigned size, unsigned columns, Buttons repeat, FieldMenuUpdate& out) {
+    const auto before = cursor_;
+    if (held(repeat, Button::up))
+        cursor_ = (cursor_ + size - columns) % size;
+    else if (held(repeat, Button::down))
+        cursor_ = (cursor_ + columns) % size;
+    else if (columns == 2 && (held(repeat, Button::left) || held(repeat, Button::right)))
+        cursor_ ^= 1U;
+    if (cursor_ != before) {
+        out.sounds.push_back(menu_sound_effect(MenuSound::move));
         description_ticks_ = 0;
     }
 }
@@ -135,9 +189,10 @@ void FieldMenu::move_character(Buttons repeat, FieldMenuUpdate& out) {
         return;
     const auto party = current_menu_party(values_.roster);
     const auto direction = held(repeat, Button::up) ? 3U : 1U;
+    auto& slot = page_ == FieldMenuPage::magic_target ? target_slot_ : character_slot_;
     for (unsigned i = 0; i < 4; ++i) {
-        character_slot_ = (character_slot_ + direction) % 4;
-        if (party[character_slot_])
+        slot = (slot + direction) % 4;
+        if (party[slot] || page_ == FieldMenuPage::order_move)
             break;
     }
     out.sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
@@ -236,10 +291,23 @@ FieldMenuUpdate FieldMenu::advance(Buttons buttons) {
                 characters_.enter(kind_, current_menu_party(values_.roster),
                                   values_.preferences.cursor_memory);
                 page_ = FieldMenuPage::character;
+                flash_start_ = ticks_;
                 character_slot_ = characters_.cursor();
                 break;
             }
     } else if (page_ == FieldMenuPage::character) {
+        // C3/1EB5: Left arms the all-party cursor. Only A opens the overview.
+        if (party_selection_) {
+            if (held(press, Button::b) || held(press, Button::right)) {
+                out.sounds.push_back(menu_sound_effect(MenuSound::cancel));
+                characters_.enter(kind_, current_menu_party(values_.roster), true);
+                party_selection_ = false;
+            } else if (held(press, Button::a)) {
+                out.sounds.push_back(menu_sound_effect(MenuSound::select));
+                transition(FieldMenuPage::party_equipment);
+            }
+            return out;
+        }
         const auto update = characters_.advance(press, repeat, values_.roster, party_);
         sounds(out, update);
         values_.preferences.cursors.character.y = characters_.remembered_cursor();
@@ -248,9 +316,10 @@ FieldMenuUpdate FieldMenu::advance(Buttons buttons) {
             invalid_ticks_ = FF6_ROM_VALUE_MENU_MOSAIC_ENVELOPE_0;
         if (update.request == CharacterMenuRequest::sidebar)
             sidebar();
-        else if (update.request == CharacterMenuRequest::party_equipment_selection)
-            transition(FieldMenuPage::party_equipment);
-        else if (update.request == CharacterMenuRequest::character_screen) {
+        else if (update.request == CharacterMenuRequest::party_equipment_selection) {
+            party_selection_ = true;
+            flash_start_ = ticks_;
+        } else if (update.request == CharacterMenuRequest::character_screen) {
             character_slot_ = *update.selected_slot;
             transition(kind_ == CharacterMenuKind::skills   ? FieldMenuPage::skills
                        : kind_ == CharacterMenuKind::status ? FieldMenuPage::status
@@ -271,6 +340,7 @@ FieldMenuUpdate FieldMenu::advance(Buttons buttons) {
             if (page_ == FieldMenuPage::order) {
                 selected_ = character_slot_;
                 page_ = FieldMenuPage::order_move;
+                flash_start_ = ticks_;
             } else {
                 const auto party = current_menu_party(values_.roster);
                 auto& a = values_.roster.membership[*party[selected_]];
@@ -298,7 +368,6 @@ FieldMenuUpdate FieldMenu::advance(Buttons buttons) {
             out.sounds.push_back(sound);
         if (naming_->phase() == NameMenuPhase::complete) {
             values_.roster.characters[selected_character()].name = naming_->name();
-            naming_.reset();
             transition(FieldMenuPage::items);
         }
     } else if (page_ != FieldMenuPage::save)
@@ -307,8 +376,12 @@ FieldMenuUpdate FieldMenu::advance(Buttons buttons) {
 }
 void FieldMenu::swap_party_order() {
     const auto party = current_menu_party(values_.roster);
-    std::swap(values_.roster.membership[*party[selected_]].position,
-              values_.roster.membership[*party[character_slot_]].position);
+    // C3/2437 permits a vacant destination, but always starts with a member.
+    values_.roster.membership[party[selected_].value()].position =
+        static_cast<std::uint8_t>(character_slot_);
+    if (party[character_slot_])
+        values_.roster.membership[*party[character_slot_]].position =
+            static_cast<std::uint8_t>(selected_);
     const auto mask = (1U << selected_) | (1U << character_slot_);
     const auto flags = values_.preferences.second_player_characters & mask;
     if (flags && flags != mask)
@@ -318,13 +391,13 @@ void FieldMenu::swap_party_order() {
     std::swap(values_.preferences.cursors.magic[selected_],
               values_.preferences.cursors.magic[character_slot_]);
 }
-void FieldMenu::finish_save(std::optional<GameMenuState> saved) {
+void FieldMenu::record_save(const GameMenuState& saved) {
+    values_.preferences.save_count = saved.save_count;
+    values_.preferences.saved_time = saved.saved_time;
+}
+void FieldMenu::finish_save() {
     if (page_ != FieldMenuPage::save)
         throw std::logic_error("No save menu to finish");
-    if (saved) {
-        values_.preferences.save_count = saved->save_count;
-        values_.preferences.saved_time = saved->saved_time;
-    }
     intensity_ = 0;
     page_ = FieldMenuPage::main;
     transitioning_ = false;
@@ -349,6 +422,7 @@ void FieldMenu::begin_item(FieldMenuUpdate& out) {
         page_ = FieldMenuPage::items;
         return;
     }
+    target_item_ = id;
     saved_item_cursor_ = cursor_;
     saved_item_scroll_ = scroll_;
     character_slot_ = 0;
@@ -369,11 +443,17 @@ void FieldMenu::begin_item(FieldMenuUpdate& out) {
 }
 void FieldMenu::advance_items(Buttons press, Buttons repeat, FieldMenuUpdate& out) {
     if (page_ == FieldMenuPage::items || page_ == FieldMenuPage::item_move) {
-        move_list(255, FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0, repeat, out);
+        const bool paged = move_list(255, FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0, repeat, out, 1,
+                                     page_ == FieldMenuPage::items);
         values_.preferences.cursors.items = {{0, static_cast<std::uint8_t>(cursor_ - scroll_)},
                                              static_cast<std::uint8_t>(scroll_)};
+        if (paged)
+            return;
         if (held(press, Button::b)) {
-            out.sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
+            out.sounds.push_back(menu_sound_effect(MenuSound::cancel));
+            if (page_ == FieldMenuPage::items)
+                option_ = values_.preferences.cursor_memory
+                              ? values_.preferences.cursors.item_options.x : 0;
             page_ = page_ == FieldMenuPage::item_move ? FieldMenuPage::items
                                                       : FieldMenuPage::item_options;
         } else if (held(press, Button::a)) {
@@ -381,6 +461,7 @@ void FieldMenu::advance_items(Buttons press, Buttons repeat, FieldMenuUpdate& ou
             if (page_ == FieldMenuPage::items) {
                 selected_ = cursor_;
                 page_ = FieldMenuPage::item_move;
+                flash_start_ = ticks_;
             } else if (selected_ == cursor_)
                 begin_item(out);
             else {
@@ -399,15 +480,20 @@ void FieldMenu::advance_items(Buttons press, Buttons repeat, FieldMenuUpdate& ou
             transition(FieldMenuPage::main);
         } else if (held(press, Button::a)) {
             out.sounds.push_back(FF6_ROM_VALUE_MENU_SELECT_SOUND_0);
-            if (option_ == 0)
+            values_.preferences.cursors.item_options.x = static_cast<std::uint8_t>(option_);
+            rare_options_ = false;
+            if (option_ == 0) {
+                if (!values_.preferences.cursor_memory)
+                    cursor_ = scroll_;
                 page_ = FieldMenuPage::items;
-            else if (option_ == 1) {
+            } else if (option_ == 1) {
                 arrange_menu_inventory(items_, values_.inventory);
                 option_ = 0;
             } else {
                 saved_item_cursor_ = cursor_;
                 saved_item_scroll_ = scroll_;
                 page_ = FieldMenuPage::rare_items;
+                description_ticks_ = 0;
                 scroll_ = 0;
                 const auto memory = values_.preferences.cursors.rare_items;
                 cursor_ = values_.preferences.cursor_memory ? memory.y * 2U + memory.x : 0;
@@ -454,22 +540,15 @@ void FieldMenu::advance_items(Buttons press, Buttons repeat, FieldMenuUpdate& ou
                 page_ = FieldMenuPage::items;
         }
     } else if (page_ == FieldMenuPage::rare_items) {
-        const auto before = cursor_;
-        if (held(repeat, Button::up))
-            cursor_ = (cursor_ + 18) % 20;
-        else if (held(repeat, Button::down))
-            cursor_ = (cursor_ + 2) % 20;
-        else if (held(repeat, Button::left) || held(repeat, Button::right))
-            cursor_ ^= 1;
-        if (before != cursor_) {
-            out.sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
-            description_ticks_ = 0;
-        }
+        move_grid(20, 2, repeat, out);
         values_.preferences.cursors.rare_items = {static_cast<std::uint8_t>(cursor_ % 2),
                                                   static_cast<std::uint8_t>(cursor_ / 2)};
         if (held(press, Button::b)) {
             out.sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
             page_ = FieldMenuPage::item_options;
+            option_ = values_.preferences.cursor_memory
+                          ? values_.preferences.cursors.item_options.x : 0;
+            rare_options_ = true;
             cursor_ = saved_item_cursor_;
             scroll_ = saved_item_scroll_;
         }
@@ -627,8 +706,7 @@ MainMenuView FieldMenu::party_view() {
     view.intensity = intensity_;
     view.cursor = main_.cursor();
     view.sidebar_cursor_visible = page_ == FieldMenuPage::main;
-    if (page_ == FieldMenuPage::character || page_ == FieldMenuPage::order ||
-        page_ == FieldMenuPage::order_move)
+    if ((page_ == FieldMenuPage::character && !party_selection_) || page_ == FieldMenuPage::order)
         view.character_cursor = static_cast<std::uint8_t>(character_slot_);
     if (swap_ticks_)
         view.character_cursor.reset();
@@ -661,6 +739,29 @@ RasterScene FieldMenu::scene() {
         MenuCanvas icons(assets_, {values_.window_skin, values_.window_colors[values_.window_skin]},
                          values_.font_color, intensity_);
         draw_party_status(icons, 0);
+        if (page_ == FieldMenuPage::order_move) {
+            const auto pos = assets_.shared.character_cursor_positions[character_slot_];
+            icons.cursor(pos[0], pos[1]);
+        }
+        // C3/0896, C3/2F06 and C3/2F21. A marked selection flashes alongside
+        // the movable cursor. The all-party task skips unoccupied slots.
+        if (flashing_cursor()) {
+            if (page_ == FieldMenuPage::character) {
+                const auto mark = assets_.shared.cursor_positions[main_.cursor()];
+                icons.cursor(mark[0] + 2, mark[1]);
+                if (party_selection_) {
+                    const auto party = current_menu_party(values_.roster);
+                    for (unsigned i = 0; i < party.size(); ++i)
+                        if (party[i]) {
+                            const auto pos = assets_.shared.character_cursor_positions[i];
+                            icons.cursor(pos[0], pos[1]);
+                        }
+                }
+            } else if (page_ == FieldMenuPage::order_move) {
+                const auto mark = assets_.shared.character_cursor_positions[selected_];
+                icons.cursor(mark[0] + 4, mark[1] - 4);
+            }
+        }
         result.objects = icons.finish().objects;
         if (order_scroll_) {
             for (auto& layer : result.layers)

@@ -16,6 +16,7 @@ struct RenderSettings {
     float current{1}, gain{1};
     bool active{}, edr{};
     int width{}, height{};
+    unsigned source_width{}, source_height{};
     bool operator==(const RenderSettings&) const = default;
 };
 struct Packet {
@@ -53,7 +54,7 @@ class MetalBackend final : public Backend {
     void render() {
         try {
             @autoreleasepool {
-                std::array<MetalFrame,2> frames{pipeline_.make_frame(),pipeline_.make_frame()};
+                std::array<MetalFrame,2> frames{};
                 for (;;) {
                     Packet packet;
                     std::size_t slot = 0;
@@ -99,13 +100,19 @@ class MetalBackend final : public Backend {
                             }
                         }
                         auto& frame = frames[slot];
+                        // Only resize the acquired slot. The other may still be
+                        // presenting a picture from before a movie transition.
+                        const auto& s = packet.settings;
+                        if (frame.raw.width != s.source_width || frame.raw.height != s.source_height)
+                            frame = pipeline_.make_frame(s.source_width,s.source_height);
                         pipeline_.upload(frame,*packet.pixels,packet.generation);
                         const auto viewport = fit(static_cast<int>(drawable.texture.width),
                                                    static_cast<int>(drawable.texture.height),packet.settings.profile.aspect_4_3);
-                        const float scale = viewport.height/224.0F;
+                        const float source_height = static_cast<float>(s.source_height);
+                        const float scale = viewport.height/source_height;
                         const float gain = std::min(packet.settings.gain,target_gain(scale,packet.settings.current,packet.settings.profile));
                         const auto parameters = uniforms(viewport,packet.settings.effective,
-                            packet.settings.current,gain,packet.settings.profile);
+                            packet.settings.current,gain,packet.settings.profile,source_height);
                         id<MTLCommandBuffer> commands = [pipeline_.queue commandBuffer];
                         if (!commands) throw std::runtime_error("Cannot create presentation commands");
                         pipeline_.encode(commands,frame,drawable.texture,parameters);
@@ -212,13 +219,14 @@ class MetalBackend final : public Backend {
             const float seconds = time_ == 0 ? 0 : static_cast<float>(now-time_)/1e9F;
             time_ = now;
             const float target = status_.effective == Mode::hdr ?
-                target_gain(viewport.height/224.0F,status_.current,profile) : 1.0F;
+                target_gain(viewport.height/static_cast<float>(frame.height),status_.current,profile) : 1.0F;
             gain_ = approach_gain(gain_,target,seconds);
             if (std::abs(gain_-target) < 0.0001F) gain_ = target;
             const auto flags = SDL_GetWindowFlags(window_);
             RenderSettings settings{profile,requested,status_.effective,status_.current,gain_,
                               width > 0 && height > 0 && !(flags & (SDL_WINDOW_MINIMIZED|SDL_WINDOW_HIDDEN)),
-                              requested == Mode::hdr && status_.potential > 1,width,height};
+                              requested == Mode::hdr && status_.potential > 1,width,height,
+                              static_cast<unsigned>(frame.width),static_cast<unsigned>(frame.height)};
             // Request EDR even before current headroom rises above one.
             if (settings.edr != previous_.edr) layer_.wantsExtendedDynamicRangeContent = settings.edr;
             bool changed = !pixels_ || *pixels_ != frame.rgba;

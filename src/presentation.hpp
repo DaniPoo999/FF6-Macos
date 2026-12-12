@@ -47,7 +47,8 @@ struct Uniforms {
     float phosphor_strength{0.85F}, glow{0.04F}, brightness{1}, reserved{};
 };
 static_assert(sizeof(Uniforms) == 64);
-Uniforms uniforms(Viewport viewport, Mode mode, float current, float gain, Settings settings);
+Uniforms uniforms(Viewport viewport, Mode mode, float current, float gain, Settings settings,
+                  float source_height = 224);
 using RGB = std::array<float, 3>;
 float srgb_to_linear(float signal);
 // Independent scalar reference for GPU tests and white-field calibration.

@@ -23,3 +23,9 @@ prod.keys
 *.hca
 *.mab
 *.caf
+
+# Local PlayStation disc images and movie output
+*.bin
+*.cue
+*.str
+*.mov

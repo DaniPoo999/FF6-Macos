@@ -14,16 +14,18 @@ class SDLBackend final : public Backend {
     explicit SDLBackend(SDL_Window* window) {
         renderer_.reset(SDL_CreateRenderer(window, nullptr));
         check(renderer_ != nullptr);
-        check(SDL_SetRenderLogicalPresentation(renderer_.get(),256,224,SDL_LOGICAL_PRESENTATION_LETTERBOX));
-        texture_.reset(SDL_CreateTexture(renderer_.get(),SDL_PIXELFORMAT_RGBA8888,
-                                        SDL_TEXTUREACCESS_STREAMING,256,224));
-        check(texture_ != nullptr);
-        check(SDL_SetTextureScaleMode(texture_.get(),SDL_SCALEMODE_NEAREST));
     }
     void overlay(const std::string& text) override { overlay_ = text; }
     Status status() const override { return status_; }
     void present(const ff6::FrameBuffer& frame, Settings settings) override {
         status_.requested = settings.mode();
+        if (!texture_ || texture_->w != frame.width || texture_->h != frame.height) {
+            texture_.reset(SDL_CreateTexture(renderer_.get(),SDL_PIXELFORMAT_RGBA8888,
+                                             SDL_TEXTUREACCESS_STREAMING,frame.width,frame.height));
+            check(texture_ != nullptr);
+            check(SDL_SetTextureScaleMode(texture_.get(),frame.height == 240 ?
+                                          SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST));
+        }
         check(SDL_SetRenderLogicalPresentation(renderer_.get(),settings.aspect_4_3 ? 896 : 768,672,
                                                SDL_LOGICAL_PRESENTATION_LETTERBOX));
         check(SDL_UpdateTexture(texture_.get(),nullptr,frame.rgba.data(),frame.width*4));
@@ -95,19 +97,31 @@ Status GamePresenter::status() const {
     if (result.error.empty()) result.error = failure_;
     return result;
 }
-void GamePresenter::present(const ff6::FrameBuffer& frame, const std::string& notice) {
-    if (frame.width != 256 || frame.height != 224 || frame.rgba.size() != 256U*224U)
-        throw std::invalid_argument("Expected a complete 256x224 presentation frame");
-    auto state = backend_->status();
+void GamePresenter::render(const ff6::FrameBuffer& frame, Settings profile) {
+    const auto state = backend_->status();
     if (state.metal && !state.error.empty()) fallback(state.error);
     // Backend display queries and rendering never receive a game-state reference.
-    try { backend_->present(frame,settings_); }
+    try { backend_->present(frame,profile); }
     catch (const std::exception& e) {
         if (!backend_->status().metal) throw;
         fallback(e.what());
-        backend_->present(frame,settings_);
+        backend_->present(frame,profile);
     }
-    state = backend_->status();
+}
+void GamePresenter::present_movie(const ff6::FrameBuffer& frame) {
+    if (frame.width != 320 || frame.height != 240 || frame.rgba.size() != 320U*240U)
+        throw std::invalid_argument("Expected a complete 320x240 movie frame");
+    // Both square-pixel and TV presentation of the movies are 4:3.
+    auto profile = settings_;
+    profile.aspect_4_3 = true;
+    backend_->overlay({});
+    render(frame,profile);
+}
+void GamePresenter::present(const ff6::FrameBuffer& frame, const std::string& notice) {
+    if (frame.width != 256 || frame.height != 224 || frame.rgba.size() != 256U*224U)
+        throw std::invalid_argument("Expected a complete 256x224 presentation frame");
+    render(frame,settings_);
+    const auto state = backend_->status();
     if (state.effective != effective_) {
         effective_ = state.effective;
         notice_until_ = SDL_GetTicks() + 3000;

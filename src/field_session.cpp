@@ -59,12 +59,11 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
             tick.complete = tick.input_sampled = true;
             if (field_menu_->page() == FieldMenuPage::save) {
                 const auto& v = field_menu_->values();
-                saved_preferences_.reset();
                 save_menu_.emplace(
                     pack, SaveMenuMode::save,
                     save_store_ ? save_store_->read() : std::array<SaveSlot, 3>{},
                     MenuWindowAppearance{v.window_skin, v.window_colors[v.window_skin]}, v.input,
-                    buttons);
+                    buttons, restart_slot_);
             } else if (field_menu_->complete())
                 return_from_field_menu(pack);
             return tick;
@@ -685,17 +684,19 @@ FieldSessionTick FieldSession::advance_save_menu(const ContentPack& pack, Button
             if (save_menu_->mode() == SaveMenuMode::save) {
                 if (!save_store_)
                     throw std::runtime_error("No save folder has been configured");
-                const auto game = menu_save_snapshot();
+                auto game = menu_save_snapshot();
                 save_store_->write(save_menu_->choice()->slot, game);
                 restart_slot_ = save_menu_->choice()->slot;
-                saved_preferences_ = game.menu;
+                field_menu_->record_save(game.menu);
+                save_menu_->saved(std::move(game));
                 tick.audio.push_back(SystemSoundEffect{FF6_ROM_VALUE_MENU_SAVE_SUCCESS_SOUND_0});
             } else if (!save_menu_->choice()->new_game) {
                 loaded_scene_.reset(
                     new FieldLoop(restore_saved_game(pack, save_menu_->selected_game())));
                 restart_slot_ = save_menu_->choice()->slot;
             }
-            save_menu_->finish_request();
+            if (save_menu_->mode() == SaveMenuMode::load)
+                save_menu_->finish_request();
         } catch (const std::exception& error) {
             save_menu_->finish_request(error.what());
             tick.audio.push_back(SystemSoundEffect{FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_BOUND_0});
@@ -707,7 +708,7 @@ FieldSessionTick FieldSession::advance_save_menu(const ContentPack& pack, Button
     tick.complete = tick.input_sampled = true;
     if (save_menu_->phase() == SaveMenuPhase::complete) {
         if (save_menu_->mode() == SaveMenuMode::save)
-            field_menu_->finish_save(saved_preferences_);
+            field_menu_->finish_save();
         else if (save_menu_->choice()->new_game) {
             restart_slot_.reset();
             OriginalSram empty;
@@ -774,6 +775,8 @@ void FieldSession::enter_field_menu(const ContentPack& pack, Buttons buttons) {
     save_field_membership(retained.state);
     FieldMenuValues values;
     values.roster = retained.state.roster;
+    values.morph_available = (retained.state.battle_variables[8] & 4U) != 0;
+    values.on_veldt = retained.world && retained.state.flags.story[0x1bb];
     values.initialized_characters = retained.state.flags.initialized_characters();
     values.inventory = retained.state.inventory;
     values.preferences = retained.menu;

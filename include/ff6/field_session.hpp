@@ -191,7 +191,6 @@ class FieldSession {
     std::optional<unsigned> restart_slot_;
     std::uint64_t game_over_restarts_ = 0;
     std::optional<SaveMenu> save_menu_;
-    std::optional<GameMenuState> saved_preferences_;
     std::shared_ptr<const FieldLoop> loaded_scene_;
     SavedGame menu_save_snapshot() const;
     FieldSessionTick advance_save_menu(const ContentPack& pack, Buttons buttons);

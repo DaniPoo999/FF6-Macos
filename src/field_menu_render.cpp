@@ -116,7 +116,7 @@ RasterScene FieldMenu::item_scene() {
         // ItemBG3VScrollHDMATbl keeps 12-pixel rows in this target panel too.
         canvas.caption("itemownedtext", FF6_ROM_VALUE_ITEM_TARGET_DEFAULT_PALETTE_0, 0, -4);
         const auto slot = values_.inventory.slots[selected_];
-        canvas.text(assets_.item_names[slot.item], FF6_ROM_VALUE_ITEM_TARGET_NAME_COLUMN_0 * 8,
+        canvas.text(assets_.item_names[target_item_], FF6_ROM_VALUE_ITEM_TARGET_NAME_COLUMN_0 * 8,
                     FF6_ROM_VALUE_ITEM_TARGET_NAME_ROW_0 * 8 - 1, FF6_ROM_VALUE_ITEM_TARGET_DEFAULT_PALETTE_0);
         // ItemTargetDrawQty uses cell (5,9), shifted up eight pixels by that
         // row's retained text spacing. It belongs below the Owned caption.
@@ -133,35 +133,52 @@ RasterScene FieldMenu::item_scene() {
     canvas.caption("itemtitletext", FF6_ROM_VALUE_ITEM_TITLE_PALETTE_0);
     for (auto name : {"itemoptionusetext", "itemoptionarrangetext", "itemoptionraretext"})
         canvas.caption(name, FF6_ROM_VALUE_ITEM_OPTIONS_PALETTE_0);
-    if (page_ == FieldMenuPage::rare_items) {
+    if (page_ == FieldMenuPage::item_options) {
+        constexpr std::array x{
+#include "rom-materials/item_option_cursor_x.inc"
+            };
+        canvas.cursor(x[option_], FF6_ROM_VALUE_ITEM_OPTION_CURSOR_Y_0);
+    }
+    // C3/2741 moves the hand back to the options but leaves Rare on screen.
+    if (page_ == FieldMenuPage::rare_items || rare_options_) {
         std::vector<unsigned> rare;
-        for (unsigned i = 0; i < 20; ++i)
+        for (unsigned i = 0; i < assets_.rare_names.size(); ++i)
             if (values_.rare_items[i])
                 rare.push_back(i);
-        canvas.number(static_cast<std::uint32_t>(rare.size()), 3,
-                      FF6_ROM_VALUE_ITEM_COUNT_COLUMN_0 * 8,
-                      FF6_ROM_VALUE_ITEM_COUNT_ROW_0 * 8 - 1, FF6_ROM_VALUE_ITEM_COUNT_PALETTE_0);
+        const auto memory = values_.preferences.cursors.rare_items;
+        const auto index = rare_options_ ? memory.y * 2U + memory.x : cursor_;
         for (unsigned i = 0; i < rare.size(); ++i)
             canvas.text(assets_.rare_names[rare[i]],
                         FF6_ROM_VALUE_MENU_ITEM_LIST_COLUMNS_0 * 8 +
                             static_cast<int>(i % 2) *
                                 (FF6_ROM_VALUE_MENU_ITEM_LIST_COLUMNS_1 -
                                  FF6_ROM_VALUE_MENU_ITEM_LIST_COLUMNS_0) * 8,
-                        FF6_ROM_VALUE_MENU_ITEM_LIST_CURSOR_Y_0 + 3 +
+                        FF6_ROM_VALUE_MENU_ITEM_LIST_CURSOR_Y_0 - 1 +
                             static_cast<int>(i / 2) * FF6_ROM_VALUE_MENU_ITEM_LIST_ROW_STEP_0, FF6_ROM_VALUE_RARE_ITEM_NAME_PALETTE_0);
-        canvas.cursor(FF6_ROM_VALUE_MENU_ITEM_LIST_CURSOR_X_0 +
-                          static_cast<int>(cursor_ % 2) *
-                              (FF6_ROM_VALUE_MENU_RARE_ITEM_CURSOR_RIGHT_0 -
-                               FF6_ROM_VALUE_MENU_ITEM_LIST_CURSOR_X_0),
-                      FF6_ROM_VALUE_MENU_ITEM_LIST_CURSOR_Y_0 +
-                          static_cast<int>(cursor_ / 2) * FF6_ROM_VALUE_MENU_ITEM_LIST_ROW_STEP_0);
-        if (cursor_ < rare.size())
-            canvas.description(assets_.rare_descriptions[rare[cursor_]],
+        if (!rare_options_) {
+            canvas.number(static_cast<std::uint32_t>(rare.size()), 3,
+                          FF6_ROM_VALUE_ITEM_COUNT_COLUMN_0 * 8,
+                          FF6_ROM_VALUE_ITEM_COUNT_ROW_0 * 8 - 9, FF6_ROM_VALUE_ITEM_COUNT_PALETTE_0);
+            canvas.cursor(FF6_ROM_VALUE_MENU_ITEM_LIST_CURSOR_X_0 +
+                              static_cast<int>(cursor_ % 2) *
+                                  (FF6_ROM_VALUE_MENU_RARE_ITEM_CURSOR_RIGHT_0 -
+                                   FF6_ROM_VALUE_MENU_ITEM_LIST_CURSOR_X_0),
+                          FF6_ROM_VALUE_MENU_ITEM_LIST_CURSOR_Y_0 +
+                              static_cast<int>(cursor_ / 2) * FF6_ROM_VALUE_MENU_ITEM_LIST_ROW_STEP_0);
+        }
+        if (index < rare.size())
+            canvas.description(assets_.rare_descriptions[rare[index]],
                                FF6_ROM_VALUE_MENU_ITEM_DESCRIPTION_COLUMN_0 * 8,
                                FF6_ROM_VALUE_MENU_ITEM_DESCRIPTION_ROW_0 * 8 - 5,
                                description_ticks_);
         return canvas.finish();
     }
+    // Item rows use the same 12-pixel text spacing as the target panel.
+    if (page_ != FieldMenuPage::item_options)
+        canvas.number(static_cast<std::uint32_t>(std::ranges::count_if(
+                          values_.inventory.slots, [](auto slot) { return slot.item != 255; })),
+                      3, FF6_ROM_VALUE_ITEM_COUNT_COLUMN_0 * 8,
+                      FF6_ROM_VALUE_ITEM_COUNT_ROW_0 * 8 - 9, FF6_ROM_VALUE_ITEM_COUNT_PALETTE_0);
     if (page_ == FieldMenuPage::item_details) {
         const auto id = values_.inventory.slots[selected_].item;
         const auto& item = items_.items[id];
@@ -215,10 +232,13 @@ RasterScene FieldMenu::item_scene() {
         auto scene = canvas.finish();
         if (!detail_scroll_)
             return scene;
+        // Intersect both panels with the existing destination masks. Some
+        // scanlines are empty, including the final row of the menu window.
+        const auto edge = static_cast<std::uint16_t>(detail_scroll_ + 8);
         for (auto& layer : scene.layers)
             for (auto& line : layer.lines) {
                 line.offset_x -= static_cast<int>(detail_scroll_);
-                line.left = static_cast<std::uint16_t>(detail_scroll_ + 8);
+                line.left = std::clamp(edge, line.left, line.right);
             }
         scene.objects.reset();
         MenuCanvas stats(assets_, appearance, values_.font_color, intensity_);
@@ -232,7 +252,7 @@ RasterScene FieldMenu::item_scene() {
         const auto& modifiers = assets_.data.at("statmodifiertexttable");
         const auto& evasion = assets_.data.at("evademodifiertexttbl");
         for (unsigned i = 0; i < names.size(); ++i) {
-            const int y = FF6_ROM_VALUE_ITEM_DETAIL_STAT_FIRST_ROW_0 * 6 + 13 +
+            const int y = FF6_ROM_VALUE_ITEM_DETAIL_STAT_FIRST_ROW_0 * 6 + 9 +
                           int(i) * FF6_ROM_VALUE_ITEM_DETAIL_STAT_ROW_STEP_0 * 6;
             stats.text(assets_.captions.at(names[i]).glyphs,
                        (FF6_ROM_VALUE_ITEM_DETAIL_STAT_COLUMN_0 + 1) * 8, y,
@@ -255,10 +275,8 @@ RasterScene FieldMenu::item_scene() {
                                (FF6_ROM_VALUE_ITEM_DETAIL_VALUE_COLUMN_0 + 1) * 8, y, FF6_ROM_VALUE_ITEM_DETAIL_DEFAULT_PALETTE_0);
                 else
                     stats.number(record.power, 3, (FF6_ROM_VALUE_ITEM_DETAIL_VALUE_COLUMN_0 + 1) * 8, y, FF6_ROM_VALUE_ITEM_DETAIL_DEFAULT_PALETTE_0);
-            } else if (i == 5 || i == 7)
-                stats.number(item.type == 1 ? 0
-                             : i == 5       ? record.power
-                                            : record.hit_rate_or_magic_defense,
+            } else if ((i == 5 || i == 7) && item.type != 1)
+                stats.number(i == 5 ? record.power : record.hit_rate_or_magic_defense,
                              3, (FF6_ROM_VALUE_ITEM_DETAIL_VALUE_COLUMN_0 + 1) * 8, y, FF6_ROM_VALUE_ITEM_DETAIL_DEFAULT_PALETTE_0);
             else if (i == 6 || i == 8) {
                 // Equipment uses the signed evade table internally. Its menu
@@ -274,15 +292,15 @@ RasterScene FieldMenu::item_scene() {
             if (item.effects & 128U)
                 stats.text(assets_.captions.at("itemrunictext").glyphs,
                            (FF6_ROM_VALUE_ITEM_DETAIL_STAT_COLUMN_0 + 1) * 8,
-                           FF6_ROM_VALUE_ITEM_DETAIL_RUNIC_ROW_0 * 6 + 25, FF6_ROM_VALUE_ITEM_DETAIL_DEFAULT_PALETTE_0);
+                           FF6_ROM_VALUE_ITEM_DETAIL_RUNIC_ROW_0 * 6 + 9, FF6_ROM_VALUE_ITEM_DETAIL_DEFAULT_PALETTE_0);
             if (item.two_handed)
                 stats.text(assets_.captions.at("item2handtext").glyphs,
                            (FF6_ROM_VALUE_ITEM_DETAIL_STAT_COLUMN_0 + 1) * 8,
-                           FF6_ROM_VALUE_ITEM_DETAIL_TWO_HAND_ROW_0 * 6 + 25, FF6_ROM_VALUE_ITEM_DETAIL_DEFAULT_PALETTE_0);
+                           FF6_ROM_VALUE_ITEM_DETAIL_TWO_HAND_ROW_0 * 6 + 9, FF6_ROM_VALUE_ITEM_DETAIL_DEFAULT_PALETTE_0);
             if (item.effects & 2U)
                 stats.text(assets_.captions.at("itembushidotext").glyphs,
                            (FF6_ROM_VALUE_ITEM_DETAIL_STAT_COLUMN_0 + 1) * 8,
-                           FF6_ROM_VALUE_ITEM_DETAIL_SWDTECH_ROW_0 * 6 + 25, FF6_ROM_VALUE_ITEM_DETAIL_DEFAULT_PALETTE_0);
+                           FF6_ROM_VALUE_ITEM_DETAIL_SWDTECH_ROW_0 * 6 + 9, FF6_ROM_VALUE_ITEM_DETAIL_DEFAULT_PALETTE_0);
         } else if (item.learn_rate && item.learned_spell < 54) {
             stats.text(assets_.attack_names[item.learned_spell],
                        (FF6_ROM_VALUE_ITEM_DETAIL_STAT_COLUMN_0 + 1) * 8,
@@ -295,15 +313,16 @@ RasterScene FieldMenu::item_scene() {
         for (auto& layer : left.layers)
             for (auto& line : layer.lines) {
                 line.offset_x += static_cast<int>(FF6_ROM_VALUE_ITEM_DETAIL_SCROLL_EXTENT_0 - detail_scroll_);
-                line.right = static_cast<std::uint16_t>(detail_scroll_ + 8);
+                line.right = std::clamp(edge, line.left, line.right);
             }
         scene.layers.insert(scene.layers.end(), left.layers.begin(), left.layers.end());
         return scene;
     }
-    canvas.scroll_indicator(scroll_, 255 - FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0,
-                            FF6_ROM_VALUE_MENU_ITEM_LIST_SCROLLBAR_0,
-                            FF6_ROM_VALUE_MENU_ITEM_LIST_SCROLLBAR_1,
-                            FF6_ROM_VALUE_MENU_ITEM_LIST_SCROLLBAR_2, ticks_);
+    if (page_ != FieldMenuPage::item_options)
+        canvas.scroll_indicator(scroll_, 255 - FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0,
+                                FF6_ROM_VALUE_MENU_ITEM_LIST_SCROLLBAR_0,
+                                FF6_ROM_VALUE_MENU_ITEM_LIST_SCROLLBAR_1,
+                                FF6_ROM_VALUE_MENU_ITEM_LIST_SCROLLBAR_2, ticks_);
     for (unsigned row = 0; row < FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0 && scroll_ + row < 255; ++row) {
         const auto slot = values_.inventory.slots[scroll_ + row];
         if (slot.item == 255)
@@ -312,46 +331,42 @@ RasterScene FieldMenu::item_scene() {
                                    ? FF6_ROM_VALUE_ITEM_LIST_ENABLED_PALETTE_0
                                    : FF6_ROM_VALUE_ITEM_LIST_DISABLED_PALETTE_0;
         canvas.inventory_name(slot.item, FF6_ROM_VALUE_MENU_ITEM_LIST_COLUMNS_0 * 8,
-                              FF6_ROM_VALUE_MENU_ITEM_LIST_CURSOR_Y_0 + 3 +
+                              FF6_ROM_VALUE_MENU_ITEM_LIST_CURSOR_Y_0 - 1 +
                                   static_cast<int>(row) * FF6_ROM_VALUE_MENU_ITEM_LIST_ROW_STEP_0, color);
         canvas.number(slot.quantity % 100U, 2, FF6_ROM_VALUE_MENU_ITEM_LIST_COLUMNS_1 * 8,
-                      FF6_ROM_VALUE_MENU_ITEM_LIST_CURSOR_Y_0 + 3 +
+                      FF6_ROM_VALUE_MENU_ITEM_LIST_CURSOR_Y_0 - 1 +
                           static_cast<int>(row) * FF6_ROM_VALUE_MENU_ITEM_LIST_ROW_STEP_0, color);
         const auto icon = items_.items[slot.item].icon;
         if (icon >= 0xd8 && icon <= 0xe7)
             canvas.text(assets_.item_symbols[icon - 0xd8], FF6_ROM_VALUE_MENU_ITEM_LIST_SYMBOL_X_0,
-                        FF6_ROM_VALUE_MENU_ITEM_LIST_CURSOR_Y_0 + 3 +
+                        FF6_ROM_VALUE_MENU_ITEM_LIST_CURSOR_Y_0 - 1 +
                             static_cast<int>(row) * FF6_ROM_VALUE_MENU_ITEM_LIST_ROW_STEP_0,
                         color);
     }
-    if (page_ == FieldMenuPage::item_options) {
-        constexpr std::array x{
-#include "rom-materials/item_option_cursor_x.inc"
-            };
-        canvas.cursor(x[option_], FF6_ROM_VALUE_ITEM_OPTION_CURSOR_Y_0);
-    } else {
+    if (page_ != FieldMenuPage::item_options) {
         canvas.cursor(FF6_ROM_VALUE_MENU_ITEM_LIST_CURSOR_X_0,
                       FF6_ROM_VALUE_MENU_ITEM_LIST_CURSOR_Y_0 +
                           static_cast<int>(cursor_ - scroll_) * FF6_ROM_VALUE_MENU_ITEM_LIST_ROW_STEP_0);
         if (page_ == FieldMenuPage::item_move && selected_ >= scroll_ &&
             selected_ < scroll_ + FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0 &&
-            (ticks_ / 8) % 2)
-            canvas.cursor(FF6_ROM_VALUE_MENU_ITEM_LIST_CURSOR_X_0,
-                          FF6_ROM_VALUE_MENU_ITEM_LIST_CURSOR_Y_0 +
+            flashing_cursor())
+            canvas.cursor(FF6_ROM_VALUE_MENU_ITEM_LIST_CURSOR_X_0 + 4,
+                          FF6_ROM_VALUE_MENU_ITEM_LIST_CURSOR_Y_0 - 4 +
                               static_cast<int>(selected_ - scroll_) * FF6_ROM_VALUE_MENU_ITEM_LIST_ROW_STEP_0);
         const auto id = values_.inventory.slots[cursor_].item;
         if (id != 255)
             canvas.description(assets_.item_descriptions[id],
                                FF6_ROM_VALUE_MENU_ITEM_DESCRIPTION_COLUMN_0 * 8,
                                FF6_ROM_VALUE_MENU_ITEM_DESCRIPTION_ROW_0 * 8 - 5, description_ticks_);
-        canvas.number(static_cast<std::uint32_t>(std::ranges::count_if(
-                          values_.inventory.slots, [](auto slot) { return slot.item != 255; })),
-                      3, FF6_ROM_VALUE_ITEM_COUNT_COLUMN_0 * 8,
-                      FF6_ROM_VALUE_ITEM_COUNT_ROW_0 * 8 - 1, FF6_ROM_VALUE_ITEM_COUNT_PALETTE_0);
     }
     return canvas.finish();
 }
 RasterScene FieldMenu::equipment_scene() {
+    // C3/8F8A, 8FE1, 941D. Only a pair of empty hands gets the unarmed label.
+    const auto show_slot = [](const Character& c, unsigned slot) {
+        return c.equipment[slot] != 255 ||
+               (slot < 2 && c.equipment[0] == 255 && c.equipment[1] == 255);
+    };
     MenuCanvas canvas(assets_, {values_.window_skin, values_.window_colors[values_.window_skin]},
                       values_.font_color, intensity_);
     // The compiler shares the last equipment row between the six item draws
@@ -371,13 +386,14 @@ RasterScene FieldMenu::equipment_scene() {
                              FF6_ROM_VALUE_PARTY_EQUIP_NAME_ROW_GAP_0) * 6 + 1 +
                                 static_cast<int>(slot) * FF6_ROM_VALUE_PARTY_EQUIP_CHARACTER_ROW_STEP_0 * 6, FF6_ROM_VALUE_PARTY_EQUIP_DEFAULT_PALETTE_0);
                 for (unsigned i = 0; i < 6; ++i)
-                    canvas.text(assets_.item_names[c.equipment[i]],
-                                i % 2 ? FF6_ROM_VALUE_PARTY_EQUIP_RIGHT_COLUMN_0 * 8
-                                      : FF6_ROM_VALUE_PARTY_EQUIP_LEFT_COLUMN_0 * 8,
-                                (FF6_ROM_VALUE_PARTY_EQUIP_ITEM_LAST_ROW_0 -
-                                 2 * FF6_ROM_VALUE_EQUIP_TEXT_ROW_STEP_0) * 6 + 1 +
-                                    static_cast<int>(slot) * FF6_ROM_VALUE_PARTY_EQUIP_CHARACTER_ROW_STEP_0 * 6 +
-                                    static_cast<int>(i / 2) * FF6_ROM_VALUE_EQUIP_TEXT_ROW_STEP_0 * 6, FF6_ROM_VALUE_PARTY_EQUIP_DEFAULT_PALETTE_0);
+                    if (show_slot(c, i))
+                        canvas.text(assets_.item_names[c.equipment[i]],
+                                    i % 2 ? FF6_ROM_VALUE_PARTY_EQUIP_RIGHT_COLUMN_0 * 8
+                                          : FF6_ROM_VALUE_PARTY_EQUIP_LEFT_COLUMN_0 * 8,
+                                    (FF6_ROM_VALUE_PARTY_EQUIP_ITEM_LAST_ROW_0 -
+                                     2 * FF6_ROM_VALUE_EQUIP_TEXT_ROW_STEP_0) * 6 + 1 +
+                                        static_cast<int>(slot) * FF6_ROM_VALUE_PARTY_EQUIP_CHARACTER_ROW_STEP_0 * 6 +
+                                        static_cast<int>(i / 2) * FF6_ROM_VALUE_EQUIP_TEXT_ROW_STEP_0 * 6, FF6_ROM_VALUE_PARTY_EQUIP_DEFAULT_PALETTE_0);
             }
         return canvas.finish();
     }
@@ -400,9 +416,10 @@ RasterScene FieldMenu::equipment_scene() {
                     FF6_ROM_VALUE_EQUIP_SLOT_LABEL_COLUMN_0 * 8,
                     top + static_cast<int>(i) * FF6_ROM_VALUE_EQUIP_TEXT_ROW_STEP_0 * 6,
                     FF6_ROM_VALUE_EQUIP_LABEL_PALETTE_0);
-        canvas.text(assets_.item_names[c.equipment[first + i]],
-                    FF6_ROM_VALUE_EQUIP_SLOT_ITEM_COLUMN_0 * 8,
-                    top + static_cast<int>(i) * FF6_ROM_VALUE_EQUIP_TEXT_ROW_STEP_0 * 6, FF6_ROM_VALUE_EQUIP_CONTENT_DEFAULT_PALETTE_0);
+        if (show_slot(c, first + i))
+            canvas.text(assets_.item_names[c.equipment[first + i]],
+                        FF6_ROM_VALUE_EQUIP_SLOT_ITEM_COLUMN_0 * 8,
+                        top + static_cast<int>(i) * FF6_ROM_VALUE_EQUIP_TEXT_ROW_STEP_0 * 6, FF6_ROM_VALUE_EQUIP_CONTENT_DEFAULT_PALETTE_0);
     }
     if (reequip_ticks_) {
         canvas.caption("equipchangedmsgtext", FF6_ROM_VALUE_EQUIP_OPTIONS_PALETTE_0, 0, -4);

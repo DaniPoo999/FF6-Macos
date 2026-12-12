@@ -11,7 +11,8 @@ struct SaveMenuChoice {
 class SaveMenu {
   public:
     SaveMenu(const ContentPack& pack, SaveMenuMode mode, std::array<SaveSlot, 3> slots,
-             MenuWindowAppearance appearance, InputSettings settings, Buttons held = 0);
+             MenuWindowAppearance appearance, InputSettings settings, Buttons held = 0,
+             std::optional<unsigned> last_slot = {});
     std::vector<std::uint8_t> advance(Buttons buttons);
     RasterScene scene() const;
     SaveMenuPhase phase() const {
@@ -29,6 +30,7 @@ class SaveMenu {
     const std::string& notice() const {
         return notice_;
     }
+    void saved(SavedGame&& game);
     void finish_request(std::string error = {});
 
   private:

@@ -16,7 +16,7 @@ class MetalPipeline {
     id<MTLDevice> device;
     id<MTLCommandQueue> queue;
     explicit MetalPipeline(const std::filesystem::path& library);
-    MetalFrame make_frame() const;
+    MetalFrame make_frame(unsigned width = 256, unsigned height = 224) const;
     void upload(MetalFrame& frame, std::span<const std::uint32_t> pixels,
                 std::uint64_t generation) const;
     void encode(id<MTLCommandBuffer> commands, MetalFrame& frame,

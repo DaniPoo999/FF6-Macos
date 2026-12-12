@@ -35,6 +35,7 @@ class GamePresenter {
     Settings settings() const { return settings_; }
     void configure(Settings settings, bool save = true);
     void present(const ff6::FrameBuffer& frame, const std::string& notice = {});
+    void present_movie(const ff6::FrameBuffer& frame);
     Status status() const;
   private:
     SDL_Window* window_;
@@ -46,5 +47,6 @@ class GamePresenter {
     std::uint64_t notice_until_{};
     std::string failure_;
     void fallback(const std::string& error);
+    void render(const ff6::FrameBuffer& frame, Settings profile);
 };
 } // namespace presentation

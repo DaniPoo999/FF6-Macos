@@ -219,10 +219,8 @@ BattleRewards award_battle_victory(BattleState& battle, const BattleParty& party
             unsigned{FF6_ROM_VALUE_BATTLE_REWARD_EXPERIENCE_CAP_0 + FF6_ROM_VALUE_BATTLE_REWARD_EXPERIENCE_CAP_1});
         const auto before = persistent.level;
         while (persistent.level < FF6_ROM_VALUE_BATTLE_REWARD_LEVEL_CAP_0) {
-            std::uint32_t threshold = 0;
-            for (unsigned level = 0; level < persistent.level; ++level)
-                threshold += growth.experience_growth[level] * 8U;
-            if (persistent.experience < threshold) break;
+            if (persistent.experience < experience_at_level(growth, persistent.level + 1U))
+                break;
             if (!persistent.level) throw std::invalid_argument("Invalid victory character level");
             const auto index = persistent.level - 1U;
             ++persistent.level;

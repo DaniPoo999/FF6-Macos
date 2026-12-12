@@ -21,9 +21,10 @@ OPTIONS = [
     '--enable-ffmpeg', '--disable-doc', '--disable-debug', '--disable-network',
     '--disable-shared', '--enable-static', '--disable-gpl', '--disable-nonfree',
     '--disable-version3', '--disable-avdevice', '--disable-swscale', '--disable-x86asm',
-    '--enable-decoder=hca', '--enable-encoder=alac', '--enable-demuxer=hca',
-    '--enable-muxer=caf', '--enable-protocol=file',
-    '--enable-filter=atrim,asetpts,aformat,aresample,anull',
+    '--enable-decoder=hca,mdec,adpcm_xa', '--enable-encoder=alac,mjpeg',
+    '--enable-demuxer=hca,str',
+    '--enable-muxer=caf,mov', '--enable-protocol=file',
+    '--enable-filter=atrim,asetpts,aformat,aresample,anull,null',
 ]
 
 
@@ -74,6 +75,14 @@ def check_helper(helper):
         name = line.strip().split(' (', 1)[0]
         if not name.startswith(('/usr/lib/', '/System/Library/')):
             raise ValueError('Non-system FFmpeg runtime dependency: ' + name)
+    # FFmpeg's configure name is 'str', while the published input name is 'psxstr'.
+    # A missing entry in a comma-separated configure list can silently be ignored.
+    for category, names in [('-demuxers', {'hca', 'psxstr'}), ('-muxers', {'caf', 'mov'}),
+                            ('-decoders', {'hca', 'adpcm_xa', 'mdec'}), ('-encoders', {'alac', 'mjpeg'})]:
+        listing = subprocess.check_output([str(helper), '-hide_banner', category], text=True)
+        missing = names - {line.split()[1] for line in listing.splitlines() if len(line.split()) >= 2}
+        if missing:
+            raise ValueError(f'Incomplete FFmpeg {category} support: {sorted(missing)}')
     return dependencies
 
 
@@ -152,9 +161,9 @@ def main():
     (output / 'README.txt').write_text(
         'FFmpeg ' + spec['version'] + ' — LGPL version 2.1 or later\n\n'
         'Copyright the FFmpeg developers and contributors. https://ffmpeg.org/\n'
-        'This standalone helper converts optional music during local building.\n'
+        'This standalone helper converts optional music and movies during local building.\n'
         'It is not linked into the Builder or copied into the generated games.\n'
-        'No game audio or keys are included. FFmpeg is distributed WITHOUT WARRANTY.\n\n'
+        'No game media or keys are included. FFmpeg is distributed WITHOUT WARRANTY.\n\n'
         'The complete, unmodified corresponding sources are included in ' + archive.name + '.\n'
         'Individual notices and licenses are retained in that archive. See COPYING.LGPLv2.1.\n'
         'The helper uses no GPL, nonfree or external codec libraries.\n'

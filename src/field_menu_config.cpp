@@ -78,6 +78,8 @@ void FieldMenu::advance_configuration(Buttons press, Buttons repeat, FieldMenuUp
                 cursor_ = 0;
                 page_ = FieldMenuPage::command_select;
                 out.sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 & 255U);
+            } else {
+                reject(out);
             }
         }
         return;
@@ -108,6 +110,7 @@ void FieldMenu::advance_configuration(Buttons press, Buttons repeat, FieldMenuUp
             if (page_ == FieldMenuPage::command_select) {
                 selected_ = cursor_;
                 page_ = FieldMenuPage::command_move;
+                flash_start_ = ticks_;
             } else {
                 auto& commands = values_.roster.characters[selected_character()].commands;
                 std::swap(commands[selected_], commands[cursor_]);
@@ -278,16 +281,16 @@ RasterScene FieldMenu::configuration_scene() {
                 const auto& c = values_.roster.characters[*party[i]];
                 canvas.text(c.name, name_column * 8, row_text_y[i * 4],
                             FF6_ROM_VALUE_CONFIG_ARRANGE_PALETTE_0);
+                const auto stats = calculate_equipment(c, party_, equipment_);
                 for (unsigned j = 0; j < 4; ++j)
-                    if (c.commands[j] < 32)
-                        canvas.text(assets_.command_names[c.commands[j]], x[j], row_text_y[i * 4 + j]);
+                    draw_command(canvas, c, stats, j, x[j], row_text_y[i * 4 + j]);
             }
         if (page_ == FieldMenuPage::command_arrange)
             canvas.cursor(FF6_ROM_VALUE_CONFIG_ARRANGE_CURSOR_X_0, cursor_ == 4 ? FF6_ROM_VALUE_CONFIG_ARRANGE_RESET_Y_0 : FF6_ROM_VALUE_CONFIG_ARRANGE_CURSOR_Y_0 + int(cursor_) * FF6_ROM_VALUE_CONFIG_ARRANGE_ROW_PITCH_0);
         else {
             canvas.cursor(x[cursor_] - 16, y[cursor_] - 3 + int(character_slot_) * FF6_ROM_VALUE_CONFIG_ARRANGE_ROW_PITCH_0);
-            if (page_ == FieldMenuPage::command_move && (ticks_ / 8) % 2)
-                canvas.cursor(x[selected_] - 16, y[selected_] - 3 + int(character_slot_) * FF6_ROM_VALUE_CONFIG_ARRANGE_ROW_PITCH_0);
+            if (page_ == FieldMenuPage::command_move && flashing_cursor())
+                canvas.cursor(x[selected_] - 14, y[selected_] - 3 + int(character_slot_) * FF6_ROM_VALUE_CONFIG_ARRANGE_ROW_PITCH_0);
         }
         return canvas.finish();
     }
@@ -409,9 +412,10 @@ RasterScene FieldMenu::configuration_page_scene(unsigned page) {
         if (config_scroll_ == 0 && !option_)
             canvas.cursor(FF6_ROM_VALUE_CONFIG_PAGE_CURSOR_X_0, FF6_ROM_VALUE_CONFIG_PAGE_CURSOR_Y_0 + int(cursor_) * FF6_ROM_VALUE_CONFIG_PAGE_ROW_PITCH_0);
     } else {
-        for (auto label : {"configmagicordertext", "configwindowlabeltext", "configcolortext",
-                           "configcolorrtext", "configcolorgtext", "configcolorbtext"})
+        for (auto label : {"configmagicordertext", "configwindowlabeltext", "configcolortext"})
             caption(label, FF6_ROM_VALUE_CONFIG_HEADING_PALETTE_0);
+        for (auto label : {"configcolorrtext", "configcolorgtext", "configcolorbtext"})
+            caption(label, 0);
         for (unsigned i = 0; i < 6; ++i)
             canvas.number(i + 1, 1, magic_number_x + int(i) * magic_number_step, magic_number_y,
                           i == prefs.magic_order ? FF6_ROM_VALUE_CONFIG_PAGE_TWO_SELECTED_PALETTE_0

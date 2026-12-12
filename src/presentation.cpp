@@ -133,10 +133,11 @@ float hdr_detail(float scale, float gain, Settings s) {
     }
     return lo;
 }
-Uniforms uniforms(Viewport v, Mode mode, float current, float gain, Settings s) {
+Uniforms uniforms(Viewport v, Mode mode, float current, float gain, Settings s, float source_height) {
     s = sanitized(s);
+    const float scale = v.height/source_height;
     return {v,static_cast<std::uint32_t>(mode),gain,headroom(current),
-            mode == Mode::hdr ? hdr_detail(v.height/224,gain,s) : detail(v.height/224),
+            mode == Mode::hdr ? hdr_detail(scale,gain,s) : detail(scale),
             s.curvature ? s.curvature_strength*.4F : 0, s.sharpness,s.scanlines,s.phosphor_size,
             s.phosphor_strength,s.glow,s.brightness,0};
 }

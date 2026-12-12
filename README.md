@@ -4,17 +4,17 @@ A native C++20 port of the SNES game for **Apple Silicon and macOS 13 or later**
 using SDL3 for input, audio and display. It runs native game logic rather than a
 SNES emulator. This is an unofficial fan project, not affiliated with Square Enix.
 
-**Version 0.5.6 is a prerelease.** Stability is not established. Bugs, incomplete
-behavior and audiovisual differences remain; keep backups of your saves.
+**Version 0.5.7 is a prerelease.** Bugs and audiovisual differences remain.
+Keep backups of your saves.
 
-Builder 0.5.6 creates a single playable app. It improves Pixel Remaster music
-playback, adds the matching English Opera lyrics and timing to that option,
-and fixes the battle countdown display.
+Builder 0.5.7 adds optional PlayStation opening and ending movies with live CRT
+settings. It also fixes the brief portrait swap when casting field magic, an
+item detail crash and other field menu issues. Rebuild your game to get the fixes.
 
 ## Build your game
 
-1. Download **FFVI-Builder-0.5.6-macOS-arm64.zip** from the
-   [0.5.6 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.5.6).
+1. Download **FFVI-Builder-0.5.7-macOS-arm64.zip** from the
+   [0.5.7 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.5.7).
 2. Unzip it and open **FFVI Builder.app**.
 3. Select your legally obtained **Final Fantasy III (USA) (Rev 1)** SNES ROM.
 4. Choose an empty output folder and click **Build game**.
@@ -90,12 +90,22 @@ The soundtrack option remains a preview.
 The supported Switch profile is FFVI `0100AA001415E000`, base release, with
 key-area-encrypted Program NCA resources. Updates, ticket/title-key packages
 and other container profiles are rejected. Keys, recordings, lyrics and extracted
-timing data stay local and are excluded from the repository and Builder. PlayStation and GBA options are
-not implemented yet. All optional features default off.
+timing data stay local and are excluded from the repository and Builder. All optional features default off.
+
+### PlayStation movies
+
+Select **Opening movie**, **Ending movie** or both, then choose your US
+Final Fantasy Anthology FFVI v1.1 disc image as a raw MODE2/2352 BIN.
+The opening plays before startup. After the original credits and final song,
+press **A** (Return) or **Start** (Right Shift) at **The End** to watch or
+replay the ending. Press **A**, **B** (Backspace) or **Start** to skip.
+Both movies play their own audio, including with Pixel Remaster music enabled.
+They follow the game's CRT settings and keep their original 4:3 framing.
 
 The Builder CLI accepts the same options: `--build US_ROM OUTPUT --japanese-title-rom JP_ROM` and/or
 `--japanese-restoration-rom JP_ROM`. For music, add
-`--switch-music-nsp BASE_NSP --switch-keys KEY_FILE`.
+`--switch-music-nsp BASE_NSP --switch-keys KEY_FILE`. For PlayStation movies,
+use `--ps1-opening BIN` or `--ps1-ending BIN`, or both with the same BIN path.
 
 ### Controls
 
@@ -143,8 +153,8 @@ open "build/FFVI Builder.app"
 ```
 
 The first build downloads hash-pinned **SDL 3.4.16** and **FFmpeg 9.0.2** source.
-A minimal standalone LGPL FFmpeg helper is built automatically with HCA decoding
-and ALAC encoding; it has no external runtime dependencies beyond macOS.
+A standalone LGPL FFmpeg helper converts optional audio and movies locally.
+Its runtime dependencies are provided by macOS.
 The ROM is needed to generate
 private compilation inputs. Packaging strips these from the game template
 and includes validated restoration recipes. The downloaded Builder restores them

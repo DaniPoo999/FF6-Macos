@@ -83,8 +83,9 @@ Bytes make_row_band_pattern(ByteView operands, std::span<const std::uint32_t> fo
 // source address and native destination/source/neutral member offsets.
 Bytes make_native_palette_initialization(ByteView operands,
                                          std::span<const std::uint32_t> format);
-// Aliased true/false bit-field choices; order is all true sites, then false.
-std::array<std::uint32_t, 2> native_condition_choices(
+// Group aliases by choice. A three-way comparison can also materialize
+// the third choice between the two native conditional instructions.
+std::array<std::uint32_t, 3> native_condition_choices(
     ByteView operands, unsigned aliases, unsigned shift, unsigned width);
 // A seven-word format instead supplies a caller-known register/value pair.
 // It reuses that register on the true branch only when both extracted choices

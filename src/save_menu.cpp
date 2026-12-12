@@ -39,7 +39,8 @@ Bytes interface_text(std::string_view text) {
 }
 } // namespace
 SaveMenu::SaveMenu(const ContentPack& pack, SaveMenuMode mode, std::array<SaveSlot, 3> slots,
-                   MenuWindowAppearance appearance, InputSettings settings, Buttons held)
+                   MenuWindowAppearance appearance, InputSettings settings, Buttons held,
+                   std::optional<unsigned> last_slot)
     : assets_(load_menu_layouts(pack)), mode_(mode), slots_(std::move(slots)),
       appearance_(appearance), settings_(settings) {
     input_.previous = held;
@@ -71,7 +72,9 @@ SaveMenu::SaveMenu(const ContentPack& pack, SaveMenuMode mode, std::array<SaveSl
                     sprites.tiles.at(sprites.graphics[i] + offset / 32 + col);
         }
     }
-    if (mode_ == SaveMenuMode::load)
+    if (last_slot && *last_slot < slots_.size() && slots_[*last_slot].game) {
+        cursor_ = *last_slot + (mode_ == SaveMenuMode::load ? 1U : 0U);
+    } else if (mode_ == SaveMenuMode::load)
         for (unsigned i = 0; i < 3; ++i)
             if (slots_[i].game) {
                 cursor_ = i + 1;
@@ -108,7 +111,8 @@ std::vector<std::uint8_t> SaveMenu::advance(Buttons buttons) {
             choice_.reset();
             sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
         } else if (held(press, Button::a)) {
-            sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 & 255U);
+            if (mode_ == SaveMenuMode::load)
+                sounds.push_back(menu_sound_effect(MenuSound::select));
             phase_ = SaveMenuPhase::request;
         }
         return sounds;
@@ -140,12 +144,25 @@ std::vector<std::uint8_t> SaveMenu::advance(Buttons buttons) {
             } else {
                 choice_ = SaveMenuChoice{false, slot};
                 answer_ = 0;
-                sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 & 255U);
+                if (mode_ == SaveMenuMode::load || slots_[slot].game)
+                    sounds.push_back(menu_sound_effect(MenuSound::select));
                 phase_ = slots_[slot].game ? SaveMenuPhase::confirm : SaveMenuPhase::request;
             }
         }
     }
     return sounds;
+}
+// C3/255D and C3/259D both re-enter SAVE_INIT after a successful write.
+// Publish only the durable snapshot and leave the cursor on that slot.
+void SaveMenu::saved(SavedGame&& game) {
+    if (mode_ != SaveMenuMode::save || phase_ != SaveMenuPhase::request || !choice_)
+        throw std::logic_error("No pending field save");
+    cursor_ = choice_->slot;
+    slots_.at(cursor_) = SaveSlot{std::move(game), false, {}};
+    choice_.reset();
+    notice_.clear();
+    intensity_ = 0;
+    phase_ = SaveMenuPhase::slots;
 }
 void SaveMenu::finish_request(std::string error) {
     if (phase_ != SaveMenuPhase::request)

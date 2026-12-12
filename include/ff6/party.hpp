@@ -32,6 +32,7 @@ struct PartyData {
     std::array<std::uint8_t, 7> skill_commands;
 };
 PartyData load_party_data(const ContentPack& pack);
+std::uint32_t experience_at_level(const PartyData& data, unsigned level);
 
 enum class VitalBoost : std::uint8_t { none, quarter, half, eighth };
 struct VitalStat {

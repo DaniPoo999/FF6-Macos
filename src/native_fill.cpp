@@ -1711,14 +1711,15 @@ Bytes make_native_short_fill(ByteView extent, unsigned pointer_register, unsigne
     }
     return code;
 }
-std::array<std::uint32_t, 2> native_condition_choices(
+std::array<std::uint32_t, 3> native_condition_choices(
     ByteView operands, unsigned aliases, unsigned shift, unsigned width) {
-    require(aliases > 0 && aliases <= 256 && operands.size() == aliases * 2U &&
+    require(aliases > 0 && aliases <= 256 &&
+                (operands.size() == aliases * 2U || operands.size() == aliases * 3U) &&
                 width >= 1 && width <= 3 && shift <= 8 - width,
             "Invalid condition choice input format");
     const auto mask = (1U << width) - 1U;
-    std::array<std::uint32_t, 2> values{};
-    for (unsigned side = 0; side < 2; ++side) {
+    std::array<std::uint32_t, 3> values{};
+    for (unsigned side = 0; side < operands.size() / aliases; ++side) {
         values[side] = (unsigned{operands[side * aliases]} >> shift) & mask;
         for (unsigned i = 1; i < aliases; ++i)
             require(((unsigned{operands[side * aliases + i]} >> shift) & mask) == values[side],
@@ -1731,6 +1732,8 @@ Bytes make_native_condition_choice(ByteView operands, std::span<const std::uint3
     require(format.size() == 5 || format.size() == 7 || format.size() == 8 || format.size() == 9,
             "Invalid condition choice native format");
     const auto choices = native_condition_choices(operands, format[0], format[1], format[2]);
+    const bool load_third = operands.size() == 3U * format[0];
+    require(!load_third || format.size() == 8, "Unexpected third condition choice");
     Bytes code;
     if (format.size() == 7) {
         // A preceding caller comparison establishes a known value in a live
@@ -1766,6 +1769,10 @@ Bytes make_native_condition_choice(ByteView operands, std::span<const std::uint3
         const auto retained = format[5], result = format[6], condition = format[7];
         require(retained < 31 && result < 31 && retained != format[3] && condition < 14,
                 "Invalid retained condition value ABI");
+        // Some builds load the last choice here instead of before the loop.
+        // MOVZ preserves the flags used by the final conditional select.
+        if (load_third)
+            append32(code, 0x52800000U | (choices[2] << 5U) | retained);
         append32(code, 0x1a800000U | (format[3] << 16U) | (condition << 12U) |
                            (retained << 5U) | result);
     }

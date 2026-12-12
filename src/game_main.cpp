@@ -6,9 +6,12 @@
 #include "game_presenter.hpp"
 #ifdef __APPLE__
 #include "macos_settings.hpp"
+#include "movie_player.hpp"
+#include "ps1_movies.hpp"
 #include "ff6/pixel_music.hpp"
 #endif
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <iostream>
 #include <memory>
@@ -82,8 +85,15 @@ int main(int argc, char** argv) {
         std::vector<std::unique_ptr<SDL_Gamepad, decltype(&SDL_CloseGamepad)>> controllers;
         auto host = std::make_unique<FieldSessionHost>(pack, std::nullopt, soundtrack);
         host->set_save_folder(save_folder);
+        std::array<ff6::Buttons, 2> suppress{};
+#ifdef __APPLE__
+        const auto movies = std::filesystem::path(base) / ff6::movie_directory;
+        std::unique_ptr<ff6::MoviePlayer> movie;
+        if (!smoke) movie = ff6::open_movie(movies / ff6::opening_movie);
+#endif
         bool running = true;
         while (running) {
+            std::array<ff6::Buttons, 2> pressed{};
             SDL_Event event{};
             while (SDL_PollEvent(&event)) {
                 if (event.type == SDL_EVENT_QUIT ||
@@ -97,6 +107,7 @@ int main(int argc, char** argv) {
                         return SDL_GetGamepadID(pad.get()) == event.gdevice.which;
                     });
                     host->taps = host->second_taps = 0;
+                    pressed = {};
                 }
                 if (smoke)
                     continue;
@@ -111,35 +122,66 @@ int main(int argc, char** argv) {
                         host->toggle_logging();
                     for (const auto binding : scene_bindings)
                         if (event.key.scancode == binding.key)
-                            host->taps |= ff6::button(binding.button);
+                            pressed[0] |= ff6::button(binding.button);
                 }
                 if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
                     for (std::size_t i = 0; i < std::min<std::size_t>(2, controllers.size()); ++i)
                         if (SDL_GetGamepadID(controllers[i].get()) == event.gbutton.which)
                             for (const auto binding : scene_bindings)
                                 if (event.gbutton.button == binding.pad)
-                                    (i == 0 ? host->taps : host->second_taps) |=
+                                    pressed[i] |=
                                         ff6::button(binding.button);
                 }
                 if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
                     event.type == SDL_EVENT_WINDOW_FOCUS_GAINED) {
                     host->clock.update(SDL_GetTicksNS(), false);
                     host->taps = host->second_taps = 0;
+                    pressed = {};
                     host->activate(false);
                 }
             }
             const bool active = !host->paused && !host->halted() &&
                 (smoke || (SDL_GetWindowFlags(window.get()) & SDL_WINDOW_INPUT_FOCUS) != 0);
+            if (!running) break;
+            auto buttons = [&](std::size_t i) -> ff6::Buttons {
+                if (smoke) return 0;
+                return mapped_buttons(i < controllers.size() ? controllers[i].get() : nullptr,
+                                      scene_bindings, i == 0);
+            };
+#ifdef __APPLE__
+            const auto action = static_cast<ff6::Buttons>(pressed[0] | pressed[1]);
+            const auto& end = host->session.the_end();
+            const bool starting = !movie && active && end && ff6::play_after_credits(end->phase(), action);
+            if (starting) movie = ff6::open_movie(movies / ff6::ending_movie);
+            if (movie) {
+                host->clock.update(SDL_GetTicksNS(), false);
+                host->activate(false);
+                host->taps = host->second_taps = 0;
+                if ((!starting && active && ff6::skip_movie(action)) ||
+                    !movie->update(active, host->muted)) {
+                    // The button used to skip must be released before it can
+                    // also dismiss the title or select something in the game.
+                    suppress = {buttons(0), buttons(1)};
+                    movie.reset();
+                } else {
+                    presenter.present_movie(movie->frame());
+                }
+                SDL_Delay(8);
+                continue;
+            }
+#endif
+            host->taps |= pressed[0];
+            host->second_taps |= pressed[1];
             host->clock.update(SDL_GetTicksNS(), active);
             if (!active)
                 host->taps = host->second_taps = 0;
             for (unsigned work = 0, completed = 0;
                  active && work < 64 && completed < 8 && host->clock.due(); ++work) {
-                const auto first = smoke ? 0 : mapped_buttons(
-                    controllers.empty() ? nullptr : controllers[0].get(), scene_bindings);
-                const auto second = smoke ? 0 : mapped_buttons(
-                    controllers.size() < 2 ? nullptr : controllers[1].get(), scene_bindings, false);
-                if (host->tick(pack, static_cast<ff6::Buttons>(first), static_cast<ff6::Buttons>(second))) {
+                const auto first = buttons(0), second = buttons(1);
+                suppress[0] &= first;
+                suppress[1] &= second;
+                if (host->tick(pack, static_cast<ff6::Buttons>(first & ~suppress[0]),
+                               static_cast<ff6::Buttons>(second & ~suppress[1]))) {
                     host->clock.consume();
                     ++completed;
                 }
