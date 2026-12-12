@@ -269,6 +269,13 @@ bool FieldLoop::run_events(std::size_t& budget) {
             owned_.events.complete_request(owned_.events.pending_request()->identity, flags);
             continue;
         }
+        // PlayOperaEventSelectFailed stops the song before showing an
+        // incorrect lyric. Do not sing the correct words over that branch.
+        // Leave the field script in charge of the ensuing effects and retry.
+        if (const auto* line = std::get_if<EventDialogue>(&owned_.events.pending_request()->operation);
+            assets_.dialogue.recorded_opera && line &&
+            (line->message == 1211 || line->message == 1214 || line->message == 1216))
+            audio_.push_back(StopPlayback{PlaybackGroup::music});
         if (const auto* adjustment =
                 std::get_if<EventMusicAdjustment>(&owned_.events.pending_request()->operation)) {
             if (adjustment->pitch)
@@ -853,7 +860,7 @@ FieldLoopResult FieldLoop::advance_impl(Buttons first, Buttons second, std::size
     substitutions.gil = owned_.player.treasure.message_gil;
     substitutions.item = owned_.player.treasure.message_item;
     substitutions.spell = owned_.message_spell;
-    owned_.dialogue.advance(assets_.dialogue, substitutions, owned_.input.held);
+    owned_.dialogue.advance(assets_.dialogue, substitutions, owned_.input.held, music_position_);
     // UpdateDlgWindow changes live window bands after ExecEvent. Freezing them
     // with the preceding sprite/glyph publication delayed opening by a frame.
     compose_dialogue();

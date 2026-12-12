@@ -85,12 +85,15 @@ FieldPlayerResult run(FieldState& state, FieldActionContext& world, FieldPlayerC
         for (auto& axis : layer)
             axis.follow_rate = 0;
     FieldPlayerResult result;
-    if (input.map_loading) {
-        // A departing scene owns no further navigation (UpdatePlayerMovement,
-        // CheckNPCs and CheckTreasure all gate on the pending map). Scripted
-        // exits may finish outside the terrain layout. Retain the last terrain
-        // presentation during the fade instead of reading unrelated original
-        // storage there; the destination initializes its own terrain/overlays.
+    // C0/485F refreshes terrain before testing the map-load flag. The blocked
+    // path at C0/49EF still rebuilds stationary masks at the arrival tile.
+    // Retain the previous masks only for scripted exits outside BG1. The
+    // central row is unmasked and the two rows above and one below wrap at
+    // layout height (C0/5044), but only the first 64 rows belong to BG1.
+    const unsigned row = wrap8(selected.y >> 12U);
+    const unsigned height = map.definition.layouts[0].height;
+    if (input.map_loading && (row >= height || row >= 64 ||
+                              (height > 64 && (row < 2 || row + 1 >= 64)))) {
         selected.move_direction = 0;
         state.field.objects[0].action_steps = 0;
         return result;

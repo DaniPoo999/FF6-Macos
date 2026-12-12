@@ -79,19 +79,26 @@ BattleEntrance::BattleEntrance(BattleEntranceAssets assets, BattleEntranceSeed s
             counters_[i] = seed_.readout.characters[i]->counters;
     gauges_.prepared = gauges_.visible = counters_;
 }
-void BattleEntrance::settle_final_tier(std::uint16_t clock) {
+void BattleEntrance::settle_final_tier(std::uint16_t clock, bool monster_entry) {
     // The scrolling owner has already introduced the terrain; do not replay a
     // fresh battle entrance or its music. Publish the replacement actor set.
     seed_.actors.clock = clock;
     seed_.actors.animation.visible.fill(true);
-    seed_.actors.animation.monster_entry_visible.fill(true);
-    seed_.rules.battle_time_stopped = false;
+    seed_.actors.animation.monster_entry_visible.fill(!monster_entry);
+    seed_.rules.battle_time_stopped = monster_entry;
     reset_priorities();
     for (unsigned pass = 0; pass < 2; ++pass) {
         prepare_battle_actor_scene(assets_.actors, seed_.rules, seed_.actors);
         publish_battle_actor_scene(seed_.actors, assets_.actors, seed_.rules.hide_characters);
     }
-    phase_ = BattleEntrancePhase::complete;
+    // C1/9337 runs the selected monster program after the scroll. Skip
+    // character arrival and the initial song load, retaining the party.
+    if (monster_entry) {
+        second_stage_ = seed_.characters_first = true;
+        phase_ = BattleEntrancePhase::first_stage;
+    } else {
+        phase_ = BattleEntrancePhase::complete;
+    }
     fade_.brightness = 15; fade_.remaining = 0; fade_.subtraction.fill(0);
 }
 void BattleEntrance::update_gauges(const BattleParty& party, const BattleState& battle) {
@@ -280,6 +287,8 @@ BattleEntranceTick BattleEntrance::advance(bool audio_ready, std::size_t command
                 tick.audio.push_back(*frame.sound);
             if (frame.system_sound)
                 tick.audio.push_back(*frame.system_sound);
+            const auto commands = monsters_->take_event_audio();
+            tick.audio.insert(tick.audio.end(), commands.begin(), commands.end());
             publish_frame(tick);
             ++monster_passes_;
             if (!seed_.actors.animation.fixed_draw_order)

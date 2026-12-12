@@ -452,7 +452,8 @@ BattleMenuTransition make_battle_command_transition() {
     return s;
 }
 std::vector<TileLayer> make_battle_menu_layers(const BattleMenuSurfaces& s,
-                                               const BattleMenuTransition& t) {
+                                               const BattleMenuTransition& t,
+                                               std::optional<std::uint16_t> timer) {
     std::vector<TileLayer> out;
     const auto project = [&](const auto& bindings, const auto& canvases, bool window) {
         for (std::size_t i = 0; i < canvases.size(); ++i) {
@@ -469,6 +470,8 @@ std::vector<TileLayer> make_battle_menu_layers(const BattleMenuSurfaces& s,
                     continue;
                 if (!active) {
                     active = present(canvases[i]);
+                    if (!window && i == index(BattleTextCanvas::readout) && timer)
+                        draw_battle_event_timer(*active, *timer);
                     active->lines.assign(224, RasterLine{});
                     for (auto& line : active->lines)
                         line.enabled = false;

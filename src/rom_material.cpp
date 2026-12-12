@@ -1,5 +1,6 @@
 #include "ff6/rom_material.hpp"
 #include "ff6/codecs.hpp"
+#include "ff6/raster.hpp"
 #include "ff6/native_fill.hpp"
 #include <algorithm>
 #include <array>
@@ -1571,8 +1572,17 @@ Bytes derive_rom_material(ByteView source, unsigned source_width, unsigned nativ
         const auto y = upper + block * period + within;
         require(within + glyph <= period && y <= lower && glyph <= lower - y,
                 "Text cell intersects a skipped or clipped band");
+        // Keep the five timer glyphs on the closed readout page. The per-line
+        // text bindings decide where those cells are visible during transitions.
+        constexpr unsigned readout_rows = 8;
+        require(cell < columns * readout_rows && cell % columns + 5U <= columns,
+                "Invalid battle timer span");
+        // The native restoration fields address the row and column in bytes.
+        constexpr std::uint32_t stride = sizeof(RasterCell);
         for (const auto value : {lower, upper, std::uint32_t{period}, std::uint32_t{step},
-                                 wrap - scroll - 1U, x, y}) append32(wide,value);
+                                 wrap - scroll - 1U, (cell - cell % columns) * stride,
+                                 (cell % columns) * stride})
+            append32(wide,value);
     } else if (transform == "grouped_equal_bit_fields" ||
                transform == "grouped_consecutive_bit_field_base") {
         const bool consecutive = transform == "grouped_consecutive_bit_field_base";

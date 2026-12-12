@@ -60,7 +60,7 @@ class BattleEntrance {
   public:
     BattleEntrance(BattleEntranceAssets assets, BattleEntranceSeed seed);
     BattleEntranceTick advance(bool audio_ready, std::size_t command_budget = 1024);
-    void settle_final_tier(std::uint16_t clock);
+    void settle_final_tier(std::uint16_t clock, bool monster_entry);
     void update_gauges(const BattleParty& party, const BattleState& battle);
     const BattleEntranceAssets& scene_assets() const {
         return assets_;

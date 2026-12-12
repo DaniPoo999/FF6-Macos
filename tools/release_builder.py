@@ -14,8 +14,8 @@ from audit_builder_payload import inspect, private_pack
 from check_repository import ROOT
 from package_ffmpeg import packaged_files, check_packaged_ffmpeg
 
-VERSION = '0.5.5'
-BUILD = '10'
+VERSION = '0.5.6'
+BUILD = '11'
 NOTICES = 'FFVI Dependency Notices.txt'
 
 def sha(path):
@@ -35,15 +35,12 @@ def builder_files():
     names = {'Contents/Info.plist', 'Contents/MacOS/FFVI Builder',
              'Contents/_CodeSignature/CodeResources'}
     resources = {'BuilderIcon.icns', NOTICES, 'LICENSE', 'THIRD_PARTY.md',
-                 'SDL-LICENSE.txt', 'ff6-game.ff6restore', 'ff6-inspector.ff6restore'}
+                 'SDL-LICENSE.txt', 'ff6-game.ff6restore'}
     names.update('Contents/Resources/' + name for name in resources)
-    for app, exe in [('GameTemplate.app', 'ff6-game'), ('InspectorTemplate.app', 'ff6-inspector')]:
-        base = 'Contents/Resources/' + app + '/Contents/'
-        names.update(base + name for name in ['Info.plist', 'MacOS/' + exe,
-                     '_CodeSignature/CodeResources', 'Resources/LICENSE',
-                     'Resources/THIRD_PARTY.md', 'Resources/SDL-LICENSE.txt'])
-        if exe == 'ff6-game':
-            names.add(base + 'Resources/crt.metallib')
+    base = 'Contents/Resources/GameTemplate.app/Contents/'
+    names.update(base + name for name in ['Info.plist', 'MacOS/ff6-game',
+                 '_CodeSignature/CodeResources', 'Resources/LICENSE', 'Resources/THIRD_PARTY.md',
+                 'Resources/SDL-LICENSE.txt', 'Resources/crt.metallib'])
     return names | packaged_files()
 
 def signature(app):
@@ -68,7 +65,8 @@ def check_builder(builder):
 
 def check_generated(output):
     expected = json.loads((ROOT / 'config/game_output_identity.json').read_text())['bundles']
-    if {p.name for p in output.iterdir()} != set(expected) | {NOTICES}:
+    if (set(expected) != {'Final Fantasy VI.app'} or
+            {p.name for p in output.iterdir()} != set(expected) | {NOTICES}):
         raise ValueError('Unexpected generated outputs')
     result = {}
     for name, hashes in expected.items():
@@ -119,7 +117,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--builder', type=Path, required=True)
     parser.add_argument('--rom', type=Path, required=True)
-    parser.add_argument('--smoke', action='store_true', help='Also open both generated apps for brief launch checks')
+    parser.add_argument('--smoke', action='store_true', help='Also run a brief launch check of the game')
     args = parser.parse_args()
     subprocess.run([os.sys.executable, str(ROOT / 'tools/check_repository.py')], check=True)
     release = ROOT / 'build/releases'
@@ -133,7 +131,7 @@ def main():
         pending = work / archive.name
         archive_builder(args.builder.resolve(), pending)
         builder = verify_archive(pending, work / 'Unpacked å')
-        output = work / 'Generated apps å'
+        output = work / 'Generated game å'
         output.mkdir()
         profile = work / 'offline.sb'
         profile.write_text('(version 1)\n(allow default)\n(deny network*)\n')
@@ -151,8 +149,6 @@ def main():
                         '--smoke-test', '--save-folder', str(work / 'saves'),
                         '--preferences-folder', str(work / 'preferences')],
                        private / 'game-smoke.log')
-            run_logged([str(output / 'FFVI Content Inspector.app/Contents/MacOS/ff6-inspector'),
-                        '--smoke-test'], private / 'inspector-smoke.log')
         report = {'version': VERSION, 'bundles': generated, 'offline_empty_path': True,
                   'archive_files': len(builder_files()), 'payload_scan': payload,
                   'smoke_tests': args.smoke, 'archive_sha256': sha(pending)}
@@ -160,7 +156,7 @@ def main():
         pending.replace(archive)
     (release / 'SHA256SUMS').write_text(sha(archive) + '  ' + archive.name + '\n')
     print('Verified Builder release: ' + str(archive))
-    print('Both generated apps match all expected files. Generated content was removed after checking.')
+    print('The generated game matches all expected files. Generated content was removed after checking.')
 
 if __name__ == '__main__':
     main()

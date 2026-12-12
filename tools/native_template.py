@@ -817,19 +817,12 @@ def strip_image(path, materials, representations=None, specs=None, profiles=None
     generated = {material for _, material in ranges}
     for material, representation in enumerate(representations):
         if representation == 'generated_native_block' and material not in generated:
-            # The other executable has a distinct linked recipe. It may be
-            # absent here only when the authenticated profile names that owner.
-            if (specs is None or profiles is None or not any(
-                    spec_id == specs[material]['id'] and binary != path.name
-                    for block in profiles.get('blocks', [])
-                    for binary, spec_id in block['material'].items())):
-                raise ValueError('Missing generated native block removal plan')
+            raise ValueError('Missing generated native block removal plan')
         if representation == 'generated_block_input' and (specs is None or profiles is None or
                 not any(specs[material]['id'] in block['inputs'] for block in profiles.get('blocks', []))):
             raise ValueError('Missing generated native input consumer')
     # An authenticated owner is not permission to leave a second compiled copy
-    # elsewhere. Compare every generated fragment with the original image,
-    # including the variant linked for the other executable.
+    # elsewhere. Compare every generated fragment with the original image.
     for material, representation in enumerate(representations):
         if representation != 'generated_native_block':
             continue

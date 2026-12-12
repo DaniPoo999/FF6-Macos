@@ -104,7 +104,13 @@ class CafSource final : public StreamedMusicSource {
         const auto found = std::find_if(entries_.begin(), entries_.end(), [&](const auto& entry) {
             return entry.song == song && entry.alternate == alternate;
         });
-        if (found == entries_.end()) return nullptr;
+        // The SNES confrontation selects alternate voices for song 77.
+        // Switch sc_e_1002_1 uses the same recording as the regular theme.
+        // Prefer an explicit alternate and never alias unrelated openings.
+        if (found == entries_.end()) {
+            if (alternate && song == 77) return open(song, false);
+            return nullptr;
+        }
         const auto path = directory_ / pixel_music_filename(song, alternate);
         if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(path)))
             fail("indexed audio is missing or is not a regular file");

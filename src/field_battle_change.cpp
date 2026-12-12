@@ -46,11 +46,15 @@ void FieldSession::advance_final_tier(const ContentPack& pack) {
     appearance.window.skin = scene_.owned_.window_skin;
     if (scene_.owned_.window_colors) appearance.window.colors = scene_.owned_.window_colors->at(appearance.window.skin);
     appearance.font_color = scene_.owned_.font_color;
-    auto entrance = make_battle_entrance(pack, formation, party, preparation, battle, appearance, true);
-    entrance.settle_final_tier(battle_menus_->clock());
+    const bool last = *identity == FF6_ROM_VALUE_FINAL_BATTLE_FORMATIONS_3;
+    // The change-battle command selects the entrance independently of the
+    // ordinary formation. KEFKA_ENTRY is monster entry opcode 15 (C2/E5CD).
+    auto incoming = formation;
+    if (last) incoming.formation.entrance = 15;
+    auto entrance = make_battle_entrance(pack, incoming, party, preparation, battle, appearance, true);
+    entrance.settle_final_tier(battle_menus_->clock(), last);
     auto transition = BattleFinalTransition(battle_menus_->final_tier_picture(),
-        ff6::final_tier_picture(entrance.scene_assets(), entrance.scene_seed()),
-        *identity == FF6_ROM_VALUE_FINAL_BATTLE_FORMATIONS_3);
+        ff6::final_tier_picture(entrance.scene_assets(), entrance.scene_seed()), last);
     scene_.owned_.state.battle_variables = battle_menus_->global_script_variables();
     scene_.owned_.state.roster = std::move(roster);
     scene_.owned_.state.inventory = std::move(inventory);

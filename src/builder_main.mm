@@ -6,7 +6,6 @@
 #include "builder_icon.hpp"
 #import <AppKit/AppKit.h>
 #import "builder_theme.hpp"
-#include <array>
 #include <atomic>
 #include <cerrno>
 #include <filesystem>
@@ -38,12 +37,12 @@ void signing_task(NSArray<NSString*>* arguments) {
     }
 }
 
-std::array<fs::path, 3> build_apps(const fs::path& rom_path, const fs::path& folder,
-                                  const fs::path& japanese_title_rom,
-                                  const fs::path& japanese_restoration_rom,
-                                  const ff6::SwitchMusicBuildOptions& switch_music,
-                                  const std::function<bool()>& cancelled,
-                                  const std::function<void(const std::string&)>& progress) {
+fs::path build_game(const fs::path& rom_path, const fs::path& folder,
+                    const fs::path& japanese_title_rom,
+                    const fs::path& japanese_restoration_rom,
+                    const ff6::SwitchMusicBuildOptions& switch_music,
+                    const std::function<bool()>& cancelled,
+                    const std::function<void(const std::string&)>& progress) {
     const auto checkpoint = [&] {
         if (cancelled())
             throw std::runtime_error("Build cancelled; no completed output was published.");
@@ -54,13 +53,12 @@ std::array<fs::path, 3> build_apps(const fs::path& rom_path, const fs::path& fol
         throw std::runtime_error("Bundled audio converter is missing. Rebuild or reinstall FFVI Builder.");
     if (!fs::is_directory(folder))
         throw std::runtime_error("Choose an existing output folder.");
-    const std::array<fs::path, 3> destinations{
-        folder / "Final Fantasy VI.app", folder / "FFVI Content Inspector.app",
-        folder / "FFVI Dependency Notices.txt"};
-    for (const auto& destination : destinations)
-        if (fs::symlink_status(destination).type() != fs::file_type::not_found)
-            throw std::runtime_error(destination.filename().string() +
-                                     " already exists. Choose another folder.");
+    const auto destination = folder / "Final Fantasy VI.app";
+    if (fs::symlink_status(destination).type() != fs::file_type::not_found)
+        throw std::runtime_error("Final Fantasy VI.app already exists. Choose another folder.");
+    const auto notices = folder / "FFVI Dependency Notices.txt";
+    if (fs::symlink_status(notices).type() != fs::file_type::not_found)
+        throw std::runtime_error("FFVI Dependency Notices.txt already exists. Choose another folder.");
     checkpoint();
     progress("Validating the supplied ROM…");
     const auto rom = ff6::validate_rom(ff6::read_file(rom_path, ff6::rom_size + 512));
@@ -78,9 +76,6 @@ std::array<fs::path, 3> build_apps(const fs::path& rom_path, const fs::path& fol
         ff6::add_japanese_restoration_mod(pack,
             ff6::read_file(japanese_restoration_rom, ff6::rom_size + 512));
     }
-    const auto bytes = ff6::encode_pack(pack);
-    ff6::verify_canonical(ff6::decode_pack(bytes));
-    const auto manifest = ff6::manifest_json(pack);
     const auto native_materials = ff6::extract_rom_materials(rom);
     checkpoint();
 
@@ -94,84 +89,68 @@ std::array<fs::path, 3> build_apps(const fs::path& rom_path, const fs::path& fol
             fs::remove_all(path, ignored);
         }
     } cleanup{staging};
+    if (switch_music.enabled()) {
+        auto opera = ff6::build_switch_music(switch_music, staging / "PixelMusic", converter,
+                                            cancelled, progress);
+        pack.resources.push_back({std::string(ff6::pixel_opera_resource), std::move(opera)});
+    }
+    const auto bytes = ff6::encode_pack(pack);
+    ff6::verify_canonical(ff6::decode_pack(bytes));
+    const auto manifest = ff6::manifest_json(pack);
+    checkpoint();
+
+    const auto staged = staging / destination.filename();
+    const fs::path resources(NSBundle.mainBundle.resourcePath.UTF8String);
+    progress("Assembling Final Fantasy VI.app…");
+    fs::copy(resources / "GameTemplate.app", staged, fs::copy_options::recursive);
+    progress("Restoring native tables from the supplied ROM…");
+    const auto executable = staged / "Contents/MacOS/ff6-game";
+    const auto restoration = ff6::decode_native_restoration(
+        ff6::read_file(resources / "ff6-game.ff6restore"));
+    const auto restored = ff6::restore_native_image(ff6::read_file(executable),
+                                                   restoration, native_materials);
+    const auto replacement = executable.string() + ".restored";
+    ff6::write_new_file(replacement, restored);
+    fs::permissions(replacement, fs::status(executable).permissions());
+    fs::rename(replacement, executable);
+    checkpoint();
+    const auto content = staged / "Contents/Resources";
+    ff6::write_new_file(content / "content.ff6pack", bytes);
+    ff6::write_new_file(content / "content-manifest.json",
+                        ff6::Bytes(manifest.begin(), manifest.end()));
     if (switch_music.enabled())
-        ff6::build_switch_music(switch_music, staging / "PixelMusic", converter, cancelled, progress);
-    const std::array<NSString*, 2> templates{@"GameTemplate.app", @"InspectorTemplate.app"};
-    std::array<fs::path, 3> staged;
-    std::array<struct stat, 3> identities{};
-    // Notices travel beside both apps, keeping their signed contents unchanged.
-    // Stage them first: a missing resource must not publish either application.
-    const fs::path builder_resources(NSBundle.mainBundle.resourcePath.UTF8String);
-    staged[2] = staging / destinations[2].filename();
-    ff6::write_new_file(staged[2], ff6::read_file(
-        builder_resources / destinations[2].filename(), 256 * 1024));
-    if (::lstat(staged[2].c_str(), &identities[2]) != 0)
+        fs::rename(staging / "PixelMusic", content / "PixelMusic");
+    checkpoint();
+    progress("Creating the game icon from the supplied ROM…");
+    ff6::install_game_icon(pack, staged);
+    checkpoint();
+    progress("Signing and verifying Final Fantasy VI.app…");
+    NSString* app = [NSString stringWithUTF8String:staged.c_str()];
+    signing_task(@[ @"--force", @"--sign", @"-", app ]);
+    signing_task(@[ @"--verify", @"--deep", @"--strict", app ]);
+    ff6::verify_canonical(ff6::decode_pack(ff6::read_file(content / "content.ff6pack")));
+    checkpoint();
+
+    // Publish the required notices first so a conflict can never leave
+    // a game without them. Roll back only our own sidecar on a late race.
+    const auto staged_notices = staging / notices.filename();
+    ff6::write_new_file(staged_notices, ff6::read_file(resources / notices.filename(), 256 * 1024));
+    struct stat identity{};
+    if (::lstat(staged_notices.c_str(), &identity) != 0)
         throw std::system_error(errno, std::generic_category(), "Checking dependency notices");
-    for (std::size_t i = 0; i < templates.size(); ++i) {
-        staged[i] = staging / destinations[i].filename();
-        progress("Assembling " + destinations[i].filename().string() + "…");
-        NSString* source = [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:templates[i]];
-        NSError* copy_error = nil;
-        if (![NSFileManager.defaultManager copyItemAtPath:source
-                 toPath:[NSString stringWithUTF8String:staged[i].c_str()] error:&copy_error])
-            throw std::runtime_error(copy_error.localizedDescription.UTF8String);
-        progress("Restoring native tables from the supplied ROM…");
-        const std::string binary = i == 0 ? "ff6-game" : "ff6-inspector";
-        const auto executable = staged[i] / "Contents/MacOS" / binary;
-        const fs::path resources(NSBundle.mainBundle.resourcePath.UTF8String);
-        const auto restoration = ff6::decode_native_restoration(
-            ff6::read_file(resources / (binary + ".ff6restore")));
-        const auto restored = ff6::restore_native_image(ff6::read_file(executable),
-                                                       restoration, native_materials);
-        const auto replacement = executable.string() + ".restored";
-        ff6::write_new_file(replacement, restored);
-        fs::permissions(replacement, fs::status(executable).permissions());
-        fs::rename(replacement, executable);
-        checkpoint();
-        ff6::write_new_file(staged[i] / "Contents/Resources/content.ff6pack", bytes);
-        ff6::write_new_file(staged[i] / "Contents/Resources/content-manifest.json",
-                           ff6::Bytes(manifest.begin(), manifest.end()));
-        if (switch_music.enabled()) {
-            checkpoint();
-            fs::copy(staging / "PixelMusic", staged[i] / "Contents/Resources/PixelMusic",
-                     fs::copy_options::recursive);
-        }
-        checkpoint();
-        if (i == 0) {
-            progress("Creating the game icon from the supplied ROM…");
-            ff6::install_game_icon(pack, staged[i]);
-            checkpoint();
-        }
-        progress("Signing and verifying " + destinations[i].filename().string() + "…");
-        NSString* app = [NSString stringWithUTF8String:staged[i].c_str()];
-        signing_task(@[ @"--force", @"--sign", @"-", app ]);
-        signing_task(@[ @"--verify", @"--deep", @"--strict", app ]);
-        ff6::verify_canonical(ff6::decode_pack(
-            ff6::read_file(staged[i] / "Contents/Resources/content.ff6pack")));
-        if (::lstat(staged[i].c_str(), &identities[i]) != 0)
-            throw std::system_error(errno, std::generic_category(), "Checking completed app");
-        checkpoint();
+    checkpoint();
+    if (::renamex_np(staged_notices.c_str(), notices.c_str(), RENAME_EXCL) != 0)
+        throw std::system_error(errno, std::generic_category(), "Publishing dependency notices");
+    if (::renamex_np(staged.c_str(), destination.c_str(), RENAME_EXCL) != 0) {
+        const int error = errno;
+        struct stat current{};
+        if (::lstat(notices.c_str(), &current) == 0 && current.st_dev == identity.st_dev &&
+            current.st_ino == identity.st_ino &&
+            ::renamex_np(notices.c_str(), staged_notices.c_str(), RENAME_EXCL) != 0)
+            throw std::runtime_error("Game publication failed. Dependency notices remain in the output folder.");
+        throw std::system_error(error, std::generic_category(), "Publishing completed game");
     }
-    // Both apps and their notices are ready before publication. Each rename is atomic and refuses
-    // existing paths. Do not admit cancellation halfway through this short commit.
-    std::size_t published = 0;
-    try {
-        for (; published < staged.size(); ++published)
-            if (::renamex_np(staged[published].c_str(), destinations[published].c_str(), RENAME_EXCL) != 0)
-                throw std::system_error(errno, std::generic_category(), "Publishing completed apps");
-    } catch (...) {
-        // Roll back only our own output if any later destination raced us.
-        // Never remove a pre-existing file/app or another process's replacement.
-        for (std::size_t i = 0; i < published; ++i) {
-            struct stat current{};
-            if (::lstat(destinations[i].c_str(), &current) == 0 &&
-                current.st_dev == identities[i].st_dev && current.st_ino == identities[i].st_ino)
-                if (::renamex_np(destinations[i].c_str(), staged[i].c_str(), RENAME_EXCL) != 0)
-                    throw std::runtime_error("Publication interrupted; a completed app remains in the output folder.");
-        }
-        throw;
-    }
-    return destinations;
+    return destination;
 }
 } // namespace
 
@@ -239,7 +218,7 @@ std::array<fs::path, 3> build_apps(const fs::path& rom_path, const fs::path& fol
     NSView* destination = FFBuilderPanel(root, NSMakeRect(28,170,354,200));
     FFBuilderLabel(destination, @"02", NSMakeRect(22,153,30,22), 13, NSFontWeightBold, FFBuilderAccent());
     FFBuilderLabel(destination, @"Destination", NSMakeRect(54,149,276,27), 20, NSFontWeightSemibold, FFBuilderInk());
-    FFBuilderLabel(destination, @"Save the game and Content Inspector here.", NSMakeRect(22,123,310,21),
+    FFBuilderLabel(destination, @"Save Final Fantasy VI.app here.", NSMakeRect(22,123,310,21),
                    13, NSFontWeightRegular, FFBuilderMuted());
     self.outputField = FFBuilderLabel(destination, @"No folder selected", NSMakeRect(22,80,310,24),
                                        14, NSFontWeightMedium, FFBuilderInk());
@@ -293,11 +272,11 @@ std::array<fs::path, 3> build_apps(const fs::path& rom_path, const fs::path& fol
     self.switchMusicCheck.font = [NSFont systemFontOfSize:15 weight:NSFontWeightSemibold];
     self.switchMusicCheck.contentTintColor = FFBuilderInk();
     self.switchMusicCheck.state = NSControlStateValueOff;
-    self.switchMusicCheck.toolTip = @"58 songs including the title, opening narration, marching credits and rest jingle; original SNES effects. Opera, final-battle sections, ending and unsupported music controls keep SNES music for now. Requires the reviewed base-release NSP and your own keys. Audio conversion is included; keys are never bundled in the game.";
+    self.switchMusicCheck.toolTip = @"74 recordings including the opening, English Opera with synchronized lyrics, Dancing Mad and the ending. Sound effects stay on SNES audio. Requires the base NSP and your own keys. Audio conversion is included.";
     [mods addSubview:self.switchMusicCheck];
     FFBuilderLabel(mods, @"Arranged music with original SNES sound effects.", NSMakeRect(42,359,388,19),
                    12, NSFontWeightRegular, FFBuilderMuted());
-    FFBuilderLabel(mods, @"Opera and ending retain SNES music for now.", NSMakeRect(42,339,388,19),
+    FFBuilderLabel(mods, @"Includes English Opera vocals and lyrics.", NSMakeRect(42,339,388,19),
                    12, NSFontWeightRegular, FFBuilderMuted());
     NSMutableArray<NSButton*>* buttons = [NSMutableArray array];
     NSMutableArray<NSTextField*>* fields = [NSMutableArray array];
@@ -335,7 +314,7 @@ std::array<fs::path, 3> build_apps(const fs::path& rom_path, const fs::path& fol
                    12, NSFontWeightRegular, FFBuilderMuted());
     FFBuilderLabel(root, @"PRERELEASE", NSMakeRect(33,6,550,15),
                    9, NSFontWeightSemibold, FFBuilderMuted());
-    self.buildButton = FFBuilderButton(actions, @"Build apps", @"sparkles", self,
+    self.buildButton = FFBuilderButton(actions, @"Build game", @"sparkles", self,
                                        @selector(build:), NSMakeRect(644,42,178,44), true);
     self.buildButton.keyEquivalent = @"\r";
     self.cancelButton = FFBuilderButton(actions, @"Cancel", nil, self,
@@ -403,7 +382,7 @@ std::array<fs::path, 3> build_apps(const fs::path& rom_path, const fs::path& fol
     if (self.busy) return;
     NSString* hint = nil;
     if (self.romField.toolTip.length == 0) hint = @"Choose your game ROM to begin.";
-    else if (self.outputField.toolTip.length == 0) hint = @"Choose where to save your apps.";
+    else if (self.outputField.toolTip.length == 0) hint = @"Choose where to save the game.";
     else if ([self usesJapaneseRom] && !self.japaneseRomPath.length)
         hint = @"Choose a Japanese ROM for the selected features.";
     else if (self.switchMusicCheck.state == NSControlStateValueOn &&
@@ -522,9 +501,9 @@ std::array<fs::path, 3> build_apps(const fs::path& rom_path, const fs::path& fol
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
       @autoreleasepool {
           NSString* message;
-          NSArray<NSURL*>* completedURLs = nil;
+          NSURL* completedGame = nil;
           try {
-              auto output = build_apps(
+              auto output = build_game(
                   rom, folder, japaneseRom, restorationRom, switchMusic, [&] { return self->cancellation_.load(); },
                   [&](const std::string& text) {
                       NSString* update = [NSString stringWithUTF8String:text.c_str()];
@@ -532,10 +511,8 @@ std::array<fs::path, 3> build_apps(const fs::path& rom_path, const fs::path& fol
                         self.status.stringValue = update;
                       });
                   });
-              completedURLs = @[
-                  [NSURL fileURLWithPath:[NSString stringWithUTF8String:output[0].c_str()]],
-                  [NSURL fileURLWithPath:[NSString stringWithUTF8String:output[1].c_str()]] ];
-              message = @"Built Final Fantasy VI.app and FFVI Content Inspector.app.";
+              completedGame = [NSURL fileURLWithPath:[NSString stringWithUTF8String:output.c_str()]];
+              message = @"Built Final Fantasy VI.app.";
           } catch (const std::exception& error) {
               message = [NSString stringWithUTF8String:error.what()];
           }
@@ -543,9 +520,8 @@ std::array<fs::path, 3> build_apps(const fs::path& rom_path, const fs::path& fol
             [self setBusyControls:NO];
             self.status.stringValue = message;
             self.status.toolTip = message;
-            if (completedURLs)
-                [NSWorkspace.sharedWorkspace
-                    activateFileViewerSelectingURLs:completedURLs];
+            if (completedGame)
+                [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[completedGame]];
             else {
                 NSAlert* alert = [[NSAlert alloc] init];
                 alert.messageText = @"Build did not complete";
@@ -587,8 +563,7 @@ std::array<fs::path, 3> build_apps(const fs::path& rom_path, const fs::path& fol
 int main(int argc, char** argv) {
     @autoreleasepool {
         // The CLI exercises exactly the same offline packaging path as the GUI.
-        if ((argc >= 4 && argc % 2 == 0) && (std::string_view(argv[1]) == "--build" ||
-                          std::string_view(argv[1]) == "--build-inspector")) {
+        if (argc >= 4 && argc % 2 == 0 && std::string_view(argv[1]) == "--build") {
             try {
                 fs::path title, restoration;
                 ff6::SwitchMusicBuildOptions switchMusic;
@@ -600,11 +575,10 @@ int main(int argc, char** argv) {
                     else if (flag == "--switch-keys" && switchMusic.keys.empty()) switchMusic.keys = argv[i+1];
                     else throw std::invalid_argument("Unknown or duplicate optional feature flag");
                 }
-                const auto output = build_apps(
+                const auto output = build_game(
                     argv[2], argv[3], title, restoration, switchMusic, [] { return false; },
                     [](const std::string& text) { std::cout << text << '\n'; });
-                for (const auto& app : output)
-                    std::cout << app << '\n';
+                std::cout << output << '\n';
                 return 0;
             } catch (const std::exception& error) {
                 std::cerr << error.what() << '\n';

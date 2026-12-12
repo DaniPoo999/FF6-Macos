@@ -80,6 +80,8 @@ std::vector<MusicPlayerCommand> BattleFinalTransition::advance() {
     std::vector<MusicPlayerCommand> audio;
     if (last_ && age_ == 0)
         audio.push_back(PlaybackVolumeRamp{PlaybackGroup::music,FF6_ROM_VALUE_FINAL_BATTLE_VOLUME_PERIOD_0,0});
+    // C1/9275 arms a conditional branch at the start of the scroll.
+    if (age_ == FF6_ROM_VALUE_FINAL_BATTLE_SCHEDULE_3) audio.push_back(MusicCue{});
     // The source changes music after waiting at its checkpoint, before
     // the next downward pixel. The extracted schedule preserves this ordering.
     if (last_ && age_ == FF6_ROM_VALUE_FINAL_BATTLE_SCHEDULE_7)

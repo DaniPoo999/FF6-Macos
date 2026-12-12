@@ -62,6 +62,8 @@ void draw_battle_text(const BattleReadoutAssets& assets, const BattleReadoutView
                       BattleReadoutRectangle region, ByteView program, TileLayer& canvas,
                       const BattleTextNames* names = nullptr,
                       BattleTextLanguage language = BattleTextLanguage::menu);
+// BattleNMI writes only the closed enemy-name page, after normal text transfers.
+void draw_battle_event_timer(TileLayer& readout, std::uint16_t frames);
 // Closed initial windows/readouts only. The caller owns menu opening and input.
 // English text's two stored tile rows become twelve visible pixels per line.
 BattleReadoutLayers make_battle_readout_layers(const BattleReadoutAssets& assets,

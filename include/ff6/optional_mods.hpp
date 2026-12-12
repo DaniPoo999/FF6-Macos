@@ -20,5 +20,10 @@ ByteView japanese_restored_art(const ContentPack& pack, RestoredArtKind kind, un
 std::vector<Tile> load_field_graphics_tiles(const ContentPack& pack, std::size_t offset,
                                            std::size_t length);
 void verify_japanese_restoration(ByteView bytes);
+// Ten little-endian millisecond timestamps (Aria, duet), then a sequence
+// of u16 dialogue IDs, u16 byte lengths and terminated US-font messages.
+inline constexpr std::string_view pixel_opera_resource = "mod_pr_opera_en_v1";
+inline constexpr std::size_t pixel_opera_cue_bytes = 2 * 5 * 4;
+ByteView pixel_opera(const ContentPack& pack);
 void verify_optional_mods(const ContentPack& pack);
 } // namespace ff6

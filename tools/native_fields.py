@@ -64,16 +64,15 @@ def load_profiles(path, specs):
     for profile in doc['profiles']:
         required = {'symbol', 'start', 'size', 'sha256', 'fields'}
         binary = profile.get('binary')
-        binaries = {binary} if isinstance(binary, str) else {'ff6-game', 'ff6-inspector'}
         if (not required <= set(profile) or
                 set(profile) - required - {'constant_reference', 'binary'} or
-                ('binary' in profile and binary not in ('ff6-game', 'ff6-inspector')) or
+                ('binary' in profile and binary != 'ff6-game') or
                 not isinstance(profile['symbol'], str) or
                 not (re.fullmatch(r'__[A-Za-z0-9_$]+', profile['symbol']) or
                      (binary is not None and profile['symbol'] == '_main')) or
                 type(profile['start']) is not int or profile['start'] < 0 or
                 type(profile['size']) is not int or not 0 < profile['size'] <= 65536 or
-                set(profile['sha256']) != binaries or
+                set(profile['sha256']) != {'ff6-game'} or
                 any(not re.fullmatch(r'[0-9a-f]{64}', v) for v in profile['sha256'].values()) or
                 not 0 < len(profile['fields']) <= 4096):
             raise ValueError('Invalid native field profile')
@@ -90,7 +89,7 @@ def load_profiles(path, specs):
                         for at in reference['loads']) or
                     reference['loads'] != sorted(set(reference['loads'])) or
                     not isinstance(reference['sha256'], dict) or
-                    set(reference['sha256']) != binaries or
+                    set(reference['sha256']) != {'ff6-game'} or
                     any(not isinstance(v, str) or not re.fullmatch(r'[0-9a-f]{64}', v)
                         for v in reference['sha256'].values()) or
                     profile['start'] + profile['size'] > reference.get('load_width', 8)):
@@ -256,8 +255,8 @@ def load_profiles(path, specs):
                 not re.fullmatch(r'__[A-Za-z0-9_$]+', block['symbol']) or
                 type(block['start']) is not int or block['start'] < 0 or block['start'] % 4 or
                 type(block['size']) is not int or not 0 < block['size'] <= 4096 or block['size'] % 4 or
-                set(block['material']) != {'ff6-game', 'ff6-inspector'} or
-                set(block['sha256']) != {'ff6-game', 'ff6-inspector'} or
+                set(block['material']) != {'ff6-game'} or
+                set(block['sha256']) != {'ff6-game'} or
                 any(not re.fullmatch(r'[0-9a-f]{64}', v) for v in block['sha256'].values()) or
                 not isinstance(block['inputs'], list) or not block['inputs'] or
                 len(block['inputs']) != len(set(block['inputs']))):

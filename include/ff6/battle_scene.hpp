@@ -19,7 +19,8 @@ RasterScene compose_battle_scene(const BattleBackground& background,
                                  const BattleReadoutView& readout,
                                  std::span<const RasterSprite> pieces,
                                  BattleBackgroundView viewport = {0, 1, 256, (FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_0 + FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_1)},
-                                 std::uint16_t clock = 0);
+                                 std::uint16_t clock = 0,
+                                 std::optional<std::uint16_t> timer = {});
 void apply_battle_background_motion(RasterScene& scene, const BattleBackgroundMotion& motion);
 struct BattleSceneAppearance {
     std::uint8_t background = 0;

@@ -1,20 +1,10 @@
 {
   "schema": 1,
-  "scope": "Expected main/public optional Switch music and bundled Builder conversion (2026-12-05). Hashes and link metadata only; original extraction/restoration remains authoritative.",
+  "scope": "Expected signed game from the main and public Builders (2026-12-12). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "bundles": {
-    "FFVI Content Inspector.app": {
-      "Contents/Info.plist": "bede9bee205a6ef6f0e72eebc7ea96dc0b93596f8e9be7e0a61b601fce2dfd94",
-      "Contents/MacOS/ff6-inspector": "279484b08156903fb5732aab7b89ac12cda7b4b11708db89564e30ea9a805fe3",
-      "Contents/Resources/LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
-      "Contents/Resources/SDL-LICENSE.txt": "1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd",
-      "Contents/Resources/THIRD_PARTY.md": "c2a8fe6a8536991a868d75db1489a77bf96c3f28eef80db54a1e2b1003e9e0f6",
-      "Contents/Resources/content-manifest.json": "e8e600f376c126aa05149fba83a1ea96c7aabbf1fe4c3a97f26f48276465ba07",
-      "Contents/Resources/content.ff6pack": "23c3688c654ed0306b03505b61e28051bddf126ec021b96430ea5ea0f0f5fbc2",
-      "Contents/_CodeSignature/CodeResources": "71f5217bd8986f746b42ea507195982a2fb4cec48730048a91e70ab4db992269"
-    },
     "Final Fantasy VI.app": {
       "Contents/Info.plist": "6082e80a29dc6645d57ef0cbe2082db7ccff23af1308cd5fd161725a154ebc51",
-      "Contents/MacOS/ff6-game": "76e8c0327f2371d8c50b325053c94a67096814f791b02c1e334d4e8b52367896",
+      "Contents/MacOS/ff6-game": "154f90386eabb2b4c51e687a3429a56ccfd56f9a10756741d5b9803ba6e113fa",
       "Contents/Resources/GameIcon.icns": "4b29a99f34cc56b05eacd1511d905a72db87d12446673f52b43f294bb160bb9a",
       "Contents/Resources/LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
       "Contents/Resources/SDL-LICENSE.txt": "1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd",

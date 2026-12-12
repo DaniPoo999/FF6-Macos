@@ -218,7 +218,7 @@ std::string manifest_json(const ContentPack& pack) {
             << (i + 1 == pack.resources.size() ? "\n" : ",\n");
     }
     out << "  ]";
-    if (has_japanese_title_mod(pack) || has_japanese_restoration_mod(pack)) {
+    if (has_japanese_title_mod(pack) || has_japanese_restoration_mod(pack) || !pixel_opera(pack).empty()) {
         out << ",\n  \"optional_mods\": [";
         bool first = true;
         for (const auto& entry : {std::pair{has_japanese_title_mod(pack), "jp_snes_title_v1"},
@@ -228,6 +228,10 @@ std::string manifest_json(const ContentPack& pack) {
             out << "{\"id\": \"" << entry.second << "\", \"source_rom_sha256\": \""
                 << japanese_snes_rom_hash << "\"}";
             first = false;
+        }
+        if (!pixel_opera(pack).empty()) {
+            if (!first) out << ", ";
+            out << R"({"id": "pr_opera_en_v1"})";
         }
         out << "]";
     }

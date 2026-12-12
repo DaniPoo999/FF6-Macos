@@ -1,11 +1,13 @@
 #include "ff6/music_player.hpp"
 #include "ff6/audio_performance.hpp"
 #include "ff6/driver_timeline.hpp"
+#include "ff6/optional_mods.hpp"
 #include <algorithm>
 #include <cmath>
 #include <deque>
 #include <limits>
 #include <numbers>
+#include <numeric>
 #include <stdexcept>
 #include <type_traits>
 
@@ -27,6 +29,70 @@ struct PlaybackControl {
     std::uint8_t duration = 0, value = 0;
 };
 
+// Normalized Blackman-windowed sinc. Recordings at the mixer rate bypass
+// filtering entirely. Other source rates and the native bus share this math.
+template <unsigned taps, unsigned phases> class SincFilter {
+    std::array<std::array<float, taps>, phases> kernel_{};
+
+  public:
+    explicit SincFilter(double cutoff) {
+        for (unsigned phase = 0; phase < phases; ++phase) {
+            double sum = 0;
+            for (unsigned i = 0; i < taps; ++i) {
+                const double x = double(i) - double(taps / 2 - 1) - double(phase) / phases;
+                const double z = std::numbers::pi * cutoff * x;
+                const double sinc = std::abs(z) < 1e-12 ? cutoff : cutoff * std::sin(z) / z;
+                const double window = 0.42 + 0.5 * std::cos(std::numbers::pi * x / (taps / 2)) +
+                                      0.08 * std::cos(2 * std::numbers::pi * x / (taps / 2));
+                kernel_[phase][i] = static_cast<float>(sinc * window);
+                sum += kernel_[phase][i];
+            }
+            for (auto& coefficient : kernel_[phase])
+                coefficient = static_cast<float>(coefficient / sum);
+        }
+    }
+    template <class Sample> StereoFrame apply(unsigned phase, Sample sample) const {
+        std::array<double, 2> mixed{};
+        for (unsigned i = 0; i < taps; ++i) {
+            const auto frame = sample(i);
+            for (unsigned channel = 0; channel < 2; ++channel)
+                mixed[channel] += double(frame[channel]) * kernel_[phase][i];
+        }
+        StereoFrame out{};
+        for (unsigned channel = 0; channel < 2; ++channel)
+            out[channel] = static_cast<std::int16_t>(
+                std::clamp(std::lround(mixed[channel]), -32768L, 32767L));
+        return out;
+    }
+};
+
+// One continuous 178:245 clock for both native effects and native fallback.
+// A causal filter delays this bus by 48 native frames (1.5 ms) so the driver
+// never needs a future command. Duplicate the ring to keep each tap run linear.
+class NativeUpsampler {
+    static constexpr unsigned divisor = std::gcd(music_sample_rate, recorded_music_rate);
+    static constexpr unsigned step = music_sample_rate / divisor;
+    static constexpr unsigned phases = recorded_music_rate / divisor;
+    static_assert(step < phases);
+    static constexpr unsigned taps = 96;
+    SincFilter<taps, phases> filter_{0.96};
+    std::array<StereoFrame, taps * 2> history_{};
+    unsigned head_ = 0, phase_ = phases;
+
+  public:
+    bool needs_input() const { return phase_ >= phases; }
+    void push(StereoFrame sample) {
+        history_[head_] = history_[head_ + taps] = sample;
+        head_ = (head_ + 1) % taps;
+        phase_ -= phases;
+    }
+    StereoFrame render() {
+        const auto result = filter_.apply(phase_, [&](unsigned i) { return history_[head_ + i]; });
+        phase_ += step;
+        return result;
+    }
+};
+
 // Optional recordings are another native source, never a replacement for the
 // original sequencing/cue owner. A small seekable cache bounds resident PCM.
 class RecordedSong {
@@ -40,7 +106,10 @@ class RecordedSong {
     };
     std::array<Cache, 2> caches_{};
     unsigned next_cache_ = 0;
-    std::array<std::array<float, taps>, phases> kernel_{};
+    using Filter = SincFilter<taps, phases>;
+    const unsigned rate_;
+    std::unique_ptr<Filter> filter_;
+    unsigned filter_speed_ = 0;
     std::uint64_t position_ = 0;
     std::uint32_t fraction_ = 0;
     bool looped_ = false;
@@ -73,54 +142,41 @@ class RecordedSong {
     }
 
   public:
-    explicit RecordedSong(std::unique_ptr<StreamedMusicStream> stream)
-        : stream_(std::move(stream)), info_(stream_->info()) {
+    RecordedSong(std::unique_ptr<StreamedMusicStream> stream, unsigned rate)
+        : stream_(std::move(stream)), info_(stream_->info()), rate_(rate) {
         if (info_.sample_rate < 8000 || info_.sample_rate > 192000 ||
             info_.frame_count == 0 || info_.frame_count > (std::uint64_t{1} << 48) ||
             (info_.loop && ((*info_.loop)[0] >= (*info_.loop)[1] ||
                             (*info_.loop)[1] > info_.frame_count)))
             throw std::invalid_argument("Invalid replacement music stream metadata");
-        // Windowed-sinc low-pass before changing sample rate. Phase/coefficients
-        // are generic math, not a game-specific waveform or captured filter.
-        const double cutoff = 0.94 * std::min(1.0, double(music_sample_rate) / info_.sample_rate);
-        for (unsigned phase = 0; phase < phases; ++phase) {
-            double sum = 0;
-            for (unsigned i = 0; i < taps; ++i) {
-                const double x = double(i) - double(taps / 2 - 1) - double(phase) / phases;
-                const double z = std::numbers::pi * cutoff * x;
-                const double sinc = std::abs(z) < 1e-12 ? cutoff : cutoff * std::sin(z) / z;
-                const double window = 0.42 + 0.5 * std::cos(std::numbers::pi * x / (taps / 2)) +
-                                      0.08 * std::cos(2 * std::numbers::pi * x / (taps / 2));
-                kernel_[phase][i] = static_cast<float>(sinc * window);
-                sum += kernel_[phase][i];
-            }
-            for (auto& coefficient : kernel_[phase])
-                coefficient = static_cast<float>(coefficient / sum);
-        }
     }
-    StereoFrame render() {
+    bool finished() const { return position_ >= info_.frame_count; }
+    std::uint64_t elapsed_ms() const { return position_ * 1000 / info_.sample_rate; }
+    StereoFrame render(unsigned speed) {
         if (position_ >= info_.frame_count)
             return {};
+        // Retain sub-frame position across changes to the paired pitch and
+        // tempo envelopes. A speed of 256 advances at the source rate.
+        const auto step = info_.sample_rate * speed;
+        const auto denominator = rate_ * 256U;
         StereoFrame out{};
-        if (info_.sample_rate == music_sample_rate) {
+        if (step == denominator && !fraction_) {
             out = sample(static_cast<std::int64_t>(position_));
         } else {
-            const auto phase = static_cast<unsigned>(std::uint64_t{fraction_} * phases /
-                                                     music_sample_rate);
-            std::array<double, 2> mixed{};
-            for (unsigned i = 0; i < taps; ++i) {
-                const auto frame = sample(static_cast<std::int64_t>(position_) + i -
-                                          static_cast<std::int64_t>(taps / 2 - 1));
-                for (unsigned channel = 0; channel < 2; ++channel)
-                    mixed[channel] += double(frame[channel]) * kernel_[phase][i];
+            if (filter_speed_ != speed) {
+                filter_ = std::make_unique<Filter>(0.94 * std::min(1.0, double(denominator) / step));
+                filter_speed_ = speed;
             }
-            for (unsigned channel = 0; channel < 2; ++channel)
-                out[channel] = static_cast<std::int16_t>(
-                    std::clamp(std::lround(mixed[channel]), -32768L, 32767L));
+            const auto phase = static_cast<unsigned>(std::uint64_t{fraction_} * phases /
+                                                     denominator);
+            out = filter_->apply(phase, [&](unsigned i) {
+                return sample(static_cast<std::int64_t>(position_) + i -
+                              static_cast<std::int64_t>(taps / 2 - 1));
+            });
         }
-        const auto advanced = fraction_ + info_.sample_rate;
-        position_ += advanced / music_sample_rate;
-        fraction_ = advanced % music_sample_rate;
+        const auto advanced = fraction_ + step;
+        position_ += advanced / denominator;
+        fraction_ = advanced % denominator;
         if (info_.loop && position_ >= (*info_.loop)[1]) {
             position_ = (*info_.loop)[0] +
                         (position_ - (*info_.loop)[1]) % ((*info_.loop)[1] - (*info_.loop)[0]);
@@ -134,14 +190,78 @@ class ReplacementMusic {
     struct Song {
         std::uint8_t identity;
         std::unique_ptr<RecordedSong> recording;
+        std::uint8_t section = 0;
+        bool armed = false;
+        std::unique_ptr<RecordedSong> next, previous;
+        unsigned blend = 0;
+        std::uint8_t cue = 0, pending_cue = 0;
+        // The second coda marker can arrive while the first is still pending.
+        std::array<std::uint64_t, 12> publish_ms{};
+
+        void advance_ending(std::uint8_t native_cue) {
+            // Measured differences between the same phrases in our native
+            // render and the arranged recordings, in ms. The original F9
+            // markers still come from the user's song, including all twelve
+            // character cuts. The slower coda needs a separate calibration.
+            constexpr std::array<unsigned, 12> portraits{
+                7600, 6900, 6500, 8600, 10700, 10700, 9900, 7900, 8700, 8800, 8900, 9200};
+            constexpr std::array<unsigned, 2> card{21000, 21700};
+            const auto offsets = identity == 83 ? std::span<const unsigned>(portraits)
+                                                : std::span<const unsigned>(card);
+            const auto now = recording->elapsed_ms();
+            while (pending_cue < native_cue && pending_cue < offsets.size()) {
+                publish_ms[pending_cue] = now + offsets[pending_cue];
+                ++pending_cue;
+            }
+            if (cue < pending_cue && (now >= publish_ms[cue] || recording->finished()))
+                ++cue;
+        }
     };
     std::shared_ptr<const StreamedMusicSource> source_;
+    const unsigned rate_;
     std::optional<Song> current_, suspended_;
     bool selected_ = false, paused_ = false;
+    using Cues = std::array<std::uint32_t, 5>;
+    std::optional<std::array<Cues, 2>> opera_;
 
   public:
-    explicit ReplacementMusic(std::shared_ptr<const StreamedMusicSource> source)
-        : source_(std::move(source)) {}
+    ReplacementMusic(std::shared_ptr<const StreamedMusicSource> source, unsigned rate)
+        : source_(std::move(source)), rate_(rate) {}
+    void set_opera(ByteView data) {
+        if (data.empty()) return;
+        auto& sequences = opera_.emplace();
+        std::size_t at = 0;
+        for (auto& sequence : sequences) {
+            for (auto& ms : sequence) {
+                ms = read32(data, at);
+                at += 4;
+            }
+        }
+    }
+    std::optional<std::uint8_t> cue() const {
+        if (!selected_ || !current_) return {};
+        if (current_->identity == 83 || current_->identity == 84) return current_->cue;
+        if (!opera_ || (current_->identity != 39 && current_->identity != 69))
+            return {};
+        const auto& cues = (*opera_)[current_->identity == 39 ? 0 : 1];
+        const auto elapsed = current_->recording->elapsed_ms();
+        return static_cast<std::uint8_t>(std::upper_bound(cues.begin(), cues.end(), elapsed) -
+                                         cues.begin());
+    }
+    std::optional<bool> finished() const {
+        if (!selected_ || !current_) return {};
+        // In particular, waiting on the native inn jingle would resume the
+        // suspended song before the recording's audible tail has finished.
+        if (current_->identity == 56 || current_->identity == 62 ||
+            current_->identity == 83 || current_->identity == 84)
+            return current_->recording->finished();
+        if (!opera_) return {};
+        switch (current_->identity) {
+        case 39: case 65: case 66: case 68: case 69:
+            return current_->recording->finished();
+        default: return {};
+        }
+    }
     void load(SongLoad command, std::optional<std::uint8_t> saved_identity, bool resumed) {
         // The native driver decides which snapshot survives, including loads
         // that bypass suspension. Do not duplicate its game-specific rules.
@@ -153,8 +273,9 @@ class ReplacementMusic {
                 current_ = std::move(suspended_);
             } else {
                 auto stream = source_->open(command.identity, command.alternate);
-                current_ = Song{command.identity,
-                                stream ? std::make_unique<RecordedSong>(std::move(stream)) : nullptr};
+                current_.emplace();
+                current_->identity = command.identity;
+                if (stream) current_->recording = std::make_unique<RecordedSong>(std::move(stream), rate_);
             }
         }
         if (!saved_identity)
@@ -162,17 +283,85 @@ class ReplacementMusic {
         selected_ = current_ && bool(current_->recording);
         paused_ = false;
     }
+    void arm_section() {
+        if (!selected_ || !current_ || current_->armed) return;
+        if (current_->identity == 32 && !current_->section) {
+            current_->armed = true;
+            return;
+        }
+        if (current_->identity != 59 ||
+            current_->section >= tower_continuations.size()) return;
+        auto stream = source_->open(tower_continuations[current_->section], false);
+        if (stream) current_->next = std::make_unique<RecordedSong>(std::move(stream), rate_);
+        current_->armed = true;
+    }
     void pause(bool paused) { paused_ = paused; }
-    void stop() { current_.reset(); }
+    void stop() {
+        current_.reset();
+        suspended_.reset();
+    }
     void use_native_song() {
         current_.reset();
         selected_ = false;
     }
-    bool selected() const { return selected_; }
-    StereoFrame render(const PlaybackControls& control) {
+    // Some original songs contain environmental sounds in the score itself.
+    // Tag just those notes at publication so their tails, volume and echo
+    // follow the effects bus. The train voices later switch to instruments.
+    std::uint8_t ambience(const DriverState& state) const {
+        if (!selected_ || !current_) return 0;
+        if (current_->identity == 79) return 0x03; // Wind on voices 1 and 2.
+        if (current_->identity != 32) return 0;
+        std::uint8_t mask = 0;
+        for (unsigned i = 4; i < 8; ++i)
+            if (state.music.controls[i].sample_slot == (i < 6 ? 0x28 : 0x04))
+                mask |= static_cast<std::uint8_t>(1U << i);
+        return mask;
+    }
+    bool selected(const PlaybackControls& control, bool linked_rate) const {
+        if (!selected_ || !current_) return selected_;
+        // Independent channel mutes or unequal pitch and tempo require
+        // stems. Keep the stream advancing during these diagnostic controls.
+        return (!control.muted || control.muted == 255) &&
+               (linked_rate || (control.tempo.value >> 8U) == (control.pitch.value >> 8U));
+    }
+    StereoFrame render(const PlaybackControls& control, std::uint8_t native_cue) {
         if (!current_ || !current_->recording || paused_)
             return {};
-        auto out = current_->recording->render();
+        auto& song = *current_;
+        // $89 requests a branch. Wait for the sequencer to consume it, so
+        // long fights loop and a scroll never cuts a movement mid-phrase.
+        const unsigned overlap = rate_ / 50;
+        if (song.identity == 32 && !song.section) {
+            // The recording begins with the tune. Until the score consumes
+            // F7, only the accelerating rail sounds should be audible.
+            if (!song.armed || control.conditional) return {};
+            song.armed = false;
+            ++song.section;
+        } else if (song.armed && !control.conditional) {
+            if (!song.next) {
+                use_native_song();
+                return {};
+            }
+            song.armed = false;
+            ++song.section;
+            song.previous = std::move(song.recording);
+            song.recording = std::move(song.next);
+            song.blend = overlap;
+        }
+        // Same signed adjustment as prepare_pitch. Apply the paired changes
+        // once to the music cursor, never to the native effect clock.
+        const unsigned modifier = control.tempo.value >> 8U;
+        const unsigned speed = modifier < 128 ? 256 + 2 * modifier : modifier;
+        auto out = song.recording->render(speed);
+        if (song.blend) {
+            const auto tail = song.previous->render(speed);
+            for (unsigned c = 0; c < out.size(); ++c)
+                out[c] = static_cast<std::int16_t>(
+                    (std::int64_t{tail[c]} * song.blend +
+                     std::int64_t{out[c]} * (overlap - song.blend)) / overlap);
+            if (--song.blend == 0) song.previous.reset();
+        }
+        if (song.identity == 83 || song.identity == 84) song.advance_ending(native_cue);
         if (control.muted == 255)
             return {};
         if (control.mono) {
@@ -243,6 +432,8 @@ struct MusicPlayer::Impl {
     Synthesis synthesis;
     std::unique_ptr<ReplacementMusic> replacement;
     std::unique_ptr<Synthesis> effects_synthesis;
+    std::unique_ptr<NativeUpsampler> upsampler;
+    unsigned output_rate() const { return upsampler ? recorded_music_rate : music_sample_rate; }
     SoundTime output_at = 128;
     SoundTime command_ready_at = 0;
     std::bitset<85> song_policy;
@@ -253,17 +444,21 @@ struct MusicPlayer::Impl {
     struct ScheduledCommand {
         SoundTime at;
         MusicPlayerCommand command;
+        bool linked_rate = false;
     };
     std::deque<ScheduledCommand> commands;
+    bool linked_rate = false;
 
     Impl(MusicScripts script_data, SampleBank sample_data, EchoFilterPresets filters,
          NotePitchTable pitches, std::uint8_t song, std::bitset<85> policy,
-         std::shared_ptr<const StreamedMusicSource> replacement_source)
+         std::shared_ptr<const StreamedMusicSource> replacement_source, MusicOutput output)
         : scripts(std::move(script_data)), samples(std::move(sample_data)),
           driver(scripts, samples, filters, pitches), performance(samples),
           synthesis(std::vector<StereoFrame>(FF6_ROM_VALUE_AUDIO_INITIAL_ECHO_DELAY_0 * 512), {}), song_policy(policy), game_song(song) {
         if (replacement_source) {
-            replacement = std::make_unique<ReplacementMusic>(std::move(replacement_source));
+            if (output == MusicOutput::playback)
+                upsampler = std::make_unique<NativeUpsampler>();
+            replacement = std::make_unique<ReplacementMusic>(std::move(replacement_source), output_rate());
             effects_synthesis = std::make_unique<Synthesis>(std::vector<StereoFrame>(FF6_ROM_VALUE_AUDIO_INITIAL_ECHO_DELAY_0 * 512),
                                                            std::array<StereoFrame, 8>{});
         }
@@ -271,14 +466,9 @@ struct MusicPlayer::Impl {
     }
     void load(SongLoad command, SoundTime begun) {
         const auto request = driver.load(command);
-        if (replacement) {
+        if (replacement)
             replacement->load(command, driver.state().playback.ownership.suspended_song,
                               request.resume.has_value());
-            const auto& controls = driver.state().playback.controls;
-            if ((controls.tempo.value >> 8U) != 0 || (controls.pitch.value >> 8U) != 0 ||
-                (controls.muted != 0 && controls.muted != 255))
-                replacement->use_native_song();
-        }
         const auto start = timeline.begin_load(begun, request);
         performance.append(start.release);
         // Preview assets are already resident. This is an explicit native ready
@@ -295,7 +485,9 @@ struct MusicPlayer::Impl {
     void begin_service(const DriverIdlePoll& poll) {
         if (!poll.opportunity.due())
             return;
-        const auto effects = driver.state().playback.ownership.effects();
+        auto effects = driver.state().playback.ownership.effects();
+        if (replacement)
+            effects |= replacement->ambience(driver.state());
         const auto begin = driver.begin_service();
         const auto published = timeline.begin_service(poll.sampled_at, begin).publication;
         performance.append(published);
@@ -354,6 +546,8 @@ struct MusicPlayer::Impl {
                 throw std::logic_error("Unhandled native music command");
             const auto requested =
                 driver.command(control->command, control->duration, control->value);
+            if (replacement && control->command == PlaybackCommand::conditional)
+                replacement->arm_section();
             // These commands change retained state/dirty masks. Voices and
             // releases publish at their normal service boundaries; inventing an
             // immediate gain/reset here would change fades and effect ownership.
@@ -368,20 +562,17 @@ struct MusicPlayer::Impl {
                 if (replacement)
                     replacement->stop();
             }
-            // Until a recording-specific time-stretch/cue contract exists,
-            // preserve authored nonzero tempo/pitch and partial voice-mute
-            // behavior by using the still-running native song. Never ignore it.
-            if (replacement &&
-                (((control->command == PlaybackCommand::tempo ||
-                   control->command == PlaybackCommand::pitch) && control->value != 0) ||
-                 (control->command == PlaybackCommand::mute && control->value != 0 &&
-                  control->value != 255)))
-                replacement->use_native_song();
+            if (control->command == PlaybackCommand::tempo ||
+                control->command == PlaybackCommand::pitch)
+                linked_rate = commands.front().linked_rate;
         }
         commands.pop_front();
         return result;
     }
-    StereoFrame render() {
+    struct NativeFrame {
+        StereoFrame full{}, effects{};
+    };
+    NativeFrame render_native() {
         if (output_at > std::numeric_limits<SoundTime>::max() - 64)
             throw std::overflow_error("Music timeline exhausted");
         // Resolve source selection through the next priming boundary. The native
@@ -410,7 +601,8 @@ struct MusicPlayer::Impl {
         }
         const auto input =
             performance.controls(output_at, (synthesis.next_sample_index() & 1U) == 0);
-        auto result = synthesis.render(input).echo.output;
+        NativeFrame native;
+        native.full = synthesis.render(input).echo.output;
         if (replacement) {
             auto effects_input = input;
             const auto effects = performance.effect_voice_mask();
@@ -420,28 +612,47 @@ struct MusicPlayer::Impl {
             // Keep a separate echo history: switching to a recording must not
             // reveal delayed SNES music through the effects bus. Waveforms,
             // modulation, routing and effect gains remain the native controls.
-            const auto effects_output = effects_synthesis->render(effects_input).echo.output;
-            const auto music = replacement->render(driver.state().playback.controls);
-            if (replacement->selected())
-                for (unsigned i = 0; i < result.size(); ++i)
-                    result[i] = static_cast<std::int16_t>(
-                        std::clamp(int(effects_output[i]) + music[i], -32768, 32767));
+            native.effects = effects_synthesis->render(effects_input).echo.output;
         }
         output_at += 64;
+        return native;
+    }
+    StereoFrame render() {
+        if (!replacement)
+            return render_native().full;
+        const bool advance = !upsampler || upsampler->needs_input();
+        const auto native = advance ? render_native() : NativeFrame{};
+        const auto music = replacement->render(driver.state().playback.controls,
+                                                driver.state().global.output_code);
+        // Select after rendering the recording: a missing continuation can
+        // return ownership to the native song at the current branch.
+        const bool selected = replacement->selected(driver.state().playback.controls, linked_rate);
+        auto result = selected ? native.effects : native.full;
+        if (upsampler) {
+            if (advance) upsampler->push(result);
+            result = upsampler->render();
+        }
+        if (selected)
+            for (unsigned i = 0; i < result.size(); ++i)
+                result[i] = static_cast<std::int16_t>(
+                    std::clamp(int(result[i]) + music[i], -32768, 32767));
         return result;
     }
 };
 MusicPlayer::MusicPlayer(const ContentPack& pack, std::uint8_t song,
-                         std::shared_ptr<const StreamedMusicSource> replacement_music)
+                         std::shared_ptr<const StreamedMusicSource> replacement_music, MusicOutput output)
     : MusicPlayer(load_music_scripts(pack), load_sample_bank(pack), load_echo_filters(pack),
                   load_note_pitches(pack), song, load_game_song_policy(pack),
-                  std::move(replacement_music)) {}
+                  std::move(replacement_music), output) {
+    if (impl_->replacement) impl_->replacement->set_opera(pixel_opera(pack));
+}
 MusicPlayer::MusicPlayer(MusicScripts scripts, SampleBank samples, EchoFilterPresets filters,
                          NotePitchTable pitches, std::uint8_t song, std::bitset<85> song_policy,
-                         std::shared_ptr<const StreamedMusicSource> replacement_music)
+                         std::shared_ptr<const StreamedMusicSource> replacement_music, MusicOutput output)
     : impl_(std::make_unique<Impl>(std::move(scripts), std::move(samples), filters, pitches, song,
-                                   song_policy, std::move(replacement_music))) {}
+                                   song_policy, std::move(replacement_music), output)) {}
 MusicPlayer::~MusicPlayer() = default;
+unsigned MusicPlayer::output_rate() const { return impl_->output_rate(); }
 void MusicPlayer::render(std::span<StereoFrame> frames) {
     for (auto& frame : frames)
         frame = impl_->render();
@@ -460,8 +671,23 @@ void MusicPlayer::schedule(std::uint64_t frame, MusicPlayerCommand command) {
         (void)impl_->scripts.song(song->identity);
     if (const auto* effect = std::get_if<SystemSoundEffect>(&command))
         (void)impl_->scripts.system_effect(effect->identity);
-    (void)playback_control(command); // Reject invalid groups before changing the queue.
-    impl_->commands.push_back({at, command});
+    const auto control = playback_control(command); // Validate before changing the queue.
+    // The Opera failure sends $84 and $85 together. The driver still handles
+    // them on separate polls, sometimes a service apart. Avoid briefly
+    // switching buses between the two or applying the speed change twice.
+    bool pair = false;
+    if (impl_->replacement && control && (control->command == PlaybackCommand::tempo ||
+        control->command == PlaybackCommand::pitch) && !impl_->commands.empty() &&
+        impl_->commands.back().at == at && !impl_->commands.back().linked_rate) {
+        const auto previous = playback_control(impl_->commands.back().command);
+        const auto other = control->command == PlaybackCommand::tempo ?
+            PlaybackCommand::pitch : PlaybackCommand::tempo;
+        pair = previous && previous->command == other && previous->duration == control->duration &&
+               previous->value == control->value;
+    }
+    impl_->commands.push_back({at, command, pair});
+    if (pair)
+        impl_->commands[impl_->commands.size() - 2].linked_rate = true;
 }
 std::size_t MusicPlayer::pending_commands() const {
     return impl_->commands.size();
@@ -473,6 +699,10 @@ std::optional<std::uint8_t> MusicPlayer::playing_song() const {
     return impl_->driver.state().playback.ownership.song;
 }
 std::uint8_t MusicPlayer::music_position() const {
+    // Field F9 waits on a cue number. Derive it from consumed source frames
+    // so pausing, suspension and resuming cannot desynchronize the captions.
+    if (impl_->replacement)
+        if (auto cue = impl_->replacement->cue()) return *cue;
     return impl_->driver.state().global.output_code;
 }
 bool MusicPlayer::music_finished() const {
@@ -480,9 +710,11 @@ bool MusicPlayer::music_finished() const {
     // Event FA observes the driver's selected completion condition: after a
     // music fade to zero, Main reports the remaining fade duration, not live
     // sequencer voices. A silent looping song need not terminate to release it.
-    return commands_ready() && (playback.controls.fade_status
-                                    ? playback.controls.music_volume.remaining == 0
-                                    : playback.ownership.music == 0);
+    if (!commands_ready()) return false;
+    if (playback.controls.fade_status) return playback.controls.music_volume.remaining == 0;
+    if (impl_->replacement)
+        if (auto ended = impl_->replacement->finished()) return *ended;
+    return playback.ownership.music == 0;
 }
 std::optional<std::uint8_t> MusicPlayer::suspended_song() const {
     return impl_->driver.state().playback.ownership.suspended_song;

@@ -84,7 +84,7 @@ class BattleMenuSession {
                                             Buttons first, Buttons second = 0,
                                             std::optional<std::uint8_t> display_clock = {});
     void advance_suspended(Buttons first, Buttons second, std::uint8_t display_clock);
-    std::vector<TileLayer> layers() const;
+    std::vector<TileLayer> layers(std::optional<std::uint16_t> timer = {}) const;
     BattleCursorSprites cursor_sprites() const;
     std::optional<RasterSprite> roulette_sprite(std::uint8_t target,
         const BattleSceneAnchors& anchors, const BattleMonsterPositions& positions) const {
@@ -252,7 +252,8 @@ class BattleMenuPreview {
     BattleMenuPreview(const ContentPack& pack, const BattleEntrance& entrance,
                       GameMenuState options, InputState input);
     std::vector<MusicPlayerCommand> advance(BattleState& battle, const BattleParty& party,
-                                            Buttons buttons, Buttons second = 0, bool audio_ready = true);
+                                            Buttons buttons, Buttons second = 0, bool audio_ready = true,
+                                            std::optional<std::uint16_t> timer = {});
     BattlePauseDecision pause_decision(bool audio_ready = true) const;
     bool paused() const { return paused_; }
     void connect_combat(const BattleFormationEntry& formation,
@@ -337,7 +338,7 @@ class BattleMenuPreview {
     };
     std::optional<RowMotion> row_motion_;
     void advance_background();
-    void compose_picture();
+    void compose_picture(std::optional<std::uint16_t> timer);
     BattleEntranceAssets assets_;
     BattleEntranceSeed seed_;
     BattleGaugePublication gauges_;

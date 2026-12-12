@@ -39,7 +39,8 @@ RasterScene compose_battle_scene(const BattleBackground& background,
                                  const BattleReadoutAssets& readout_assets,
                                  const BattleReadoutView& readout,
                                  std::span<const RasterSprite> pieces,
-                                 BattleBackgroundView viewport, std::uint16_t clock) {
+                                 BattleBackgroundView viewport, std::uint16_t clock,
+                                 std::optional<std::uint16_t> timer) {
     if (viewport.width != 256 || viewport.height != (FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_0 + FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_1))
         throw std::invalid_argument("Closed battle scene requires the battlefield viewport");
     RasterScene scene;
@@ -65,6 +66,7 @@ RasterScene compose_battle_scene(const BattleBackground& background,
     }
     scene.layers.push_back(std::move(layer));
     auto menu = make_battle_readout_layers(readout_assets, readout);
+    if (timer) draw_battle_event_timer(menu.text, *timer);
     scene.layers.push_back(std::move(menu.windows));
     scene.layers.push_back(std::move(menu.text));
     scene.objects.emplace();

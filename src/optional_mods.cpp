@@ -12,11 +12,15 @@ bool has_japanese_title_mod(const ContentPack& pack) {
     return std::ranges::find(pack.resources, japanese_title_resource, &Resource::id) !=
            pack.resources.end();
 }
+ByteView pixel_opera(const ContentPack& pack) {
+    const auto it = std::ranges::find(pack.resources, pixel_opera_resource, &Resource::id);
+    return it == pack.resources.end() ? ByteView{} : ByteView{it->bytes};
+}
 void verify_optional_mods(const ContentPack& pack) {
     const auto base_count = inventory().size();
     if (pack.resources.size() == base_count)
         return;
-    if (pack.resources.size() > base_count + 2)
+    if (pack.resources.size() > base_count + 3)
         throw std::runtime_error("Unsupported optional mod inventory");
     bool title = false, restoration = false;
     for (std::size_t i = base_count; i < pack.resources.size(); ++i) {
@@ -28,6 +32,10 @@ void verify_optional_mods(const ContentPack& pack) {
         } else if (resource.id == japanese_restoration_resource && !restoration) {
             verify_japanese_restoration(resource.bytes);
             restoration = true;
+        } else if (resource.id == pixel_opera_resource && i + 1 == pack.resources.size()) {
+            if (hex(sha256(resource.bytes)) !=
+                "1c169c371d93d8e71e3b722bf9358e5fac779fabca14c05fa625798f24b63414")
+                throw std::runtime_error("Invalid English Opera resource");
         } else {
             throw std::runtime_error("Unsupported, duplicate or unordered optional mod resource");
         }

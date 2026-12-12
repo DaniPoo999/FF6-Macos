@@ -20,6 +20,7 @@
 #include "rom-materials/field_dialogue_bottom_band.macros.inc"
 #include "rom-materials/field_dialogue_ending_bands.macros.inc"
 #include "rom-materials/field_viewport_bounds.macros.inc"
+#include "ff6/optional_mods.hpp"
 #include <algorithm>
 
 namespace ff6 {
@@ -77,6 +78,16 @@ FieldDialogueAssets load_field_dialogue(const ContentPack& pack) {
             std::uint32_t{read16(pointers, i * 2)} + (i >= read16(bank, 0) ? 65536U : 0U);
         require(offset < a.script.size(), "Dialogue pointer outside text resource");
         a.messages.push_back(offset);
+    }
+    const auto opera = pixel_opera(pack);
+    a.recorded_opera = !opera.empty();
+    for (std::size_t at = pixel_opera_cue_bytes; at < opera.size();) {
+        const auto id = read16(opera, at), length = read16(opera, at + 2);
+        const auto line = slice(opera, at + 4, length);
+        require(!line.empty() && line.back() == 0, "Invalid Opera caption");
+        a.messages.at(id) = static_cast<std::uint32_t>(a.script.size());
+        append(a.script, line);
+        at += 4 + length;
     }
     copy_bytes(pack.get("font_tables_widths"), a.widths);
     copy_bytes(pack.get("data_c0dfa0_dte_character_pairs"), a.pairs);
@@ -492,8 +503,16 @@ void FieldDialogue::update_window() {
     }
 }
 void FieldDialogue::advance(const FieldDialogueAssets& a, const FieldDialogueValues& values,
-                            Buttons buttons) {
+                            Buttons buttons, std::optional<std::uint8_t> music_cue) {
     auto next = *this;
+    // The five bottom captions are asynchronous. The SNES choreography can
+    // still be moving an actor when the recording changes singers. Publish
+    // on the heard cue, once, without accelerating movement or event timers.
+    if (next.next_duet_cue_ && next.next_duet_cue_ <= 5 && music_cue &&
+        *music_cue >= next.next_duet_cue_ && *music_cue <= 5) {
+        next.show(a, {static_cast<std::uint16_t>(1230 + *music_cue), true, true});
+        next.next_duet_cue_ = static_cast<std::uint8_t>(*music_cue + 1);
+    }
     if (next.title_remaining_ == 1)
         next.close_map_title();
     else if (next.title_remaining_ != 0)
@@ -534,7 +553,15 @@ bool FieldDialogue::consume(const FieldDialogueAssets& a, FieldEventRunner& even
         return false;
     if (const auto* message = std::get_if<EventDialogue>(&request->operation)) {
         auto next = *this;
-        next.show(a, *message, flags.test(0x2c0));
+        if (a.recorded_opera && message->message >= 1231 && message->message <= 1235 &&
+            message->bottom && message->text_only) {
+            // The first request arms the sequence. Later requests still
+            // complete normally but cannot replay an already published cue.
+            if (message->message == 1231) next.next_duet_cue_ = 1;
+        } else {
+            next.next_duet_cue_ = 0;
+            next.show(a, *message, flags.test(0x2c0));
+        }
         events.complete_request(request->identity, flags);
         *this = std::move(next);
         return true;

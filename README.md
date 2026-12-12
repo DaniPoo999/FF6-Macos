@@ -4,36 +4,35 @@ A native C++20 port of the SNES game for **Apple Silicon and macOS 13 or later**
 using SDL3 for input, audio and display. It runs native game logic rather than a
 SNES emulator. This is an unofficial fan project, not affiliated with Square Enix.
 
-**Version 0.5.5 is a prerelease.** Stability is not established. Bugs, incomplete
+**Version 0.5.6 is a prerelease.** Stability is not established. Bugs, incomplete
 behavior and audiovisual differences remain; keep backups of your saves.
 
-Builder 0.5.5 adds optional Japanese title and artwork restoration and a
-Switch Pixel Remaster soundtrack preview, including the inn and tent jingle.
+Builder 0.5.6 creates a single playable app. It improves Pixel Remaster music
+playback, adds the matching English Opera lyrics and timing to that option,
+and fixes the battle countdown display.
 
 ## Build your game
 
-1. Download **FFVI-Builder-0.5.5-macOS-arm64.zip** from the
-   [0.5.5 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.5.5).
+1. Download **FFVI-Builder-0.5.6-macOS-arm64.zip** from the
+   [0.5.6 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.5.6).
 2. Unzip it and open **FFVI Builder.app**.
 3. Select your legally obtained **Final Fantasy III (USA) (Rev 1)** SNES ROM.
-4. Choose an empty output folder and click **Build Apps**.
+4. Choose an empty output folder and click **Build game**.
 5. Open **Final Fantasy VI.app** to play.
 
 The Builder works offline, with no Xcode, compiler, Python or Homebrew required.
-It extracts the content, assembles and locally signs two self-contained apps:
+It builds **Final Fantasy VI.app** and writes **FFVI Dependency Notices.txt**
+alongside it. Older Content Inspector apps are left untouched.
 
-- **Final Fantasy VI.app** — the game.
-- **FFVI Content Inspector.app** — debugging and content inspection tools.
-
-It also writes **FFVI Dependency Notices.txt** alongside them. Existing output is
-never overwritten. Saves and preferences live separately in Application Support.
+The Builder leaves existing files untouched. Saves and preferences live
+separately in Application Support.
 
 The prerelease is ad-hoc signed, **not Developer ID signed or notarized**. macOS
 may block a downloaded app. After verifying the download's checksum, use the
 per-app **Open Anyway** option in System Settings → Privacy & Security if needed.
 Do not disable Gatekeeper globally.
 
-**No ROM is included. Never upload or distribute either generated app, extracted
+**No ROM is included. Never upload or distribute any generated app, extracted
 content or ROM-derived icons through this repository or its releases.** Only the
 source and the ROM-free Builder are published. The Builder's icon is procedural;
 the game's Terra icon is generated locally from your ROM.
@@ -77,16 +76,21 @@ USA Rev 1 base ROM.
 Under **Nintendo Switch**, enable **Pixel Remaster music · Preview** and choose
 your legally obtained base-game **NSP** and **prod.keys** file. The Builder includes
 the audio converter; no FFmpeg installation or executable selection is needed.
-It converts 58 tracks, including title, opening narration, marching credits, and
-the inn and tent jingle, while keeping the original SNES sound effects. Opera, final-battle sections,
-ending music and unsupported music controls still use the SNES soundtrack.
-The current mixer outputs at its original 32,040 Hz rate. This is a preview,
-not the completed soundtrack mod.
+It converts 74 recordings, including the opening, rest jingle, English Opera,
+Dancing Mad and the ending credits. The Opera score, lyric choices and timed
+captions follow the remaster. During the final battle, the music changes at
+musical breaks. A quick victory can skip part of a movement.
+The inn waits for the full rest jingle. The Phantom Train melody follows the
+story cue, and the final confrontation uses the arranged soundtrack. Other
+dialogue and sound effects, including train sounds, wind and crowd noise,
+stay in their original SNES form. The game mixes the recordings
+at 44.1 kHz. Vanilla builds still output 32,040 Hz.
+The soundtrack option remains a preview.
 
 The supported Switch profile is FFVI `0100AA001415E000`, base release, with
 key-area-encrypted Program NCA resources. Updates, ticket/title-key packages
-and other container profiles are rejected. Keys and music remain local; neither
-is included in this repository or the Builder. PlayStation and GBA options are
+and other container profiles are rejected. Keys, recordings, lyrics and extracted
+timing data stay local and are excluded from the repository and Builder. PlayStation and GBA options are
 not implemented yet. All optional features default off.
 
 The Builder CLI accepts the same options: `--build US_ROM OUTPUT --japanese-title-rom JP_ROM` and/or
@@ -103,8 +107,7 @@ disabling shaders retains the selected preset and tuning. HDR falls back to SDR
 when unavailable. New installations default to enabled HDR, a curved screen at
 25% strength and 4:3 television aspect. **Restore Defaults** applies this complete
 profile; existing saved preferences are retained until changed. The optional 8:7
-aspect preserves original pixel proportions. The Content Inspector retains its
-diagnostic renderer.
+aspect preserves original pixel proportions.
 
 Use an SDL-compatible controller, including a Nintendo Switch Pro Controller,
 or the keyboard:
@@ -143,7 +146,7 @@ The first build downloads hash-pinned **SDL 3.4.16** and **FFmpeg 9.0.2** source
 A minimal standalone LGPL FFmpeg helper is built automatically with HCA decoding
 and ALAC encoding; it has no external runtime dependencies beyond macOS.
 The ROM is needed to generate
-private compilation inputs; packaging strips these from the executable templates
+private compilation inputs. Packaging strips these from the game template
 and includes validated restoration recipes. The downloaded Builder restores them
 from each user's ROM. No disassembly repository or private development cache is
 required to compile. Generated files remain in ignored `build/` or `.local/`.
@@ -175,11 +178,11 @@ not included in this repository.
 This checks the source boundary, packages only the Builder, unpacks the archive,
 runs it with networking denied and an empty command PATH, checks signatures and
 compares every generated app file against the expected hashes. A bounded content
-scan also checks the Builder. Temporary generated apps are deleted afterward.
+scan also checks the Builder. The temporary game is deleted afterward.
 The archive and `SHA256SUMS` appear in `build/releases/`; verification logs stay
 private in `.local/release-verification/`.
 
-For brief launch checks of both generated apps, run:
+To include a brief game launch check, run the following command.
 
 ```sh
 python3 tools/release_builder.py --builder "build/FFVI Builder.app" \

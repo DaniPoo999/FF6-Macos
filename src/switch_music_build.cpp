@@ -7,11 +7,12 @@
 #include <stdexcept>
 
 namespace ff6 {
+Bytes extract_switch_opera(SwitchMusicPackage& package);
 namespace {
 // Independently matched cross-version identities, not either game's table.
-// Script-synchronized Opera/finale/ending sections and ambience remain
-// native until their distinct cue timelines have a verified adaptation.
-struct Identity { std::uint8_t native_song; unsigned catalog_id; };
+// The Opera false starts (44) play crowd noise, a sound effect in the
+// Switch scene. Keep these native. The vocal tracks select the English banks.
+struct Identity { std::uint8_t recording; unsigned catalog_id; };
 constexpr Identity identities[]{
     // Switch catalog 73 is a silent placeholder. The audible title opening is
     // in combined catalog 105; native title restart/stop still bound playback.
@@ -19,10 +20,17 @@ constexpr Identity identities[]{
     {12,14}, {13,5}, {14,30}, {15,50}, {16,42}, {17,60}, {18,23},
     {19,29}, {20,25}, {21,43}, {22,9}, {23,3}, {24,16}, {25,18},
     {26,24}, {27,44}, {28,13}, {29,22}, {31,26}, {32,17}, {33,51},
-    {35,10}, {36,6}, {40,20}, {41,31}, {42,21}, {43,47}, {45,59},
+    {34,41}, {35,10}, {36,6}, {38,37}, {39,92}, {40,20}, {41,31}, {42,21}, {43,47}, {45,59},
     {46,11}, {47,7}, {48,62}, {49,48}, {50,15}, {51,54}, {52,57},
-    {53,46}, {54,53}, {55,61}, {56,74}, {61,32}, {62,55}, {71,45}, {75,52},
-    {76,58}, {77,63}, {78,64}, {79,56}
+    {53,46}, {54,53}, {55,61}, {56,74}, {61,32}, {62,55},
+    {65,33}, {66,85}, {67,35}, {68,38}, {69,99}, {70,40}, {71,45}, {75,52},
+    // The world and Narshe scripts play 83. Its quiet lead-in leaves
+    // room for the wind, unlike the immediate album opening (56).
+    {76,58}, {77,63}, {78,64}, {79,83},
+    // Separate looping tower sections, finite descent, looping battle and
+    // the two cinematic recordings. The album versions cannot follow play.
+    {59,65}, {tower_continuations[0],66}, {tower_continuations[1],67},
+    {82,68}, {80,70}, {83,71}, {84,72}
 };
 struct CatalogEntry { std::string bundle, asset; };
 bool component(std::string_view value) {
@@ -91,19 +99,21 @@ void SwitchMusicBuildOptions::validate() const {
     if (enabled() && (nsp.empty() || keys.empty()))
         throw std::runtime_error("Pixel Remaster music requires your base NSP and prod.keys");
 }
-void build_switch_music(const SwitchMusicBuildOptions& options,
+Bytes build_switch_music(const SwitchMusicBuildOptions& options,
                         const std::filesystem::path& destination,
                         const std::filesystem::path& converter,
                         const std::function<bool()>& cancelled,
                         const std::function<void(const std::string&)>& progress) {
     options.validate();
-    if (!options.enabled()) return;
+    if (!options.enabled()) return {};
     const auto checkpoint = [&] {
         if (cancelled && cancelled()) throw std::runtime_error("Build cancelled");
     };
     checkpoint();
     progress("Verifying Switch music package…");
     SwitchMusicPackage package(options.nsp, options.keys, checkpoint);
+    progress("Reading English Opera lyrics and performance timing…");
+    auto opera = extract_switch_opera(package);
     const auto entries = catalog(package.read_music_catalog_bundle());
     // Infer this bank's non-secret obfuscation bytes from its own frame markers;
     // CRC validation rejects a wrong inference. Never embed the game's table.
@@ -116,11 +126,12 @@ void build_switch_music(const SwitchMusicBuildOptions& options,
         progress("Converting arranged music " + std::to_string(index.size() + 1) + "/" +
                  std::to_string(std::size(identities)) + "…");
         const auto bank = music_bank(package, entries.at(identity.catalog_id));
-        const auto output = destination / pixel_music_filename(identity.native_song, false);
+        const auto output = destination / pixel_music_filename(identity.recording, false);
         const auto file = convert_pixel_music_track(bank, converter, output, cancelled, wrapper);
-        index.push_back({identity.native_song, false, file});
+        index.push_back({identity.recording, false, file});
     }
     checkpoint();
     write_pixel_music_index(destination, index);
+    return opera;
 }
 } // namespace ff6

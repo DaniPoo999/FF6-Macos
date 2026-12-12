@@ -4,6 +4,10 @@
 #include <optional>
 
 namespace ff6 {
+// Recording keys outside the native song namespace. Only the decoder sees
+// these. The sequencer keeps playing one conditional score across the tiers.
+inline constexpr std::array<std::uint8_t, 2> tower_continuations{0x80, 0x81};
+
 struct StreamedMusicInfo {
     std::uint32_t sample_rate = 0;
     std::uint64_t frame_count = 0;

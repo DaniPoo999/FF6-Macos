@@ -37,8 +37,8 @@ std::vector<PixelMusicEntry> decode_pixel_music_index(ByteView bytes);
 void write_pixel_music_index(const std::filesystem::path& directory,
                             std::span<const PixelMusicEntry> entries);
 
-// macOS: FFmpeg is an external, user-selected build tool. Only the resulting
-// lossless CAF audio is packaged. Neither FFmpeg nor an HCA decoder is bundled.
+// macOS: Builder runs its bundled FFmpeg helper as a separate process.
+// Generated apps need only the resulting lossless CAF audio.
 // Cancellation, conversion failure and an existing destination leave no output.
 PixelMusicFile convert_pixel_music_track(
     ByteView mab, const std::filesystem::path& ffmpeg,

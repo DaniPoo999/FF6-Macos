@@ -6,7 +6,6 @@
 namespace ff6 {
 struct EventTimerGraphics {
     std::array<Tile, 11> glyphs{}; // Decimal digits and colon.
-    std::array<Rgb555, 16> battle_colors{};
 };
 struct BattleEventTimerDisplay {
     std::uint16_t frames = 0;
@@ -22,9 +21,10 @@ struct BattleEventTimerDisplay {
     }
 };
 EventTimerGraphics load_event_timer_graphics(const ContentPack&);
-std::array<unsigned, 5> event_timer_digits(std::uint16_t frames);
+constexpr std::array<unsigned, 5> event_timer_digits(std::uint16_t frames) {
+    const unsigned seconds = frames / 60U, minutes = seconds / 60U;
+    return {minutes / 10U, minutes % 10U, 10, seconds / 10U % 6U, seconds % 10U};
+}
 void draw_field_event_timer(RasterScene&, const EventTimerGraphics&, std::uint16_t frames,
                             const std::array<Rgb555, 16>& colors);
-void draw_battle_event_timer(RasterScene&, const EventTimerGraphics&, std::uint16_t frames,
-                             Rgb555 font_color);
 } // namespace ff6

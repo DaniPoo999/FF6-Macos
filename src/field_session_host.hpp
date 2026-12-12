@@ -5,6 +5,7 @@
 #include <SDL3/SDL.h>
 #include <iostream>
 #include <memory>
+#include <vector>
 
 // SDL transport for the native session. Kept separate from the older isolated
 // layer/actor study; that study is a useful diagnostic, not the gameplay owner.
@@ -22,10 +23,12 @@ class FieldSessionHost {
                      std::shared_ptr<const ff6::StreamedMusicSource> soundtrack = {})
         : session(map ? ff6::make_development_field_session(pack, *map)
                       : ff6::make_initial_field_session(pack)),
-          music(pack, 0, std::move(soundtrack)), initial_start(!map) {
+          music(pack, 0, std::move(soundtrack), ff6::MusicOutput::playback), initial_start(!map),
+          block_(music.output_rate() / ff6::field_session_rate) {
+        static_assert(ff6::recorded_music_rate % ff6::field_session_rate == 0);
         if (!SDL_WasInit(SDL_INIT_AUDIO))
             check(SDL_InitSubSystem(SDL_INIT_AUDIO));
-        const SDL_AudioSpec spec{SDL_AUDIO_S16, 2, static_cast<int>(ff6::music_sample_rate)};
+        const SDL_AudioSpec spec{SDL_AUDIO_S16, 2, static_cast<int>(music.output_rate())};
         audio_.reset(
             SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr));
         check(audio_ != nullptr);
@@ -33,7 +36,8 @@ class FieldSessionHost {
         const auto* device = SDL_GetAudioDeviceName(SDL_GetAudioStreamDevice(audio_.get()));
         silent_test = driver && std::string_view(driver) == "dummy";
         std::cout << "Field output: " << (driver ? driver : "unknown driver") << " / "
-                  << (device ? device : "default device") << std::endl;
+                  << (device ? device : "default device") << " / mixer " << music.output_rate()
+                  << " Hz" << std::endl;
     }
     bool halted() const {
         return session.stopped() || !transport_error_.empty();
@@ -84,26 +88,23 @@ class FieldSessionHost {
                 music.schedule(music.rendered_frames(), command);
                 ++commands;
             }
-            std::array<ff6::StereoFrame, ff6::field_session_samples> block{};
-            music.render(block);
+            music.render(block_);
             // Device buffering never determines simulation time or command order.
             // Refuse an unhealthy device backlog instead of growing without bound.
             const auto queued = SDL_GetAudioStreamQueued(audio_.get());
             check(queued >= 0);
-            constexpr int limit =
-                static_cast<int>(ff6::field_session_samples * sizeof(ff6::StereoFrame) * 16);
-            if (queued > limit - static_cast<int>(sizeof(block)))
+            const auto bytes = static_cast<int>(block_.size() * sizeof(ff6::StereoFrame));
+            if (queued > 15 * bytes)
                 throw std::runtime_error(
                     "Field audio device backlog exceeded its bound: ticks=" +
                     std::to_string(session.ticks()) + ", queued=" + std::to_string(queued) +
                     ", paused=" +
                     std::to_string(SDL_AudioDevicePaused(SDL_GetAudioStreamDevice(audio_.get()))) +
                     ", host_playing=" + std::to_string(playing_));
-            check(SDL_PutAudioStreamData(audio_.get(), block.data(),
-                                         static_cast<int>(sizeof(block))));
-            audio_frames += block.size();
+            check(SDL_PutAudioStreamData(audio_.get(), block_.data(), bytes));
+            audio_frames += block_.size();
             max_queued_bytes =
-                std::max(max_queued_bytes, static_cast<std::uint64_t>(queued) + sizeof(block));
+                std::max(max_queued_bytes, static_cast<std::uint64_t>(queued + bytes));
             return true;
         } catch (const std::exception& error) {
             transport_error_ = error.what();
@@ -116,7 +117,7 @@ class FieldSessionHost {
         // Two ticks of prebuffer on first launch. Focus/page/host pause freezes
         // the device and simulation together without altering native pause state.
         const bool play =
-            active && !paused && !halted() && audio_frames >= 2 * ff6::field_session_samples;
+            active && !paused && !halted() && audio_frames >= 2 * block_.size();
         if (play == playing_)
             return;
         check(play ? SDL_ResumeAudioStreamDevice(audio_.get())
@@ -129,6 +130,7 @@ class FieldSessionHost {
     }
 
   private:
+    std::vector<ff6::StereoFrame> block_;
     std::unique_ptr<SDL_AudioStream, decltype(&SDL_DestroyAudioStream)> audio_{
         nullptr, SDL_DestroyAudioStream};
     bool playing_ = false;

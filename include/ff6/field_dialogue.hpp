@@ -20,6 +20,7 @@ struct FieldDialogueAssets {
     std::array<std::uint8_t, 128> window_scroll{};
     std::array<std::uint8_t, 72> text_scroll{};
     std::array<std::uint8_t, 12> cursor{};
+    bool recorded_opera = false;
 };
 FieldDialogueAssets load_field_dialogue(const ContentPack& pack);
 // Map-entry presentation used by the ending: two fade edges and a reserved
@@ -69,7 +70,7 @@ class FieldDialogue {
     void show(const FieldDialogueAssets& assets, EventDialogue message, bool ending_bars = false);
     // Exactly one ordinary field visit. Failure preserves the prior boundary.
     void advance(const FieldDialogueAssets& assets, const FieldDialogueValues& values,
-                 Buttons buttons);
+                 Buttons buttons, std::optional<std::uint8_t> music_cue = {});
     // Cursor, glyph block, then clearing, in original visible-publication order.
     void publish();
     // Ending text-only windows preserve the fade strips and hide the field.
@@ -84,7 +85,7 @@ class FieldDialogue {
         std::uint8_t line = 0, block = 0;
     };
     FieldDialogueStatus state_;
-    std::uint8_t title_remaining_ = 0;
+    std::uint8_t title_remaining_ = 0, next_duet_cue_ = 0;
     Bytes buffer_;
     std::size_t buffer_at_ = 0;
     bool choice_latched_ = false, text_pending_ = false, cursor_pending_ = false;

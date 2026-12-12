@@ -1,5 +1,6 @@
 #pragma once
 #include "ff6/bytes.hpp"
+#include <array>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -11,8 +12,13 @@ struct SwitchMusicBundle {
     std::string path;
     std::uint64_t size = 0;
 };
-// Builder-only bounded reader. Keys stay in memory; no NCA executable bytes,
-// decrypted package copy, global key profiles or subprocesses are involved.
+struct SwitchOperaTiming {
+    std::array<std::uint32_t, 5> aria_ms{}, duet_ms{};
+    std::array<std::uint8_t, 3> choice_quarters{};
+    std::uint32_t second_prompt_ms = 0;
+};
+// Builder-only bounded reader. Keys and the verified controller section stay
+// in memory. Only semantic time intervals leave the controller reader.
 // Supports the reviewed FFVI base NSP's NCA3/AES-CTR/IVFC/RomFS profile.
 class SwitchMusicPackage {
     struct Impl;
@@ -30,6 +36,8 @@ class SwitchMusicPackage {
     // is checked through the IVFC hash chain to the decrypted section header.
     Bytes read_music_bundle(std::string_view path);
     Bytes read_music_catalog_bundle();
+    Bytes read_message_bundle();
+    SwitchOperaTiming opera_timing();
 };
 
 struct UnityTextAsset {

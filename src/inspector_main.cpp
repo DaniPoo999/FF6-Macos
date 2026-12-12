@@ -23,6 +23,7 @@
 #include <iostream>
 #include <memory>
 #include <span>
+#include <vector>
 
 namespace {
 enum class Page {
@@ -528,6 +529,7 @@ int main(int argc, char** argv) {
 #endif
         const auto menu = ff6::load_main_menu(pack);
         std::unique_ptr<ff6::MusicPlayer> music;
+        std::vector<ff6::StereoFrame> preview_block;
         bool silent_audio_test = false;
         bool pause_requested = false;
         bool mono_requested = false;
@@ -548,7 +550,8 @@ int main(int argc, char** argv) {
             }
             if (!SDL_WasInit(SDL_INIT_AUDIO))
                 require(SDL_InitSubSystem(SDL_INIT_AUDIO));
-            auto next = std::make_unique<ff6::MusicPlayer>(pack, song, soundtrack);
+            auto next = std::make_unique<ff6::MusicPlayer>(pack, song, soundtrack,
+                                                           ff6::MusicOutput::playback);
             pause_requested = false;
             mono_requested = false;
             if (audio_controls_smoke) {
@@ -574,23 +577,24 @@ int main(int argc, char** argv) {
                 next->schedule(29000, ff6::StopPlayback{});
                 next->schedule(30000, ff6::SongLoad{song});
             }
-            const SDL_AudioSpec spec{SDL_AUDIO_S16, 2, static_cast<int>(ff6::music_sample_rate)};
+            const SDL_AudioSpec spec{SDL_AUDIO_S16, 2, static_cast<int>(next->output_rate())};
             audio.reset(SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr,
                                                   nullptr));
             if (!audio)
                 throw std::runtime_error(SDL_GetError());
             // Queue an initial block before unpausing. Simulation runs here on
             // the producer thread; SDL's device callback performs no game work.
-            std::array<ff6::StereoFrame, 1024> block;
-            next->render(block);
-            require(
-                SDL_PutAudioStreamData(audio.get(), block.data(), static_cast<int>(sizeof(block))));
+            preview_block.resize(1024 * next->output_rate() / ff6::music_sample_rate);
+            next->render(preview_block);
+            require(SDL_PutAudioStreamData(audio.get(), preview_block.data(),
+                static_cast<int>(preview_block.size() * sizeof(ff6::StereoFrame))));
             require(SDL_ResumeAudioStreamDevice(audio.get()));
             const auto* driver = SDL_GetCurrentAudioDriver();
             const auto* device = SDL_GetAudioDeviceName(SDL_GetAudioStreamDevice(audio.get()));
             silent_audio_test = driver && std::string_view(driver) == "dummy";
             std::cout << "Music preview output: " << (driver ? driver : "unknown driver") << " / "
-                      << (device ? device : "default device") << std::endl;
+                      << (device ? device : "default device") << " / mixer " << next->output_rate()
+                      << " Hz" << std::endl;
             music = std::move(next);
         };
         if (start_music)
@@ -1098,17 +1102,16 @@ int main(int argc, char** argv) {
                 }
             }
             if (music && !scene_selected) {
-                constexpr int target_bytes = 4096 * 4;
+                const int bytes = static_cast<int>(preview_block.size() * sizeof(ff6::StereoFrame));
+                const int target_bytes = 4 * bytes;
                 auto queued = SDL_GetAudioStreamQueued(audio.get());
                 if (queued < 0)
                     throw std::runtime_error(SDL_GetError());
                 // At most four blocks per main-loop turn; queue growth is bounded.
                 for (unsigned n = 0; n < 4 && queued < target_bytes; ++n) {
-                    std::array<ff6::StereoFrame, 1024> block;
-                    music->render(block);
-                    require(SDL_PutAudioStreamData(audio.get(), block.data(),
-                                                   static_cast<int>(sizeof(block))));
-                    queued += static_cast<int>(sizeof(block));
+                    music->render(preview_block);
+                    require(SDL_PutAudioStreamData(audio.get(), preview_block.data(), bytes));
+                    queued += bytes;
                 }
             }
             const auto title =

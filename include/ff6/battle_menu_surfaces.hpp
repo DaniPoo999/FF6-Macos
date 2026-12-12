@@ -74,5 +74,6 @@ BattleMenuTransition make_battle_command_transition();
 // Project prepared native surfaces through retained per-line bindings. Missing
 // surfaces fail explicitly; the function never invents placeholder menus.
 std::vector<TileLayer> make_battle_menu_layers(const BattleMenuSurfaces& surfaces,
-                                               const BattleMenuTransition& transition);
+                                               const BattleMenuTransition& transition,
+                                               std::optional<std::uint16_t> timer = {});
 } // namespace ff6

@@ -1120,8 +1120,8 @@ std::vector<MusicPlayerCommand> BattleMenuSession::advance(BattleState& battle,
     }
     return audio;
 }
-std::vector<TileLayer> BattleMenuSession::layers() const {
-    auto out = make_battle_menu_layers(published_, visible_transition_);
+std::vector<TileLayer> BattleMenuSession::layers(std::optional<std::uint16_t> timer) const {
+    auto out = make_battle_menu_layers(published_, visible_transition_, timer);
     auto reels = make_battle_slot_layers(assets_.slot, assets_.surfaces.slot_tiles,
         *published_.windows[index(BattleWindowCanvas::slot)], slot_, visible_transition_,
         std::min(slot_fade_ * static_cast<unsigned>(FF6_ROM_VALUE_BATTLE_SLOT_FADE_STEP_0), 31U));
@@ -2840,7 +2840,8 @@ void BattleMenuPreview::advance_background() {
 }
 std::vector<MusicPlayerCommand> BattleMenuPreview::advance(BattleState& battle,
                                                            const BattleParty& party,
-                                                           Buttons buttons, Buttons second, bool audio_ready) {
+                                                           Buttons buttons, Buttons second, bool audio_ready,
+                                                           std::optional<std::uint16_t> timer) {
     const bool dimmed = paused_; // Brightness is published before CheckPause.
     const auto pause = pause_decision(audio_ready);
     if (pause.music_pause) paused_ = *pause.music_pause;
@@ -2857,7 +2858,7 @@ std::vector<MusicPlayerCommand> BattleMenuPreview::advance(BattleState& battle,
         }
         menus_.advance_suspended(buttons, second, display_clock_++);
         advance_background();
-        compose_picture();
+        compose_picture(timer);
         if (dimmed) for (auto& intensity : visible_.intensity) intensity >>= 1U;
         if (pause.music_pause) return {PauseMusic{*pause.music_pause}};
         return {};
@@ -2880,7 +2881,7 @@ std::vector<MusicPlayerCommand> BattleMenuPreview::advance(BattleState& battle,
         visible_ =
             compose_battle_scene(assets_.background, assets_.readouts, seed_.readout,
                                  make_battle_actor_sprites(assets_.actors, actor.publication),
-                                 {0, 1, 256, (FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_0 + FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_1)}, actor.clock);
+                                 {0, 1, 256, (FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_0 + FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_1)}, actor.clock, timer);
         victory_->compose(visible_, assets_.readouts, seed_.readout);
         return audio;
     }
@@ -3119,13 +3120,13 @@ std::vector<MusicPlayerCommand> BattleMenuPreview::advance(BattleState& battle,
         stage_battle_draw_order(actor.order, actor.anchors);
     advance_background();
     if (dance_transition_) picture_dance_age_ = dance_transition_->age;
-    compose_picture();
+    compose_picture(timer);
     if (dance_transition_) ++dance_transition_->age;
     if (message_) message_->advance(buttons);
     if (attack_name_) attack_name_->advance(buttons);
     return audio;
 }
-void BattleMenuPreview::compose_picture() {
+void BattleMenuPreview::compose_picture(std::optional<std::uint16_t> timer) {
     const auto& actor = seed_.actors;
     const auto clock = picture_clock_;
     auto groups = make_battle_actor_sprite_groups(assets_.actors, actor.publication,
@@ -3153,7 +3154,7 @@ void BattleMenuPreview::compose_picture() {
         }
     }
     visible_.layers.resize(1);
-    for (auto& layer : menus_.layers())
+    for (auto& layer : menus_.layers(timer))
         visible_.layers.push_back(std::move(layer));
     if (event_)
         event_->compose_effects(visible_, groups);

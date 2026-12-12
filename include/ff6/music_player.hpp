@@ -10,6 +10,10 @@
 
 namespace ff6 {
 inline constexpr unsigned music_sample_rate = 32040;
+inline constexpr unsigned recorded_music_rate = 44100;
+// Diagnostics can request canonical frames. Playback uses the recordings'
+// rate when present, and the original native rate in a vanilla game.
+enum class MusicOutput { canonical, playback };
 // Game-side song selection has duplicate suppression and data-driven suspension
 // before it reaches the native driver, including alternate song openings.
 struct GameSong {
@@ -62,13 +66,18 @@ class MusicPlayer {
 
   public:
     MusicPlayer(const ContentPack& pack, std::uint8_t song,
-                std::shared_ptr<const StreamedMusicSource> replacement_music = {});
+                std::shared_ptr<const StreamedMusicSource> replacement_music = {},
+                MusicOutput output = MusicOutput::canonical);
     MusicPlayer(MusicScripts scripts, SampleBank samples, EchoFilterPresets filters,
                 NotePitchTable pitches, std::uint8_t song, std::bitset<85> song_policy = {},
-                std::shared_ptr<const StreamedMusicSource> replacement_music = {});
+                std::shared_ptr<const StreamedMusicSource> replacement_music = {},
+                MusicOutput output = MusicOutput::canonical);
     ~MusicPlayer();
     MusicPlayer(const MusicPlayer&) = delete;
     MusicPlayer& operator=(const MusicPlayer&) = delete;
+    // render() fills output-rate frames. rendered_frames() and schedule()
+    // always use the native 32,040 Hz clock, even across a song change.
+    unsigned output_rate() const;
     void render(std::span<StereoFrame> frames);
     // Single-producer API, on the same thread as render. Schedule before the
     // relevant audio is generated; absolute canonical frame times are independent
@@ -82,11 +91,11 @@ class MusicPlayer {
     // canonical time. Does not wait for songs/fades to end or for device playback.
     bool commands_ready() const;
     // Event song-wait completion: fade-to-zero duration when selected by a
-    // volume command, otherwise active music voices. Independent of device
+    // volume command, otherwise active voices or a timed recording. Independent of device
     // buffering; a completed fade can leave the silent sequencer running.
     bool music_finished() const;
     // Authored music F9/FA cue counter, used by field scenes to synchronize
-    // performance and dialogue. This is sequence state, not a device port.
+    // performance and dialogue. Timed Opera streams supply their own cue clock.
     std::uint8_t music_position() const;
     std::optional<std::uint8_t> playing_song() const;
     std::optional<std::uint8_t> suspended_song() const;

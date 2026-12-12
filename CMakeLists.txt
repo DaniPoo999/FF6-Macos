@@ -4,8 +4,8 @@ if(APPLE)
 endif()
 project(ff6_native VERSION 0.1.0 LANGUAGES CXX)
 # Builder releases are independent of the frozen extractor/game format version.
-set(FF6_BUILDER_VERSION "0.5.5")
-set(FF6_BUILDER_BUILD "10")
+set(FF6_BUILDER_VERSION "0.5.6")
+set(FF6_BUILDER_BUILD "11")
 if(APPLE)
   enable_language(OBJC OBJCXX)
   set(CMAKE_OBJCXX_STANDARD 20)
@@ -93,7 +93,7 @@ if(APPLE)
   add_library(ff6_pixel_music src/pixel_music.cpp src/pixel_music_macos.mm)
   target_link_libraries(ff6_pixel_music PUBLIC ff6_audio "-framework AudioToolbox" "-framework Foundation")
   target_compile_options(ff6_pixel_music PRIVATE -fobjc-arc)
-  add_library(ff6_switch_music_build src/switch_music_build.cpp)
+  add_library(ff6_switch_music_build src/switch_music_build.cpp src/switch_opera.cpp)
   target_link_libraries(ff6_switch_music_build PUBLIC ff6_switch_package ff6_pixel_music)
 endif()
 add_library(ff6_input src/input.cpp)
@@ -261,11 +261,18 @@ if(FF6_BUILD_INSPECTOR OR FF6_BUILD_BUILDER)
       DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
     FetchContent_MakeAvailable(SDL3)
   endif()
-  add_executable(ff6-inspector src/inspector_main.cpp)
-  target_link_libraries(ff6-inspector PRIVATE ff6_menu ff6_field_session ff6_battle_background SDL3::SDL3)
+  if(FF6_BUILD_INSPECTOR)
+    # Developer diagnostics are independent of Builder packaging.
+    add_executable(ff6-inspector src/inspector_main.cpp)
+    target_link_libraries(ff6-inspector PRIVATE ff6_menu ff6_field_session ff6_battle_background SDL3::SDL3)
+    if(APPLE)
+      target_link_libraries(ff6-inspector PRIVATE ff6_pixel_music)
+    endif()
+  endif()
   add_executable(ff6-game src/game_main.cpp)
-  target_link_libraries(ff6-game PRIVATE ff6_pixel_music)
-  target_link_libraries(ff6-inspector PRIVATE ff6_pixel_music)
+  if(APPLE)
+    target_link_libraries(ff6-game PRIVATE ff6_pixel_music)
+  endif()
   add_library(ff6_presentation src/presentation.cpp src/game_presenter.cpp)
   target_include_directories(ff6_presentation PUBLIC src)
   target_link_libraries(ff6_presentation PUBLIC ff6_video SDL3::SDL3)
@@ -325,7 +332,7 @@ if(FF6_BUILD_BUILDER)
     MACOSX_BUNDLE_GUI_IDENTIFIER "org.ff6native.builder"
     MACOSX_BUNDLE_BUNDLE_NAME "FFVI Builder"
     MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/config/BuilderInfo.plist.in")
-  add_dependencies(ff6-builder ff6-inspector ff6-game)
+  add_dependencies(ff6-builder ff6-game)
   set(ffmpeg_directory "${CMAKE_CURRENT_BINARY_DIR}/ffmpeg")
   set(FF6_FFMPEG_SOURCE_ARCHIVE "" CACHE FILEPATH "Optional local copy of the pinned FFmpeg source archive")
   set(ffmpeg_source_args)
@@ -345,10 +352,10 @@ if(FF6_BUILD_BUILDER)
     DEPENDS tools/build_ffmpeg.py config/ffmpeg.json
       "${CMAKE_CURRENT_BINARY_DIR}/generated/ffmpeg-build-input.txt" VERBATIM)
   add_custom_target(ff6-builder-converter DEPENDS "${ffmpeg_directory}/ffmpeg")
-  # Re-seal both templates and the outer bundle after either host changes.
+  # Re-seal the game template and Builder after either host changes.
   add_custom_target(ff6-builder-package ALL
     COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_builder.py"
-      "$<TARGET_BUNDLE_DIR:ff6-builder>" "$<TARGET_FILE:ff6-inspector>" "$<TARGET_FILE:ff6-game>" "${sdl3_SOURCE_DIR}/LICENSE.txt" "${crt_library}" "${builder_icon}" "${material_directory}" "${ffmpeg_directory}"
-    DEPENDS ff6-builder ff6-inspector ff6-game ff6-crt-shaders ff6-builder-icon ff6-builder-converter
+      "$<TARGET_BUNDLE_DIR:ff6-builder>" "$<TARGET_FILE:ff6-game>" "${sdl3_SOURCE_DIR}/LICENSE.txt" "${crt_library}" "${builder_icon}" "${material_directory}" "${ffmpeg_directory}"
+    DEPENDS ff6-builder ff6-game ff6-crt-shaders ff6-builder-icon ff6-builder-converter
     VERBATIM)
 endif()

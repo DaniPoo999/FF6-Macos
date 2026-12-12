@@ -1,4 +1,5 @@
 #pragma once
+#include "ff6/bytes.hpp"
 #include <filesystem>
 #include <functional>
 #include <string>
@@ -12,7 +13,8 @@ struct SwitchMusicBuildOptions {
 // Builder-only extraction/conversion. The destination must not exist and must
 // belong to the caller's private staging directory. Never modifies the NSP,
 // key file, ROM or source tree. No decrypted package or key is persisted.
-void build_switch_music(const SwitchMusicBuildOptions& options,
+// Returns the corresponding data-only English Opera resource for the pack.
+Bytes build_switch_music(const SwitchMusicBuildOptions& options,
                         const std::filesystem::path& destination,
                         const std::filesystem::path& converter,
                         const std::function<bool()>& cancelled,

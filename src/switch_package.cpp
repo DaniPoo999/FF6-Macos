@@ -3,6 +3,8 @@
 #include <CommonCrypto/CommonCryptor.h>
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cmath>
 #include <fstream>
 #include <limits>
 #include <map>
@@ -14,6 +16,7 @@ namespace {
 constexpr std::uint64_t ffvi_switch_title = 0x0100aa001415e000ULL;
 constexpr std::size_t maximum_asset = 128U * 1024U * 1024U;
 constexpr std::string_view asset_directory = "/Data/StreamingAssets/aa/Switch/";
+constexpr std::string_view message_name = "message_switch_assets_all.bundle";
 constexpr std::string_view catalog_name = "master_assets_all.bundle";
 [[noreturn]] void fail(const char* message) { throw std::runtime_error(message); }
 void require(bool condition, const char* message) { if (!condition) fail(message); }
@@ -257,9 +260,12 @@ std::vector<UnityTextAsset> serialized_texts(ByteView bytes) {
 
 struct SwitchMusicPackage::Impl {
     std::ifstream input;
-    std::uint64_t package_size = 0, nca_start = 0, section_start = 0, section_size = 0;
+    std::uint64_t package_size = 0, nca_start = 0;
     Secret body_key;
-    std::array<std::uint8_t, 8> nonce{};
+    struct Section {
+        std::uint64_t start = 0, size = 0;
+        std::array<std::uint8_t, 8> nonce{};
+    } program, assets;
     struct Level { std::uint64_t offset = 0, size = 0; std::size_t block = 0; };
     std::array<Level, 6> levels{};
     Digest root_hash{};
@@ -269,15 +275,15 @@ struct SwitchMusicPackage::Impl {
     std::vector<SwitchMusicBundle> bundles;
     std::function<void()> check_cancelled;
 
-    Bytes decrypted(std::uint64_t at, std::size_t size) {
-        require(inside(at, size, section_size), "Encrypted Switch range exceeds section");
-        const auto absolute = section_start + at, aligned = absolute & ~std::uint64_t{15};
+    Bytes decrypted(const Section& section, std::uint64_t at, std::size_t size) {
+        require(inside(at, size, section.size), "Encrypted Switch range exceeds section");
+        const auto absolute = section.start + at, aligned = absolute & ~std::uint64_t{15};
         const auto skip = static_cast<std::size_t>(absolute - aligned);
         auto data = read_file(input, package_size, nca_start + aligned, size + skip);
         const auto blocks = (data.size() + 15U) / 16U;
         Bytes counters(blocks * 16U);
         for (std::size_t i = 0; i < blocks; ++i) {
-            std::copy(nonce.begin(), nonce.end(), counters.begin() + static_cast<std::ptrdiff_t>(i * 16U));
+            std::copy(section.nonce.begin(), section.nonce.end(), counters.begin() + static_cast<std::ptrdiff_t>(i * 16U));
             auto value = aligned / 16U + i;
             for (std::size_t j = 0; j < 8; ++j) {
                 counters[i * 16U + 15U - j] = static_cast<std::uint8_t>(value & 255U); value >>= 8U;
@@ -293,7 +299,7 @@ struct SwitchMusicPackage::Impl {
         const auto& desc = levels.at(level);
         require(number <= desc.size / desc.block && number * desc.block < desc.size, "Invalid IVFC block number");
         const auto offset = number * desc.block;
-        auto bytes = decrypted(desc.offset + offset, static_cast<std::size_t>(std::min<std::uint64_t>(desc.block, desc.size - offset)));
+        auto bytes = decrypted(assets, desc.offset + offset, static_cast<std::size_t>(std::min<std::uint64_t>(desc.block, desc.size - offset)));
         bytes.resize(desc.block, 0);
         Digest expected = root_hash;
         if (level != 0) {
@@ -358,7 +364,7 @@ struct SwitchMusicPackage::Impl {
                 const auto offset = u64(f, 8), size = u64(f, 16);
                 require(inside(offset, size, levels.back().size - data_offset), "RomFS file exceeds data region");
                 const bool music = filename.starts_with("ff6_bgm_") && filename.ends_with("_assets_all.bundle");
-                if (full.starts_with(asset_directory) && (music || filename == catalog_name)) {
+                if (full.starts_with(asset_directory) && (music || filename == catalog_name || filename == message_name)) {
                     require(size <= maximum_asset, "Switch music bundle exceeds limit");
                     require(selected.emplace(full, File{full, data_offset + offset, size}).second,
                             "Duplicate Switch music bundle");
@@ -432,22 +438,25 @@ struct SwitchMusicPackage::Impl {
                 const auto digest = sha256(fs);
                 require(std::equal(digest.begin(), digest.end(), h.begin() + static_cast<std::ptrdiff_t>(0x280 + s * 32)),
                         "NCA section-header hash differs");
+                Section section{start, end - start};
+                std::reverse_copy(fs.begin() + 0x140, fs.begin() + 0x148, section.nonce.begin());
+                if (s == 0 && fs[2] == 1 && fs[3] == 2 && fs[4] == 3)
+                    program = section;
                 if (fs[2] != 0 || fs[3] != 3) continue;
                 require(!found && fs[4] == 3, "Unsupported or duplicate NCA RomFS encryption profile");
                 require(std::equal(fs.begin() + 8, fs.begin() + 12, "IVFC") && read32(fs, 12) == 0x20000 &&
                             read32(fs, 16) == 32 && read32(fs, 20) == 7,
                         "Unsupported IVFC profile");
-                section_start = start; section_size = end - start;
+                assets = section;
                 for (std::size_t l = 0; l < 6; ++l) {
                     const auto p = 24 + l * 24;
                     const auto exponent = read32(fs, p + 16);
                     require(exponent >= 9 && exponent <= 16, "Unsupported IVFC block size");
                     levels[l] = {u64(fs, p), u64(fs, p + 8), std::size_t{1} << exponent};
-                    require(levels[l].size > 0 && inside(levels[l].offset, levels[l].size, section_size), "IVFC level exceeds section");
+                    require(levels[l].size > 0 && inside(levels[l].offset, levels[l].size, assets.size), "IVFC level exceeds section");
                 }
                 require(levels[0].size <= levels[0].block, "IVFC root spans multiple blocks");
                 std::copy_n(fs.begin() + 0xc8, 32, root_hash.begin());
-                std::reverse_copy(fs.begin() + 0x140, fs.begin() + 0x148, nonce.begin());
                 found = true;
             }
             require(found, "FFVI program NCA has no supported base RomFS");
@@ -468,6 +477,59 @@ Bytes SwitchMusicPackage::read_music_bundle(std::string_view path) {
 }
 Bytes SwitchMusicPackage::read_music_catalog_bundle() {
     return read_music_bundle(std::string(asset_directory) + std::string(catalog_name));
+}
+Bytes SwitchMusicPackage::read_message_bundle() {
+    return read_music_bundle(std::string(asset_directory) + std::string(message_name));
+}
+SwitchOperaTiming SwitchMusicPackage::opera_timing() {
+    // Base release, ExeFS/main NSO text. Authenticate the compressed range
+    // before decoding any operands. No executable data is installed or run.
+    constexpr std::size_t offset = 0x81c1, length = 0x179e654;
+    Bytes compressed;
+    compressed.reserve(length);
+    while (compressed.size() < length) {
+        if (impl_->check_cancelled) impl_->check_cancelled();
+        append(compressed, impl_->decrypted(impl_->program, offset + compressed.size(),
+               std::min<std::size_t>(length - compressed.size(), 1U << 20)));
+    }
+    require(hex(sha256(compressed)) ==
+                "b84dfe5e5d01987b4860a0852296647df0cd71d6bf18f7206c5582bffe41e32f",
+            "Unsupported Switch Opera controller revision");
+    const auto text = decompress(compressed, 0x2ccb238, 2);
+    const auto half = [&](unsigned pos) { return (read32(text, pos) >> 5U) & 0xffffU; };
+    const auto scalar = [&](unsigned pos) {
+        return std::bit_cast<float>(half(pos) | (half(pos + 4) << 16U));
+    };
+    const auto clock = [&](unsigned pos) {
+        return std::bit_cast<double>((std::uint64_t{half(pos)} << 16U) |
+               (std::uint64_t{half(pos + 4)} << 32U) | (std::uint64_t{half(pos + 8)} << 48U));
+    };
+    // These FMOV single-precision operands all lie in the same exponent range.
+    const auto immediate = [&](unsigned pos) {
+        const auto bits = (read32(text, pos) >> 13U) & 255U;
+        require(bits < 64, "Unexpected Opera timer operand");
+        return std::bit_cast<float>(0x40000000U | (bits << 19U));
+    };
+    const auto ms = [](double s) { return static_cast<std::uint32_t>(std::lround(s * 1000)); };
+    SwitchOperaTiming timing;
+    // PlayDanceStage uses one timeline, including a lead-in before PlayBgm.
+    const auto start = clock(0x2439088);
+    unsigned i = 0;
+    for (auto pos : {0x2439110U, 0x243919cU, 0x2439228U, 0x24392b4U, 0x2439340U})
+        timing.duet_ms[i++] = ms(clock(pos) - start);
+    // PlayOperaEvent resets local time at scene cuts. Map the three relevant
+    // clip origins to the uncut English recording, calibrated against the
+    // vocal entry and matching accompaniment. Preserve intra-clip intervals.
+    const double lead = scalar(0x243a93c);
+    const double first = 20.0 - lead, second = 55.55 - lead, balcony = 149.0 - lead;
+    timing.aria_ms = {ms(first + immediate(0x243c77c)), ms(second),
+                      ms(second + scalar(0x243c92c)), ms(balcony + scalar(0x243bc24)),
+                      ms(balcony + scalar(0x243bca0))};
+    timing.second_prompt_ms = ms(immediate(0x243c7f0) - immediate(0x243c77c));
+    i = 0;
+    for (auto pos : {0x243c684U, 0x243ca44U, 0x243c8c4U})
+        timing.choice_quarters[i++] = static_cast<std::uint8_t>(immediate(pos) * 4);
+    return timing;
 }
 std::vector<UnityTextAsset> extract_unity_text_assets(ByteView input) {
     require(input.size() <= maximum_asset, "Unity bundle exceeds size bound");

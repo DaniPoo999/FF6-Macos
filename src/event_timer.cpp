@@ -1,7 +1,5 @@
 #include "ff6/event_timer.hpp"
 #include "rom-materials/field_timer_priority.macros.inc"
-#include "rom-materials/battle_timer_priority.macros.inc"
-#include "rom-materials/battle_text_layout.macros.inc"
 #include "rom-materials/field_viewport_bounds.macros.inc"
 #include "rom-materials/field_timer_position.macros.inc"
 
@@ -12,14 +10,7 @@ EventTimerGraphics load_event_timer_graphics(const ContentPack& pack) {
     for (unsigned i = 0; i < 10; ++i)
         result.glyphs[i] = font.at(0xb4 + i);
     result.glyphs[10] = font.at(0xc1);
-    const auto colors = pack.get("menu_graphics_battle_font_pal_pal");
-    for (unsigned i = 0; i < 4; ++i)
-        result.battle_colors[i] = read16(colors, i * 2U);
     return result;
-}
-std::array<unsigned, 5> event_timer_digits(std::uint16_t frames) {
-    const unsigned seconds = frames / 60U, minutes = seconds / 60U;
-    return {minutes / 10U, minutes % 10U, 10, seconds / 10U % 6U, seconds % 10U};
 }
 void draw_field_event_timer(RasterScene& scene, const EventTimerGraphics& graphics,
                             std::uint16_t frames, const std::array<Rgb555, 16>& colors) {
@@ -51,28 +42,5 @@ void draw_field_event_timer(RasterScene& scene, const EventTimerGraphics& graphi
         }
     }
     scene.objects->sprites.insert(scene.objects->sprites.begin(), std::move(sprite));
-}
-void draw_battle_event_timer(RasterScene& scene, const EventTimerGraphics& graphics,
-                             std::uint16_t frames, Rgb555 font_color) {
-    // The ROM selects the text-canvas cell and its visible-band geometry.
-    // Extraction maps that cell to native screen coordinates; the font is 8px.
-    TileLayer layer;
-    layer.columns = 5; layer.rows = 1;
-    layer.wrap_x = layer.wrap_y = false;
-    layer.tiles.assign(graphics.glyphs.begin(), graphics.glyphs.end());
-    layer.tiles.emplace_back();
-    layer.palettes.push_back(graphics.battle_colors);
-    layer.palettes[0][3] = font_color;
-    const auto digits = event_timer_digits(frames);
-    for (unsigned i = 0; i < digits.size(); ++i)
-        layer.cells.push_back({i == 0 && digits[i] == 0 ? 11U : digits[i], 0, 1 + 9 * FF6_ROM_VALUE_BATTLE_TIMER_PRIORITY_0});
-    layer.lines.resize(scene.height);
-    for (unsigned y = 0; y < scene.height; ++y) {
-        auto& line = layer.lines[y];
-        line.enabled = y >= FF6_ROM_VALUE_BATTLE_TEXT_LAYOUT_6 && y < FF6_ROM_VALUE_BATTLE_TEXT_LAYOUT_6 + 8;
-        line.offset_x = -FF6_ROM_VALUE_BATTLE_TEXT_LAYOUT_5;
-        line.offset_y = -FF6_ROM_VALUE_BATTLE_TEXT_LAYOUT_6;
-    }
-    scene.layers.insert(scene.layers.begin(), std::move(layer));
 }
 } // namespace ff6

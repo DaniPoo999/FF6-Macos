@@ -8,6 +8,8 @@
 #include "rom-materials/battle_text_initial_flags.macros.inc"
 #include "rom-materials/battle_text_layout.macros.inc"
 #include "rom-materials/battle_readout_window_rows.macros.inc"
+#include "ff6/event_timer.hpp"
+#include "rom-materials/battle_timer_priority.macros.inc"
 #include <algorithm>
 #include <stdexcept>
 
@@ -365,6 +367,21 @@ BattleReadoutView make_battle_readout_view(const BattleParty& party, const Battl
     for (unsigned i = 0; i < 4; ++i)
         view.monsters[i] = battle.display.names[i].identity;
     return view;
+}
+void draw_battle_event_timer(TileLayer& readout, std::uint16_t frames) {
+    // C1/0BEA writes five cells at $78E4 in the $7800 page. The menu's
+    // normal line bindings choose when each part of that page is visible.
+    constexpr auto byte_offset = FF6_ROM_VALUE_BATTLE_TEXT_LAYOUT_5 + FF6_ROM_VALUE_BATTLE_TEXT_LAYOUT_6;
+    static_assert(byte_offset % sizeof(RasterCell) == 0);
+    constexpr unsigned first = byte_offset / sizeof(RasterCell);
+    constexpr unsigned depth = 1 + 9 * FF6_ROM_VALUE_BATTLE_TIMER_PRIORITY_0;
+    const auto digits = event_timer_digits(frames);
+    require(readout.columns == 32 && readout.rows == 8 && readout.cells.size() == 256,
+            "Invalid battle timer canvas");
+    for (unsigned i = 0; i < digits.size(); ++i) {
+        const auto glyph = i == 0 && !digits[i] ? 0xffU : digits[i] == 10 ? 0xc1U : 0xb4U + digits[i];
+        readout.cells[first + i] = {glyph, 0, depth};
+    }
 }
 BattleReadoutLayers make_battle_readout_layers(const BattleReadoutAssets& assets,
                                                const BattleReadoutView& view) {

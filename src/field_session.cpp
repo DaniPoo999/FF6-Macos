@@ -92,11 +92,12 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
             tick.complete = true; ++ticks_;
             advance_game_time(scene_.owned_.menu.time, scene_.owned_.menu.time_frames);
             if (final_transition_->complete()) {
+                final_transition_.reset();
+                if (!battle_entrance_->complete()) return tick;
                 battle_menus_.emplace(pack, *battle_entrance_, scene_.owned_.menu, scene_.owned_.input);
                 battle_menus_->connect_combat(*battle_formation_, *battle_preparation_, scene_.owned_.state.battle_variables,
                                              true, (scene_.owned_.state.roster.recruited & (1U << 11U)) != 0);
                 battle_state_->time.previous_clock = battle_menus_->clock();
-                final_transition_.reset();
             }
             return tick;
         }
@@ -317,7 +318,10 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
                     battle_timer_display_.advance(scene_.owned_.timers[0].remaining);
                 battle_state_->event_timer_expired = scene_.advance_external_timers();
             }
-            tick.audio = battle_menus_->advance(*battle_state_, *battle_party_, buttons, second, audio_ready);
+            const auto timer = scene_.owned_.timers[0].visible_menu_battle
+                                   ? std::optional{battle_timer_display_.frames} : std::nullopt;
+            tick.audio = battle_menus_->advance(*battle_state_, *battle_party_, buttons, second,
+                                                 audio_ready, timer);
             if (active) {
                 if (battle_menus_->battle_change()) change_battle(pack);
                 if (battle_menus_->scripted_event_active()) battle_state_->time.previous_clock = battle_menus_->clock();
@@ -327,11 +331,7 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
                      battle_menus_->escape_held() && !battle_state_->menus_disabled},
                     battle_submission_data_);
             }
-            auto battle_picture = battle_menus_->visible();
-            if (scene_.owned_.timers[0].visible_menu_battle)
-                draw_battle_event_timer(battle_picture, scene_.assets_.timer_graphics,
-                                        battle_timer_display_.frames, scene_.owned_.font_color);
-            visible_ = render_scene(battle_picture);
+            visible_ = render_scene(battle_menus_->visible());
             tick.complete = tick.input_sampled = true;
             ++ticks_;
             if (active) advance_game_time(scene_.owned_.menu.time, scene_.owned_.menu.time_frames);
@@ -391,11 +391,13 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
             if (battle_entrance_->complete()) {
                 battle_menus_.emplace(pack, *battle_entrance_, scene_.owned_.menu,
                                       scene_.owned_.input);
+                const bool scrolling = battle_state_->entry.final_scrolling;
                 if (!single_action_study_)
                     battle_menus_->connect_combat(*battle_formation_, *battle_preparation_,
                                                    scene_.owned_.state.battle_variables,
-                                                   battle_entry_->request.continue_music,
+                                                   scrolling || battle_entry_->request.continue_music,
                                                    (scene_.owned_.state.roster.recruited & (1U << 11U)) != 0);
+                if (scrolling) battle_state_->time.previous_clock = battle_menus_->clock();
             }
             return tick;
         }
