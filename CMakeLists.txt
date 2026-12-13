@@ -4,8 +4,8 @@ if(APPLE)
 endif()
 project(ff6_native VERSION 0.1.0 LANGUAGES CXX)
 # Builder releases are independent of the frozen extractor/game format version.
-set(FF6_BUILDER_VERSION "0.5.9")
-set(FF6_BUILDER_BUILD "14")
+set(FF6_BUILDER_VERSION "0.6.0")
+set(FF6_BUILDER_BUILD "15")
 if(APPLE)
   enable_language(OBJC OBJCXX)
   set(CMAKE_OBJCXX_STANDARD 20)
@@ -274,7 +274,11 @@ if(FF6_BUILD_INSPECTOR OR FF6_BUILD_BUILDER)
   endif()
   add_executable(ff6-game src/game_main.cpp)
   if(APPLE)
-    target_sources(ff6-game PRIVATE src/movie_player.mm)
+    target_sources(ff6-game PRIVATE src/movie_player.mm src/game_power.mm)
+    # Optimize just the desktop event loop for size. With the pinned
+    # arm64 linker the larger layout places rebases across a ROM probe.
+    # Keep the engine's release flags and the full packaging checks.
+    target_compile_options(ff6-game PRIVATE "$<$<AND:$<CONFIG:Release>,$<COMPILE_LANGUAGE:CXX>>:-Oz>")
     target_compile_options(ff6-game PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
     target_link_libraries(ff6-game PRIVATE ff6_pixel_music "-framework AVFoundation" "-framework CoreMedia" "-framework CoreVideo")
   endif()

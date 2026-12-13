@@ -20,6 +20,7 @@
 #include "ff6/field_battle.hpp"
 #include "ff6/field_entrances.hpp"
 #include "ff6/input.hpp"
+#include "ff6/pixel_dash.hpp"
 
 namespace ff6 {
 // Positions are world pixels (16 per terrain tile), with a toroidal 4096-pixel
@@ -92,6 +93,7 @@ struct WorldState {
     std::optional<WorldChocobo> chocobo;
     std::optional<WorldVehicle> vehicle;
     std::optional<WorldAirshipTransition> airship_transition;
+    TileStride foot_stride{};
     bool operator==(const WorldState&) const = default;
 };
 struct WorldTrigger {
@@ -143,6 +145,7 @@ struct WorldAssets {
     std::array<std::uint8_t, 4> pigeon_frames{};
     std::vector<Tile> falcon_tiles;
     std::array<Rgb555, 16> falcon_colors{};
+    PixelDash dash{};
 };
 struct WorldCastleAnimation {
     std::uint16_t frame = 0;

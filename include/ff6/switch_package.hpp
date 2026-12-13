@@ -23,6 +23,7 @@ struct SwitchOperaTiming {
 class SwitchMusicPackage {
     struct Impl;
     std::unique_ptr<Impl> impl_;
+    Bytes controller_text();
 
   public:
     SwitchMusicPackage(const std::filesystem::path& nsp,
@@ -38,6 +39,7 @@ class SwitchMusicPackage {
     Bytes read_music_catalog_bundle();
     Bytes read_message_bundle();
     SwitchOperaTiming opera_timing();
+    Bytes dash_timing();
 };
 
 struct UnityTextAsset {

@@ -2,6 +2,7 @@
 #include "ff6/advance.hpp"
 #include "ff6/codecs.hpp"
 #include "ff6/pixel_text.hpp"
+#include "ff6/pixel_dash.hpp"
 #include <algorithm>
 
 namespace ff6 {
@@ -18,6 +19,17 @@ ByteView pixel_opera(const ContentPack& pack) {
     const auto it = std::ranges::find(pack.resources, pixel_opera_resource, &Resource::id);
     return it == pack.resources.end() ? ByteView{} : ByteView{it->bytes};
 }
+PixelDash load_pixel_dash(const ContentPack& pack) {
+    PixelDash result;
+    const auto it = std::ranges::find(pack.resources, pixel_dash_resource, &Resource::id);
+    if (it != pack.resources.end()) {
+        if (it->bytes.size() != result.ticks.size() || hex(sha256(it->bytes)) !=
+            "5f10dc00377411f3a00fcc5a49a6e1c777324dc36059cced935798b3a9504267")
+            throw std::runtime_error("Invalid Pixel Remaster movement timings");
+        std::ranges::copy(it->bytes, result.ticks.begin());
+    }
+    return result;
+}
 void verify_optional_mods(const ContentPack& pack) {
     const auto base_count = inventory().size();
     if (pack.resources.size() == base_count)
@@ -31,7 +43,11 @@ void verify_optional_mods(const ContentPack& pack) {
         return r.id.starts_with("mod_gba_");
     });
     verify_advance_resources({first_advance, extra.end()});
-    const auto end = base_count + static_cast<std::size_t>(first_advance - extra.begin());
+    auto end = base_count + static_cast<std::size_t>(first_advance - extra.begin());
+    if (end > base_count && pack.resources[end - 1].id == pixel_dash_resource) {
+        (void)load_pixel_dash(pack);
+        --end;
+    }
     bool title = false, restoration = false, opera = false;
     for (std::size_t i = base_count; i < end; ++i) {
         const auto& resource = pack.resources[i];

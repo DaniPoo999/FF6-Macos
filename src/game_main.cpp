@@ -1,8 +1,7 @@
 #include "ff6/content.hpp"
 #include "ff6/io.hpp"
 #include "ff6/video.hpp"
-#include "field_session_host.hpp"
-#include "sdl_input.hpp"
+#include "game_activity.hpp"
 #include "game_presenter.hpp"
 #ifdef __APPLE__
 #include "macos_settings.hpp"
@@ -11,11 +10,9 @@
 #include "ff6/pixel_music.hpp"
 #endif
 #include <algorithm>
-#include <array>
 #include <filesystem>
 #include <iostream>
 #include <memory>
-#include <vector>
 
 namespace {
 void check(bool ok) {
@@ -27,7 +24,7 @@ void check(bool ok) {
 // A gameplay-only host for the same native session as the inspector's F7 mode.
 // No content studies, development map entries or page-switching controls live here.
 int main(int argc, char** argv) {
-    bool smoke = false;
+    bool interactive = true;
     try {
         std::filesystem::path save_folder;
         std::filesystem::path preferences_folder;
@@ -36,7 +33,7 @@ int main(int argc, char** argv) {
         for (int i = 1; i < argc; ++i) {
             const std::string_view option(argv[i]);
             if (option == "--smoke-test")
-                smoke = true;
+                interactive = false;
             else if (option == "--save-folder" && i + 1 < argc)
                 save_folder = argv[++i];
             else if (option == "--preferences-folder" && i + 1 < argc)
@@ -49,9 +46,9 @@ int main(int argc, char** argv) {
                 throw std::invalid_argument("Usage: ff6-game [--smoke-test] [--save-folder PATH] "
                     "[--preferences-folder PATH] [--crt off|sdr|hdr] [--smoke-cycle-crt]");
         }
-        if (smoke && save_folder.empty())
+        if (!interactive && save_folder.empty())
             throw std::invalid_argument("Smoke tests require an isolated --save-folder");
-        if (cycle_crt && !smoke)
+        if (cycle_crt && interactive)
             throw std::invalid_argument("--smoke-cycle-crt requires --smoke-test");
         check(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD));
         struct Quit { ~Quit() { SDL_Quit(); } } quit;
@@ -78,78 +75,38 @@ int main(int argc, char** argv) {
         check(raw_window != nullptr);
         std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(raw_window, SDL_DestroyWindow);
         presentation::GamePresenter presenter(window.get(),std::filesystem::path(base)/"crt.metallib",
-                                               preferences_folder,crt_mode,!smoke);
+                                               preferences_folder,crt_mode,interactive);
 #ifdef __APPLE__
         auto settings = presentation::make_settings_window(presenter);
+        auto power = make_power_monitor();
 #endif
-        std::vector<std::unique_ptr<SDL_Gamepad, decltype(&SDL_CloseGamepad)>> controllers;
+        GameActivity activity(SDL_GetWindowID(window.get()));
         auto host = std::make_unique<FieldSessionHost>(pack, std::nullopt, soundtrack);
         host->set_save_folder(save_folder);
-        std::array<ff6::Buttons, 2> suppress{};
 #ifdef __APPLE__
         const auto movies = std::filesystem::path(base) / ff6::movie_directory;
         std::unique_ptr<ff6::MoviePlayer> movie;
-        if (!smoke) movie = ff6::open_movie(movies / ff6::opening_movie);
+        if (interactive) movie = ff6::open_movie(movies / ff6::opening_movie);
 #endif
         bool running = true;
         while (running) {
-            std::array<ff6::Buttons, 2> pressed{};
+            activity.begin_frame();
             SDL_Event event{};
             while (SDL_PollEvent(&event)) {
-                if (event.type == SDL_EVENT_QUIT ||
-                    event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
+                host->output.handle_event(event);
+                if (interactive) activity.handle(event);
+                else if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
                     running = false;
-                if (event.type == SDL_EVENT_GAMEPAD_ADDED) {
-                    if (auto* pad = SDL_OpenGamepad(event.gdevice.which))
-                        controllers.emplace_back(pad, SDL_CloseGamepad);
-                } else if (event.type == SDL_EVENT_GAMEPAD_REMOVED) {
-                    std::erase_if(controllers, [&](const auto& pad) {
-                        return SDL_GetGamepadID(pad.get()) == event.gdevice.which;
-                    });
-                    host->taps = host->second_taps = 0;
-                    pressed = {};
-                }
-                if (smoke)
-                    continue;
-                if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
-                    if (event.key.key == SDLK_ESCAPE)
-                        running = false;
-                    if (event.key.key == SDLK_P)
-                        host->paused = !host->paused;
-                    if (event.key.key == SDLK_M)
-                        host->toggle_mute();
-                    if (event.key.key == SDLK_F10)
-                        host->toggle_logging();
-                    for (const auto binding : scene_bindings)
-                        if (event.key.scancode == binding.key)
-                            pressed[0] |= ff6::button(binding.button);
-                }
-                if (event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
-                    for (std::size_t i = 0; i < std::min<std::size_t>(2, controllers.size()); ++i)
-                        if (SDL_GetGamepadID(controllers[i].get()) == event.gbutton.which)
-                            for (const auto binding : scene_bindings)
-                                if (event.gbutton.button == binding.pad)
-                                    pressed[i] |=
-                                        ff6::button(binding.button);
-                }
-                if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
-                    event.type == SDL_EVENT_WINDOW_FOCUS_GAINED) {
-                    host->clock.update(SDL_GetTicksNS(), false);
-                    host->taps = host->second_taps = 0;
-                    pressed = {};
-                    host->activate(false);
-                }
             }
-            const bool active = !host->paused && !host->halted() &&
-                (smoke || (SDL_GetWindowFlags(window.get()) & SDL_WINDOW_INPUT_FOCUS) != 0);
-            if (!running) break;
-            auto buttons = [&](std::size_t i) -> ff6::Buttons {
-                if (smoke) return 0;
-                return mapped_buttons(i < controllers.size() ? controllers[i].get() : nullptr,
-                                      scene_bindings, i == 0);
-            };
+            PowerChange power_change;
 #ifdef __APPLE__
-            const auto action = static_cast<ff6::Buttons>(pressed[0] | pressed[1]);
+            power_change = power->poll();
+#endif
+            const bool active = !interactive ||
+                activity.update(*host, SDL_GetWindowFlags(window.get()), power_change);
+            if (!running || activity.quit) break;
+#ifdef __APPLE__
+            const auto action = activity.controls.fresh();
             const auto& end = host->session.the_end();
             const bool starting = !movie && active && end && !host->session.save_menu() &&
                                   ff6::play_after_credits(end->phase(), action);
@@ -157,40 +114,37 @@ int main(int argc, char** argv) {
             if (movie) {
                 host->clock.update(SDL_GetTicksNS(), false);
                 host->activate(false);
-                host->taps = host->second_taps = 0;
+                activity.controls.consumed();
                 if ((!starting && active && ff6::skip_movie(action)) ||
-                    !movie->update(active, host->muted)) {
+                    !movie->update(active, host->output.muted())) {
                     // The button used to skip must be released before it can
                     // also dismiss the title or select something in the game.
-                    suppress = {buttons(0), buttons(1)};
+                    activity.controls.suppress_held();
                     movie.reset();
-                } else {
+                } else if (!power_change.sleeping) {
                     presenter.present_movie(movie->frame());
                 }
                 SDL_Delay(8);
                 continue;
             }
 #endif
-            host->taps |= pressed[0];
-            host->second_taps |= pressed[1];
+            if (interactive && power_change.sleeping) {
+                SDL_Delay(32);
+                continue;
+            }
             host->clock.update(SDL_GetTicksNS(), active);
-            if (!active)
-                host->taps = host->second_taps = 0;
             for (unsigned work = 0, completed = 0;
                  active && work < 64 && completed < 8 && host->clock.due(); ++work) {
-                const auto first = buttons(0), second = buttons(1);
-                suppress[0] &= first;
-                suppress[1] &= second;
-                if (host->tick(pack, static_cast<ff6::Buttons>(first & ~suppress[0]),
-                               static_cast<ff6::Buttons>(second & ~suppress[1]))) {
+                if (host->tick(pack, activity.controls.buttons(0), activity.controls.buttons(1))) {
                     host->clock.consume();
                     ++completed;
                 }
-                if (host->halted() || (smoke && host->session.ticks() >= 420))
+                if (host->input_sampled) activity.controls.consumed();
+                if (host->halted() || (!interactive && host->session.ticks() >= 420))
                     break;
             }
             host->activate(active);
-            if (smoke && host->halted())
+            if (!interactive && host->halted())
                 throw std::runtime_error(host->notice());
             ff6::FrameBuffer frame(256, 224, 0x000000ffU);
             if (const auto& visible = host->session.visible())
@@ -200,21 +154,26 @@ int main(int argc, char** argv) {
             if (cycle_crt)
                 presenter.select(static_cast<presentation::Mode>((host->session.ticks()/70U)%3U));
             check(SDL_SetWindowTitle(window.get(), host->halted() ? "Final Fantasy VI — stopped"
-                : host->paused ? "Final Fantasy VI — paused" : "Final Fantasy VI"));
+                : host->paused ? "Final Fantasy VI — paused"
+                : !host->output.device() ? "Final Fantasy VI — retrying audio" : "Final Fantasy VI"));
             std::string overlay = host->halted() ? "The game stopped.\n" + host->notice() : "";
             if (const auto logging = host->logging_notice(); !logging.empty())
                 overlay += (overlay.empty() ? "" : "\n") + logging;
             presenter.present(frame, overlay);
-            if (smoke && host->session.ticks() >= 420)
+            if (!interactive && host->session.ticks() >= 420)
                 running = false;
             else
-                SDL_Delay(smoke ? 1 : 8);
+                SDL_Delay(interactive ? 8 : 1);
         }
-        if (smoke) {
+        if (!interactive) {
             if (host->session.ticks() != 420)
                 throw std::runtime_error("Game smoke test interrupted before completion");
             std::cout << "Game startup: ticks=" << host->session.ticks()
                       << " audio_frames=" << host->audio_frames << '\n';
+            const auto& output = host->output.stats();
+            std::cout << "Audio output: opens=" << output.opens << " resyncs=" << output.resyncs
+                      << " skipped_frames=" << output.skipped_frames
+                      << " max_queued_bytes=" << output.max_queued_bytes << '\n';
             const auto status = presenter.status();
             std::cout << "Presentation: metal=" << status.metal
                       << " requested=" << presentation::name(status.requested)
@@ -226,7 +185,7 @@ int main(int argc, char** argv) {
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "Final Fantasy VI: " << error.what() << '\n';
-        if (!smoke)
+        if (interactive)
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Final Fantasy VI", error.what(), nullptr);
         return 1;
     }

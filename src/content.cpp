@@ -3,6 +3,7 @@
 #include "ff6/optional_mods.hpp"
 #include "ff6/advance.hpp"
 #include "ff6/pixel_text.hpp"
+#include "ff6/pixel_dash.hpp"
 #include <algorithm>
 #include <array>
 #include <set>
@@ -221,7 +222,7 @@ std::string manifest_json(const ContentPack& pack) {
     }
     out << "  ]";
     if (has_japanese_title_mod(pack) || has_japanese_restoration_mod(pack) ||
-        !pixel_opera(pack).empty() || has_pixel_text(pack) || advance_features(pack)) {
+        !pixel_opera(pack).empty() || has_pixel_text(pack) || load_pixel_dash(pack) || advance_features(pack)) {
         out << ",\n  \"optional_mods\": [";
         bool first = true;
         for (const auto& entry : {std::pair{has_japanese_title_mod(pack), "jp_snes_title_v1"},
@@ -240,6 +241,11 @@ std::string manifest_json(const ContentPack& pack) {
         if (has_pixel_text(pack)) {
             if (!first) out << ", ";
             out << R"({"id": "pr_text_en_v1"})";
+            first = false;
+        }
+        if (load_pixel_dash(pack)) {
+            if (!first) out << ", ";
+            out << R"({"id": "pr_dash_v1"})";
             first = false;
         }
         for (const auto& entry : {std::pair{AdvanceFeature::adventures, "gba_adventures_v1"},

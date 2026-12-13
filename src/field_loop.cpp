@@ -70,6 +70,7 @@ FieldLoopAssets load_field_loop_assets(const ContentPack& pack, std::uint16_t ma
         result.advance_awards = {events.ferry.award, events.desert.award, events.coliseum.award, events.den.award};
     }
     result.player = load_field_player_data(pack, map);
+    result.dash = load_pixel_dash(pack);
     result.party = load_party_data(pack);
     result.actor_names = ActorNames(pack);
     result.equipment = load_equipment_data(pack);
@@ -480,7 +481,48 @@ bool FieldLoop::run_events(std::size_t& budget) {
     return false;
 }
 void FieldLoop::run_actions(bool startup) {
-    FieldActionPass pass(owned_.state.field.event_visits);
+    auto& field = owned_.state.field;
+    auto& context = owned_.actions;
+    auto& stride = context.player_stride;
+    if (stride.duration && stride.elapsed == stride.duration) {
+        stride = {};
+        // A dash can finish between visits to the first group of six.
+        // Settle just the returning leader, never the other five actors.
+        if ((field.event_visits & 3U) && field.update_order[0] == context.stride_actor &&
+            field.objects[context.stride_actor].movement.mode == 2 && !startup)
+            run_action_pass(FieldActionPass::player_arrival(), false);
+    }
+    run_action_pass(FieldActionPass(field.event_visits), startup);
+    if (stride.duration) advance_player_stride();
+}
+void FieldLoop::advance_player_stride() {
+    auto& context = owned_.actions;
+    auto& stride = context.player_stride;
+    auto& field = owned_.state.field;
+    auto& actor = field.objects[context.stride_actor];
+    if (field.update_order[0] != context.stride_actor ||
+        (!actor.velocity_x && !actor.velocity_y)) {
+        stride = {};
+        return;
+    }
+    // Move the actor and all following layers by the same fraction of
+    // this tile. Reuse the departure cell for scroll limits in reverse.
+    const auto pixels = static_cast<int>(stride.advance());
+    const auto velocity = [pixels](int previous) {
+        return static_cast<std::int16_t>(((previous > 0) - (previous < 0)) * pixels * 256);
+    };
+    actor.velocity_x = velocity(actor.velocity_x);
+    actor.velocity_y = velocity(actor.velocity_y);
+    if (!context.camera_locked) {
+        const auto origin = [](std::uint32_t pos, int v) {
+            return wrap8((pos + (v < 0 ? 4095U : 0U)) >> 12U);
+        };
+        update_field_scroll_rate(context.scroll, context.scroll_limits, assets_.map.parallax.multiplier,
+            {false, false, {origin(actor.x, actor.velocity_x), origin(actor.y, actor.velocity_y)},
+             {actor.velocity_x, actor.velocity_y}, {0, 0}});
+    }
+}
+void FieldLoop::run_action_pass(FieldActionPass pass, bool startup) {
     while (!pass.complete()) {
         const auto result =
             pass.advance(owned_.state, owned_.actions, assets_.map, assets_.actions,
@@ -494,6 +536,18 @@ void FieldLoop::run_actions(bool startup) {
                 {owned_.input.held, !startup && (owned_.transition.fade.brightness >> 4U) == 15,
                  false, owned_.transition.pending.has_value(), owned_.dialogue.open(),
                  updates_.status(), overlay_view(owned_.actions.scroll).origin});
+            // Latch the speed only on a successful manual departure, after
+            // collision, door and scripted-control checks have succeeded.
+            auto& field = owned_.state.field;
+            if (assets_.dash && !startup && field.update_order[0] == result.object &&
+                (effect.step.kind == FieldStep::Kind::cardinal ||
+                 effect.step.kind == FieldStep::Kind::diagonal) &&
+                !FieldFlagAccess(owned_.state).test(0x1c1)) {
+                const bool dash = held(owned_.input.held, Button::b);
+                const bool shoes = (field.equipment_effects & 32U) != 0;
+                owned_.actions.player_stride = {assets_.dash.duration(dash, shoes), 0};
+                owned_.actions.stride_actor = *result.object;
+            }
             if (effect.door) {
                 updates_.request(0, true);
                 audio_.push_back(FieldSoundEffect{effect.door->sound_effect});

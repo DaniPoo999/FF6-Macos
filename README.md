@@ -4,19 +4,18 @@ A native C++20 port of the SNES game for **Apple Silicon and macOS 13 or later**
 using SDL3 for input, audio and display. It runs native game logic rather than a
 SNES emulator. This is an unofficial fan project, not affiliated with Square Enix.
 
-**Version 0.5.9 is a prerelease.** Bugs and audiovisual differences remain.
+**Version 0.6.0 is a prerelease.** Bugs and audiovisual differences remain.
 Keep backups of your saves.
 
-Builder 0.5.9 adds three optional **Game Boy Advance** features.
-Play the extra adventures, keep a Bestiary or unlock the Music Player.
-You can combine all three with the Japanese artwork, PlayStation movies
-and Pixel Remaster music and English text. Rebuild your game to use the
-new options. Your existing app stays unchanged.
+Builder 0.6.0 adds **Pixel Remaster dash & Sprint Shoes**. It also improves
+audio recovery, controller reconnection, and pause and resume when switching
+apps or waking your Mac. Rebuild your game to use these changes.
+Your existing app stays unchanged.
 
 ## Build your game
 
-1. Download **FFVI-Builder-0.5.9-macOS-arm64.zip** from the
-   [0.5.9 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.5.9).
+1. Download **FFVI-Builder-0.6.0-macOS-arm64.zip** from the
+   [0.6.0 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.0).
 2. Unzip it and open **FFVI Builder.app**.
 3. Select your legally obtained **Final Fantasy III (USA) (Rev 1)** SNES ROM.
 4. For the original SNES experience, leave **Optional features** unchecked.
@@ -76,8 +75,16 @@ USA Rev 1 base ROM.
 
 ### Nintendo Switch
 
-Select either or both Pixel Remaster options and choose your legally obtained
+Select any combination of Pixel Remaster options and choose your legally obtained
 base-game **NSP** and **prod.keys** file once.
+
+**Pixel Remaster dash & Sprint Shoes** lets you hold **B** (Cancel,
+**Backspace** by default) to move twice as fast on foot. In towns and
+dungeons, equipping Sprint Shoes on a party member doubles walking speed.
+Hold B with the shoes equipped to move at three times walking speed.
+On the world map, B still works and the shoes give no extra boost.
+Speed changes apply at the next tile. Scripted movement, vehicles and
+battles keep their original speeds. Leave this option off for SNES movement.
 
 **Pixel Remaster English text · Preview** changes opening narration, dialogue,
 character and ability names, descriptions, menu labels and battle text. With
@@ -146,7 +153,8 @@ Start with `--build US_ROM OUTPUT` and add the flags for the features you want.
 
 - Japanese artwork uses `--japanese-title-rom JP_ROM`, `--japanese-restoration-rom JP_ROM` or both.
 - Switch text uses `--switch-text-nsp BASE_NSP` and music uses `--switch-music-nsp BASE_NSP`.
-  Use the same NSP for both, and pass `--switch-keys KEY_FILE` once for either or both.
+  For dash and Sprint Shoes use `--switch-dash-nsp BASE_NSP`. Use the same NSP for
+  every selected Switch option and pass `--switch-keys KEY_FILE` once.
 - PlayStation movies use `--ps1-opening BIN` or `--ps1-ending BIN`, or both with the same BIN path.
 - Advance options use `--gba-rom FILE` with any combination of `--gba-adventures`,
   `--gba-bestiary` and `--gba-music-player`.

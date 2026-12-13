@@ -3,6 +3,8 @@
 #include "ff6/optional_mods.hpp"
 #include "ff6/switch_music_build.hpp"
 #include "ff6/switch_text.hpp"
+#include "ff6/pixel_dash.hpp"
+#include "ff6/switch_package.hpp"
 #include "ps1_movies.hpp"
 #include "ff6/io.hpp"
 #include "ff6/rom_material.hpp"
@@ -75,7 +77,7 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
                     const fs::path& japanese_title_rom,
                     const fs::path& japanese_restoration_rom,
                     const ff6::SwitchMusicBuildOptions& switch_music,
-                    const fs::path& translation_nsp,
+                    const fs::path& translation_nsp, const fs::path& dash_nsp,
                     const ff6::DiscMovies& movies,
                     const AdvanceSelection& advance,
                     const std::function<bool()>& cancelled,
@@ -86,9 +88,11 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     };
     advance.validate();
     const bool music = !switch_music.nsp.empty();
-    if (translation_nsp.empty() || music) switch_music.validate();
-    if (!translation_nsp.empty() && (switch_music.keys.empty() ||
-        (music && switch_music.nsp != translation_nsp)))
+    if (music || (translation_nsp.empty() && dash_nsp.empty())) switch_music.validate();
+    const auto& base = music ? switch_music.nsp : translation_nsp.empty() ? dash_nsp : translation_nsp;
+    if ((!base.empty() && switch_music.keys.empty()) ||
+        (!translation_nsp.empty() && translation_nsp != base) ||
+        (!dash_nsp.empty() && dash_nsp != base))
         throw std::invalid_argument("Choose one Switch base NSP and key file for the selected features.");
     const auto converter = fs::path(NSBundle.mainBundle.bundlePath.UTF8String) / "Contents/Helpers/ffmpeg";
     if ((music || movies.enabled()) &&
@@ -152,6 +156,12 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
         checkpoint();
         progress("Preparing Pixel Remaster English text…");
         ff6::add_switch_text(pack, translation_nsp, switch_music.keys, checkpoint);
+    }
+    if (!dash_nsp.empty()) {
+        checkpoint();
+        progress("Reading Pixel Remaster movement timings…");
+        ff6::SwitchMusicPackage input(dash_nsp, switch_music.keys, checkpoint);
+        pack.resources.push_back({std::string(ff6::pixel_dash_resource), input.dash_timing()});
     }
     for (auto& resource : extra)
         pack.resources.push_back(std::move(resource));
@@ -235,6 +245,7 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
 @property(strong) NSTextField* discField;
 @property(strong) NSButton* switchMusicCheck;
 @property(strong) NSButton* switchTextCheck;
+@property(strong) NSButton* switchDashCheck;
 @property(strong) NSArray<NSButton*>* switchInputButtons;
 @property(strong) NSArray<NSTextField*>* switchInputFields;
 @property(strong) NSMutableArray<NSString*>* switchInputPaths;
@@ -304,10 +315,10 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     optionalScroll.hasVerticalScroller = YES;
     optionalScroll.autohidesScrollers = NO;
     optionalScroll.drawsBackground = NO;
-    NSView* optionalDocument = [[NSView alloc] initWithFrame:NSMakeRect(0,0,454,1090)];
+    NSView* optionalDocument = [[NSView alloc] initWithFrame:NSMakeRect(0,0,454,1150)];
     optionalScroll.documentView = optionalDocument;
     [mods addSubview:optionalScroll];
-    mods = [[NSView alloc] initWithFrame:NSMakeRect(0,408,454,682)];
+    mods = [[NSView alloc] initWithFrame:NSMakeRect(0,468,454,682)];
     [optionalDocument addSubview:mods];
     FFBuilderLabel(mods, @"JAPANESE SNES", NSMakeRect(22,640,430,19), 11, NSFontWeightBold, FFBuilderAccent());
     self.japaneseTitleCheck = [NSButton checkboxWithTitle:@"Final Fantasy VI title artwork"
@@ -356,13 +367,23 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     self.switchTextCheck.state = NSControlStateValueOff;
     self.switchTextCheck.toolTip = @"Use the Switch translation for dialogue, names and menus. Music is optional. Some edition-specific text retains the SNES wording.";
     [mods addSubview:self.switchTextCheck];
+    self.switchDashCheck = [NSButton checkboxWithTitle:@"Pixel Remaster dash & Sprint Shoes"
+                                               target:self action:@selector(optionalModsChanged:)];
+    self.switchDashCheck.frame = NSMakeRect(20,296,410,26);
+    self.switchDashCheck.font = self.switchMusicCheck.font;
+    self.switchDashCheck.contentTintColor = FFBuilderInk();
+    self.switchDashCheck.state = NSControlStateValueOff;
+    self.switchDashCheck.toolTip = @"Hold B (Backspace by default) to dash on foot. Sprint Shoes give an extra boost in towns and dungeons. Works without the music or text options.";
+    [mods addSubview:self.switchDashCheck];
+    FFBuilderLabel(mods, @"Hold B to dash. Sprint Shoes boost town and dungeon speed.", NSMakeRect(42,274,390,19),
+                   12, NSFontWeightRegular, FFBuilderMuted());
     NSMutableArray<NSButton*>* buttons = [NSMutableArray array];
     NSMutableArray<NSTextField*>* fields = [NSMutableArray array];
     self.switchInputPaths = [NSMutableArray arrayWithArray:@[@"", @""]];
     NSArray<NSString*>* titles = @[@"Choose base game NSP…", @"Choose prod.keys…"];
     NSArray<NSString*>* empty = @[@"No Switch package selected", @"No key file selected"];
     for (NSInteger i = 0; i < 2; ++i) {
-        CGFloat y = 302 - static_cast<CGFloat>(i) * 84;
+        CGFloat y = 242 - static_cast<CGFloat>(i) * 84;
         NSTextField* field = FFBuilderLabel(mods, empty[static_cast<NSUInteger>(i)], NSMakeRect(22,y,410,22),
                                             13, NSFontWeightMedium, FFBuilderMuted());
         field.lineBreakMode = NSLineBreakByTruncatingMiddle;
@@ -375,7 +396,7 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     }
     self.switchInputButtons = buttons;
     self.switchInputFields = fields;
-    FFBuilderLabel(mods, @"Both options use the same Switch files.", NSMakeRect(22,121,410,22),
+    FFBuilderLabel(mods, @"All Switch options use the same files.", NSMakeRect(22,61,410,22),
                    12, NSFontWeightRegular, FFBuilderMuted());
     mods = [[NSView alloc] initWithFrame:NSMakeRect(0,240,454,274)];
     [optionalDocument addSubview:mods];
@@ -462,7 +483,8 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     self.japaneseRestorationCheck.nextKeyView = self.japaneseRomButton;
     self.japaneseRomButton.nextKeyView = self.switchMusicCheck;
     self.switchMusicCheck.nextKeyView = self.switchTextCheck;
-    self.switchTextCheck.nextKeyView = self.switchInputButtons[0];
+    self.switchTextCheck.nextKeyView = self.switchDashCheck;
+    self.switchDashCheck.nextKeyView = self.switchInputButtons[0];
     self.switchInputButtons[0].nextKeyView = self.switchInputButtons[1];
     self.switchInputButtons[1].nextKeyView = self.openingCheck;
     self.openingCheck.nextKeyView = self.endingCheck;
@@ -535,7 +557,8 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
 }
 - (BOOL)usesSwitch {
     return self.switchMusicCheck.state == NSControlStateValueOn ||
-           self.switchTextCheck.state == NSControlStateValueOn;
+           self.switchTextCheck.state == NSControlStateValueOn ||
+           self.switchDashCheck.state == NSControlStateValueOn;
 }
 - (std::uint8_t)advanceFlags {
     std::uint8_t flags = 0;
@@ -656,6 +679,7 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     self.endingCheck.enabled = !busy;
     self.switchMusicCheck.enabled = !busy;
     self.switchTextCheck.enabled = !busy;
+    self.switchDashCheck.enabled = !busy;
     self.japaneseTitleCheck.enabled = !busy;
     self.japaneseRestorationCheck.enabled = !busy;
     for (NSButton* check in self.advanceChecks)
@@ -684,7 +708,7 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     const fs::path japaneseRom(useJapaneseTitle ? self.japaneseRomPath.UTF8String : "");
     const fs::path restorationRom(useJapaneseRestoration ? self.japaneseRomPath.UTF8String : "");
     ff6::SwitchMusicBuildOptions switchMusic;
-    fs::path translation;
+    fs::path translation, dash;
     if ([self usesSwitch]) {
         if ([self.switchInputPaths containsObject:@""]) { [self updateReadiness]; return; }
         switchMusic.keys = self.switchInputPaths[1].UTF8String;
@@ -692,6 +716,8 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
             switchMusic.nsp = self.switchInputPaths[0].UTF8String;
         if (self.switchTextCheck.state == NSControlStateValueOn)
             translation = self.switchInputPaths[0].UTF8String;
+        if (self.switchDashCheck.state == NSControlStateValueOn)
+            dash = self.switchInputPaths[0].UTF8String;
     }
     ff6::DiscMovies movies;
     if ([self usesDisc]) {
@@ -716,7 +742,7 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
           NSURL* completedGame = nil;
           try {
               auto output = build_game(
-                  rom, folder, japaneseRom, restorationRom, switchMusic, translation, movies, advance,
+                  rom, folder, japaneseRom, restorationRom, switchMusic, translation, dash, movies, advance,
                   [&] { return self->cancellation_.load(); },
                   [&](const std::string& text) {
                       NSString* update = [NSString stringWithUTF8String:text.c_str()];
@@ -778,7 +804,7 @@ int main(int argc, char** argv) {
         // The CLI exercises exactly the same offline packaging path as the GUI.
         if (argc >= 4 && std::string_view(argv[1]) == "--build") {
             try {
-                fs::path title, restoration, translation;
+                fs::path title, restoration, translation, dash;
                 ff6::DiscMovies movies;
                 ff6::SwitchMusicBuildOptions switchMusic;
                 AdvanceSelection advance;
@@ -799,6 +825,7 @@ int main(int argc, char** argv) {
                     else if (flag == "--japanese-restoration-rom" && restoration.empty()) restoration = file;
                     else if (flag == "--switch-music-nsp" && switchMusic.nsp.empty()) switchMusic.nsp = file;
                     else if (flag == "--switch-text-nsp" && translation.empty()) translation = file;
+                    else if (flag == "--switch-dash-nsp" && dash.empty()) dash = file;
                     else if (flag == "--switch-keys" && switchMusic.keys.empty()) switchMusic.keys = file;
                     else if ((flag == "--ps1-opening" && !movies.opening) ||
                              (flag == "--ps1-ending" && !movies.ending)) {
@@ -810,7 +837,7 @@ int main(int argc, char** argv) {
                     } else throw std::invalid_argument("Unknown or duplicate optional feature flag");
                 }
                 const auto output = build_game(
-                    argv[2], argv[3], title, restoration, switchMusic, translation, movies, advance,
+                    argv[2], argv[3], title, restoration, switchMusic, translation, dash, movies, advance,
                     [] { return false; },
                     [](const std::string& text) { std::cout << text << '\n'; });
                 std::cout << output << '\n';
@@ -821,7 +848,7 @@ int main(int argc, char** argv) {
             }
         }
         if (argc != 1) {
-            std::cerr << "Usage: ff6-builder --build US_ROM OUTPUT [--japanese-title-rom JP_ROM] [--japanese-restoration-rom JP_ROM] [--switch-music-nsp NSP] [--switch-text-nsp NSP] [--switch-keys KEYS] [--ps1-opening BIN] [--ps1-ending BIN]";
+            std::cerr << "Usage: ff6-builder --build US_ROM OUTPUT [--japanese-title-rom JP_ROM] [--japanese-restoration-rom JP_ROM] [--switch-music-nsp NSP] [--switch-text-nsp NSP] [--switch-dash-nsp NSP] [--switch-keys KEYS] [--ps1-opening BIN] [--ps1-ending BIN]";
             if (advance_available) {
                 std::cerr << " [--gba-rom US_GBA";
                 for (const auto& option : advance_options)

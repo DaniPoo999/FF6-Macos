@@ -47,6 +47,7 @@ struct FieldLoopAssets {
     bool random_encounters = false;
     std::uint8_t menu_permissions = 0;
     ActorNames actor_names{};
+    PixelDash dash{};
     std::vector<AdvanceEvents::Award> advance_awards;
     std::optional<AdvanceAuction> advance_auction;
 };
@@ -251,6 +252,8 @@ class FieldLoop {
                                  bool audio_ready);
     bool run_events(std::size_t& budget);
     void run_actions(bool startup);
+    void run_action_pass(FieldActionPass pass, bool startup);
+    void advance_player_stride();
     void move_objects();
     void finish_startup();
     void retain_drawing();

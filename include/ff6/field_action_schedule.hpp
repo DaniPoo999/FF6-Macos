@@ -1,5 +1,6 @@
 #pragma once
 #include "ff6/field_camera.hpp"
+#include "ff6/pixel_dash.hpp"
 #include "ff6/field_object_actions.hpp"
 
 namespace ff6 {
@@ -33,6 +34,8 @@ struct FieldActionContext {
     std::array<std::uint8_t, 2> player_tile_position{};
     std::uint8_t random_index = 0;
     bool camera_locked = false;
+    TileStride player_stride{};
+    std::uint8_t stride_actor = 0;
     bool operator==(const FieldActionContext&) const = default;
 };
 struct FieldActionGates {
@@ -50,6 +53,11 @@ struct FieldActionDispatch {
 class FieldActionPass {
   public:
     explicit FieldActionPass(std::uint8_t event_visits);
+    static FieldActionPass player_arrival() {
+        FieldActionPass pass(0);
+        pass.end_slot_ = 1;
+        return pass;
+    }
     // Runs until done or an unfinished external owner is required. Repeated
     // calls at a pending boundary return it without repeating arrival work.
     // Player handling resumes only through its complete native owner below.

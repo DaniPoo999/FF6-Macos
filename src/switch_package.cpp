@@ -481,7 +481,7 @@ Bytes SwitchMusicPackage::read_music_catalog_bundle() {
 Bytes SwitchMusicPackage::read_message_bundle() {
     return read_music_bundle(std::string(asset_directory) + std::string(message_name));
 }
-SwitchOperaTiming SwitchMusicPackage::opera_timing() {
+Bytes SwitchMusicPackage::controller_text() {
     // Base release, ExeFS/main NSO text. Authenticate the compressed range
     // before decoding any operands. No executable data is installed or run.
     constexpr std::size_t offset = 0x81c1, length = 0x179e654;
@@ -494,8 +494,38 @@ SwitchOperaTiming SwitchMusicPackage::opera_timing() {
     }
     require(hex(sha256(compressed)) ==
                 "b84dfe5e5d01987b4860a0852296647df0cd71d6bf18f7206c5582bffe41e32f",
-            "Unsupported Switch Opera controller revision");
-    const auto text = decompress(compressed, 0x2ccb238, 2);
+            "Unsupported Switch controller revision");
+    return decompress(compressed, 0x2ccb238, 2);
+}
+
+Bytes SwitchMusicPackage::dash_timing() {
+    // The compressed section digest above pins the controller, instructions
+    // and item predicate. Only four semantic durations leave this reader.
+    const auto text = controller_text();
+    const auto scalar = [&](unsigned address) {
+        const auto low = (read32(text, address) >> 5U) & 0xffffU;
+        const auto high = (read32(text, address + 4) >> 5U) & 0xffffU;
+        return std::bit_cast<float>(low | (high << 16U));
+    };
+    // FieldPlayer.GetMoveSpeed divides the base interval by the movement
+    // multiplier. CanDash doubles Walk by addition, but scales Dash by FMOV.
+    const auto interval = scalar(0x25c7120);
+    const auto walk = scalar(0x25c67f4), dash = scalar(0x25c6858);
+    const auto immediate = (read32(text, 0x25c68a0) >> 13U) & 255U;
+    require((immediate & 0xf0U) == 0x70U, "Unexpected movement multiplier range");
+    const auto boost = std::bit_cast<float>(0x3f800000U | ((immediate & 15U) << 19U));
+    Bytes durations;
+    for (const float rate : {walk, dash, walk + walk, dash * boost}) {
+        require(rate > 0 && interval > 0, "Invalid movement rate");
+        const auto ticks = std::lround(60.0 * interval / rate);
+        require(ticks >= 1 && ticks <= 16, "Unsupported movement duration");
+        durations.push_back(static_cast<std::uint8_t>(ticks));
+    }
+    return durations;
+}
+
+SwitchOperaTiming SwitchMusicPackage::opera_timing() {
+    const auto text = controller_text();
     const auto half = [&](unsigned pos) { return (read32(text, pos) >> 5U) & 0xffffU; };
     const auto scalar = [&](unsigned pos) {
         return std::bit_cast<float>(half(pos) | (half(pos + 4) << 16U));

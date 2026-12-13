@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game with optional Advance features (2026-12-13). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game with Pixel Remaster dash and host recovery (2026-12-13). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8057472,
-      "signed_prefix_size": 8041488,
-      "masked_prefix_sha256": "7ac88436e867818f97a5cfea54deb95afb49e853ae6549bf829902a08e216f5d",
-      "restored_prefix_sha256": "8617ff5417f604b7dd858faddebb272202074a20d18c42439f3dda5f7509832f",
+      "image_size": 8116672,
+      "signed_prefix_size": 8100560,
+      "masked_prefix_sha256": "ff6297cc340dd7cc1b15d046eb254062682a12588645d62c12c1ca4d2489ad00",
+      "restored_prefix_sha256": "b8c746323f98e17fc5a203e5c442dbf7550950052c46213e871db8c34e2eace0",
       "fields": {
-        "uuid": "5a6e6a87cf9d395fa18f8f508fbb844a",
+        "uuid": "c892fc12e5133748b7491f27d75e84d9",
         "sdk": 1769984,
         "linker": 1776419072,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

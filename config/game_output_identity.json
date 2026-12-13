@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "scope": "Expected signed game with optional Advance features (2026-12-13). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game with Pixel Remaster dash and host recovery (2026-12-13). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "bundles": {
     "Final Fantasy VI.app": {
       "Contents/Info.plist": "6082e80a29dc6645d57ef0cbe2082db7ccff23af1308cd5fd161725a154ebc51",
-      "Contents/MacOS/ff6-game": "27b17e898342c45b0067f3aa7b357842b95e7195774af28e933098db25f2ede3",
+      "Contents/MacOS/ff6-game": "ef4edd3b7c7fd1497832bfea17a2e8164e419c9742cdc04628e7dea2102f9de0",
       "Contents/Resources/GameIcon.icns": "4b29a99f34cc56b05eacd1511d905a72db87d12446673f52b43f294bb160bb9a",
       "Contents/Resources/LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
       "Contents/Resources/SDL-LICENSE.txt": "1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd",
