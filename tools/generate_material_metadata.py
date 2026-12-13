@@ -57,7 +57,8 @@ def validate_palette_pair(row):
     value=row['transform']=='arm64_palette_boolean_value'
     if (any(type(row[k]) is not int for k in ('source_count','count','source_width','native_width')) or
             row['source_width']!=1 or row['native_width']!=(4 if scalar else 1) or
-            len(g)!=(9 if scalar else 10 if value else 12 if call else 20) or any(type(v) is not int for v in g) or
+            (len(g) not in (10,11) if value else len(g)!=(9 if scalar else 12 if call else 20)) or
+            any(type(v) is not int for v in g) or
             not 1<=g[0]<=256 or not 0<=g[1]<8 or not 0<g[2]<=(255>>g[1]) or
             not 1<=g[3]<=256 or not 1<=g[4]<=256 or not 1<=g[5]<=min(g[3],g[4]) or
             not 1<=g[6]<=8 or g[7] not in (0,1) or
@@ -68,6 +69,9 @@ def validate_palette_pair(row):
     if scalar:
         if row['count']!=1 or g[8] not in (0,1):
             raise ValueError('Invalid paired palette projection')
+    elif value and len(g)==11:
+        if g[8] not in (0,1) or not 0<=g[9]<31 or not 0<=g[10]<16384 or g[10]%4 or row['count']!=8:
+            raise ValueError('Invalid Boolean palette spill ABI')
     elif value:
         if any(not 0<=v<31 for v in g[8:]) or row['count'] not in range(4,21,4):
             raise ValueError('Invalid Boolean palette value ABI')
@@ -847,8 +851,8 @@ def load_specs(path):
                     (native and row['native_representation'] != 'generated_native_block') or
                     (not native and row['native_representation'] not in ('reviewed_fields','generated_block_input'))):
                 raise ValueError('Invalid text-column metric format')
-            if native and (g[3] not in (0,1) or not 0 <= g[5] < 31 or not 0 <= g[6] < 31 or g[5] == g[6] or
-                    (g[3] == 0 and (not 1 <= g[4] <= 2 or not 0 <= g[7] < 32 or
+            if native and (g[3] not in (0,1,2) or not 0 <= g[5] < 31 or not 0 <= g[6] < 31 or g[5] == g[6] or
+                    (g[3] in (0,2) and (not 1 <= g[4] <= 2 or not 0 <= g[7] < 32 or
                      any(not 0 <= v < 31 or v in (g[5],g[6]) for v in g[8:10]))) or
                     (g[3] == 1 and (g[4] != 0 or any(g[7:]) or row['count'] != 8))):
                 raise ValueError('Invalid text-column native ABI')
@@ -941,9 +945,11 @@ def load_specs(path):
         elif row['transform'] == 'arm64_tagged_byte_constant':
             g = row['groups']
             if (any(type(row[k]) is not int for k in ('source_count','count','source_width','native_width')) or
-                    (row['source_count'],row['count'],row['source_width'],row['native_width']) != (1,4,1,1) or
+                    (row['source_count'],row['source_width'],row['native_width']) != (1,1,1) or
                     row['native_representation'] != 'generated_native_block' or
-                    len(g) != 4 or any(type(v) is not int for v in g) or
+                    len(g) not in (4,5) or any(type(v) is not int for v in g) or
+                    (len(g)==4 and row['count']!=4) or
+                    (len(g)==5 and (not 1 <= g[4] <= 4095 or g[2]==0 or row['count'] not in (8,12))) or
                     not 1 <= g[1] <= 8 or not 0 <= g[0] <= 8-g[1] or
                     not 0 <= g[2] < 31 or not 0 <= g[3] <= 255):
                 raise ValueError('Invalid tagged-byte constant format')

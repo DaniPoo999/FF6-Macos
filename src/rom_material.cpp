@@ -702,7 +702,8 @@ Bytes derive_rom_material(ByteView source, unsigned source_width, unsigned nativ
         const bool call = transform == "arm64_palette_boolean_result";
         const bool value = transform == "arm64_palette_boolean_value";
         require(source_width == 1 && native_width == (scalar ? 4U : 1U) &&
-                    groups.size() == (scalar ? 9U : value ? 10U : call ? 12U : 20U) &&
+                    (value ? (groups.size() == 10 || groups.size() == 11)
+                           : groups.size() == (scalar ? 9U : call ? 12U : 20U)) &&
                     groups[0] > 0 && groups[0] <= 256 && groups[6] <= 8 &&
                     source.size() > 2U*groups[0] && (!scalar || (output_count == 1 && groups[8] < 2)),
                 "Invalid paired palette representation");
@@ -1830,10 +1831,15 @@ Bytes derive_rom_material(ByteView source, unsigned source_width, unsigned nativ
         return wide;
     } else if (transform == "arm64_tagged_byte_constant") {
         require(source_width == 1 && native_width == 1 && source.size() == 1 &&
-                    output_count == 4 && groups.size() == 4 && groups[1] >= 1 && groups[1] <= 8 &&
-                    groups[0] <= 8 - groups[1], "Invalid native tagged-byte representation");
+                    ((groups.size() == 4 && output_count == 4) ||
+                     (groups.size() == 5 && groups[4] > 0 && (output_count == 8 || output_count == 12))) &&
+                    groups[1] >= 1 && groups[1] <= 8 && groups[0] <= 8 - groups[1],
+                "Invalid native tagged-byte representation");
         const auto value = (unsigned{source[0]} >> groups[0]) & ((1U << groups[1]) - 1U);
-        return make_native_tagged_byte_constant(value, groups[3], groups[2]);
+        wide = make_native_tagged_byte_constant(value, groups[3], groups[2],
+                                                groups.size() == 5 ? groups[4] : 0U);
+        require(wide.size() == output_count, "Native tagged-byte extent changed");
+        return wide;
     } else if (transform == "arm64_boolean_argument") {
         require(source_width == 1 && native_width == 1 && groups.size() == 6,
                 "Invalid native Boolean argument representation");

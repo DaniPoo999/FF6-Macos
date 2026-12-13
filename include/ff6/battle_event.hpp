@@ -13,7 +13,8 @@ struct BattleEventAssets {
 };
 BattleEventAssets load_battle_event_assets(const ContentPack& pack);
 BattleMessage format_monster_message(const BattleEventAssets& assets, std::uint8_t identity,
-                                     const BattleParty& party = {});
+                                     const BattleParty& party = {},
+                                     BattleFormationSource source = BattleFormationSource::native);
 // Documented battle-event bytecode is game data. Character animation and text
 // remain separate native owners; unknown commands fail at their boundary.
 struct BattleEventCharacterChange {

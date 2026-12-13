@@ -1,4 +1,5 @@
 #include "ff6/saved_game.hpp"
+#include "ff6/advance_deck.hpp"
 #include "ff6/field_map_entry.hpp"
 namespace ff6 {
 SavedGame retain_game_over_progress(SavedGame saved, const Roster& defeated,
@@ -69,14 +70,18 @@ SavedGame capture_saved_game(const FieldLoopSeed& seed) {
     out.battle_conditions = seed.battle_conditions;
     out.battle_rules = seed.battle_command_rules;
     out.party_levels = seed.party_levels;
+    out.advance = seed.advance;
     validate_saved_game(out);
     return out;
 }
 FieldLoop restore_saved_game(const ContentPack& pack, const SavedGame& game) {
     validate_saved_game(game);
-    auto assets = load_field_map_entry_assets(pack, game.destination.map, FieldMap{});
+    // The scene was left for free world travel. Reload its backing scenery
+    // without calling its startup or restarting the acquisition event.
+    const bool retained_desert = game.destination.map == advance_desert_reward_map;
+    auto assets = load_field_map_entry_assets(pack, game.destination.map, FieldMap{}, retained_desert);
     FieldLoopSeed seed(
-        FieldEventRunner::parked(field_event_script(pack), assets.scene.player.idle_event));
+        FieldEventRunner::parked(field_program(pack), assets.scene.player.idle_event));
     seed.state.terra_magic_pending = game.terra_magic_pending;
     seed.world = game.world;
     seed.parked_airship = game.parked_airship;
@@ -106,10 +111,14 @@ FieldLoop restore_saved_game(const ContentPack& pack, const SavedGame& game) {
     seed.battle_conditions = game.battle_conditions;
     seed.battle_command_rules = game.battle_rules;
     seed.party_levels = game.party_levels;
+    seed.advance = game.advance;
+    if (game.advance && game.advance->requires_adventures)
+        seed.state.inventory.slots.resize(advance_inventory_slots);
     auto& field = seed.state.field;
     field.current_map = game.destination.map;
     FieldMapLoadPlan plan;
     plan.map = game.destination.map;
+    plan.advance_scene = retained_desert;
     plan.parent = game.parent;
     plan.arrival = FieldMapArrival{{game.destination.x, game.destination.y},
                                    static_cast<FieldFacing>(game.destination.facing),

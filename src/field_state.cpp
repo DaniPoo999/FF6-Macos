@@ -1,6 +1,7 @@
 #include "ff6/field_state.hpp"
 #include "rom-materials/field_event_hp_base.macros.inc"
 #include "rom-materials/field_event_mp_quantity.macros.inc"
+#include "ff6/advance_progress.hpp"
 #include <algorithm>
 #include <type_traits>
 
@@ -255,7 +256,8 @@ EventYield advance_field_event(FieldState& state, FieldEventRunner& runner, Even
     return runner.advance(flags, inputs, command_budget);
 }
 bool apply_field_operation(FieldState& state, const EventOperation& operation,
-                           const PartyData& party_data, const EquipmentData& equipment) {
+                           const PartyData& party_data, const EquipmentData& equipment,
+                           AdvanceProgress* advance) {
     if (std::holds_alternative<EventOptimizeEquipment>(operation) ||
         std::holds_alternative<EventDialogue>(operation) ||
         std::holds_alternative<EventStartBattle>(operation) ||
@@ -300,6 +302,7 @@ bool apply_field_operation(FieldState& state, const EventOperation& operation,
         return false;
     validate(state);
     auto next = state;
+    std::optional<std::uint8_t> unequip;
     std::visit(
         [&](const auto& op) {
             using T = std::decay_t<decltype(op)>;
@@ -309,6 +312,7 @@ bool apply_field_operation(FieldState& state, const EventOperation& operation,
             } else if constexpr (std::is_same_v<T, EventCharacterProperties>) {
                 const auto identity = writable_character(next, op.character);
                 assign_character_properties(next.roster, party_data, identity, op.properties);
+                unequip = identity;
                 auto& object = next.field.objects[identity];
                 object.movement.mode = 1;
                 object.walking_animation = true;
@@ -455,6 +459,7 @@ bool apply_field_operation(FieldState& state, const EventOperation& operation,
                         "Equipment removal outside native character roster");
                 auto& character = next.roster.characters[op.character];
                 character.esper.reset();
+                unequip = op.character;
                 for (auto& item : character.equipment) {
                     if (item == 255)
                         continue;
@@ -474,7 +479,7 @@ bool apply_field_operation(FieldState& state, const EventOperation& operation,
                 else
                     take_inventory_item(next.inventory, op.item);
             } else if constexpr (std::is_same_v<T, EventInventoryEsper>) {
-                require(op.esper < 27, "Invalid event esper identity");
+                require(!op.advance && op.esper < 27, "Invalid base event esper identity");
                 const auto mask = std::uint32_t{1} << op.esper;
                 // C0/ADB8–AE0C: acquiring magicite updates ownership only;
                 // taking it also releases it from every character, including
@@ -627,10 +632,14 @@ bool apply_field_operation(FieldState& state, const EventOperation& operation,
         },
         operation);
     state = std::move(next);
+    // Both commands clear the equipped Esper, without revoking ownership
+    // or erasing learned magic. Commit only after the operation succeeded.
+    if (advance && unequip)
+        advance->equipped_espers[*unequip].reset();
     return true;
 }
 bool consume_field_request(FieldState& state, FieldEventRunner& runner, const PartyData& party_data,
-                           const EquipmentData& equipment) {
+                           const EquipmentData& equipment, AdvanceProgress* advance) {
     require(runner.pending_request().has_value(), "No pending field event request");
     const auto& request = *runner.pending_request();
     if (const auto* wait = std::get_if<EventWaitObject>(&request.operation)) {
@@ -655,7 +664,7 @@ bool consume_field_request(FieldState& state, FieldEventRunner& runner, const Pa
             script_object = state.field.update_order[0];
         require(script_object.has_value(), "Object script has no selected wait target");
     }
-    if (!apply_field_operation(state, request.operation, party_data, equipment))
+    if (!apply_field_operation(state, request.operation, party_data, equipment, advance))
         return false;
     FieldFlagAccess flags(state);
     runner.complete_request(request.identity, flags, std::nullopt, script_object);

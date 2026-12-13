@@ -262,7 +262,8 @@ class ReplacementMusic {
         default: return {};
         }
     }
-    void load(SongLoad command, std::optional<std::uint8_t> saved_identity, bool resumed) {
+    void load(SongLoad command, std::optional<std::uint8_t> saved_identity, bool resumed,
+              std::uint8_t preview_movement) {
         // The native driver decides which snapshot survives, including loads
         // that bypass suspension. Do not duplicate its game-specific rules.
         const bool same_resume = resumed && current_ && current_->identity == command.identity;
@@ -272,9 +273,12 @@ class ReplacementMusic {
             if (resumed && suspended_ && suspended_->identity == command.identity) {
                 current_ = std::move(suspended_);
             } else {
-                auto stream = source_->open(command.identity, command.alternate);
+                const auto key = preview_movement ? tower_continuations.at(preview_movement - 1U)
+                                                  : command.identity;
+                auto stream = source_->open(key, command.alternate);
                 current_.emplace();
                 current_->identity = command.identity;
+                current_->section = preview_movement;
                 if (stream) current_->recording = std::make_unique<RecordedSong>(std::move(stream), rate_);
             }
         }
@@ -464,11 +468,11 @@ struct MusicPlayer::Impl {
         }
         load({song, 255, false, false}, 0);
     }
-    void load(SongLoad command, SoundTime begun) {
-        const auto request = driver.load(command);
+    void load(SongLoad command, SoundTime begun, std::uint8_t preview_movement = 0) {
+        const auto request = driver.load(command, preview_movement);
         if (replacement)
             replacement->load(command, driver.state().playback.ownership.suspended_song,
-                              request.resume.has_value());
+                              request.resume.has_value(), preview_movement);
         const auto start = timeline.begin_load(begun, request);
         performance.append(start.release);
         // Preview assets are already resident. This is an explicit native ready
@@ -504,14 +508,16 @@ struct MusicPlayer::Impl {
         CommandResult result;
         const auto& command = commands.front().command;
         std::optional<SongLoad> selected;
+        std::uint8_t preview_movement = 0;
         if (const auto* game = std::get_if<GameSong>(&command)) {
-            if (game_song == game->identity) {
+            preview_movement = game->preview_movement;
+            if (!preview_movement && game_song == game->identity) {
                 // PlaySong returns before changing volume or suspension state.
                 commands.pop_front();
                 return result;
             }
             selected = SongLoad{game->identity, game->volume, game->alternate,
-                                game->suspend_current || song_policy[game->identity]};
+                                game->suspend_current || (!preview_movement && song_policy[game->identity])};
         } else if (const auto* song = std::get_if<SongLoad>(&command))
             selected = *song;
         if (selected) {
@@ -521,7 +527,7 @@ struct MusicPlayer::Impl {
                 throw std::overflow_error("Music command timeline exhausted");
             // Retain the sequencer, publication and synthesis owners. The load
             // handler supplies its documented partial reset or song restoration.
-            load(*selected, timeline.available_at() + dispatch);
+            load(*selected, timeline.available_at() + dispatch, preview_movement);
             result.advanced = true;
         } else if (const auto* effect = std::get_if<GameSoundEffect>(&command)) {
             result.handled = {DriverRequestFamily::allocation,
@@ -667,8 +673,12 @@ void MusicPlayer::schedule(std::uint64_t frame, MusicPlayerCommand command) {
         throw std::length_error("Music command queue is full");
     if (const auto* song = std::get_if<SongLoad>(&command))
         (void)impl_->scripts.song(song->identity);
-    if (const auto* song = std::get_if<GameSong>(&command))
+    if (const auto* song = std::get_if<GameSong>(&command)) {
         (void)impl_->scripts.song(song->identity);
+        if (song->preview_movement && (song->identity != 59 || song->alternate ||
+            song->suspend_current || song->preview_movement > tower_continuations.size()))
+            throw std::invalid_argument("Invalid music preview movement");
+    }
     if (const auto* effect = std::get_if<SystemSoundEffect>(&command))
         (void)impl_->scripts.system_effect(effect->identity);
     const auto control = playback_control(command); // Validate before changing the queue.

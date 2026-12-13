@@ -1,4 +1,6 @@
 #include "ff6/field_events.hpp"
+#include "ff6/advance.hpp"
+#include "ff6/advance_scenes.hpp"
 #include <limits>
 #include "rom-materials/field_event_background_palette_first.macros.inc"
 #include "rom-materials/field_event_background_palette_end.macros.inc"
@@ -34,6 +36,14 @@ ByteView field_event_script(const ContentPack& pack) {
     const auto script = pack.get("data_ca0000_field_event_scripts");
     require(script.size() == 189934, "Invalid field event resource length");
     return script;
+}
+Bytes field_program(const ContentPack& pack) {
+    const auto base = field_event_script(pack);
+    Bytes result(base.begin(), base.end());
+    if (has_advance_feature(pack, AdvanceFeature::adventures))
+        append_advance_scenes(result, pack.get(advance_scenes_resource),
+                              pack.get("ptr_table_d1fa00_map_init_events"));
+    return result;
 }
 FieldEventRunner::FieldEventRunner(ByteView script, std::uint32_t entry) : position_(entry) {
     require(!script.empty() && script.size() <= 0x1000000, "Invalid field event script extent");
@@ -302,13 +312,20 @@ EventYield FieldEventRunner::advance(EventFlagAccess& flags, const EventInputs& 
             const auto command = bytes(4 + count * 2);
             const auto target = read24(command, 1 + count * 2);
             validate_target(target);
-            for (unsigned i = 0; i < count; ++i)
-                valid_flag(read16(command, 1 + i * 2) & 0x7fffU);
+            const auto supplemental = [&](std::uint16_t id) {
+                return (id & 0x7f00U) == 0x4000 && advance_scene_address(position_);
+            };
+            for (unsigned i = 0; i < count; ++i) {
+                const auto condition = read16(command, 1 + i * 2);
+                if (!supplemental(condition)) valid_flag(condition & 0x7fffU);
+            }
             const bool all = code >= 0xc8;
             bool matched = all;
             for (unsigned i = 0; i < count; ++i) {
                 const auto condition = read16(command, 1 + i * 2);
-                const bool value = flags.test(condition & 0x7fffU) == ((condition & 0x8000U) != 0);
+                const bool current = supplemental(condition)
+                    ? advance_flags_.test(wrap8(condition)) : flags.test(condition & 0x7fffU);
+                const bool value = current == ((condition & 0x8000U) != 0);
                 if (value != all) {
                     matched = value;
                     break;
@@ -334,6 +351,11 @@ EventYield FieldEventRunner::advance(EventFlagAccess& flags, const EventInputs& 
             return request(EventCharacterMask{CharacterMaskSource::all_parties}, 1);
         } else if (code == 0xe4) {
             return request(EventActivePartyNumber{}, 1);
+        } else if ((code == 0xe5 || code == 0xe6) && advance_scene_address(position_)) {
+            const auto identity = bytes(2)[1];
+            const auto next = following(2);
+            set_advance_flag(identity, code == 0xe5);
+            position_ = next;
         } else if (code == 0xb2 || code == 0xb3) {
             const auto command = bytes(code == 0xb2 ? 4 : 5);
             const auto target = read24(command, code == 0xb2 ? 1 : 2);
@@ -616,12 +638,22 @@ EventYield FieldEventRunner::advance(EventFlagAccess& flags, const EventInputs& 
             return request(EventFlashlight{static_cast<std::uint8_t>((bytes(2)[1] & 31U) * 2U)}, 2);
         } else if (code == 0x62) {
             return request(EventScreenMosaic{bytes(2)[1]}, 2);
+        } else if (code == 0x69 && advance_scene_address(position_)) {
+            const auto command = bytes(5);
+            const auto formation = read16(command, 3);
+            require(command[1] == 0 && formation < 645,
+                    "Invalid Advance direct formation");
+            return request(EventStartBattle{EventBattleKind::scripted, 0,
+                                            static_cast<std::uint8_t>(command[2] & 63U),
+                                            (command[2] & 128U) == 0, (command[2] & 64U) == 0,
+                                            formation}, 5, Completion::end_visit);
         } else if (code == 0x4c || code == 0x4d) {
             const auto command = bytes(3);
             return request(EventStartBattle{code == 0x4c ? EventBattleKind::contact
                                                          : EventBattleKind::scripted,
                                             command[1], static_cast<std::uint8_t>(command[2] & 63U),
-                                            (command[2] & 128U) == 0, (command[2] & 64U) == 0},
+                                            (command[2] & 128U) == 0, (command[2] & 64U) == 0,
+                                            std::nullopt, code == 0x4d && advance_scene_address(position_)},
                            3, Completion::end_visit);
         } else if (code == 0x4e) {
             return request(EventStartBattle{EventBattleKind::random}, 1, Completion::end_visit);
@@ -722,10 +754,18 @@ EventYield FieldEventRunner::advance(EventFlagAccess& flags, const EventInputs& 
             return request(EventUpdateParty{}, 1);
         } else if (code == 0x80 || code == 0x81) {
             return request(EventInventoryItem{bytes(2)[1], code == 0x80}, 2);
+        } else if (code == 0x83 && advance_scene_address(position_)) {
+            // US Advance 0800B2A0 publishes both operand bytes to the
+            // inventory owner, unlike the two-byte native 80 command.
+            const auto item = read16(bytes(3), 1);
+            require(item < item_count && item != 255, "Invalid Advance event item");
+            return request(EventInventoryItem{item, true}, 3);
         } else if (code == 0x84 || code == 0x85) {
             return request(EventInventoryGil{read16(bytes(3), 1), code == 0x84}, 3);
         } else if (code == 0x86 || code == 0x87) {
             const auto attack = bytes(2)[1];
+            if (code == 0x86 && advance_scene_address(position_) && attack >= 81 && attack < 85)
+                return request(EventInventoryEsper{wrap8(attack - 81U), true, true}, 2);
             require(attack >= 54 && attack < 81, "Invalid event esper identity");
             return request(EventInventoryEsper{static_cast<std::uint8_t>(attack - 54U), code == 0x86}, 2);
         } else if (code == 0x8f || code == 0x90) {

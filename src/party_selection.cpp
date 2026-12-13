@@ -22,6 +22,7 @@
 #include "rom-materials/party_caption_scroll.macros.inc"
 #include "rom-materials/party_label_palette.macros.inc"
 #include "rom-materials/battle_character_vital_caps.macros.inc"
+#include "ff6/advance_learning.hpp"
 #include <algorithm>
 
 namespace ff6 {
@@ -224,14 +225,14 @@ RasterScene PartySelectionMenu::scene() {
     const auto id = selection_.character(cursor_);
     if (id) {
         const auto& ch = selection_.roster().characters[*id];
-        const unsigned portrait = ch.status & 32U ? FF6_ROM_VALUE_MENU_IMP_PORTRAIT_0 : ch.properties == 1 ? 1 : ch.graphics;
-        c.portrait(static_cast<std::uint8_t>(portrait),
-                   FF6_ROM_VALUE_PARTY_PORTRAIT_X_0, FF6_ROM_VALUE_PARTY_PORTRAIT_Y_0);
+        if (const auto portrait = menu_portrait(ch))
+            c.portrait(*portrait, FF6_ROM_VALUE_PARTY_PORTRAIT_X_0, FF6_ROM_VALUE_PARTY_PORTRAIT_Y_0);
         c.status(ch.status, ch.persistent_effects,
                  FF6_ROM_VALUE_PARTY_STATUS_X_0, FF6_ROM_VALUE_PARTY_STATUS_Y_0);
         c.text(assets_.shared.actor_names(ch), FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_4, FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_5);
-        if (ch.esper) c.text(assets_.esper_names.at(*ch.esper),
-                             FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_6, FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_7);
+        if (const auto esper = equipped_esper(selection_.roster(),
+                                               values_.advance ? &*values_.advance : nullptr, *id))
+            c.text(assets_.esper_names.at(*esper), FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_6, FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_7);
         c.caption("partyleveltext", FF6_ROM_VALUE_PARTY_LABEL_PALETTE_0, 0, -FF6_ROM_VALUE_PARTY_CAPTION_SCROLL_1);
         c.caption("partyhptext", FF6_ROM_VALUE_PARTY_LABEL_PALETTE_0, 0, -FF6_ROM_VALUE_PARTY_CAPTION_SCROLL_2);
         c.caption("partymptext", FF6_ROM_VALUE_PARTY_LABEL_PALETTE_0, 0, -FF6_ROM_VALUE_PARTY_CAPTION_SCROLL_3);

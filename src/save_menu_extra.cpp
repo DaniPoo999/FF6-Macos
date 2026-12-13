@@ -1,0 +1,149 @@
+#include "ff6/save_menu.hpp"
+#include "ff6/advance_catalog.hpp"
+#include "ff6/fit_text.hpp"
+#include <algorithm>
+#include <utility>
+
+namespace ff6 {
+namespace {
+constexpr unsigned page = 8;
+constexpr unsigned book = 0, player = 1;
+bool usable(const SaveSlot& slot) { return slot.game && slot.game->advance; }
+} // namespace
+
+void SaveMenu::load_extras(const ContentPack& pack) {
+    if (mode_ != SaveMenuMode::load) return;
+    if (has_advance_feature(pack, AdvanceFeature::bestiary))
+        book_.emplace(pack);
+    if (has_advance_feature(pack, AdvanceFeature::music_player))
+        tracks_ = decode_advance_catalog(pack.get(advance_music_resource),
+                                          AdvanceFeature::music_player, false);
+    extra_ = book_ ? book : player;
+}
+
+bool SaveMenu::music_unlocked() const {
+    return std::ranges::any_of(slots_, [](const auto& slot) {
+        return usable(slot) && slot.game->advance->game_cleared;
+    });
+}
+
+void SaveMenu::next_book_slot(unsigned step) {
+    for (unsigned i = 0; i < slots_.size(); ++i) {
+        book_slot_ = (book_slot_ + step) % 3;
+        if (usable(slots_[book_slot_])) return;
+    }
+}
+
+std::optional<AdvanceTrack> SaveMenu::take_preview() {
+    return std::exchange(preview_, {});
+}
+
+std::optional<MenuSound> SaveMenu::advance_extras(Buttons press, Buttons repeat) {
+    if (phase_ == SaveMenuPhase::slots) {
+        phase_ = SaveMenuPhase::extra;
+        book_slot_ = cursor_ ? cursor_ - 1 : 0;
+        if (!usable(slots_[book_slot_])) next_book_slot(1);
+        return MenuSound::select;
+    }
+    if (phase_ == SaveMenuPhase::bestiary) {
+        const auto update = book_->advance(press, repeat, *slots_[book_slot_].game->advance);
+        if (update.close) phase_ = SaveMenuPhase::extra;
+        return update.sound;
+    }
+    if (phase_ == SaveMenuPhase::extra) {
+        if (held(press, Button::b) || held(press, Button::y)) {
+            phase_ = SaveMenuPhase::slots;
+            return MenuSound::cancel;
+        }
+        if (book_ && !tracks_.empty() && (held(press, Button::up) || held(press, Button::down))) {
+            extra_ ^= 1U;
+            return MenuSound::move;
+        }
+        if (extra_ == book && (held(press, Button::left) || held(press, Button::right))) {
+            const auto before = book_slot_;
+            next_book_slot(held(press, Button::right) ? 1U : 2U);
+            if (before != book_slot_) return MenuSound::move;
+        }
+        if (held(press, Button::a)) {
+            if (extra_ == book) {
+                if (!usable(slots_[book_slot_])) return MenuSound::invalid;
+                phase_ = SaveMenuPhase::bestiary;
+            } else {
+                if (!music_unlocked()) return MenuSound::invalid;
+                phase_ = SaveMenuPhase::player;
+            }
+            return MenuSound::select;
+        }
+        return {};
+    }
+    if (held(press, Button::b) || held(press, Button::x)) {
+        const bool back = held(press, Button::b);
+        if (back) phase_ = SaveMenuPhase::extra;
+        if (playing_ || (back && interrupted_)) preview_ = AdvanceTrack{};
+        if (back) interrupted_ = false;
+        playing_.reset();
+        return MenuSound::cancel;
+    }
+    if (held(press, Button::a)) {
+        preview_ = advance_track(tracks_.at(track_).identity);
+        playing_ = track_;
+        interrupted_ = true;
+        return MenuSound::select;
+    }
+    const auto count = static_cast<unsigned>(tracks_.size());
+    const auto before = track_;
+    if (held(repeat, Button::down)) track_ = (track_ + 1) % count;
+    else if (held(repeat, Button::up)) track_ = (track_ + count - 1) % count;
+    else if (held(repeat, Button::r) || held(repeat, Button::right))
+        track_ = std::min(track_ + page, count - 1);
+    else if (held(repeat, Button::l) || held(repeat, Button::left))
+        track_ -= std::min(track_, page);
+    if (before == track_) return {};
+    if (track_ < top_) top_ = track_;
+    if (track_ >= top_ + page) top_ = track_ - page + 1;
+    return MenuSound::move;
+}
+
+RasterScene SaveMenu::extras_scene() const {
+    if (phase_ == SaveMenuPhase::bestiary) {
+        const auto& game = slots_[book_slot_].game.value();
+        return book_->scene(*game.advance, {game.skin, game.colors[game.skin]}, game.font_color, intensity_);
+    }
+    MenuCanvas canvas(assets_, appearance_, 32767, intensity_);
+    canvas.rectangle({0, 1, 1, 28, 2});
+    canvas.rectangle({0, 1, 5, 28, 16});
+    canvas.rectangle({0, 1, 23, 28, 2});
+    if (phase_ == SaveMenuPhase::extra) {
+        canvas.text(small_menu_text("Extra"), 24, 23, 3);
+        if (book_) {
+            const bool available = usable(slots_[book_slot_]);
+            canvas.text(book_->title(), 40, 63, available ? 0 : 1);
+            if (available) {
+                canvas.text(small_menu_text("Slot"), 160, 63, 3);
+                canvas.number(book_slot_ + 1, 1, 200, 63);
+            }
+        }
+        if (!tracks_.empty())
+            canvas.text(small_menu_text("Music Player"), 40, book_ ? 87 : 63, music_unlocked() ? 0 : 1);
+        canvas.cursor(20, extra_ == player && book_ ? 84 : 60);
+        const auto help = extra_ == book
+            ? (usable(slots_[book_slot_]) ? "Left/Right: Select save" : "Save your game first")
+            : (music_unlocked() ? "A Play    B Back" : "Clear the game to unlock");
+        canvas.text(small_menu_text(help), 24, 195);
+    } else {
+        canvas.text(small_menu_text("Music Player"), 24, 23, 3);
+        if (playing_) {
+            canvas.text(small_menu_text("Playing"), 144, 23, 3);
+            canvas.number(*playing_ + 1, 2, 208, 23);
+        }
+        for (unsigned i = top_; i < top_ + page; ++i) {
+            const int y = 55 + static_cast<int>(i - top_) * 16;
+            canvas.number(i + 1, 2, 32, y, 3);
+            canvas.text(small_menu_text(tracks_[i].text), 56, y, playing_ == i ? 3 : 0, 22);
+        }
+        canvas.cursor(14, 52 + static_cast<int>(track_ - top_) * 16);
+        canvas.text(small_menu_text("A Play   X Stop   B Back"), 24, 195);
+    }
+    return canvas.finish();
+}
+} // namespace ff6

@@ -1,12 +1,18 @@
 #include "ff6/field_boot.hpp"
+#include "ff6/advance.hpp"
 
 namespace ff6 {
 FieldLoopSeed initialize_field_new_game(FieldLoopSeed retained, const ContentPack& pack,
                                         const PartyData& party) {
     const auto active_party = retained.state.roster.active_party;
+    retained.advance.reset();
+    if (advance_features(pack))
+        retained.advance.emplace().requires_adventures =
+            has_advance_feature(pack, AdvanceFeature::adventures);
     retained.state.roster = new_roster(party);
     retained.state.roster.active_party = active_party;
-    retained.state.inventory.slots.fill({});
+    retained.state.inventory.slots.assign(retained.advance && retained.advance->requires_adventures
+                                              ? advance_inventory_slots : native_inventory_slots, {});
     retained.battle_conditions.reset();
     retained.battle_command_rules = {};
     retained.saved_doom_gaze_hp = 0;
@@ -31,7 +37,7 @@ FieldLoopSeed initialize_field_new_game(FieldLoopSeed retained, const ContentPac
 
     // These are the named NoEvent and GameStart_ext entries of the extracted
     // event-language ABI. A root return restores movement and parks at NoEvent.
-    retained.events = FieldEventRunner::parked(field_event_script(pack), 0);
+    retained.events = FieldEventRunner::parked(field_program(pack), 0);
     retained.events.begin_object_event(3);
     retained.state.field.objects[0].saved_movement = {2, 0};
     retained.state.field.event_visits = 0;
@@ -43,7 +49,7 @@ FieldMapArrival decode_field_boot_arrival(ByteView data) {
     return {{data[2], data[3]}, FieldFacing::up, false, false};
 }
 FieldLoopSeed make_initial_field_seed(const ContentPack& pack) {
-    FieldLoopSeed reset(FieldEventRunner::parked(field_event_script(pack), 0));
+    FieldLoopSeed reset(FieldEventRunner::parked(field_program(pack), 0));
     // ClearRAM's zero object pointers mean object zero, not an empty selector.
     // The first map sort truncates disabled selectors and retains its order tail.
     reset.state.field.party_selectors.fill(0);

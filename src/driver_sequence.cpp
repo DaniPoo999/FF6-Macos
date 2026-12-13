@@ -63,11 +63,46 @@ DriverSampleDefaults DriverSequencer::defaults(std::uint8_t slot, const DriverSt
     require(identity.has_value(), "Unassigned sample metadata");
     return driver_sample_defaults(slot, sample_asset(samples_, *identity));
 }
-DriverSongOutput DriverSequencer::load(SongLoad request) {
+DriverSongOutput DriverSequencer::load(SongLoad request, std::uint8_t preview_movement) {
     require_command_boundary();
+    require(!preview_movement || (request.identity == 59 && preview_movement <= 2 &&
+                                  !request.alternate && !request.suspend_current),
+            "Invalid conditional movement preview");
     auto next = state_;
     auto saved = suspended_;
+    if (preview_movement && saved && saved->identity == request.identity) {
+        saved.reset();
+        next.playback.ownership.suspended_song.reset();
+    }
     const auto requests = load_driver_song(scripts_.song(request.identity), request, next, saved);
+    if (preview_movement) {
+        // Each movement re-establishes the instrument, pan and channel volume.
+        // Walk only the score grammar to find each voice's own conditional
+        // entry, inheriting the global gain and the starting echo for its slide.
+        // Never render the preceding minutes or enqueue a pair of coalescing cues.
+        const ScriptContext context{request.identity, SequenceKind::music, {}};
+        for (std::uint8_t voice = 0; voice < 8; ++voice) {
+            auto& cursor = next.music.scripts[voice];
+            require(cursor.position.has_value(), "Missing conditional score voice");
+            ScriptFlow flow{*cursor.position, {}, 0, 0, true, true};
+            for (unsigned section = 0; section < preview_movement; ++section) {
+                flow.conditional_pending = true;
+                for (unsigned i = 0; i < 4096 && flow.active && flow.conditional_pending; ++i) {
+                    const auto step = step_script(scripts_, context, flow);
+                    flow.wait = 0;
+                    const auto op = static_cast<MusicCommand>(step.instruction.code);
+                    if (op == MusicCommand::song_volume || op == MusicCommand::echo_volume) {
+                        const DriverControlContext control{{SequenceKind::music, voice}, 0, {}};
+                        apply_driver_control(step.instruction, control, filters_,
+                                             next.music.controls[voice], next.global);
+                    }
+                }
+                require(flow.active && !flow.conditional_pending && flow.loop_slot == 0,
+                        "Unreachable conditional movement");
+            }
+            cursor.position = flow.position;
+        }
+    }
     DriverSongOutput result{requests.release_all, requests.abandon_service, {}, requests.work};
     if (requests.resume) {
         result.resume.emplace();

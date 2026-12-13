@@ -1,5 +1,6 @@
 #pragma once
 #include "ff6/battle_state.hpp"
+#include "ff6/advance_magic.hpp"
 
 namespace ff6 {
 struct BattleActionSpellTarget {
@@ -14,7 +15,8 @@ struct BattleActionPreparationData {
     std::array<std::uint8_t, 30> command_flags{};
     std::array<std::uint8_t, 5> tool_items{}, tool_offsets{};
     std::array<BattleActionSpellTarget, 256> spells;
-    std::array<BattleActionItemTarget, 256> items;
+    std::array<BattleActionItemTarget, item_count> items;
+    std::optional<AdvanceMagic> advance{};
 };
 BattleActionPreparationData load_battle_action_preparation(const ContentPack& pack);
 std::uint8_t battle_action_delay(const BattleActionPreparationData& data, std::uint8_t command,
@@ -30,12 +32,21 @@ struct BattleAttackTargetRules {
     BattleTargetPolicy policy;
     std::uint8_t targeting = 0;
     // Requests for the action owner, not mutations of battle-wide scratch state.
-    std::optional<std::uint8_t> spell, item;
+    std::optional<std::uint8_t> spell;
+    std::optional<ItemId> item;
     bool break_item = false;
+    BattleAttackBank bank = BattleAttackBank::native;
     bool operator==(const BattleAttackTargetRules&) const = default;
 };
 BattleAttackTargetRules battle_attack_target_rules(const BattleActionPreparationData& data,
                                                    std::uint8_t command, std::uint8_t attack);
+BattleAttackTargetRules battle_attack_target_rules(const BattleActionPreparationData& data,
+                                                   const BattleQueuedCommand& cast);
+// The combat mask is authoritative. A live graphics caller may additionally
+// exclude hidden monsters without relying on actor coordinates or pixels.
+std::bitset<10> battle_target_admission(const BattleState& battle,
+                                       std::bitset<6> monster_targets = 0x3f, bool allow_away = false);
+
 struct BattleTargetEnvironment {
     // Combined admission supplied by the caller: allocated/active/arrival,
     // Seize and Jump restrictions. Present/dead filtering is separate below.

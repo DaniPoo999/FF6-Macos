@@ -1,5 +1,7 @@
 #include "ff6/battle_entrance.hpp"
 #include "rom-materials/battle_sprite_reset_priority.macros.inc"
+#include "ff6/advance.hpp"
+#include "ff6/advance_graphics.hpp"
 #include <algorithm>
 #include <stdexcept>
 
@@ -342,6 +344,10 @@ BattleEntrance make_battle_entrance(const ContentPack& pack, const BattleFormati
                                     const BattleSceneAppearance& appearance,
                                     bool continue_field_music,
                                     std::span<const std::optional<Tile>> retained_terrain) {
+    formation.selection.validate_source();
+    require(preparation.source == formation.selection.source &&
+                battle.formation_source == formation.selection.source,
+            "Battle entrance formation source mismatch");
     const auto script = battle_scripted_presentation(load_battle_party_data(pack), party);
     const auto background = script.background.value_or(appearance.background);
     const auto data = load_battle_entrance_data(pack);
@@ -368,6 +374,12 @@ BattleEntrance make_battle_entrance(const ContentPack& pack, const BattleFormati
     const auto monster_data = load_battle_monster_graphics_data(pack);
     const auto monster_view = load_battle_monster_view_data(pack);
     BattleMonsterGraphicsRequest monster_request;
+    if (formation.selection.source == BattleFormationSource::advance) {
+        require(!battle.colosseum && has_advance_feature(pack, AdvanceFeature::adventures),
+                "Advance entrance requires an Adventures battle");
+        monster_request.advance = std::make_shared<AdvanceGraphics>(
+            decode_advance_graphics(pack.get(advance_graphics_resource)));
+    }
     monster_request.layout = formation.formation.graphics_layout;
     for (unsigned i = 0; i < 6; ++i) {
         monster_request.identities[i] = battle.colosseum && preparation.monsters.slots[i]

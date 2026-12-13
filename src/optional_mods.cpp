@@ -1,4 +1,5 @@
 #include "ff6/optional_mods.hpp"
+#include "ff6/advance.hpp"
 #include "ff6/codecs.hpp"
 #include "ff6/pixel_text.hpp"
 #include <algorithm>
@@ -21,10 +22,18 @@ void verify_optional_mods(const ContentPack& pack) {
     const auto base_count = inventory().size();
     if (pack.resources.size() == base_count)
         return;
-    if (pack.resources.size() > base_count + 4)
-        throw std::runtime_error("Unsupported optional mod inventory");
+    // The ordered readers below enforce exact membership and reject extra
+    // resources. Keep the Advance inventory in a single place.
+    if (pack.resources.size() < base_count)
+        throw std::runtime_error("Missing base game resources");
+    const auto extra = std::span{pack.resources}.subspan(base_count);
+    const auto first_advance = std::ranges::find_if(extra, [](const Resource& r) {
+        return r.id.starts_with("mod_gba_");
+    });
+    verify_advance_resources({first_advance, extra.end()});
+    const auto end = base_count + static_cast<std::size_t>(first_advance - extra.begin());
     bool title = false, restoration = false, opera = false;
-    for (std::size_t i = base_count; i < pack.resources.size(); ++i) {
+    for (std::size_t i = base_count; i < end; ++i) {
         const auto& resource = pack.resources[i];
         if (resource.id == japanese_title_resource && !title && !restoration && !opera) {
             if (resource.bytes.size() != title_size || hex(sha256(resource.bytes)) != title_hash)
@@ -38,7 +47,7 @@ void verify_optional_mods(const ContentPack& pack) {
             if (hex(sha256(resource.bytes)) !=
                 "1c169c371d93d8e71e3b722bf9358e5fac779fabca14c05fa625798f24b63414")
                 throw std::runtime_error("Invalid English Opera resource");
-        } else if (resource.id == pixel_text_resource && i + 1 == pack.resources.size()) {
+        } else if (resource.id == pixel_text_resource && i + 1 == end) {
             if (hex(sha256(resource.bytes)) !=
                 "90e8edf8602cc52e345efa22522c53a1daed909fb82298477159b9f64b86f25e")
                 throw std::runtime_error("Invalid Pixel Remaster English text");

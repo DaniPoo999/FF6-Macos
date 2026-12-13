@@ -1,30 +1,8 @@
 #include "ff6/battle_party.hpp"
+#include "ff6/advance.hpp"
+#include "ff6/advance_formations.hpp"
 
 namespace ff6 {
-std::size_t battle_ai_command_size(std::uint8_t command) {
-    // AI data-language record widths, including the command byte. FE/FF are
-    // boundaries; operands can contain either byte without ending the script.
-    switch (command) {
-    case 0xf0:
-    case 0xf2:
-    case 0xf4:
-    case 0xf5:
-    case 0xf6:
-    case 0xf9:
-    case 0xfa:
-    case 0xfc:
-        return 4;
-    case 0xf3:
-    case 0xf8:
-    case 0xfb:
-        return 3;
-    case 0xf1:
-    case 0xf7:
-        return 2;
-    default:
-        return 1;
-    }
-}
 namespace {
 std::optional<std::uint8_t> optional_byte(std::uint8_t value) {
     return value == 255 ? std::nullopt : std::optional{value};
@@ -95,11 +73,37 @@ BattlePartyData decode_battle_party_data(ByteView characters, ByteView pointers,
     return result;
 }
 BattlePartyData load_battle_party_data(const ContentPack& pack) {
+    return load_battle_party_data(pack, BattleFormationSource::native);
+}
+BattlePartyData load_battle_party_data(const ContentPack& pack, BattleFormationSource source) {
+    const auto script = pack.get("data_cf8700_ai_scripts");
     auto result = decode_battle_party_data(pack.get("data_d0fd00_character_ai_properties"),
                                             pack.get("ptr_table_cf8400"),
-                                            pack.get("data_cf8700_ai_scripts"));
+                                            script);
     result.actor_names = ActorNames(pack);
+    if (source == BattleFormationSource::native)
+        return result;
+    if (source != BattleFormationSource::advance ||
+        !has_advance_feature(pack, AdvanceFeature::adventures))
+        throw std::invalid_argument("Advance AI requires Adventures");
+    const auto tables = decode_advance_formations(pack.get(advance_formations_resource));
+    if (script.size() + tables.scripts.size() > 65536)
+        throw std::invalid_argument("Combined AI bank exceeds its offset format");
+    for (auto program : tables.ai) {
+        program.entry = static_cast<std::uint16_t>(script.size() + program.entry);
+        if (program.retaliation)
+            program.retaliation = static_cast<std::uint16_t>(script.size() + *program.retaliation);
+        result.advance_ai.push_back(program);
+    }
     return result;
+}
+const BattleAiProgram& BattlePartyData::monster_program(std::uint16_t id,
+                                                        BattleFormationSource source) const {
+    if (id < ai.size())
+        return ai[id];
+    if (source != BattleFormationSource::advance || id - ai.size() >= advance_ai.size())
+        throw std::invalid_argument("Monster AI outside selected source");
+    return advance_ai[id - ai.size()];
 }
 BattleScriptedPresentation battle_scripted_presentation(const BattlePartyData& data,
                                                        const BattleParty& party) {
@@ -134,6 +138,11 @@ BattleScriptedPresentation battle_scripted_presentation(const BattlePartyData& d
 BattleParty initialize_battle_party(const BattlePartyData& data, const Roster& roster,
                                     const BattleFormationEntry& formation,
                                     const BattlePartyContext& context) {
+    formation.selection.validate_source();
+    const bool advance = formation.selection.source == BattleFormationSource::advance;
+    if (advance && (data.advance_ai.empty() || context.colosseum_actor || context.final_lineup ||
+                    context.gau_may_return))
+        throw std::invalid_argument("Invalid Advance battle party context");
     if (roster.active_party > 7)
         throw std::invalid_argument("Invalid active battle party");
     for (unsigned i = 0; i < 16; ++i) {
@@ -170,7 +179,7 @@ BattleParty initialize_battle_party(const BattlePartyData& data, const Roster& r
                 break;
             }
         }
-    } else if (formation.selection.battle_identity >= 574) {
+    } else if (!advance && formation.selection.battle_identity >= 574) {
         validate(context.colosseum_actor);
         selected[0].actor = context.colosseum_actor;
         result.script_targets.set(0);

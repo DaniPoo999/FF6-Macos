@@ -1,4 +1,5 @@
 #include "ff6/menu_skills.hpp"
+#include "ff6/advance_learning.hpp"
 #include <algorithm>
 #include <bitset>
 namespace ff6 {
@@ -25,17 +26,21 @@ MenuSkillData load_menu_skills(const ContentPack& pack) {
     result.espers = load_espers(pack);
     return result;
 }
-std::uint8_t menu_magic_progress(const Roster& roster, std::uint8_t id, std::uint8_t spell) {
+std::uint8_t menu_magic_progress(const Roster& roster, std::uint8_t id, std::uint8_t spell,
+                                 const AdvanceProgress* advance) {
     const auto properties = roster.characters.at(id).properties;
-    if (!properties || spell >= 54)
+    if (!properties || spell >= 57 || (spell >= 54 && (!advance || !advance->requires_adventures)))
         return 0;
+    const auto progress = [&](std::uint8_t actor) {
+        return spell < 54 ? roster.abilities.magic[actor][spell] : advance->magic[actor][spell - 54];
+    };
     if (*properties < 12)
-        return roster.abilities.magic[*properties][spell];
+        return progress(*properties);
     if (*properties == 12) {
         for (auto member : current_menu_party(roster))
             if (member && *member != id) {
                 const auto p = roster.characters[*member].properties;
-                if (p && *p < 12 && roster.abilities.magic[*p][spell] == 255)
+                if (p && *p < 12 && progress(*p) == 255)
                     return 255;
             }
     }
@@ -136,19 +141,9 @@ FieldItemResult use_menu_spell(const MenuSkillData& data, Roster& roster, std::u
     roster = std::move(next);
     return FieldItemResult::applied;
 }
-bool equip_menu_esper(Roster& roster, std::uint8_t id, std::optional<std::uint8_t> esper) {
-    auto& c = roster.characters.at(id);
-    if (!c.properties || *c.properties >= 12)
-        return false;
-    if (esper) {
-        if (*esper >= 27 || !(roster.espers_owned & (1U << *esper)))
-            return false;
-        for (unsigned i = 0; i < 16; ++i)
-            if (i != id && roster.characters[i].esper == esper)
-                return false;
-    }
-    c.esper = esper;
-    return true;
+bool equip_menu_esper(Roster& roster, std::uint8_t slot, std::optional<std::uint8_t> esper,
+                      AdvanceProgress* advance) {
+    return equip_esper(roster, advance, slot, esper);
 }
 std::vector<std::uint8_t> menu_gogo_commands(const Roster& roster, std::uint16_t initialized,
                                            const MenuSkillData& data) {

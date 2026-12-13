@@ -1,4 +1,6 @@
+#include "ff6/advance_den.hpp"
 #include "ff6/field_battle.hpp"
+#include "ff6/advance_formations.hpp"
 #include "ff6/field_loop.hpp"
 #include <algorithm>
 #include "rom-materials/field_battle_mosaic_phase.macros.inc"
@@ -43,6 +45,11 @@ FieldBattleData load_field_battle_data(const ContentPack& pack) {
     }
     for (unsigned i = 0; i < 16; ++i)
         out.rates[i] = read16(rates, i * 2);
+    const auto added = std::ranges::find(pack.resources, advance_formations_resource, &Resource::id);
+    if (added != pack.resources.end()) {
+        const auto tables = decode_advance_formations(added->bytes);
+        out.advance_event_groups.assign(tables.event_groups.begin(), tables.event_groups.end());
+    }
     return out;
 }
 FieldBattleRequest select_field_battle(const FieldBattleData& data, const EventStartBattle& command,
@@ -53,6 +60,13 @@ FieldBattleRequest select_field_battle(const FieldBattleData& data, const EventS
          command.kind != EventBattleKind::treasure))
         throw std::invalid_argument("Invalid field battle command");
     const bool chest = command.kind == EventBattleKind::treasure;
+    const auto direct = command.advance_formation;
+    const bool advance_group = command.advance_group || (chest && context.advance_treasure);
+    if ((direct || command.advance_group) && command.kind != EventBattleKind::scripted)
+        throw std::invalid_argument("Invalid Advance field battle command");
+    // Native 574/575 require a Coliseum wager and actor selection.
+    if (direct && (command.advance_group || *direct == 574 || *direct == 575 || *direct >= 645))
+        throw std::invalid_argument("Invalid direct field encounter");
     const auto group = chest ? context.treasure_group : command.group;
     const auto index = wrap8(unsigned{random.formation_index} + 1U);
     // Formation and encounter streams have independently selected increments
@@ -63,7 +77,22 @@ FieldBattleRequest select_field_battle(const FieldBattleData& data, const EventS
                         FF6_ROM_VALUE_EVENT_BATTLE_CHOICE_0 ? 1U : 0U;
     const auto background = chest ? 63U : command.background;
     FieldBattleRequest result;
-    result.formation = data.event_groups[group][choice];
+    if (direct) {
+        result.formation = *direct;
+    } else {
+        if (advance_group) {
+            if (group < AdvanceFormations::first_event_group ||
+                group - AdvanceFormations::first_event_group >= data.advance_event_groups.size())
+                throw std::invalid_argument("Invalid Advance field encounter group");
+            result.formation = data.advance_event_groups[group - AdvanceFormations::first_event_group][choice];
+        } else {
+            result.formation = data.event_groups[group][choice];
+        }
+        random.formation_index = index;
+        random.formation_offset = offset;
+    }
+    if ((direct || advance_group) && result.formation >= AdvanceFormations::first)
+        result.source = BattleFormationSource::advance;
     result.background =
         static_cast<std::uint8_t>(background == 63 ? context.map_background & 127U : background);
     result.mosaic = chest || command.mosaic;
@@ -74,10 +103,25 @@ FieldBattleRequest select_field_battle(const FieldBattleData& data, const EventS
     result.field_return.party =
         command.kind == EventBattleKind::contact ? context.contact : context.party;
     result.field_return.keep_dimensions = command.kind == EventBattleKind::scripted;
-    random.formation_index = index;
-    random.formation_offset = offset;
     return result;
 }
+void retain_field_battle_variables(FieldLoopSeed& seed, const FieldBattleRequest& request,
+                                   std::array<std::uint8_t, 20> variables,
+                                   std::optional<std::uint16_t> doom_gaze_hp) {
+    if (doom_gaze_hp) {
+        // C2/49C4 retains HP on every ending. The death script owns the
+        // separate victory bit. Only a flight return can start the reward
+        // scene, so a Shrine rematch must not retire the world encounter.
+        if (request.shrine_rematch)
+            variables[9] = wrap8((variables[9] & 0xfeU) | (seed.state.battle_variables[9] & 1U));
+        else
+            seed.saved_doom_gaze_hp = *doom_gaze_hp;
+        variables[10] = wrap8(seed.saved_doom_gaze_hp);
+        variables[11] = wrap8(seed.saved_doom_gaze_hp >> 8U);
+    }
+    seed.state.battle_variables = variables;
+}
+
 bool queue_field_battle_request(FieldLoopSeed& seed, const FieldBattleData& data,
                                 std::uint8_t map_background) {
     if (!seed.events.pending_request())
@@ -87,6 +131,10 @@ bool queue_field_battle_request(FieldLoopSeed& seed, const FieldBattleData& data
         return false;
     if (seed.battle)
         throw std::logic_error("A field battle is already pending");
+    if ((command->advance_formation || command->advance_group ||
+         (command->kind == EventBattleKind::treasure && seed.player.treasure.advance_group)) &&
+        (!seed.advance || !seed.advance->requires_adventures))
+        throw std::logic_error("Advance encounter outside an adventure");
     auto next = seed;
     if (command->kind == EventBattleKind::colosseum) {
         if (!next.colosseum || next.colosseum->actor == 255 || next.colosseum->wager == 255)
@@ -115,8 +163,13 @@ bool queue_field_battle_request(FieldLoopSeed& seed, const FieldBattleData& data
             seed.actions.contact.scroll_target,
             map_background,
             seed.player.treasure.battle_formation,
-            seed.state.flags.story[0x2bc]};
+            seed.state.flags.story[0x2bc],
+            seed.player.treasure.advance_group};
         next.battle = select_field_battle(data, *command, context, next.battle_random);
+        // The staging map also hosts unrelated events. Only the ten
+        // challenge sequences are rematches, including their final boss.
+        next.battle->shrine_rematch = (command->advance_formation || command->advance_group) &&
+                                      seed.events.position() >= 0x32fca && seed.events.position() < 0x33478;
     }
     FieldFlagAccess flags(next.state);
     next.events.complete_request(next.events.pending_request()->identity, flags);
@@ -154,6 +207,12 @@ bool check_field_random_battle(FieldLoopSeed& seed, const FieldBattleData& data,
         value < FF6_ROM_VALUE_RANDOM_BATTLE_CUTOFFS_0 ? 0
         : value < FF6_ROM_VALUE_RANDOM_BATTLE_CUTOFFS_1 ? 1
         : value < FF6_ROM_VALUE_RANDOM_BATTLE_CUTOFFS_2 ? 2 : 3];
+    if (advance_den_room(map)) {
+        if (!seed.advance || !seed.advance->requires_adventures ||
+            request.formation < 576 || request.formation >= 645)
+            throw std::invalid_argument("Invalid Advance random encounter");
+        request.source = BattleFormationSource::advance;
+    }
     request.background = background & 127U;
     request.continue_music = seed.state.flags.story[0x2bc];
     request.field_return.scroll = {seed.actions.scroll.layers[0][0].center,

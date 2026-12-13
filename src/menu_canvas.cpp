@@ -1,3 +1,5 @@
+#include "ff6/advance_items.hpp"
+#include "ff6/advance_den.hpp"
 #include "ff6/menu_canvas.hpp"
 #include "rom-materials/canvas_inventory_separator.macros.inc"
 #include "rom-materials/canvas_scroll_period.macros.inc"
@@ -12,6 +14,7 @@
 #include "rom-materials/canvas_element_row.macros.inc"
 #include "rom-materials/canvas_element_limit.macros.inc"
 #include "rom-materials/canvas_wounded_palette.macros.inc"
+#include "ff6/advance_catalog.hpp"
 #include "ff6/fit_text.hpp"
 #include "ff6/pixel_text.hpp"
 #include <algorithm>
@@ -66,7 +69,8 @@ void localize_menu(MenuLayoutAssets& assets, const ContentPack& pack) {
         if (id.starts_with("config") && label.column == 3 && label.page == 0)
             label.column = 2;
         const auto row = pixel_text(pack, id, 0);
-        if (row.empty()) continue;
+        // The native message-speed label names the slider and fits before the hand.
+        if (row.empty() || id == "configmsgspeedtext") continue;
         if (id == "equipoptimummsgtext" || id == "equipemptymsgtext") {
             assets.data[id] = wrap_description(assets, row, 28);
             continue;
@@ -89,7 +93,21 @@ void localize_menu(MenuLayoutAssets& assets, const ContentPack& pack) {
             label.cells = std::max(label.cells, std::size_t{7});
         if (id == "itemmagdeftext" || id == "itemmblocktext") label.cells = 8;
         if (id == "statusmagdeftext" || id == "statusmagevadetext") label.cells = 9;
-        if (id.starts_with("shop") && label.column == 11) label.cells = 19;
+        if (id.ends_with("magdeftext") || id.ends_with("magevadetext") || id == "itemmblocktext") {
+            // Equipment only has seven cells before the old value. Shorten
+            // the common qualifier, keeping the translated stat distinct.
+            const auto space = row.find(' ');
+            if (space != std::string_view::npos && row.size() > label.cells) {
+                label.glyphs = small_menu_text(std::string(row.substr(0, 1)) + "." +
+                                               std::string(row.substr(space + 1)));
+                continue;
+            }
+        }
+        if (id == "colosseumitemmsgtext")
+            label.cells = assets.windows.at("colosseumitemmsgwindow").interior_columns;
+        if (id == "genjulearnpcttext") label.cells = 6;
+        if (id.starts_with("shop") && label.column == 11)
+            label.cells = assets.windows.at("shopbuymsgwindow").interior_columns;
         if (id.starts_with("game") && label.column == 23) label.cells = 7;
         if (id == "itemoptionraretext") label.cells = 6;
         if (id == "itemattackelementtext" || id == "itemrunictext" ||
@@ -118,11 +136,13 @@ void localize_menu(MenuLayoutAssets& assets, const ContentPack& pack) {
             name.glyphs = std::move(translated);
         }
     };
-    names(assets.item_names, "item");
+    auto items = std::span{assets.item_names}.first(native_item_count);
+    names(items, "item");
     names(assets.rare_names, "rare");
     names(assets.attack_names, "attack");
     names(assets.command_names, "command");
-    names(assets.esper_names, "esper");
+    auto shared_espers = std::span{assets.esper_names}.first(assets.esper_descriptions.size());
+    names(shared_espers, "esper");
     names(assets.bushido_names, "bushido");
     names(assets.dance_names, "dance");
     names(assets.monster_names, "monster");
@@ -134,7 +154,8 @@ void localize_menu(MenuLayoutAssets& assets, const ContentPack& pack) {
                 table[i] = wrap_description(assets, row, last);
     };
     // Both item panels reserve the last four cells for the inventory count.
-    descriptions(assets.item_descriptions, "item_desc", 0, 24);
+    auto item_text = std::span{assets.item_descriptions}.first(native_item_count);
+    descriptions(item_text, "item_desc", 0, 24);
     descriptions(assets.rare_descriptions, "rare_desc", 0, 24);
     descriptions(assets.magic_descriptions, "attack_desc");
     descriptions(assets.bushido_descriptions, "attack_desc", 85);
@@ -216,7 +237,8 @@ MenuLayoutAssets load_menu_layouts(const ContentPack& pack) {
                 throw std::invalid_argument("Unterminated menu description");
         }
     };
-    decode_descriptions(result.item_descriptions, "text_item_desc_ptr_bin", "text_item_desc_bin");
+    auto item_text = std::span{result.item_descriptions}.first(native_item_count);
+    decode_descriptions(item_text, "text_item_desc_ptr_bin", "text_item_desc_bin");
     decode_descriptions(result.rare_descriptions, "text_rare_item_desc_ptr_bin",
                         "text_rare_item_desc_bin");
     decode_descriptions(result.magic_descriptions, "text_magic_desc_ptr_bin",
@@ -269,6 +291,28 @@ MenuLayoutAssets load_menu_layouts(const ContentPack& pack) {
     for (unsigned i = 0; i < 8; ++i)
         std::copy_n(blitz.begin() + i * 12, 10, result.blitz_inputs[i].begin());
     if (has_pixel_text(pack)) localize_menu(result, pack);
+    // Both the field menu and reserve-party preview use these names. Only
+    // the common names have SNES/Pixel Remaster variants.
+    if (has_advance_feature(pack, AdvanceFeature::adventures)) {
+        // The extra story flags are in the same order as the two
+        // supplemental rare-item records. Keep base translations intact.
+        for (const auto& award : decode_advance_den(pack.get(advance_den_resource)).awards) {
+            result.rare_names.push_back({small_menu_text(award.name), 13});
+            result.rare_descriptions.push_back(wrap_description(result, award.description, 24));
+        }
+        const auto extras = decode_advance_items(pack.get(advance_items_resource));
+        for (std::size_t i = 0; i < extras.size(); ++i) {
+            const auto& item = extras[i];
+            auto text = small_menu_text(item.name);
+            text.insert(text.begin(), names[item.icon_item * 13]);
+            result.item_names[native_item_count + i] = {std::move(text), 13};
+            result.item_descriptions[native_item_count + i] = wrap_description(result, item.description, 24);
+        }
+        const auto labels = decode_advance_catalog(pack.get(advance_labels_resource),
+                                                   AdvanceFeature::adventures, true);
+        for (unsigned i = 0; i < 4; ++i)
+            result.esper_names[27 + i] = {small_menu_text(labels[3 + i].text), 8};
+    }
     return result;
 }
 MenuCanvas::MenuCanvas(const MenuLayoutAssets& assets, const MenuWindowAppearance& appearance,
@@ -386,17 +430,47 @@ void MenuCanvas::text(ByteView glyphs, int x, int y, unsigned color, std::size_t
     }
     scene_.layers.push_back(std::move(layer));
 }
+std::size_t menu_word_break(ByteView glyphs, std::size_t cells) {
+    if (!cells || glyphs.size() <= cells) return 0;
+    std::size_t split = 0, longest = glyphs.size();
+    for (std::size_t i = 1; i + 1 < glyphs.size(); ++i) {
+        if (glyphs[i] != 0xff) continue;
+        const auto width = std::max(i, glyphs.size() - i - 1);
+        if (width <= longest) {
+            longest = width;
+            split = i;
+        }
+    }
+    return split;
+}
 void MenuCanvas::caption(std::string_view name, unsigned color, int x, int y) {
     const auto& label = assets_.captions.at(std::string{name});
-    text(label, label.column * 8 + x, label.row * 8 - 1 + y, color);
+    x += label.column * 8;
+    y += label.row * 8 - 1;
+    // Shop prompts have two interior rows. Final order has room for two
+    // centered lines above Reset. All other captions keep their own origin.
+    const bool order = name == "finalordermsgtext";
+    if (assets_.translated && (order || (name.starts_with("shop") && name.ends_with("msgtext")))) {
+        const ByteView words = label.glyphs;
+        if (const auto split = menu_word_break(words, label.cells)) {
+            const auto line = [&](ByteView part, int top) {
+                const auto pad = order && part.size() < label.cells ? (label.cells - part.size()) * 4 : 0;
+                text(part, x + static_cast<int>(pad), top, color, label.cells);
+            };
+            line(words.first(split), y - (order ? 10 : 3));
+            line(words.subspan(split + 1), y + (order ? 0 : 5));
+            return;
+        }
+    }
+    text(label, x, y, color);
 }
 void MenuCanvas::number(std::uint32_t value, unsigned digits, int x, int y, unsigned color) {
     text(menu_number(value, digits, digits), x, y, color);
 }
-void MenuCanvas::inventory_name(std::uint8_t item, int x, int y, unsigned color) {
+void MenuCanvas::inventory_name(ItemId item, int x, int y, unsigned color) {
     // LoadListItemName (C3/80B9) appends a colon after the thirteen-cell name,
     // including its icon and padding. Quantities belong to the caller.
-    text(assets_.item_names[item], x, y, color);
+    text(assets_.item_names.at(item), x, y, color);
     glyph(FF6_ROM_VALUE_CANVAS_INVENTORY_SEPARATOR_0, x + 13 * 8, y, color);
 }
 void MenuCanvas::image(std::span<const Tile> tiles, unsigned columns,
@@ -419,8 +493,14 @@ void MenuCanvas::image(std::span<const Tile> tiles, unsigned columns,
     // The cursor/portrait object plane precedes text when they overlap.
     scene_.objects->sprites.insert(scene_.objects->sprites.begin(), std::move(sprite));
 }
+void MenuCanvas::description(std::string_view text, int x, int y, unsigned revealed) {
+    const auto last = y == 17 ? 20U : y == 43 ? 24U : 28U;
+    description(wrap_description(assets_, text, last), x, y, revealed);
+}
 void MenuCanvas::description(ByteView text, int x, int y, unsigned revealed) {
-    if (assets_.translated && std::ranges::count(text, 1) == 2) {
+    // Both optional dictionaries can generate three rows. The native
+    // two-row raster only has one line offset and would overwrite row two.
+    if (std::ranges::count(text, 1) == 2) {
         for (int row = 0; row < 3 && revealed; ++row) {
             const auto end = std::ranges::find(text, 1);
             const auto count = static_cast<unsigned>(end - text.begin());
@@ -508,10 +588,10 @@ void MenuCanvas::scroll_indicator(unsigned position, unsigned maximum, unsigned 
                                   unsigned ticks) {
     if (!maximum)
         return;
-    if (position > maximum || maximum > 255 || rate > 65535)
+    if (position > maximum || maximum > advance_inventory_slots || rate > 65535)
         throw std::invalid_argument("Invalid menu scroll indicator");
     // ScrollArrowTask uses an eight-fractional-bit visual position and a
-    // ROM-selected light/dark pulse. Its fixed-point rate belongs to the layout.
+    // 16-frame light/dark pulse. Its fixed-point rate is part of each layout.
     y += static_cast<int>((position * rate) >> 8);
     const bool lit = (ticks / FF6_ROM_VALUE_CANVAS_SCROLL_PERIOD_0) % 2 != 0;
     for (unsigned half = 0; half < 2; ++half) {

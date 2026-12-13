@@ -23,6 +23,7 @@
 #include "rom-materials/menu_navigation_sound_choices.macros.inc"
 #include "rom-materials/menu_navigation_sound_bound.macros.inc"
 #include "rom-materials/menu_select_sound.macros.inc"
+#include "ff6/advance.hpp"
 #include <algorithm>
 
 namespace ff6 {
@@ -42,6 +43,8 @@ FieldMenu::FieldMenu(const ContentPack& pack, FieldMenuValues values, Buttons bu
       characters_(values_.preferences.cursors.character.y) {
     input_.previous = buttons;
     main_.enter(values_.preferences.cursor_memory);
+    if (values_.advance && values_.advance->requires_adventures)
+        advance_skills_.emplace(pack, assets_);
     if (inspected_character_) {
         if (*inspected_character_ >= 16 || !values_.roster.characters[*inspected_character_].properties)
             throw std::invalid_argument("Invalid inspected character");
@@ -51,6 +54,8 @@ FieldMenu::FieldMenu(const ContentPack& pack, FieldMenuValues values, Buttons bu
     } else if (std::ranges::none_of(current_menu_party(values_.roster),
                              [](auto id) { return id.has_value(); }))
         throw std::invalid_argument("Field menu needs a party");
+    else if (has_advance_feature(pack, AdvanceFeature::bestiary))
+        bestiary_.emplace(pack);
 }
 std::uint8_t FieldMenu::selected_character() const {
     if (inspected_character_) return *inspected_character_;
@@ -78,9 +83,11 @@ void FieldMenu::enter_page() {
         rare_options_ = false;
     }
     if (page_ == FieldMenuPage::items && values_.preferences.cursor_memory) {
+        const auto count = menu_inventory_size(values_.inventory);
         scroll_ = values_.preferences.cursors.items.scroll;
         cursor_ = scroll_ + values_.preferences.cursors.items.position.y;
-        if (cursor_ >= 255 || scroll_ > 255 - FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0)
+        if (cursor_ >= count || scroll_ > count - FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0 ||
+            values_.preferences.cursors.items.position.y >= FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0)
             throw std::invalid_argument("Invalid saved item cursor");
     }
     if (page_ == FieldMenuPage::items &&
@@ -116,6 +123,8 @@ void FieldMenu::enter_page() {
             cursor_ = 8;
         if (previous_page_ == FieldMenuPage::command_arrange)
             cursor_ = 3;
+        if (previous_page_ == FieldMenuPage::bestiary)
+            cursor_ = 9;
     }
 }
 void FieldMenu::reject(FieldMenuUpdate& out) {
@@ -171,6 +180,15 @@ bool FieldMenu::move_list(unsigned size, unsigned height, Buttons repeat, FieldM
 }
 
 // Fixed ability and command grids use MoveCursor, not the scrolling list task.
+unsigned FieldMenu::rare_item_cells() const {
+    // Preserve the ten-row native grid. A fully stocked adventure save
+    // can require one more row for the two additional key items.
+    unsigned count = 0;
+    for (unsigned i = 0; i < assets_.rare_names.size(); ++i)
+        if (values_.rare_items.test(i)) ++count;
+    return count > 20 ? 22U : 20U;
+}
+
 void FieldMenu::move_grid(unsigned size, unsigned columns, Buttons repeat, FieldMenuUpdate& out) {
     const auto before = cursor_;
     if (held(repeat, Button::up))
@@ -363,7 +381,13 @@ FieldMenuUpdate FieldMenu::advance(Buttons buttons) {
         advance_skills(press, repeat, out);
     else if (page_ >= FieldMenuPage::configuration && page_ <= FieldMenuPage::controllers)
         advance_configuration(press, repeat, out);
-    else if (page_ == FieldMenuPage::naming) {
+    else if (page_ == FieldMenuPage::bestiary) {
+        const auto update = bestiary_->advance(press, repeat, *values_.advance);
+        if (update.sound)
+            out.sounds.push_back(menu_sound_effect(*update.sound));
+        if (update.close)
+            transition(FieldMenuPage::configuration);
+    } else if (page_ == FieldMenuPage::naming) {
         for (auto sound : naming_->advance(name_assets_, press, repeat))
             out.sounds.push_back(sound);
         if (naming_->phase() == NameMenuPhase::complete) {
@@ -410,8 +434,9 @@ void FieldMenu::begin_item(FieldMenuUpdate& out) {
         page_ = FieldMenuPage::items;
         return;
     }
-    if (items_.items[id].type != 6) {
-        if (items_.items[id].type) {
+    const auto type = items_.items.at(id).type;
+    if (type != 6) {
+        if (type) {
             page_ = FieldMenuPage::item_details;
             detail_page_ = 0;
         } else
@@ -431,7 +456,7 @@ void FieldMenu::begin_item(FieldMenuUpdate& out) {
     if (id == 247 || id == 253) {
         item_handoff_ = use_field_item(items_, values_.inventory,
                                        values_.roster.characters[selected_character()],
-                                       static_cast<std::uint8_t>(selected_), values_.permissions);
+                                       selected_, values_.permissions);
         if (item_handoff_ == FieldItemResult::invalid) {
             item_handoff_.reset();
             reject(out);
@@ -443,10 +468,11 @@ void FieldMenu::begin_item(FieldMenuUpdate& out) {
 }
 void FieldMenu::advance_items(Buttons press, Buttons repeat, FieldMenuUpdate& out) {
     if (page_ == FieldMenuPage::items || page_ == FieldMenuPage::item_move) {
-        const bool paged = move_list(255, FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0, repeat, out, 1,
+        const bool paged = move_list(menu_inventory_size(values_.inventory),
+                                     FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0, repeat, out, 1,
                                      page_ == FieldMenuPage::items);
         values_.preferences.cursors.items = {{0, static_cast<std::uint8_t>(cursor_ - scroll_)},
-                                             static_cast<std::uint8_t>(scroll_)};
+                                             static_cast<std::uint16_t>(scroll_)};
         if (paged)
             return;
         if (held(press, Button::b)) {
@@ -465,8 +491,7 @@ void FieldMenu::advance_items(Buttons press, Buttons repeat, FieldMenuUpdate& ou
             } else if (selected_ == cursor_)
                 begin_item(out);
             else {
-                swap_menu_items(values_.inventory, static_cast<std::uint8_t>(selected_),
-                                static_cast<std::uint8_t>(cursor_));
+                swap_menu_items(values_.inventory, selected_, cursor_);
                 page_ = FieldMenuPage::items;
             }
         }
@@ -497,8 +522,7 @@ void FieldMenu::advance_items(Buttons press, Buttons repeat, FieldMenuUpdate& ou
                 scroll_ = 0;
                 const auto memory = values_.preferences.cursors.rare_items;
                 cursor_ = values_.preferences.cursor_memory ? memory.y * 2U + memory.x : 0;
-                if (cursor_ >= 20)
-                    throw std::invalid_argument("Invalid rare-item cursor");
+                if (cursor_ >= rare_item_cells()) cursor_ = 0;
             }
         }
     } else if (page_ == FieldMenuPage::item_target) {
@@ -506,7 +530,7 @@ void FieldMenu::advance_items(Buttons press, Buttons repeat, FieldMenuUpdate& ou
         if (held(press, Button::a)) {
             const auto result = use_field_item(
                 items_, values_.inventory, values_.roster.characters[selected_character()],
-                static_cast<std::uint8_t>(selected_), values_.permissions);
+                selected_, values_.permissions);
             if (result == FieldItemResult::invalid)
                 reject(out);
             else {
@@ -516,7 +540,10 @@ void FieldMenu::advance_items(Buttons press, Buttons repeat, FieldMenuUpdate& ou
                     out.game_sounds.push_back(FF6_ROM_VALUE_MENU_HEALING_SOUND_0);
                 if (result == FieldItemResult::naming) {
                     const auto& c = values_.roster.characters[selected_character()];
-                    naming_.emplace(c.name, c.graphics);
+                    // Rename Cards accept only regular properties. Preserve
+                    // the naming screen's own aliases, even under Imp.
+                    naming_.emplace(c.name, c.graphics < assets_.shared.portrait_graphics.size()
+                                                ? c.graphics : *c.properties);
                     transition(FieldMenuPage::naming);
                 } else if (result != FieldItemResult::applied) {
                     item_handoff_ = result;
@@ -540,7 +567,7 @@ void FieldMenu::advance_items(Buttons press, Buttons repeat, FieldMenuUpdate& ou
                 page_ = FieldMenuPage::items;
         }
     } else if (page_ == FieldMenuPage::rare_items) {
-        move_grid(20, 2, repeat, out);
+        move_grid(rare_item_cells(), 2, repeat, out);
         values_.preferences.cursors.rare_items = {static_cast<std::uint8_t>(cursor_ % 2),
                                                   static_cast<std::uint8_t>(cursor_ / 2)};
         if (held(press, Button::b)) {
@@ -809,6 +836,10 @@ RasterScene FieldMenu::scene() {
         result = skill_scene();
     else if (page_ >= FieldMenuPage::configuration && page_ <= FieldMenuPage::controllers)
         result = configuration_scene();
+    else if (page_ == FieldMenuPage::bestiary)
+        result = bestiary_->scene(*values_.advance,
+                                  {values_.window_skin, values_.window_colors[values_.window_skin]},
+                                  values_.font_color, intensity_);
     else if (page_ == FieldMenuPage::naming)
         result = naming_->scene(name_assets_,
                                 {values_.window_skin, values_.window_colors[values_.window_skin]},

@@ -194,9 +194,9 @@ class BattleMenuSession {
     BattleCommandLayout layout_ = BattleCommandLayout::window;
     std::array<std::uint8_t, 4> commands_{};
     std::array<BattleListCursor, 4> lists_{}, magic_cursors_{}, item_cursors_{}, rage_cursors_{};
-    std::array<std::uint8_t, 4> magic_scroll_{}, item_scroll_{}, rage_scroll_{};
+    std::array<std::uint16_t, 4> magic_scroll_{}, item_scroll_{}, rage_scroll_{};
     std::array<BattleListCursor, 4> throw_cursors_{}, lore_cursors_{}, dance_cursors_{};
-    std::array<std::uint8_t, 4> throw_scroll_{}, lore_scroll_{}, dance_scroll_{};
+    std::array<std::uint16_t, 4> throw_scroll_{}, lore_scroll_{}, dance_scroll_{};
     std::uint8_t choice_kind_ = 29;
     std::vector<BattleItemStack> tool_list_;
     std::optional<unsigned> selected_item_;
@@ -220,6 +220,7 @@ class BattleMenuSession {
     std::optional<BattleCommandDraft> draft_;
     std::optional<BattlePlayerCommand> confirmed_;
     std::optional<BattleHandCursor> hand_;
+    BattleAttackBank attack_bank_ = BattleAttackBank::native;
     std::uint8_t attack_ = 0, graphics_random_ = 0, list_row_ = 0;
     BattleTextCanvas text_destination_ = BattleTextCanvas::readout;
     unsigned text_rows_left_ = 0, style_rows_left_ = 0;
@@ -250,7 +251,8 @@ struct BattleChangeRequest { std::uint16_t formation = 0; std::uint8_t transitio
 class BattleMenuPreview {
   public:
     BattleMenuPreview(const ContentPack& pack, const BattleEntrance& entrance,
-                      GameMenuState options, InputState input);
+                      GameMenuState options, InputState input,
+                      BattleFormationSource source = BattleFormationSource::native);
     std::vector<MusicPlayerCommand> advance(BattleState& battle, const BattleParty& party,
                                             Buttons buttons, Buttons second = 0, bool audio_ready = true,
                                             std::optional<std::uint16_t> timer = {});

@@ -18,6 +18,7 @@ struct BattleReadoutAssets {
     std::array<Rgb555, 32> font_colors{};
     std::array<std::array<std::uint8_t, 10>, 384> monster_names{};
     std::shared_ptr<const BattleLabelTiles> labels{};
+    bool pixel_text_enabled() const;
 };
 BattleReadoutAssets load_battle_readout_assets(const ContentPack& pack);
 struct BattleReadoutCharacter {
@@ -32,6 +33,8 @@ struct BattleReadoutView {
     MenuWindowAppearance window;
     Rgb555 font_color = 32767;
     bool show_gauges = true;
+    // The list program has byte operands. Bind its two item references together.
+    std::optional<ItemId> list_item{};
 };
 // Closed-menu counter publication in compacted menu order. UpdateCharText
 // prepares one row; the display publishes phase-1 before the next preparation.
@@ -64,7 +67,8 @@ void draw_battle_window(const BattleReadoutAssets& assets, BattleReadoutRectangl
 void draw_battle_text(const BattleReadoutAssets& assets, const BattleReadoutView& view,
                       BattleReadoutRectangle region, ByteView program, TileLayer& canvas,
                       const BattleTextNames* names = nullptr,
-                      BattleTextLanguage language = BattleTextLanguage::menu);
+                      BattleTextLanguage language = BattleTextLanguage::menu,
+                      std::span<const BattleAttackBank> attack_banks = {});
 // BattleNMI writes only the closed enemy-name page, after normal text transfers.
 void draw_battle_event_timer(TileLayer& readout, std::uint16_t frames);
 // Closed initial windows/readouts only. The caller owns menu opening and input.

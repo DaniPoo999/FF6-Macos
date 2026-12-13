@@ -1,3 +1,4 @@
+#include "ff6/advance_items.hpp"
 #include "ff6/battle_inventory.hpp"
 #include <algorithm>
 
@@ -60,10 +61,10 @@ void swap_battle_hands(BattleInventory& inventory, unsigned actor) {
     std::swap((*inventory.hands[actor])[0], (*inventory.hands[actor])[1]);
 }
 BattleInventoryData decode_battle_inventory(ByteView items, ByteView type_flags) {
-    if (items.size() != 256 * 30 || type_flags.size() != 8)
+    if ((items.size() != native_item_count * 30 && items.size() != item_count * 30) || type_flags.size() != 8)
         throw std::invalid_argument("Invalid battle inventory table extent");
     BattleInventoryData data;
-    for (std::size_t i = 0; i < data.items.size(); ++i) {
+    for (std::size_t i = 0; i < items.size() / 30; ++i) {
         const auto record = items.subspan(i * 30, 30);
         const auto flags = type_flags[record[0] & 7U];
         auto& out = data.items[i];
@@ -79,18 +80,18 @@ BattleInventoryData decode_battle_inventory(ByteView items, ByteView type_flags)
     return data;
 }
 BattleInventoryData load_battle_inventory(const ContentPack& pack) {
-    return decode_battle_inventory(pack.get("data_d85000_item_prop"),
+    return decode_battle_inventory(load_item_properties(pack),
                                    pack.get("battle_item_type_flags"));
 }
 BattleInventory initialize_battle_inventory(const BattleInventoryData& data,
                                             const Inventory& persistent,
                                             const BattleCharacters& characters) {
-    auto prepare = [&](std::uint8_t identity, std::uint8_t quantity) {
+    auto prepare = [&](ItemId identity, std::uint8_t quantity) {
         BattleItemStack out;
         out.quantity = quantity;
         if (identity == 255)
             return out;
-        const auto& source = data.items[identity];
+        const auto& source = data.items.at(identity);
         BattleItem item{identity, source.usage_flags, source.targeting, {}};
         if (source.equipment_mask) {
             item.equippable_by.emplace();
@@ -105,6 +106,7 @@ BattleInventory initialize_battle_inventory(const BattleInventoryData& data,
     };
     BattleInventory result;
     result.gil = persistent.gil;
+    result.items.resize(persistent.slots.size());
     for (unsigned i = 0; i < 4; ++i)
         if (characters.slots[i])
             result.actor_masks[i] = characters.slots[i]->combat.actor_mask;
@@ -126,10 +128,10 @@ BattleInventory initialize_battle_inventory(const BattleInventoryData& data,
     return result;
 }
 void queue_battle_item(BattleInventory& inventory, const BattleInventoryData& data,
-                       std::uint8_t identity) {
+                       ItemId identity) {
     if (identity == 255 || inventory.obtained.size() >= 16)
         throw std::invalid_argument("Invalid obtained battle item or full pending queue");
-    const auto& source = data.items[identity];
+    const auto& source = data.items.at(identity);
     BattleItem item{identity, source.usage_flags, source.targeting, {}};
     if (source.equipment_mask) {
         item.equippable_by.emplace();

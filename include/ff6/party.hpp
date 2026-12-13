@@ -1,4 +1,5 @@
 #pragma once
+#include "ff6/item_id.hpp"
 #include "ff6/content.hpp"
 #include <array>
 #include <optional>
@@ -12,7 +13,7 @@ struct CharacterTemplate {
     std::array<std::uint8_t, 4> commands{}, attributes{};
     std::array<std::uint8_t, 5> combat_attributes{};
     // Weapon, shield, helmet, armor, relic 1, relic 2; preserve encoded sentinels.
-    std::array<std::uint8_t, 6> equipment{};
+    std::array<ItemId, 6> equipment{};
     std::uint8_t run_factor = 0, level_modifier = 0;
     bool fixed_equipment = false;
 };
@@ -49,7 +50,7 @@ struct Character {
     std::uint8_t status = 0, persistent_effects = 0;
     // Same command, attribute and equipment order as CharacterTemplate.
     std::array<std::uint8_t, 4> commands{}, attributes{};
-    std::array<std::uint8_t, 6> equipment{};
+    std::array<ItemId, 6> equipment{};
     std::optional<std::uint8_t> esper;
     bool operator==(const Character&) const = default;
 };

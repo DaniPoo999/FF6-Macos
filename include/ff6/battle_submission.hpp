@@ -1,5 +1,6 @@
 #pragma once
 #include "ff6/battle_time.hpp"
+#include "ff6/advance_magic.hpp"
 
 namespace ff6 {
 struct BattleSubmissionData {
@@ -11,6 +12,7 @@ struct BattleSubmissionData {
     std::array<std::uint8_t, 3> dance_thresholds{};
     std::array<std::array<std::uint8_t, 4>, 8> dance_attacks{};
     std::array<std::array<std::uint8_t, 2>, 256> rage_attacks{};
+    std::optional<AdvanceMagic> advance{};
 };
 // Shared by initial menu submission and subsequent automatic Rage turns.
 std::uint8_t choose_battle_rage_attack(BattleState&, unsigned slot,

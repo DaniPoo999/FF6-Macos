@@ -125,15 +125,16 @@ void FieldMenu::advance_configuration(Buttons press, Buttons repeat, FieldMenuUp
         return;
     }
     const auto old = cursor_;
+    const auto first_page_last = bestiary_ ? 9U : 8U;
     if (held(repeat, Button::up)) {
         if (cursor_)
             --cursor_;
         else if (option_) {
             option_ = 0;
-            cursor_ = 8;
+            cursor_ = first_page_last;
         }
     } else if (held(repeat, Button::down)) {
-        if (cursor_ < (option_ ? 5U : 8U))
+        if (cursor_ < (option_ ? 5U : first_page_last))
             ++cursor_;
         else if (!option_) {
             option_ = 1;
@@ -183,6 +184,8 @@ void FieldMenu::advance_configuration(Buttons press, Buttons repeat, FieldMenuUp
             case 8:
                 prefs.multiplayer = right;
                 break;
+            case 9:
+                break;
             default:
                 throw std::logic_error("Invalid config row");
             }
@@ -219,6 +222,11 @@ void FieldMenu::advance_configuration(Buttons press, Buttons repeat, FieldMenuUp
                 ++character_slot_;
             out.sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 & 255U);
             transition(FieldMenuPage::controllers);
+        } else if (!option_ && cursor_ == 9 && bestiary_) {
+            if (!values_.advance)
+                values_.advance.emplace();
+            out.sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 & 255U);
+            transition(FieldMenuPage::bestiary);
         } else if (option_ && cursor_ >= 2) {
             if (!color_index_)
                 values_.font_color = FF6_ROM_VALUE_CONFIG_RESET_FONT_COLOR_0;
@@ -407,6 +415,8 @@ RasterScene FieldMenu::configuration_page_scene(unsigned page) {
         pair("configresettext", "configmemorytext", prefs.cursor_memory);
         pair("configemptytext", "configoptimumtext", !prefs.remove_equipment);
         pair("configctrlsingletext", "configctrlmultitext", prefs.multiplayer);
+        if (bestiary_)
+            canvas.text(bestiary_->title(), 112, 188);
         caption("configfasttext");
         caption("configslowtext");
         for (unsigned i = 0; i < 6; ++i) {

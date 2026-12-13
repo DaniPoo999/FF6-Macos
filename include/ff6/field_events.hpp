@@ -1,8 +1,10 @@
 #pragma once
 #include "ff6/content.hpp"
+#include "ff6/item_id.hpp"
 #include "ff6/playback_pan.hpp"
 #include "ff6/playback_volume.hpp"
 #include <array>
+#include <bitset>
 #include <optional>
 #include <variant>
 
@@ -100,12 +102,13 @@ struct EventCharacterVital {
     bool mp;
 };
 struct EventInventoryItem {
-    std::uint8_t item;
+    ItemId item;
     bool give;
 };
 struct EventInventoryEsper {
     std::uint8_t esper;
     bool give;
+    bool advance = false;
 };
 struct EventLearnTechniques {
     std::uint8_t bushido = 0, blitz = 0;
@@ -193,6 +196,10 @@ struct EventStartBattle {
     // Treasure battles resolve their group from the retained chest owner.
     std::uint8_t group = 0, background = 63;
     bool mosaic = true, sound = true;
+    // Both 69 (direct) and 4D (pair) can resolve to a native formation.
+    // The pair bank belongs to the calling script, not to the map or save.
+    std::optional<std::uint16_t> advance_formation = std::nullopt;
+    bool advance_group = false;
     bool operator==(const EventStartBattle&) const = default;
 };
 enum class EventLoadResult { new_game, saved_game };
@@ -223,8 +230,7 @@ struct EventColosseumMenu {};
 struct EventShop {
     std::uint8_t identity;
 };
-// Decoder supplies the range explicitly, including the all-background command.
-struct EventBackgroundPalette { std::uint8_t control, first, last; };
+struct EventBackgroundPalette { std::uint8_t control, first = 4, last = 119; };
 struct EventSpritePalette { std::uint8_t control, first = 0, last = 127; };
 struct EventPaletteFilter { std::uint8_t channels, first, last; };
 struct EventRestoreColorMath {};
@@ -291,11 +297,20 @@ enum class EventContinuation {
 };
 
 ByteView field_event_script(const ContentPack& pack);
+Bytes field_program(const ContentPack& pack);
 class FieldEventRunner {
   public:
     // Owns a private immutable copy; only this resource's event-language offsets
     // are accepted. Starting an event is one root invocation, not all new-game setup.
     FieldEventRunner(ByteView script, std::uint32_t entry);
+    // Transient event conditions. Durable unlocks are restored from their
+    // authoritative inventory on map entry.
+    void set_advance_flag(std::uint8_t bit, bool value) {
+        advance_flags_.set(bit, value);
+    }
+    bool advance_flag(std::uint8_t bit) const {
+        return advance_flags_.test(bit);
+    }
     // No active invocation: returning from a startup event restores movement
     // before parking here again. The selected byte must be the idle command.
     static FieldEventRunner parked(ByteView script, std::uint32_t entry);
@@ -379,6 +394,7 @@ class FieldEventRunner {
         end_visit
     };
     Bytes script_;
+    std::bitset<256> advance_flags_;
     std::uint32_t position_ = 0;
     std::optional<std::uint32_t> root_idle_;
     std::uint16_t pause_ = 0;

@@ -1,4 +1,5 @@
 #include "ff6/colosseum_menu.hpp"
+#include "ff6/advance.hpp"
 #include "ff6/field_sprites.hpp"
 #include "rom-materials/menu_item_list_rows.macros.inc"
 #include "rom-materials/menu_item_list_cursor_x.macros.inc"
@@ -57,12 +58,27 @@ static_assert(FF6_ROM_VALUE_COLOSSEUM_TEXT_ROWS_5 == FF6_ROM_VALUE_COLOSSEUM_TEX
 static_assert(FF6_ROM_VALUE_COLOSSEUM_ACTOR_X_0 + 3 * FF6_ROM_VALUE_COLOSSEUM_PARTY_STEP_0 ==
               FF6_ROM_VALUE_COLOSSEUM_ACTOR_X_3);
 
+namespace {
+ColosseumData load_colosseum_data(const ContentPack& pack) {
+    const auto native = pack.get("data_dfb600_colosseum_prop");
+    if (has_advance_feature(pack, AdvanceFeature::adventures))
+        return decode_colosseum_data(native, decode_advance_items(pack.get(advance_items_resource)));
+    return decode_colosseum_data(native);
+}
+}
 ColosseumMenu::ColosseumMenu(const ContentPack& pack, FieldMenuValues values,
                              bool shadow_waiting, Buttons held)
     : assets_(load_menu_layouts(pack)), items_(load_menu_items(pack)),
-      data_(decode_colosseum_data(pack.get("data_dfb600_colosseum_prop"))), values_(std::move(values)),
+      data_(load_colosseum_data(pack)), values_(std::move(values)),
       background_(load_battle_background(pack, FF6_ROM_VALUE_COLOSSEUM_BATTLE_BACKGROUND_0)), monsters_(load_battle_monster_graphics_data(pack)),
       shadow_waiting_(shadow_waiting) {
+    const auto size = values_.inventory.slots.size();
+    if (size != native_inventory_slots &&
+        (size != advance_inventory_slots || data_.size() == native_item_count))
+        throw std::invalid_argument("Invalid Coliseum inventory size");
+    for (const auto& slot : values_.inventory.slots)
+        if (slot.item >= data_.size())
+            throw std::invalid_argument("Inventory contains an unavailable Coliseum wager");
     input_.previous = held;
     auto windows = assets_.shared.windows;
     set_menu_window_gradient(windows, pack.get("menu_colosseum_window_shade_bands"),
@@ -112,12 +128,13 @@ FieldMenuUpdate ColosseumMenu::advance(Buttons buttons) {
     if (intensity_ < 15) { ++intensity_; return out; }
     const auto before = cursor_;
     if (page_ == ColosseumPage::wager) {
+        const auto last = static_cast<unsigned>(values_.inventory.slots.size() - 1);
         if (held(input_.repeating, Button::up) && cursor_) --cursor_;
-        else if (held(input_.repeating, Button::down) && cursor_ < 255) ++cursor_;
+        else if (held(input_.repeating, Button::down) && cursor_ < last) ++cursor_;
         else if (held(input_.repeating, Button::l))
             cursor_ = cursor_ < FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0 ? 0 :
                       cursor_ - FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0;
-        else if (held(input_.repeating, Button::r)) cursor_ = std::min(255U, cursor_ + FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0);
+        else if (held(input_.repeating, Button::r)) cursor_ = std::min(last, cursor_ + FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0);
         if (cursor_ < scroll_) scroll_ = cursor_;
         if (cursor_ >= scroll_ + FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0)
             scroll_ = cursor_ - (FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0 - 1);
@@ -125,8 +142,8 @@ FieldMenuUpdate ColosseumMenu::advance(Buttons buttons) {
             selection_.reset(); page_ = ColosseumPage::closed;
             out.sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
         } else if (held(input_.pressed, Button::a)) {
-            const auto& stock = values_.inventory.slots[cursor_];
-            if (stock.item == 255 || !stock.quantity) out.sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_BOUND_0);
+            if (!can_select_colosseum_wager(data_, values_.inventory, cursor_))
+                out.sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_BOUND_0);
             else {
                 selection_ = select_colosseum_wager(data_, values_.inventory, cursor_, shadow_waiting_);
                 page_ = ColosseumPage::challenger; cursor_ = 0; intensity_ = 0;
@@ -159,7 +176,7 @@ RasterScene ColosseumMenu::scene() const {
         if (selected != 255) c.description(assets_.item_descriptions[selected],
             FF6_ROM_VALUE_MENU_ITEM_DESCRIPTION_COLUMN_0 * 8, FF6_ROM_VALUE_MENU_ITEM_DESCRIPTION_ROW_0 * 8 - 1);
         // C3/7D2B and C3/7F88 share the item-list layout with this wager screen.
-        for (unsigned row = 0; row < FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0 && scroll_ + row < 256; ++row) {
+        for (unsigned row = 0; row < FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0 && scroll_ + row < values_.inventory.slots.size(); ++row) {
             const auto stock = values_.inventory.slots[scroll_ + row];
             if (stock.item == 255) continue;
             const int y = FF6_ROM_VALUE_MENU_ITEM_LIST_CURSOR_Y_0 - 1 +
@@ -172,8 +189,10 @@ RasterScene ColosseumMenu::scene() const {
         }
         c.cursor(FF6_ROM_VALUE_MENU_ITEM_LIST_CURSOR_X_0, FF6_ROM_VALUE_MENU_ITEM_LIST_CURSOR_Y_0 +
                  int(cursor_ - scroll_) * FF6_ROM_VALUE_MENU_ITEM_LIST_ROW_STEP_0);
-        c.scroll_indicator(scroll_, 256 - FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0,
-                           FF6_ROM_VALUE_MENU_ITEM_LIST_SCROLLBAR_0, FF6_ROM_VALUE_MENU_ITEM_LIST_SCROLLBAR_1,
+        const auto maximum = static_cast<unsigned>(values_.inventory.slots.size() - FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0);
+        c.scroll_indicator(scroll_, maximum,
+                           (256U - FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0) * FF6_ROM_VALUE_MENU_ITEM_LIST_SCROLLBAR_0 / maximum,
+                           FF6_ROM_VALUE_MENU_ITEM_LIST_SCROLLBAR_1,
                            FF6_ROM_VALUE_MENU_ITEM_LIST_SCROLLBAR_2, ticks_);
         return c.finish();
     }
@@ -186,8 +205,11 @@ RasterScene ColosseumMenu::scene() const {
     else if (selected.prize != 255) c.text(assets_.item_names[selected.prize],
         FF6_ROM_VALUE_COLOSSEUM_TEXT_COLUMNS_1 * 8, FF6_ROM_VALUE_COLOSSEUM_TEXT_ROWS_1 * 8 - 1);
     const auto actor = [&](const Character& who, int x, int y) {
-        const auto gfx = (who.status & 32U) ? unsigned{FF6_ROM_VALUE_MENU_IMP_PORTRAIT_0} : unsigned{who.graphics};
-        if (gfx >= actors_.size()) throw std::invalid_argument("Unsupported Coliseum character graphic");
+        auto gfx = (who.status & 32U) ? unsigned{FF6_ROM_VALUE_MENU_IMP_PORTRAIT_0} : unsigned{who.graphics};
+        if (gfx >= actors_.size()) {
+            if (!who.properties || *who.properties >= 14) return;
+            gfx = *who.properties;
+        }
         c.actor(actors_[gfx], colors_[gfx], x, y + FF6_ROM_VALUE_COLOSSEUM_ACTOR_Y_COMPONENTS_3);
     };
     for (unsigned pos = 0; pos < 4; ++pos) if (const auto* who = character(pos)) {
@@ -240,7 +262,7 @@ RasterScene ColosseumMenu::scene() const {
         const unsigned byte = extent == 16 ? occupied & 255U : occupied >> 8U;
         if (byte) while (right < 8 && !(byte & (1U << right))) ++right;
         int y = int(blank_rows);
-        switch (alignment_[selected.monster]) {
+        switch (alignment_[wrap8(selected.monster)]) {
         case 0: y = -FF6_ROM_VALUE_COLOSSEUM_CEILING_ROWS_0; break;
         case 1: break;
         case 2: y = std::max(0, y - 1); break;

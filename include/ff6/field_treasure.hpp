@@ -6,8 +6,9 @@ enum class FieldTreasureKind : std::uint8_t { empty, item, gil, monster };
 struct FieldTreasureDefinition {
     FieldTilePosition position;
     std::uint16_t opened_flag = 0;
-    std::uint8_t contents = 0;
+    ItemId contents = 0;
     FieldTreasureKind kind = FieldTreasureKind::empty;
+    bool advance_group = false;
     bool operator==(const FieldTreasureDefinition&) const = default;
 };
 FieldTreasureDefinition decode_field_treasure(ByteView record);
@@ -23,8 +24,10 @@ FieldTreasureData load_field_treasure_data(const ContentPack& pack);
 void initialize_field_treasure_flags(FieldFlags& flags);
 struct FieldTreasureContext {
     // Retained substitutions for future dialogue, and the pending chest encounter.
-    std::uint8_t message_item = 0, battle_formation = 0;
+    ItemId message_item = 0;
+    std::uint8_t battle_formation = 0;
     std::uint32_t message_gil = 0;
+    bool advance_group = false;
     bool operator==(const FieldTreasureContext&) const = default;
 };
 struct FieldTreasureInputs {
@@ -34,8 +37,7 @@ struct FieldTreasureInputs {
 struct FieldTreasureOpened {
     FieldTreasureDefinition treasure;
     bool update_background = false;
-    // The successful operation supplies its ROM-selected cue at centered pan.
-    std::uint8_t sound_effect = 0;
+    std::uint8_t sound_effect = 27; // Centered pan. Caller also closes map-title presentation.
     bool operator==(const FieldTreasureOpened&) const = default;
 };
 // Uses the selected actor's cached occupancy position (not its live coordinates).

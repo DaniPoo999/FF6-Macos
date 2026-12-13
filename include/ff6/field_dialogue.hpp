@@ -2,7 +2,9 @@
 #include "rom-materials/field_dialogue_initial_x.macros.inc"
 #include "ff6/field_events.hpp"
 #include "ff6/input.hpp"
+#include "ff6/item_id.hpp"
 #include "ff6/raster.hpp"
+#include <map>
 #include <memory>
 
 namespace ff6 {
@@ -28,6 +30,9 @@ struct FieldDialogueAssets {
     std::array<std::uint8_t, 12> cursor{};
     bool recorded_opera = false;
     std::shared_ptr<const FieldDialogueTranslation> translation;
+    // Supplemental messages own no slots in either native text table.
+    std::map<std::uint16_t, std::shared_ptr<const Bytes>> advance_messages;
+    std::vector<Bytes> advance_item_names;
 };
 FieldDialogueAssets load_field_dialogue(const ContentPack& pack);
 // Map-entry presentation used by the ending: two fade edges and a reserved
@@ -36,7 +41,8 @@ void compose_field_ending_bars(RasterScene& scene, const FieldDialogueAssets& as
 struct FieldDialogueValues {
     std::array<std::array<std::uint8_t, 6>, 14> names{};
     std::uint32_t gil = 0;
-    std::uint8_t item = 0, spell = 0;
+    ItemId item = 0;
+    std::uint8_t spell = 0;
 };
 enum class DialogueWindow { closed, opening, closing };
 struct FieldDialogueStatus {
@@ -47,6 +53,9 @@ struct FieldDialogueStatus {
     std::uint32_t position = 0;
     bool text_active = false, end_pending = false, bottom = false, text_only = false;
     bool ending_bars = false;
+    // The byte position is local to the selected script and can be shared
+    // by different messages, especially translated or supplemental ones.
+    std::uint16_t message = 0;
     bool operator==(const FieldDialogueStatus&) const = default;
 };
 // English field dialogue. Logical text, staged 16x16 publication and window

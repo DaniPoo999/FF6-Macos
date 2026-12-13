@@ -12,6 +12,7 @@ struct BattlePreparationData {
     std::array<std::uint8_t, 256> random;
 };
 BattlePreparationData load_battle_preparation_data(const ContentPack& pack);
+BattlePreparationData load_battle_preparation_data(const ContentPack& pack, BattleFormationSource source);
 struct BattleConfiguration {
     std::uint8_t speed_constant = 255;
     bool wait_mode = false, short_commands = false, show_gauge = true;
@@ -35,7 +36,7 @@ struct BattleMonsters {
 BattleMonsters initialize_battle_monsters(const BattlePreparationData& data,
                                           const BattleFormationEntry& formation,
                                           std::uint16_t saved_doom_gaze_hp,
-                                          std::optional<std::uint8_t> colosseum_monster,
+                                          std::optional<std::uint16_t> colosseum_monster,
                                           BattleRandom& random);
 // LoadMonsterProp retains elemental/status owners and AI continuation when a
 // command changes formation inside an existing battle.
@@ -56,12 +57,15 @@ struct BattlePreparation {
     BattleInventory inventory;
     BattleSkills skills;
     BattleMonsters monsters;
+    BattleFormationSource source = BattleFormationSource::native;
 };
 struct BattlePreparationContext {
     GameMenuState menu;
     BattleCommandRules commands;
     std::uint16_t saved_doom_gaze_hp = 0;
-    std::optional<std::uint8_t> colosseum_monster;
+    std::optional<std::uint16_t> colosseum_monster;
+    const AdvanceSpellMenu* advance_menu = nullptr;
+    const AdvanceProgress* progress = nullptr;
 };
 // Ordered setup through InitMonsters. The next stage is pending-status
 // application; battle type, ATB initialization and action execution follow it.

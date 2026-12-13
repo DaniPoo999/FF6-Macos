@@ -234,6 +234,18 @@ void prepare_battle_command_surface(BattleMenuSurfaces& s, const BattleMenuSurfa
     if (layout != BattleCommandLayout::short_form) {
         name_colors(readout, a.readout.text_regions[1], selected);
         const auto region = a.readout.text_regions[1];
+        // Control names can fill ten cells. The narrower window program at
+        // C1/4830 leaves their last cell untouched when cycling actors. Clear
+        // the translated name slots only, preserving the original ROM behavior
+        // and the adjacent status frame.
+        if (a.readout.pixel_text_enabled()) {
+            const auto control = a.windows[12];
+            require(control.width >= 2 && control.x + control.width <= region.x,
+                    "Invalid Control name area");
+            for (unsigned y = 1; y < 8; y += 2)
+                std::fill_n(text.cells.begin() + y * 32 + control.x + 1, control.width - 2,
+                            RasterCell{255, 0, 10});
+        }
         for (unsigned y = 0; y < 8; ++y)
             for (unsigned x = 0; x < 7; ++x)
                 text.cells[y * 32 + region.x + x] = readout.cells[y * 32 + region.x + x];
@@ -296,17 +308,19 @@ void prepare_battle_mp(BattleMenuSurfaces& s, const BattleMenuSurfaceAssets& a, 
 }
 void prepare_battle_magic_row(BattleMenuSurfaces& s, const BattleMenuSurfaceAssets& a,
                               std::uint8_t row, const BattleSpellList& spells, unsigned first) {
-    require(row < 4 && first + 2 <= spells.magic.size(), "Magic list row outside spell table");
+    require(row < 4 && first <= spells.magic.size() - 2, "Magic list row outside spell table");
     std::array<std::uint8_t, 2> ids{255, 255};
+    std::array<BattleAttackBank, 2> banks{};
     std::array<bool, 2> disabled{};
     for (unsigned i = 0; i < 2; ++i)
         if (const auto& spell = spells.magic[first + i]) {
             ids[i] = spell->identity;
+            banks[i] = spell->bank;
             disabled[i] = spell->disabled;
         }
     const auto program = choices(a.magic_program, ids, disabled, 15);
     draw_battle_text(a.readout, {}, {0, static_cast<std::uint8_t>(row * 2), 32, 2}, program,
-                     *s.text[index(BattleTextCanvas::list)], &a.names, BattleTextLanguage::list);
+                     *s.text[index(BattleTextCanvas::list)], &a.names, BattleTextLanguage::list, banks);
 }
 void prepare_battle_lore_row(BattleMenuSurfaces& s, const BattleMenuSurfaceAssets& a,
                              std::uint8_t row, const std::optional<BattleSpell>& spell) {
@@ -334,7 +348,8 @@ void prepare_battle_summon_surface(BattleMenuSurfaces& s, const BattleMenuSurfac
     if (spell.disabled) program[10] |= 4;
     auto layer = *s.text[index(BattleTextCanvas::list)];
     layer.cells.assign(256, RasterCell{255, 0, 10});
-    draw_battle_text(a.readout, {}, {0, 0, 32, 2}, program, layer, &a.names, BattleTextLanguage::list);
+    draw_battle_text(a.readout, {}, {0, 0, 32, 2}, program, layer, &a.names,
+                     BattleTextLanguage::list, std::span{&spell.bank, 1});
     s.text[index(BattleTextCanvas::esper)] = std::move(layer);
 }
 void prepare_battle_equipment_surface(BattleMenuSurfaces& s, const BattleMenuSurfaceAssets& a,
@@ -343,12 +358,13 @@ void prepare_battle_equipment_surface(BattleMenuSurfaces& s, const BattleMenuSur
     layer.cells.assign(256, RasterCell{255, 0, 10});
     // English DrawEquipListText C1/4BBA: white 13-cell names at columns 2/17.
     // The separately initialized hand labels precede the mutable item row.
-    // Selected spacing/attributes are ROM-backed; glyph widths and text opcodes
-    // describe the encoded name format. All labels stay in extracted data.
+    // Only layout/control values are native; all labels stay in extracted data.
     draw_battle_text(a.readout, {}, {0, 0, 32, 2}, a.equipment_program, layer);
     for (unsigned hand = 0; hand < 2; ++hand) {
-        const Bytes label{4, FF6_ROM_VALUE_BATTLE_EQUIPMENT_TEXT_FLAGS_0, 14, hands[hand].item ? hands[hand].item->identity : std::uint8_t{255}, 0};
-        draw_battle_text(a.readout, {}, {static_cast<std::uint8_t>(FF6_ROM_VALUE_BATTLE_EQUIPMENT_NAME_COLUMNS_0 + hand * (FF6_ROM_VALUE_BATTLE_EQUIPMENT_NAME_COLUMNS_1 - FF6_ROM_VALUE_BATTLE_EQUIPMENT_NAME_COLUMNS_0)), 2, 13, 2},
+        const Bytes label{4, FF6_ROM_VALUE_BATTLE_EQUIPMENT_TEXT_FLAGS_0, 14, 255, 0};
+        BattleReadoutView view{};
+        if (hands[hand].item) view.list_item = hands[hand].item->identity;
+        draw_battle_text(a.readout, view, {static_cast<std::uint8_t>(FF6_ROM_VALUE_BATTLE_EQUIPMENT_NAME_COLUMNS_0 + hand * (FF6_ROM_VALUE_BATTLE_EQUIPMENT_NAME_COLUMNS_1 - FF6_ROM_VALUE_BATTLE_EQUIPMENT_NAME_COLUMNS_0)), 2, 13, 2},
                         label, layer, &a.names, BattleTextLanguage::list);
     }
     s.text[index(BattleTextCanvas::equipment)] = std::move(layer);
@@ -357,13 +373,14 @@ void prepare_battle_item_row(BattleMenuSurfaces& s, const BattleMenuSurfaceAsset
                              std::uint8_t row, const BattleItemStack& stack) {
     require(row < 4 && a.item_program.size() == 15, "Invalid item list text program");
     auto program = a.item_program;
-    program[5] = program[12] = stack.item ? stack.item->identity : 255;
+    BattleReadoutView view{};
+    view.list_item = stack.item ? stack.item->identity : ItemId{255};
     program[8] = stack.item ? stack.quantity : 0;
     if (!program[8])
         program[6] = 255;
     if (!stack.item || (stack.item->usage_flags & 128U))
         program[3] |= 4;
-    draw_battle_text(a.readout, {}, {0, static_cast<std::uint8_t>(row * 2), 32, 2}, program,
+    draw_battle_text(a.readout, view, {0, static_cast<std::uint8_t>(row * 2), 32, 2}, program,
                      *s.text[index(BattleTextCanvas::list)], &a.names, BattleTextLanguage::list);
 }
 void prepare_battle_stance_surface(BattleMenuSurfaces& s, const BattleMenuSurfaceAssets& a,
@@ -392,7 +409,7 @@ void prepare_battle_stance_surface(BattleMenuSurfaces& s, const BattleMenuSurfac
     // Command names are ROM-owned content; no game text is embedded in source.
     Bytes label{4, FF6_ROM_VALUE_BATTLE_TEXT_INITIAL_FLAGS_0, 255, 255};
     const auto command = static_cast<std::uint8_t>(defend ? 21 : 20);
-    if (a.readout.labels) {
+    if (a.readout.pixel_text_enabled()) {
         label.push_back(13);
         label.push_back(command);
     } else {
@@ -446,8 +463,6 @@ BattleMenuTransition make_battle_command_transition() {
             s.text[y].offset_y =
                 static_cast<std::int16_t>(static_cast<int>((y - FF6_ROM_VALUE_BATTLE_TEXT_LAYOUT_1) / FF6_ROM_VALUE_BATTLE_TEXT_LAYOUT_2 * FF6_ROM_VALUE_BATTLE_TEXT_LAYOUT_3) - FF6_ROM_VALUE_BATTLE_TEXT_LAYOUT_4);
     }
-    // Shared display bands come from line_init_long, as in the readout.
-    // Binding indices are relative to its extracted window origin.
     auto& command = s.text_banks[index(BattleTextBank::command)];
     auto& list = s.text_banks[index(BattleTextBank::list)];
     for (unsigned i = 0; i < 64; ++i) {

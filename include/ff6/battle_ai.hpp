@@ -8,6 +8,7 @@ struct BattleAiData {
     std::array<std::uint8_t, 11> first_attacks{}, commands{};
 };
 BattleAiData load_battle_ai(const ContentPack& pack);
+BattleAiData load_battle_ai(const ContentPack& pack, BattleFormationSource source);
 std::uint8_t battle_ai_attack_command(const BattleAiData& data, std::uint8_t attack);
 
 // Extra inputs owned by formation setup, targeting and scripted battle events.

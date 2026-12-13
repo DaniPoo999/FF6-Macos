@@ -1,3 +1,6 @@
+#include "ff6/advance.hpp"
+#include "ff6/advance_den.hpp"
+#include "ff6/advance_den_maps.hpp"
 #include "ff6/field_entrances.hpp"
 #include "rom-materials/field_transition_fade.macros.inc"
 #include "rom-materials/field_transition_brightness.macros.inc"
@@ -29,11 +32,20 @@ FieldEntrances load_field_entrances(const ContentPack& pack, std::uint16_t map) 
     require(map < 512, "Entrance map outside pointer table");
     FieldEntrances result;
     const auto load = [&](const char* pointer_id, const char* data_id, bool long_form) {
-        const auto pointers = pack.get(pointer_id), data = pack.get(data_id);
+        const auto pointers = pack.get(pointer_id);
+        auto data = pack.get(data_id);
         const unsigned stride = long_form ? 7U : 6U, base = 1026;
         require(pointers.size() == base && data.size() % stride == 0,
                 "Invalid entrance resource extent");
-        const unsigned first = read16(pointers, map * 2U), end = read16(pointers, map * 2U + 2U);
+        unsigned first = read16(pointers, map * 2U), end = read16(pointers, map * 2U + 2U);
+        Bytes exits;
+        if (long_form && is_advance_extra_map(map) && has_advance_feature(pack, AdvanceFeature::adventures)) {
+            const auto den = decode_advance_den(pack.get(advance_den_resource));
+            exits = den.room(map).exits;
+            data = exits;
+            first = base;
+            end = base + static_cast<unsigned>(data.size());
+        }
         require(first >= base && end >= first && end - base <= data.size() &&
                     (first - base) % stride == 0 && (end - first) % stride == 0,
                 "Invalid entrance record range");

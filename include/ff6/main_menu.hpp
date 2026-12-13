@@ -33,7 +33,8 @@ struct MainMenuAssets {
 };
 struct MenuCharacterView {
     std::array<std::uint8_t, 6> name{}; // Original glyph encoding; zero terminates.
-    std::uint8_t level = 1, portrait = 0;
+    std::uint8_t level = 1;
+    std::optional<std::uint8_t> portrait = 0;
     std::uint16_t hp = 0, maximum_hp = 0, mp = 0, maximum_mp = 0;
     bool show_mp = false, wounded = false, back_row = false;
     std::optional<std::uint8_t> properties{};

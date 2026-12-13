@@ -1,3 +1,4 @@
+#include "ff6/advance_items.hpp"
 #include "ff6/equipment.hpp"
 #include <algorithm>
 
@@ -55,12 +56,13 @@ void finish_hands(EquipmentStats& stats) {
 } // namespace
 
 EquipmentData load_equipment_data(const ContentPack& pack) {
-    const auto items = pack.get("data_d85000_item_prop");
+    const auto properties = load_item_properties(pack);
+    const ByteView items = properties;
     const auto evade = pack.get("equipment_evasion_modifiers");
-    if (items.size() != 256 * 30 || evade.size() != 22)
+    if (evade.size() != 22)
         throw std::invalid_argument("Invalid equipment resource length");
     EquipmentData result{};
-    for (std::size_t i = 0; i < result.items.size(); ++i) {
+    for (std::size_t i = 0; i < items.size() / 30; ++i) {
         const auto record = slice(items, i * 30, 30);
         const auto type = record[0] & 7U;
         const auto evade_index = record[26] & 15U, magic_index = unsigned{record[26]} >> 4U;
@@ -111,7 +113,7 @@ EquipmentStats calculate_equipment(const Character& character, const PartyData& 
         hand.attack = base.combat_attributes[0];
     for (std::size_t slot = character.equipment.size(); slot-- > 0;) {
         const auto identity = character.equipment[slot];
-        const auto& item = equipment.items[identity];
+        const auto& item = equipment.items.at(identity);
         stats.field_effects |= item.field_effects;
         stats.status_immunity |= item.status_immunity;
         stats.status3 |= item.status3;

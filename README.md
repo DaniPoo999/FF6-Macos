@@ -4,17 +4,19 @@ A native C++20 port of the SNES game for **Apple Silicon and macOS 13 or later**
 using SDL3 for input, audio and display. It runs native game logic rather than a
 SNES emulator. This is an unofficial fan project, not affiliated with Square Enix.
 
-**Version 0.5.8 is a prerelease.** Bugs and audiovisual differences remain.
+**Version 0.5.9 is a prerelease.** Bugs and audiovisual differences remain.
 Keep backups of your saves.
 
-Builder 0.5.8 adds an optional **Pixel Remaster English text** preview.
-Use it with either soundtrack and with any selection of artwork and movies.
-Rebuild your game to use the new option. Existing game apps stay unchanged.
+Builder 0.5.9 adds three optional **Game Boy Advance** features.
+Play the extra adventures, keep a Bestiary or unlock the Music Player.
+You can combine all three with the Japanese artwork, PlayStation movies
+and Pixel Remaster music and English text. Rebuild your game to use the
+new options. Your existing app stays unchanged.
 
 ## Build your game
 
-1. Download **FFVI-Builder-0.5.8-macOS-arm64.zip** from the
-   [0.5.8 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.5.8).
+1. Download **FFVI-Builder-0.5.9-macOS-arm64.zip** from the
+   [0.5.9 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.5.9).
 2. Unzip it and open **FFVI Builder.app**.
 3. Select your legally obtained **Final Fantasy III (USA) (Rev 1)** SNES ROM.
 4. For the original SNES experience, leave **Optional features** unchecked.
@@ -116,6 +118,28 @@ replay the ending. Press **A**, **B** (Backspace) or **Start** to skip.
 Both movies play their own audio, including with Pixel Remaster music enabled.
 They follow the game's CRT settings and keep their original 4:3 framing.
 
+### Game Boy Advance
+
+Choose any of the three options and supply your own unmodified **Final Fantasy VI
+Advance (USA)** cartridge dump. The Builder accepts the 8 MiB release with game
+code BZ6E, revision 0, and SHA-256
+`1310f2ad3c13f5446cf6c43d01d48aad640d6b8a4fbba2b92c776f4f6d90e6ff`.
+The original US SNES Rev 1 ROM is still required.
+
+- **Additional adventures (preview)** adds four Espers, new spells, equipment,
+  encounters and rewards, plus the Dragons’ Den and Soul Shrine. The base
+  game keeps its SNES balance. Full campaign and balance testing remains open.
+- **Bestiary** records enemies encountered while using the feature. Open it
+  from Config or press **Y** on the Load screen for Extra.
+- **Music Player** unlocks when you save clear data at the end of the game.
+  Open Extra to play the 75 tracks in Advance order with your chosen soundtrack.
+
+**Saves** are separate for games with Advance features. On the Load screen,
+press the controller’s **X** button to copy an existing standard save to an
+empty Advance slot. The original slot stays intact. Earlier encounters and
+clears cannot be reconstructed. If you save an extras-only slot with Adventures
+enabled, you’ll need Adventures to load that slot again. Keep a backup.
+
 ### Command line
 
 Start with `--build US_ROM OUTPUT` and add the flags for the features you want.
@@ -124,6 +148,8 @@ Start with `--build US_ROM OUTPUT` and add the flags for the features you want.
 - Switch text uses `--switch-text-nsp BASE_NSP` and music uses `--switch-music-nsp BASE_NSP`.
   Use the same NSP for both, and pass `--switch-keys KEY_FILE` once for either or both.
 - PlayStation movies use `--ps1-opening BIN` or `--ps1-ending BIN`, or both with the same BIN path.
+- Advance options use `--gba-rom FILE` with any combination of `--gba-adventures`,
+  `--gba-bestiary` and `--gba-music-player`.
 
 ### Controls
 

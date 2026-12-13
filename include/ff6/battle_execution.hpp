@@ -1,4 +1,5 @@
 #pragma once
+#include "ff6/advance_enemy_actions.hpp"
 #include "ff6/battle_queue.hpp"
 
 namespace ff6 {
@@ -9,12 +10,14 @@ struct BattleExecutionData {
     BattleQueueData queue;
     std::array<std::uint8_t, 32> command_properties{};
     std::array<std::array<std::uint8_t, 4>, 384> monster_choices{};
+    std::optional<AdvanceEnemyActions::Rows<4>> advance_choices{};
 };
 // Applies the selected monster properties and returns the underlying attack
 // command. Rage retains the caller's free MP cost and automatic turn ownership.
 BattleQueuedCommand begin_battle_rage(BattleState&, std::uint8_t participant,
     BattleQueuedCommand, const MonsterStatsData&, const BattleAiData&);
-BattleExecutionData load_battle_execution(const ContentPack& pack);
+BattleExecutionData load_battle_execution(const ContentPack& pack,
+    BattleFormationSource source = BattleFormationSource::native);
 struct BattleInitializedCommand {
     BattleQueuedCommand command;
     // RANDOM/Jump dispatch tests use the queued identity, even if Imp changed

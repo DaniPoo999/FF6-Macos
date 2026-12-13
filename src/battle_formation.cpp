@@ -1,4 +1,7 @@
 #include "ff6/battle_formation.hpp"
+#include "ff6/advance.hpp"
+#include "ff6/advance_formations.hpp"
+#include "ff6/formation_record.hpp"
 #include <algorithm>
 
 namespace ff6 {
@@ -12,43 +15,8 @@ BattleFormationData decode_battle_formation_data(ByteView random, ByteView condi
     for (std::size_t i = 0; i < result.conditional.size(); ++i)
         result.conditional[i] = {read16(conditional, i * 4), read16(conditional, i * 4 + 2)};
     for (std::size_t i = 0; i < result.formations.size(); ++i) {
-        auto& out = result.formations[i];
-        const auto prop = properties.subspan(i * 4, 4);
-        const auto group = monsters.subspan(i * 15, 15);
-        out.entrance = prop[0] & 15U;
-        for (unsigned approach = 0; approach < 4; ++approach)
-            out.allowed_approaches[approach] = (prop[0] & (16U << approach)) == 0;
-        out.victory_music = (prop[1] & 2U) == 0;
-        out.joker_doom = (prop[1] & 4U) == 0;
-        out.leap = (prop[1] & 8U) == 0;
-        out.character_ai_enabled = (prop[1] & 128U) != 0;
-        out.character_ai = prop[2];
-        if (out.character_ai_enabled && out.character_ai >= 24)
-            throw std::invalid_argument("Formation character AI identity outside table");
-        out.reserved_behavior = prop[1] & 0x71U;
-        out.escape = (prop[3] & 1U) == 0;
-        out.veldt = (prop[3] & 2U) == 0;
-        out.preemptive = (prop[3] & 4U) == 0;
-        out.song_slot = (prop[3] >> 3U) & 7U;
-        out.continue_music = (prop[3] & 128U) != 0;
-        out.reserved_music = prop[3] & 64U;
-        out.graphics_layout = group[0] >> 4U;
-        if (out.graphics_layout >= 13)
-            throw std::invalid_argument("Formation graphics layout outside table");
-        out.reserved_monsters = group[14] >> 6U;
-        const unsigned backgrounds = ((group[0] & 15U) << 2U) | (group[1] >> 6U);
-        for (unsigned slot = 0; slot < 6; ++slot) {
-            auto& placement = out.monsters[slot];
-            const unsigned identity = group[2 + slot] | (((group[14] >> slot) & 1U) << 8U);
-            if (identity < 384)
-                placement.monster = static_cast<std::uint16_t>(identity);
-            else if (identity != 511)
-                throw std::invalid_argument("Formation monster identity outside table");
-            placement.present = (group[1] & (1U << slot)) != 0;
-            placement.background_one = (backgrounds & (1U << slot)) != 0;
-            placement.x_tiles = group[8 + slot] >> 4U;
-            placement.y_tiles = group[8 + slot] & 15U;
-        }
+        result.formations[i] = decode_formation_record(properties.subspan(i * 4, 4),
+                                                        monsters.subspan(i * 15, 15), 384);
     }
     return result;
 }
@@ -63,6 +31,26 @@ BattleRandom BattleRandom::from_game_clock(std::uint8_t frames) {
 std::uint8_t BattleRandom::next(const std::array<std::uint8_t, 256>& table) {
     index = wrap8(unsigned{index} + 1U);
     return table[index];
+}
+void BattleFormationSelection::validate_source() const {
+    constexpr auto first = AdvanceFormations::first;
+    constexpr auto end = first + std::tuple_size_v<decltype(AdvanceFormations::formations)>;
+    static_assert(first == std::tuple_size_v<decltype(BattleFormationData::formations)>);
+    auto valid = [&](std::uint16_t id) {
+        return source == BattleFormationSource::native ? id < first
+            : source == BattleFormationSource::advance && id >= first && id < end;
+    };
+    if (!valid(formation) || !valid(battle_identity))
+        throw std::invalid_argument("Formation identity outside selected source");
+}
+BattleFormationEntry load_advance_formation(const ContentPack& pack, std::uint16_t id,
+                                           BattleRandom random) {
+    const BattleFormationSelection selection{id, id, BattleFormationSource::advance};
+    selection.validate_source();
+    if (!has_advance_feature(pack, AdvanceFeature::adventures))
+        throw std::invalid_argument("Advance battle requires Adventures");
+    const auto tables = decode_advance_formations(pack.get(advance_formations_resource));
+    return {selection, random, tables.at(id)};
 }
 BattleFormationSelection select_battle_formation(const BattleFormationData& data,
                                                  std::uint16_t request, std::bitset<16> conditions,

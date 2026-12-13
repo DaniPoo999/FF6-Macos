@@ -1,4 +1,5 @@
 #include "ff6/battle_state.hpp"
+#include "ff6/advance_monsters.hpp"
 
 namespace ff6 {
 namespace {
@@ -69,9 +70,16 @@ void release_battle_target_links(BattleState& state, std::uint8_t participant) {
 void validate_battle_state(const BattleState& state) {
     if (static_cast<unsigned>(state.entry.approach) > 3)
         throw std::invalid_argument("Invalid battle approach");
+    const bool advance = state.formation_source == BattleFormationSource::advance;
+    if ((!advance && state.formation_source != BattleFormationSource::native) ||
+        (advance && state.colosseum))
+        throw std::invalid_argument("Invalid battle formation source");
+    constexpr auto native_count = std::tuple_size_v<decltype(MonsterStatsData::monsters)>;
+    constexpr auto extra_count = std::tuple_size_v<decltype(AdvanceMonsters::records)>;
+    const auto limit = native_count + (advance ? extra_count : 0U);
     for (const auto& monster : state.monster_information)
-        if (monster.name_identity && *monster.name_identity >= 384)
-            throw std::invalid_argument("Invalid monster name identity");
+        if (monster.identity >= limit || (monster.name_identity && *monster.name_identity >= limit))
+            throw std::invalid_argument("Monster identity outside battle formation source");
     auto participant = [](std::uint8_t slot) {
         if (slot >= 10)
             throw std::invalid_argument("Invalid battle participant reference");
@@ -176,6 +184,15 @@ std::uint8_t battle_character_command_mp_cost(const BattleState& state, unsigned
                                        command.command != 23 && command.command != 25))
         return 0;
     const auto& spells = state.availability.spells[slot];
+    if (command.bank == BattleAttackBank::advance_magic) {
+        for (const auto& spell : spells.magic)
+            if (spell && spell->bank == command.bank && spell->identity == command.attack)
+                return spell->mp_cost;
+        return 255;
+    }
+    if (command.bank == BattleAttackBank::advance_summon)
+        return spells.esper && spells.esper->bank == command.bank ? spells.esper->mp_cost
+                                                                  : std::uint8_t{255};
     if (command.attack >= 54 && command.attack < 81)
         return spells.esper ? spells.esper->mp_cost : std::uint8_t{255};
     if (command.attack < 54) {
@@ -223,6 +240,7 @@ void append_battle_retaliation_action(BattleState& state, std::uint8_t participa
 BattleState initialize_battle_state(const BattlePreparation& preparation, const BattleParty& party,
                                     const BattleStatusState& status) {
     BattleState result;
+    result.formation_source = preparation.source;
     result.status = status;
     result.available_characters = preparation.available_characters;
     result.monster_targets = party.monster_targets;
@@ -282,6 +300,7 @@ BattleState initialize_battle_state(const BattlePreparation& preparation, const 
     // Keep one live owner, even for hidden targets that have not consumed them.
     for (auto& stats : result.stats)
         stats.pending_status = 0;
+    validate_battle_state(result);
     return result;
 }
 void resolve_battle_status_consequences(BattleState& state) {
@@ -305,6 +324,8 @@ void resolve_battle_status_consequences(BattleState& state) {
         if ((status.active & (mask(S::dead) | mask(S::zombie))) != 0)
             next.stats[slot].hp.current = 0;
         if ((status.active & (mask(S::dead) | mask(S::petrify) | mask(S::zombie))) != 0) {
+            // The Advance death, stone and zombie handlers share 0808C5BC.
+            next.valor.reset(slot);
             if (slot >= 4)
                 status.monster_dead_or_escaped = true;
             release_death_links(next, slot);

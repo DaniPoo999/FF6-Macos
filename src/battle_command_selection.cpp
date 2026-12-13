@@ -31,8 +31,8 @@ std::uint16_t selected_targets(const BattleTargetCursor& cursor, std::bitset<4> 
     }
     return static_cast<std::uint16_t>(characters.to_ulong() | (monsters.to_ulong() << 8U));
 }
-void consume_item(BattleInventory& inventory, std::uint8_t character, std::uint8_t identity,
-                  BattleItemSource source) {
+ItemId reserve_item(BattleInventory& inventory, std::uint8_t character, ItemId identity,
+                    BattleItemSource source) {
     BattleItemStack* selected = nullptr;
     switch (source) {
     case BattleItemSource::inventory: {
@@ -53,12 +53,14 @@ void consume_item(BattleInventory& inventory, std::uint8_t character, std::uint8
     default:
         throw std::invalid_argument("Invalid battle item source");
     }
-    if (selected) {
-        if (selected->quantity >= 2)
-            --selected->quantity;
-        else
-            *selected = {}; // Empty identity, disabled usage and cleared target/equipment metadata.
-    }
+    if (!selected)
+        return 255;
+    const auto reserved = selected->item && selected->quantity ? selected->item->identity : ItemId{255};
+    if (selected->quantity >= 2)
+        --selected->quantity;
+    else
+        *selected = {}; // Empty identity, disabled usage and cleared target/equipment metadata.
+    return reserved;
 }
 } // namespace
 BattleCommandDraft begin_battle_command(std::uint8_t character, std::uint8_t command) {
@@ -73,13 +75,17 @@ BattleConfirmation confirm_battle_command(BattleState& battle, BattleCommandDraf
     auto next = draft;
     auto inventory = battle.inventory;
     const BattlePlayerAttack chosen{attack,
-                                    selected_targets(cursor, context.enemy_character_proxy)};
+                                    selected_targets(cursor, context.enemy_character_proxy), context.bank};
     if (next.phase == BattleCommandDraftPhase::second_target)
         next.selection.second = chosen;
     else {
         next.selection.first = chosen;
-        if (next.selection.command == 1 || next.selection.command == 8)
-            consume_item(inventory, next.selection.character, attack, context.item_source);
+        if (next.selection.command == 1 || next.selection.command == 8) {
+            const auto identity = next.selection.command == 8 && inventory.items.size() == advance_inventory_slots
+                                      ? throw_identity(attack) : ItemId{attack};
+            next.selection.reserved_item = reserve_item(inventory, next.selection.character, identity,
+                                                        context.item_source);
+        }
         if (next.selection.command == 23) {
             next.phase = BattleCommandDraftPhase::second_target;
             draft = next;

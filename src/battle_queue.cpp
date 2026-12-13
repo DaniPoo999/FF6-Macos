@@ -186,7 +186,7 @@ std::uint8_t random_known_bit(BattleState& battle, const BattleQueueData& data,
     throw std::logic_error("Invalid known-ability selection");
 }
 template<std::size_t N>
-std::optional<std::uint8_t> random_spell(BattleState& battle, unsigned participant,
+std::optional<BattleSpell> random_spell(BattleState& battle, unsigned participant,
     const BattleQueueData& data, const std::array<std::optional<BattleSpell>, N>& spells) {
     if (battle.status.targets[participant].active & status_mask(BattleStatus::silence)) return {};
     const auto count = static_cast<unsigned>(std::ranges::count_if(spells, [](const auto& v) {
@@ -197,17 +197,15 @@ std::optional<std::uint8_t> random_spell(BattleState& battle, unsigned participa
     // C2/0534 scans the prepared spell list backwards. MP affordability is
     // checked at execution; a dimmed menu entry still belongs to this draw.
     for (auto i = spells.size(); i; --i)
-        if (spells[i - 1] && choice-- == 0) return spells[i - 1]->identity;
+        if (spells[i - 1] && choice-- == 0) return spells[i - 1];
     throw std::logic_error("Invalid automatic spell selection");
 }
-std::optional<std::uint8_t> automatic_attack(BattleState& battle, unsigned participant,
-                                            const BattleQueueData& data, std::uint8_t command) {
+std::optional<std::uint8_t> automatic_native_attack(BattleState& battle, unsigned participant,
+                                                   const BattleQueueData& data, std::uint8_t command) {
     switch (command) {
-    case 2: case 23:
-        return random_spell(battle, participant, data, battle.availability.spells[participant].magic);
     case 12: {
         const auto lore = random_spell(battle, participant, data, battle.availability.spells[participant].lores);
-        return lore ? std::optional{static_cast<std::uint8_t>(139U + *lore)} : std::nullopt;
+        return lore ? std::optional{static_cast<std::uint8_t>(139U + lore->identity)} : std::nullopt;
     }
     case 3:
         return battle.morph.saved_gauge > FF6_ROM_VALUE_BATTLE_MORPH_ENABLE_THRESHOLD_0 ? std::optional<std::uint8_t>{0} : std::nullopt;
@@ -229,6 +227,19 @@ std::optional<std::uint8_t> automatic_attack(BattleState& battle, unsigned parti
     default:
         return 0;
     }
+}
+std::optional<BattleQueuedCommand> automatic_attack(BattleState& battle, unsigned participant,
+                                                    const BattleQueueData& data, std::uint8_t command) {
+    // Magic and X-Magic can draw from different banks even within a
+    // single turn. Keep the chosen identity through targeting and payment.
+    if (command == 2 || command == 23) {
+        const auto spell = random_spell(battle, participant, data, battle.availability.spells[participant].magic);
+        if (!spell) return {};
+        return BattleQueuedCommand{command, spell->identity, 0, 0, spell->bank};
+    }
+    const auto attack = automatic_native_attack(battle, participant, data, command);
+    if (!attack) return {};
+    return BattleQueuedCommand{command, *attack};
 }
 BattleQueuedCommand automatic_character_action(BattleState& battle, std::uint8_t participant,
                                                const BattleQueueData& data) {
@@ -256,7 +267,7 @@ BattleQueuedCommand automatic_character_action(BattleState& battle, std::uint8_t
         // Prepare every eligible candidate before choosing a command: even an
         // unselected Rage/Dance remembers its choice and consumes its draws.
         if (const auto attack = automatic_attack(battle, participant, data, command))
-            candidates[count++] = {command, *attack, 0, 0};
+            candidates[count++] = *attack;
     }
     return candidates[random_choice(battle, data, count)];
 }
@@ -312,8 +323,11 @@ std::optional<std::uint8_t> take(BattleParticipantSchedule& schedule) {
 }
 } // namespace
 BattleQueueData load_battle_queue(const ContentPack& pack) {
+    return load_battle_queue(pack, BattleFormationSource::native);
+}
+BattleQueueData load_battle_queue(const ContentPack& pack, BattleFormationSource source) {
     BattleQueueData data;
-    data.ai = load_battle_ai(pack);
+    data.ai = load_battle_ai(pack, source);
     data.preparation = load_battle_action_preparation(pack);
     const auto spells = pack.get("data_c46ac0_magic_prop");
     require(spells.size() == 256 * 14, "Invalid queue spell cost table");
@@ -325,22 +339,13 @@ BattleQueueData load_battle_queue(const ContentPack& pack) {
     data.dance_thresholds = submission.dance_thresholds;
     return data;
 }
-std::bitset<10> battle_target_admission(const BattleState& battle,
-                                       std::bitset<6> monster_targets, bool allow_away) {
-    monster_targets &= battle.monster_targets;
-    auto admitted = battle.participation.targetable & battle.participation.active;
-    for (unsigned i = 0; i < 10; ++i) {
-        if (i < 4 ? battle.links[i].seize_attacker.has_value() : !monster_targets[i - 4])
-            admitted.reset(i);
-    }
-    if (!allow_away)
-        admitted &= ~battle.away_from_battle;
-    return admitted;
-}
+
 std::uint8_t battle_queued_mp_cost(const BattleState& battle, std::uint8_t participant,
                                   BattleQueuedCommand command,
                                   const std::array<std::uint8_t, 256>& spell_mp) {
     require(participant < 10, "Invalid command cost participant");
+    require(participant < 4 || command.bank == BattleAttackBank::native,
+            "Advance cast requires a character cost owner");
     if (battle.waive_next_action_mp || (command.command != 2 && command.command != 12 &&
                                        command.command != 23 && command.command != 25))
         return 0;
@@ -397,11 +402,11 @@ bool prepare_battle_advance(BattleState& battle, BattleQueueContext& context,
         const auto status = next.status.targets[participant].active;
         BattleQueuedCommand command;
         if (status & status_mask(BattleStatus::dance))
-            command = {19, *automatic_attack(next, participant, data, 19), 0, 0};
+            command = *automatic_attack(next, participant, data, 19);
         else if (status & status_mask(BattleStatus::rage))
-            command = {16, *automatic_attack(next, participant, data, 16), 0, 0};
+            command = *automatic_attack(next, participant, data, 16);
         else if (status & status_mask(BattleStatus::magitek))
-            command = {29, *automatic_attack(next, participant, data, 29), 0, 0};
+            command = *automatic_attack(next, participant, data, 29);
         else {
             // C2/037B falls through to RandCharAction even if the condition
             // which admitted this turn was removed while it waited. That
@@ -420,7 +425,7 @@ bool prepare_battle_advance(BattleState& battle, BattleQueueContext& context,
         if (command.command == 23) {
             const auto first = automatic_attack(next, participant, data, 2);
             require(first.has_value(), "Automatic X-Magic lost its learned spell list");
-            prepare({2, *first, 0, 0});
+            prepare(*first);
         }
         prepare(command);
     }

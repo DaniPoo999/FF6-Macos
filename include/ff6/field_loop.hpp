@@ -1,5 +1,8 @@
 #pragma once
+#include "ff6/advance_auction.hpp"
+#include "ff6/advance_events.hpp"
 #include "ff6/actor_names.hpp"
+#include "ff6/advance_progress.hpp"
 #include "ff6/battle_commands.hpp"
 #include "ff6/driver_loading.hpp"
 #include "ff6/field_battle.hpp"
@@ -44,6 +47,8 @@ struct FieldLoopAssets {
     bool random_encounters = false;
     std::uint8_t menu_permissions = 0;
     ActorNames actor_names{};
+    std::vector<AdvanceEvents::Award> advance_awards;
+    std::optional<AdvanceAuction> advance_auction;
 };
 FieldLoopAssets load_field_loop_assets(const ContentPack& pack, std::uint16_t map,
                                        const FieldMap* previous_display = nullptr);
@@ -129,6 +134,8 @@ struct FieldLoopSeed {
     // A real destination finishes music/title after startup. Earlier prepared
     // development fixtures explicitly omit these entry operations.
     bool map_presentation_pending = false;
+    // Absent for unmodified gameplay. Lives with the party across scene loads.
+    std::optional<AdvanceProgress> advance;
 };
 enum class FieldLoopBoundary {
     startup_visit,

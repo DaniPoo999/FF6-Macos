@@ -10,6 +10,7 @@
 #include "rom-materials/field_dialogue_glyph_top.macros.inc"
 #include "rom-materials/field_dialogue_text_left.macros.inc"
 #include "rom-materials/field_dialogue_text_right.macros.inc"
+#include "ff6/advance_den.hpp"
 #include "ff6/field_dialogue.hpp"
 #include "rom-materials/field_dialogue_text_width.macros.inc"
 #include "rom-materials/field_dialogue_title_hold.macros.inc"
@@ -20,6 +21,9 @@
 #include "rom-materials/field_dialogue_bottom_band.macros.inc"
 #include "rom-materials/field_dialogue_ending_bands.macros.inc"
 #include "rom-materials/field_viewport_bounds.macros.inc"
+#include "ff6/advance.hpp"
+#include "ff6/advance_dialogue.hpp"
+#include "ff6/advance_items.hpp"
 #include "ff6/optional_mods.hpp"
 #include "ff6/pixel_text.hpp"
 #include <algorithm>
@@ -44,8 +48,10 @@ Bytes name_glyphs(ByteView bytes) {
     }
     return result;
 }
-ByteView item_name(const FieldDialogueAssets& a, std::uint8_t item) {
-    return slice(a.item_names, std::size_t{item} * 13 + 1, 12);
+Bytes item_glyphs(const FieldDialogueAssets& a, ItemId item) {
+    if (item >= native_item_count)
+        return a.advance_item_names.at(item - native_item_count);
+    return name_glyphs(slice(a.item_names, std::size_t{item} * 13 + 1, 12));
 }
 
 // Remaster text uses the same eleven-row glyphs. Most US advances include
@@ -166,10 +172,12 @@ class MessageLayout {
                 if (!name.empty()) return translated_label(name);
                 return name_glyphs(slice(a.spell_names, std::size_t{values.spell} * 7 + 1, 6));
             }
+            if (!rules.spell && values.item >= native_item_count)
+                return item_glyphs(a, values.item);
             if (!rules.spell && values.item < a.translation->items.size()) {
                 const auto& name = a.translation->items[values.item];
                 if (!name.empty()) return translated_label(name);
-                return name_glyphs(item_name(a, values.item));
+                return item_glyphs(a, values.item);
             }
         }
         return {};
@@ -300,8 +308,8 @@ class MessageLayout {
 
   public:
     MessageLayout(const FieldDialogueAssets& assets, const FieldDialogueValues& live,
-                  std::uint16_t id)
-        : a(assets), values(live), rules(message_rules(a, id)) {}
+                  MessageRules controls)
+        : a(assets), values(live), rules(std::move(controls)) {}
 
     Bytes compile(std::string_view text) {
         const auto first = text.find("<CHOICE>");
@@ -434,6 +442,30 @@ FieldDialogueAssets load_field_dialogue(const ContentPack& pack) {
         }
         a.translation = std::move(translation);
     }
+    if (has_advance_feature(pack, AdvanceFeature::adventures)) {
+        const auto den = std::ranges::find(pack.resources, advance_den_resource, &Resource::id);
+        if (den != pack.resources.end()) {
+            const auto areas = decode_advance_den(den->bytes);
+            a.titles.push_back(translated_label(areas.title));
+            a.titles.push_back(translated_label(areas.shrine_title));
+        }
+        const auto items = std::ranges::find(pack.resources, advance_items_resource, &Resource::id);
+        if (items != pack.resources.end())
+            for (const auto& item : decode_advance_items(items->bytes))
+                a.advance_item_names.push_back(translated_label(item.name));
+        // These field calls wait for confirmation and contain no live
+        // substitutions. Use the same native-width compiler as translated
+        // captions, independently of the selected base-game localization.
+        const auto messages = decode_advance_dialogue(pack.get(advance_dialogue_resource));
+        for (const auto& [id, message] : messages) {
+            MessageRules rules;
+            rules.choices = message.choices;
+            auto script = MessageLayout(a, {}, std::move(rules)).compile(message.text);
+            require(id >= a.messages.size() && !script.empty() && script.back() == 0,
+                    "Invalid supplemental dialogue");
+            a.advance_messages.emplace(id, std::make_shared<const Bytes>(std::move(script)));
+        }
+    }
     copy_bytes(pack.get("data_c0dfa0_dte_character_pairs"), a.pairs);
     const auto glyphs = decode_glyphs(pack.get("large_font_large_font_rows_1bpp"));
     require(glyphs.size() == a.glyphs.size(), "Invalid dialogue font");
@@ -506,7 +538,9 @@ void compose_field_ending_bars(RasterScene& scene, const FieldDialogueAssets& a)
 void FieldDialogue::show(const FieldDialogueAssets& a, EventDialogue message, bool ending_bars) {
     require(title_remaining_ == 0,
             "Dialogue overlapping a map title requires retained overlapping window ownership");
-    require(message.message < a.messages.size() && a.messages[message.message] < a.script.size(),
+    const bool native = message.message < a.messages.size();
+    require(native ? a.messages[message.message] < a.script.size()
+                   : a.advance_messages.contains(message.message),
             "Dialogue message outside resource");
     require(
         !open() || state_.bottom == message.bottom,
@@ -515,11 +549,12 @@ void FieldDialogue::show(const FieldDialogueAssets& a, EventDialogue message, bo
             "Changing an open dialogue presentation requires retained mixed window ownership");
     // GetDlgPtr and event 48/4B do not reset the text cursor, page, buffer, waits
     // or choice result. Those are cleared by their actual consumers.
-    translation_script_.reset();
+    translation_script_ = native ? nullptr : a.advance_messages.at(message.message);
     translation_id_.reset();
-    if (a.translation && !a.translation->messages.at(message.message).empty())
+    if (native && a.translation && !a.translation->messages.at(message.message).empty())
         translation_id_ = message.message;
-    state_.position = a.messages[message.message];
+    state_.position = native ? a.messages[message.message] : 0U;
+    state_.message = message.message;
     state_.text_active = true;
     state_.end_pending = false;
     state_.bottom = message.bottom;
@@ -590,7 +625,7 @@ std::uint8_t FieldDialogue::word_width(const FieldDialogueAssets& a,
                     for (auto glyph : name_glyphs(values.names[token - 2U]))
                         add(glyph);
                 } else if (token == 26) {
-                    for (auto glyph : name_glyphs(item_name(a, values.item)))
+                    for (auto glyph : item_glyphs(a, values.item))
                         add(glyph);
                 }
             }
@@ -741,7 +776,7 @@ void FieldDialogue::update_text(const FieldDialogueAssets& a, const FieldDialogu
     }
     if (translation_id_ && !translation_script_) {
         const auto id = *translation_id_;
-        auto script = MessageLayout(a, values, id).compile(a.translation->messages.at(id));
+        auto script = MessageLayout(a, values, message_rules(a, id)).compile(a.translation->messages.at(id));
         if (script.empty()) translation_id_.reset(); // Never change a branch list's arity.
         else translation_script_ = std::make_shared<const Bytes>(std::move(script));
     }
@@ -772,6 +807,13 @@ void FieldDialogue::update_text(const FieldDialogueAssets& a, const FieldDialogu
         draw_buffer(a);
         return;
     }
+    // A glyph crossing a 16-pixel block normally publishes its right edge
+    // with the next letter or newline. Translated pauses can intervene there.
+    // Use the wait's own visit to publish it without changing cue timing.
+    if ((translation_script_ || a.translation || a.recorded_opera) &&
+        (token == 16 || token == 17 || token == 22) &&
+        state_.line == destination_.line && state_.block == destination_.block + 1U)
+        stage();
     switch (token) {
     case 0:
         newline(a, true);
@@ -830,7 +872,7 @@ void FieldDialogue::update_text(const FieldDialogueAssets& a, const FieldDialogu
         break;
     }
     case 26:
-        buffer_ = name_glyphs(item_name(a, values.item));
+        buffer_ = item_glyphs(a, values.item);
         draw_buffer(a);
         break;
     case 27:

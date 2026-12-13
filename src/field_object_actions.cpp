@@ -239,10 +239,10 @@ FieldActionResult visit(FieldState& state, FieldOccupancy& occupancy, std::uint8
 }
 } // namespace
 FieldActionData load_field_action_data(const ContentPack& pack) {
-    const auto script = field_event_script(pack), random = pack.get("encounter_rng_tbl_bin");
+    const auto random = pack.get("encounter_rng_tbl_bin");
     require(random.size() == 256, "Invalid field random table extent");
     FieldActionData result;
-    result.script.assign(script.begin(), script.end());
+    result.script = field_program(pack);
     result.movement = load_field_move_rates(pack);
     result.poses = load_field_sprites(pack).selection;
     std::copy(random.begin(), random.end(), result.random.begin());

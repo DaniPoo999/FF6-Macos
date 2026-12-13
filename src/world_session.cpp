@@ -1,3 +1,4 @@
+#include "ff6/advance_den.hpp"
 #include "ff6/field_session.hpp"
 #include "rom-materials/world_veldt_song.macros.inc"
 #include "rom-materials/world_session_effects.macros.inc"
@@ -20,7 +21,7 @@ void FieldSession::enter_world(const ContentPack& pack, const FieldMapLoadPlan& 
     const auto arrival = std::get<WorldMapArrival>(plan.arrival);
     if (plan.map != 2 && arrival.vehicle == 3)
         throw std::runtime_error("This world vehicle requires its own traversal owner");
-    const auto script = field_event_script(pack);
+    const auto& script = scene_.assets_.actions.script;
     if (arrival.event_resume >= script.size())
         throw std::runtime_error("Invalid world entry event");
     world_script_ = script[arrival.event_resume] == 0xff
@@ -63,14 +64,40 @@ void FieldSession::begin_world_event(const ContentPack& pack, FieldEventRunner& 
     // Independent world interactions need a fresh field return owner. An
     // authored world-to-field continuation then resumes this invocation,
     // never an old transport script or the parked field's empty call stack.
-    events = FieldEventRunner::parked(field_event_script(pack), scene_.assets_.player.idle_event);
+    events = FieldEventRunner::parked(field_program(pack), scene_.assets_.player.idle_event);
     events.begin_object_event(entry);
     world_script_ = WorldScriptState{entry, 0, {}};
+}
+void FieldSession::begin_advance_scene(const AdvanceSceneEntry& encounter) {
+    auto& seed = scene_.owned_;
+    if (!advance_events_ || !seed.world || !seed.advance || !seed.advance->requires_adventures)
+        throw std::logic_error("Invalid Advance scene handoff");
+    // The handheld world callbacks replace travel with a fresh field entry.
+    // The deck's own script selects the final port. Never resume the
+    // suspended sailing commands, which can cross a second interception.
+    FieldMapLoadPlan plan;
+    plan.map = encounter.scene.map;
+    // The Shrine exterior uses its own field map and normal entrance table.
+    // The other world intercepts load staged scenes over existing scenery.
+    plan.advance_scene = !advance_shrine_room(plan.map);
+    plan.arrival = FieldMapArrival{{encounter.scene.x, encounter.scene.y}};
+    plan.parent = seed.state.field.parent_map;
+    plan.characters = save_field_character_locations(seed.state.field);
+    plan.run_startup = true;
+    seed.events = FieldEventRunner::parked(scene_.assets_.actions.script,
+                                           scene_.assets_.player.idle_event);
+    if (encounter.ferry_direction)
+        seed.events.set_advance_flag(advance_events_->ferry.direction_flag, *encounter.ferry_direction);
+    world_exit_ = plan;
+    world_script_.reset();
+    seed.world->dx = seed.world->dy = 0;
 }
 void FieldSession::reload_world(const ContentPack& pack) {
     auto& seed = scene_.owned_;
     auto& world = *seed.world;
     world_assets_ = load_world_assets(pack, world.map, seed.state.flags);
+    if (seed.advance && seed.advance->requires_adventures && !advance_events_)
+        advance_events_ = decode_advance_events(pack.get(advance_events_resource));
     if (world.vehicle)
         doom_gaze_locations_ = initialize_doom_gaze_locations(
             seed.actions.random_index, world_assets_->battles.random);
@@ -137,7 +164,7 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
             seed.world.reset();
             // Ordinary travel already owns an idle field continuation;
             // authored arrivals and Game Over retain their explicit event.
-            auto assets = load_field_map_entry_assets(pack, world_exit_->map, scene_.map());
+            auto assets = load_field_map_entry_assets(pack, plan.map, scene_.map(), plan.advance_scene);
             auto entry = prepare_field_map_entry(std::move(assets), std::move(seed));
             scene_ = FieldLoop(std::move(entry.assets), std::move(entry.seed));
             world_exit_.reset();
@@ -184,8 +211,16 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
         if (world.vehicle && !world_script_->presentation.crash && !world_script_->presentation.ruin &&
             !world_script_->presentation.falcon && !world_script_->presentation.judgment)
             prepare_world_vehicle_picture(world);
-        const auto exit = advance_world_script(field_event_script(pack), *world_script_, world,
+        const auto exit = advance_world_script(scene_.assets_.actions.script, *world_script_, world,
                                                seed.state.flags);
+        if (!exit && advance_events_ && seed.advance && world_script_->presentation.ship) {
+            if (const auto deck = advance_ferry_encounter(*advance_events_, *seed.advance,
+                                                          seed.state.flags, world, *world_script_)) {
+                visible_ = render_scene(world_scene());
+                begin_advance_scene(*deck);
+                return tick;
+            }
+        }
         if (world_script_->parked_airship) {
             seed.parked_airship = world_script_->parked_airship;
             world_script_->parked_airship.reset();
@@ -283,10 +318,10 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
                    (!world_script_->presentation.judgment || world_script_->presentation.judgment->finished) &&
                    (!world_script_->presentation.crash || world_script_->presentation.crash->finished) &&
                    (!world_script_->presentation.approach || world_script_->presentation.approach->frame >= FF6_ROM_VALUE_APPROACH_DURATION_0) &&
-                   slice(field_event_script(pack), world_script_->position, 1)[0] == 0xff) {
+                   slice(scene_.assets_.actions.script, world_script_->position, 1)[0] == 0xff) {
             seed.world_minimap = world.minimap;
             world_script_.reset();
-            seed.events = FieldEventRunner::parked(field_event_script(pack),
+            seed.events = FieldEventRunner::parked(field_program(pack),
                                                    scene_.assets_.player.idle_event);
         }
         visible_ = render_scene(world_scene());
@@ -317,6 +352,15 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
                     event = properties & 0x8000U ? world_assets_->kefka_tower_event
                                                 : world_assets_->phoenix_cave_event;
                 else {
+                    if (world.map == 1 && !(properties & 0x2000U) && advance_events_ &&
+                        seed.advance && seed.advance->requires_adventures) {
+                        const auto den = decode_advance_den(pack.get(advance_den_resource));
+                        if (const auto site = advance_airship_landing(den, *seed.advance, seed.state, world)) {
+                            begin_advance_scene(*site);
+                            visible_ = render_scene(world_scene());
+                            return tick;
+                        }
+                    }
                     if (properties & 0x2000U) seed.state.flags.story.set(0x1bb);
                     seed.parked_airship = FieldTilePosition{wrap8(world.x / 16), wrap8(world.y / 16)};
                     seed.state.flags.story.set(0x1b9);
@@ -425,10 +469,15 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
             world.dx = world.dy = 0;
         }
         if (!world_exit_ && !on_trigger && !seed.state.flags.story[0x1cd]) {
-            const auto battle = select_world_encounter(
-                *world_assets_, world, seed.battle_random, seed.encounter_counter,
-                seed.state.field.equipment_effects, seed.state.flags.story[0x2bc],
-                seed.state.encountered_formations);
+            // The authored desert interception precedes the rate/RNG visit.
+            // A disabled option must consume exactly the native draws.
+            if (advance_events_ && seed.advance)
+                advance_encounter_ = advance_desert_encounter(*advance_events_, *seed.advance,
+                    seed.state.flags, *world_assets_, world, false);
+            const auto battle = advance_encounter_ ? std::optional{advance_encounter_->battle}
+                : select_world_encounter(*world_assets_, world, seed.battle_random,
+                                         seed.encounter_counter, seed.state.field.equipment_effects,
+                                         seed.state.flags.story[0x2bc], seed.state.encountered_formations);
             if (battle) {
                 seed.battle = battle;
                 seed.state.field.objects[*seed.state.field.update_order[0]].facing = world.facing;

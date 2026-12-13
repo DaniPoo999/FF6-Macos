@@ -1,6 +1,7 @@
 #pragma once
 #include "ff6/field_loop.hpp"
 #include <filesystem>
+#include <stdexcept>
 namespace ff6 {
 // Save points retain semantic game state, not suspended routines or an emulated
 // memory image. Loading reconstructs field presentation and runs map startup.
@@ -42,7 +43,14 @@ struct SavedGame {
     // leave it empty; gameplay never reads it as state or executes its bytes.
     Bytes original_slot;
     std::array<std::uint8_t, 4> party_levels{1, 1, 1, 1};
+    std::optional<AdvanceProgress> advance;
 };
+// An incompatible slot is still valid for another build. Do not recover
+// an older file over it or treat it as an empty destination.
+struct IncompatibleSave : std::invalid_argument {
+    using std::invalid_argument::invalid_argument;
+};
+enum class SaveBank { vanilla, advance };
 void validate_saved_game(const SavedGame& game);
 Bytes encode_saved_game(const SavedGame& game);
 SavedGame decode_saved_game(ByteView bytes);
@@ -56,19 +64,33 @@ struct SaveSlot {
     std::optional<SavedGame> game;
     bool recovered = false;
     std::string error;
+    bool write_blocked = false;
 };
 // Each slot is independently published. A validated previous version survives
 // interrupted writes, and corruption is reported separately from an empty slot.
 class SaveStore {
   public:
-    explicit SaveStore(std::filesystem::path folder);
+    explicit SaveStore(std::filesystem::path folder, SaveBank bank = SaveBank::vanilla,
+                       bool adventures_enabled = false);
     std::array<SaveSlot, 3> read() const;
+    std::array<SaveSlot, 3> save_destinations() const;
     void write(unsigned slot, const SavedGame& game) const;
+    // All API slots are 0..2, displayed as 1..3. Copy a valid current
+    // vanilla slot only into an empty Advance slot, leaving both banks'
+    // previous saves intact.
+    std::array<SaveSlot, 3> import_sources() const;
+    void import_vanilla(unsigned source_slot, unsigned destination_slot,
+                        const SavedGame* preview = nullptr) const;
     const std::filesystem::path& folder() const {
         return folder_;
     }
 
   private:
+    void check_compatible(const SavedGame& game) const;
+    std::optional<Bytes> checked_previous(const std::filesystem::path& path) const;
+    void publish_slot(unsigned slot, const SavedGame& game, bool empty_only) const;
     std::filesystem::path folder_;
+    SaveBank bank_;
+    bool adventures_enabled_;
 };
 } // namespace ff6

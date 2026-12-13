@@ -12,6 +12,7 @@ struct BattleQueueData {
     std::array<std::uint8_t, 3> dance_thresholds{};
 };
 BattleQueueData load_battle_queue(const ContentPack& pack);
+BattleQueueData load_battle_queue(const ContentPack& pack, BattleFormationSource source);
 // After a physical block, Interceptor may counter the remembered enemy. The
 // caller keeps the block identity local to the completed action.
 bool queue_battle_retort(BattleState&, std::uint8_t target, bool physical);
@@ -32,10 +33,6 @@ struct BattleQueueContext {
 // C2/0049..007D publishes escape rules only after immediate/counter work,
 // immediately before checking battle termination or selecting a normal turn.
 void publish_battle_loop_display(BattleState&, const BattleQueueContext&);
-// Admission combines gameplay lifecycle with the graphics owner's explicit
-// targetability mask. That mask is not inferred from actor coordinates/pixels.
-std::bitset<10> battle_target_admission(const BattleState& battle,
-                                       std::bitset<6> monster_targets, bool allow_away = false);
 
 // The caller controls when AI runs. Normal monsters enqueue RANDOM during
 // advance preparation; the action dispatcher expands it only at execution.

@@ -1,6 +1,7 @@
 #pragma once
 #include "ff6/battle_party.hpp"
 #include "ff6/equipment.hpp"
+#include <memory>
 
 namespace ff6 {
 struct CombatVitals {
@@ -9,7 +10,8 @@ struct CombatVitals {
 };
 struct CombatHand {
     std::uint8_t attack = 0, hit_rate = 0, elements = 0, flags = 0;
-    std::uint8_t item = 0, special = 0, spell = 0;
+    ItemId item = 0;
+    std::uint8_t special = 0, spell = 0;
     bool operator==(const CombatHand&) const = default;
 };
 struct CombatStats {
@@ -39,7 +41,8 @@ struct CharacterCombatStats {
     Character persistent;
     std::uint16_t actor_mask = 0;
     std::uint8_t graphics = 0, run_factor = 0, party_relic_effects = 0;
-    std::array<std::uint8_t, 2> relics{}, block_graphics{};
+    std::array<ItemId, 2> relics{};
+    std::array<std::uint8_t, 2> block_graphics{};
     bool genji_graphics = false, condemned_counter_update = true, magitek_cue = false;
 };
 // Returned persistent state owns equipment boost changes and scripted ailment
@@ -63,12 +66,16 @@ struct MonsterStatsRecord {
     // Keep its lookup key separate from the actual display name.
     std::array<std::uint8_t, 8> grouping_key{};
 };
+struct AdvanceMonsters;
 struct MonsterStatsData {
     std::array<MonsterStatsRecord, 384> monsters;
+    std::shared_ptr<const AdvanceMonsters> advance{};
+    const MonsterStatsRecord& at(std::uint16_t identity, BattleFormationSource source) const;
 };
 MonsterStatsData decode_monster_stats(ByteView properties, ByteView items, ByteView names,
                                       ByteView special_animations);
 MonsterStatsData load_monster_stats(const ContentPack& pack);
+MonsterStatsData load_monster_stats(const ContentPack& pack, BattleFormationSource source);
 void apply_monster_rage_properties(CombatStats& stats, const MonsterStatsRecord& monster);
 struct MonsterCombatContext {
     bool present = false, retain_vitals = false;
@@ -76,6 +83,7 @@ struct MonsterCombatContext {
     CombatStats retained;
     BattleAiState ai;
     std::array<std::optional<std::uint16_t>, 6> loaded_monsters;
+    BattleFormationSource source = BattleFormationSource::native;
 };
 struct MonsterCombatStats {
     CombatStats stats;

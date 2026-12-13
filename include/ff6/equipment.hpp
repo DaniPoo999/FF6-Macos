@@ -17,7 +17,7 @@ struct EquipmentItem {
     std::uint8_t spell = 0, weapon_effects = 0, block_animation = 0;
 };
 struct EquipmentData {
-    std::array<EquipmentItem, 256> items;
+    std::array<EquipmentItem, item_count> items;
 };
 EquipmentData load_equipment_data(const ContentPack& pack);
 

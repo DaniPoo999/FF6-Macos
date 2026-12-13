@@ -5,6 +5,9 @@
 #include "rom-materials/effect_summon_wait_base.macros.inc"
 #include "rom-materials/effect_supplemental_image_tiles.macros.inc"
 #include "ff6/battle_effects.hpp"
+#include "ff6/advance.hpp"
+#include "ff6/advance_graphics.hpp"
+#include "ff6/advance_items.hpp"
 #include <stdexcept>
 #include <algorithm>
 
@@ -283,7 +286,46 @@ BattleEffectLibrary load_battle_effects(const ContentPack& pack) {
     require(data.size() % 6 == 0, "Partial attack graphics property");
     for (std::size_t at = 0; at < data.size(); at += 6)
         out.graphics.push_back(decode_battle_effect_graphics(slice(data, at, 6)));
+    if (has_advance_feature(pack, AdvanceFeature::adventures)) {
+        for (const auto& item : decode_advance_items(pack.get(advance_items_resource)))
+            out.weapon_properties.push_back(item.weapon_animation);
+        extend_battle_effects(out, decode_advance_animations(pack.get(advance_animations_resource)),
+                              decode_advance_graphics(pack.get(advance_graphics_resource)));
+    }
     return out;
+}
+void extend_battle_effects(BattleEffectLibrary& library, AdvanceAnimations data, AdvanceGraphics graphics) {
+    require(!library.advance && library.definitions.size() == 406 &&
+                library.graphics.size() == AdvanceAnimations::first_script &&
+                library.frame_offsets.size() == AdvanceAnimations::first_frame + 1 &&
+                library.sketch_monsters.size() == 384,
+            "Advance animation projection needs an unextended native catalog");
+    std::array<BattleEffectDefinition, 11> definitions;
+    for (std::size_t i = 0; i < definitions.size(); ++i) {
+        const auto row = ByteView{data.definitions[i]};
+        auto& def = definitions[i];
+        def = decode_battle_effect_definition(row.first(14));
+        def.advance_kind = row[14];
+        require(def.advance_kind == 1 || def.advance_kind == 2, "Invalid Advance animation kind");
+        for (const auto& layer : def.layers)
+            if (layer)
+                require(layer->script >= AdvanceAnimations::first_script &&
+                            layer->script < AdvanceAnimations::first_script + data.entries.size(),
+                        "Advance animation selects an unknown script");
+    }
+    auto bank = std::make_shared<BattleAdvanceEffectBank>();
+    bank->data = std::move(data);
+    // US Advance 080EA09C indexes the full initializer byte for the added
+    // summon variants. Their images use the monster layout and palette path.
+    bank->foreground = {std::move(graphics.other_summons[0]), std::move(graphics.summons[1]),
+                        std::move(graphics.summons[2]), std::move(graphics.summons[3]),
+                        std::move(graphics.summons[0]), std::move(graphics.other_summons[1])};
+    for (auto& monster : graphics.monsters)
+        library.sketch_monsters.push_back(std::move(monster));
+    for (const auto& row : bank->data.graphics)
+        library.graphics.push_back(decode_battle_effect_graphics(row));
+    library.definitions.insert(library.definitions.end(), definitions.begin(), definitions.end());
+    library.advance = std::move(bank);
 }
 std::uint64_t battle_effect_image_preparation_work(const BattleEffectLibrary& library,
     BattleEffectGraphics graphics, BattleEffectLayer layer) {
@@ -326,7 +368,8 @@ std::uint64_t battle_effect_image_preparation_work(const BattleEffectLibrary& li
     return cycles;
 }
 namespace {
-std::vector<BattleEffectPiece> effect_frame(const BattleEffectLibrary& library, unsigned index) {
+template<class FrameBank>
+std::vector<BattleEffectPiece> read_effect_frame(const FrameBank& library, std::size_t index) {
     require(index + 1 < library.frame_offsets.size(), "Attack frame index leaves directory");
     const auto first = library.frame_offsets[index], next = library.frame_offsets[index + 1];
     // Pointer aliases can run backwards. In that case the reader must reach
@@ -343,6 +386,13 @@ std::vector<BattleEffectPiece> effect_frame(const BattleEffectLibrary& library, 
         require(terminated, "Aliased attack frame has no terminator");
     }
     return decode_battle_effect_frame(slice(library.frame_data, first, end - first));
+}
+std::vector<BattleEffectPiece> effect_frame(const BattleEffectLibrary& library, unsigned index) {
+    // US Advance 080D464C selects a separate relative directory. Keep
+    // the native terminal offset and both sets of backward aliases intact.
+    if (library.advance && index >= AdvanceAnimations::first_frame)
+        return read_effect_frame(library.advance->data, index - AdvanceAnimations::first_frame);
+    return read_effect_frame(library, index);
 }
 std::uint64_t frame_preparation_cycles(const BattleEffectLibrary& library,
                                        BattleEffectGraphics graphics, bool sprite) {
@@ -515,9 +565,29 @@ void BattleAttackAnimation::load_monster_image(const MonsterGraphic& source, Bat
     image.owned_tiles.clear();
     image.colors = image.base_colors = source.colors;
 }
+void BattleAttackAnimation::load_advance_sheet(std::size_t index, BattleEffectLayer layer) {
+    // US Advance 081471B0..08147218 upload sixteen tiles per row. Keep
+    // the frame geometry while replacing the pixels and all sixteen colors.
+    require(library_->advance && index < library_->advance->data.summon_images.size(),
+            "Missing Advance summon sheet");
+    const auto& pixels = library_->advance->data.summon_images[index];
+    auto& target = images_[static_cast<std::size_t>(layer)];
+    require(target && pixels.size() == 128 * 32 + 32, "Invalid Advance summon transfer");
+    auto& image = *target;
+    image.tiles.resize(128);
+    image.owned_tiles.clear();
+    for (std::size_t i = 0; i < 128 * 32; ++i) {
+        auto& tile = image.tiles[i / 32];
+        tile[(i % 32) * 2] = pixels[i] & 15U;
+        tile[(i % 32) * 2 + 1] = pixels[i] >> 4U;
+    }
+    for (std::size_t i = 0; i < image.colors.size(); ++i)
+        image.colors[i] = read16(pixels, 128 * 32 + i * 2) & 0x7fffU;
+    image.base_colors = image.colors;
+}
 void BattleAttackAnimation::load_supplemental_summon(std::size_t identity) {
     require(images_[0].has_value(), "Supplemental summon needs sprite frames");
-    // The small figure owns a ROM-selected tile extent alongside the two large
+    // The small figure owns the first four tile rows alongside the two large
     // figures. Keep both resources; replacing the main image loses the wings.
     const auto saved = *images_[0];
     load_summon(identity, BattleEffectLayer::sprite);

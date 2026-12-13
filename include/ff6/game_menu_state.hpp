@@ -11,7 +11,7 @@ struct MenuCursorPosition {
 };
 struct MenuListPosition {
     MenuCursorPosition position;
-    std::uint8_t scroll = 0;
+    std::uint16_t scroll = 0;
     bool operator==(const MenuListPosition&) const = default;
 };
 struct MenuCursorMemory {

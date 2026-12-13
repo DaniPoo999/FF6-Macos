@@ -1,3 +1,4 @@
+#include "ff6/advance_items.hpp"
 #include "ff6/shop.hpp"
 #include "rom-materials/shop_item_quantity_cap.macros.inc"
 #include "rom-materials/shop_quantity_step.macros.inc"
@@ -15,10 +16,11 @@ static_assert(FF6_ROM_VALUE_SHOP_GIL_LIMIT_PARTS_0 == FF6_ROM_VALUE_SHOP_GIL_LIM
 ShopData load_shop_data(const ContentPack& pack) {
     ShopData data;
     data.items = load_menu_items(pack);
-    const auto shops = pack.get("data_c47ac0_shop_prop"), items = pack.get("data_d85000_item_prop");
-    if (shops.size() % 9 || items.size() != 256 * 30)
+    const auto shops = pack.get("data_c47ac0_shop_prop");
+    const auto items = load_item_properties(pack);
+    if (shops.size() % 9)
         throw std::invalid_argument("Invalid shop data extent");
-    for (unsigned i = 0; i < 256; ++i)
+    for (unsigned i = 0; i < items.size() / 30; ++i)
         data.prices[i] = read16(items, i * 30 + 28);
     for (unsigned at = 0; at < shops.size(); at += 9) {
         ShopDefinition shop;
@@ -54,7 +56,7 @@ std::uint16_t shop_price(std::uint16_t base, std::uint8_t rule, std::uint8_t gra
         throw std::invalid_argument("Invalid shop price rule");
     }
 }
-unsigned shop_owned(const Inventory& inventory, std::uint8_t item) {
+unsigned shop_owned(const Inventory& inventory, ItemId item) {
     const auto found = std::ranges::find(inventory.slots, item, &InventorySlot::item);
     return found == inventory.slots.end() || item == 255 ? 0 : found->quantity;
 }
@@ -68,7 +70,7 @@ std::uint16_t shop_character_mask(const Roster& roster, std::uint16_t initialize
     }
     return initialized;
 }
-unsigned shop_equipped(const Roster& roster, std::uint16_t initialized, std::uint8_t item) {
+unsigned shop_equipped(const Roster& roster, std::uint16_t initialized, ItemId item) {
     unsigned count = 0;
     const auto eligible = shop_character_mask(roster, initialized);
     for (unsigned i = 0; i < 16; ++i) {
@@ -78,8 +80,11 @@ unsigned shop_equipped(const Roster& roster, std::uint16_t initialized, std::uin
     }
     return count;
 }
-unsigned shop_comparison(const MenuItemData& data, const Character& c, std::uint8_t item) {
+unsigned shop_comparison(const MenuItemData& data, const Character& c, ItemId item) {
     constexpr std::uint8_t weapon = 1, armor = 2, shield = 3, helmet = 4, relic = 5;
+    if (item >= data.items.size() ||
+        std::ranges::any_of(c.equipment, [&](auto id) { return id >= data.items.size(); }))
+        return 0;
     const auto& selected = data.items[item];
     if (!c.properties || *c.properties >= 14 || !(selected.characters & (1U << *c.properties)))
         return 0;
@@ -147,7 +152,7 @@ bool sell_shop_item(const ShopData& data, Inventory& inventory, unsigned slot, u
     if (slot >= inventory.slots.size() || quantity == 0)
         return false;
     auto& stock = inventory.slots[slot];
-    if (stock.item == 255 || quantity > stock.quantity)
+    if (stock.item == 255 || stock.item >= data.prices.size() || quantity > stock.quantity)
         return false;
     const auto price = std::uint32_t{data.prices[stock.item] / 2U} * quantity;
     inventory.gil = std::min<std::uint32_t>((FF6_ROM_VALUE_SHOP_GIL_LIMIT_PARTS_0 + FF6_ROM_VALUE_SHOP_GIL_LIMIT_PARTS_1), (inventory.gil + price) & 0xffffffU);
@@ -286,8 +291,8 @@ FieldMenuUpdate ShopMenu::advance(Buttons buttons) {
             wait_ = FF6_ROM_VALUE_SHOP_PRESENTATION_CHOICES_1;
         }
     } else {
-        const unsigned count =
-            page_ == ShopPage::buy ? static_cast<unsigned>(definition().items.size()) : 255;
+        const unsigned count = page_ == ShopPage::buy
+            ? static_cast<unsigned>(definition().items.size()) : menu_inventory_size(values_.inventory);
         const unsigned columns = 1;
         const auto old = cursor_;
         if (held(repeat, Button::down))
@@ -312,6 +317,7 @@ FieldMenuUpdate ShopMenu::advance(Buttons buttons) {
                 result = buy_shop_item(data_, definition(), values_.roster, values_.initialized_characters,
                                        trial, graphics_, cursor_, 1);
             } else if (values_.inventory.slots[cursor_].item == 255 ||
+                       values_.inventory.slots[cursor_].item >= data_.prices.size() ||
                        !values_.inventory.slots[cursor_].quantity)
                 result = ShopResult::unavailable;
             if (result == ShopResult::success) {

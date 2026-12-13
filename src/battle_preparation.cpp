@@ -3,13 +3,16 @@
 
 namespace ff6 {
 BattlePreparationData load_battle_preparation_data(const ContentPack& pack) {
+    return load_battle_preparation_data(pack, BattleFormationSource::native);
+}
+BattlePreparationData load_battle_preparation_data(const ContentPack& pack, BattleFormationSource source) {
     const auto random = pack.get("encounter_rng_tbl_bin");
     if (random.size() != 256)
         throw std::invalid_argument("Invalid battle random table extent");
     BattlePreparationData result{load_battle_commands(pack),
                                  load_battle_inventory(pack),
-                                 load_monster_stats(pack),
-                                 load_battle_party_data(pack),
+                                 load_monster_stats(pack, source),
+                                 load_battle_party_data(pack, source),
                                  {}};
     std::ranges::copy(random, result.random.begin());
     return result;
@@ -32,8 +35,13 @@ namespace {
 BattleMonsters load_monsters(const BattlePreparationData& data,
                                           const BattleFormationEntry& formation,
                                           std::uint16_t saved_doom_gaze_hp,
-                                          std::optional<std::uint8_t> colosseum_monster,
+                                          std::optional<std::uint16_t> colosseum_monster,
                                           BattleRandom& random, const BattleMonsterRetention* retained) {
+    formation.selection.validate_source();
+    const auto source = formation.selection.source;
+    if (source == BattleFormationSource::advance &&
+        (!data.monsters.advance || data.party.advance_ai.empty() || colosseum_monster))
+        throw std::invalid_argument("Invalid Advance battle preparation context");
     auto next_random = random;
     BattleMonsters result;
     std::array<std::optional<std::uint16_t>, 6> loaded;
@@ -42,11 +50,12 @@ BattleMonsters load_monsters(const BattlePreparationData& data,
         const auto& placement = formation.formation.monsters[slot];
         result.present[slot] = placement.present;
         auto identity = placement.monster;
-        if (identity && *identity >= data.monsters.monsters.size())
-            throw std::invalid_argument("Invalid formation monster identity");
+        if (identity)
+            data.monsters.at(*identity, source);
         if (colosseum_monster) {
             // The original retains the formation identity's high bit. Only
-            // high-bit-clear slots receive the selected eight-bit opponent.
+            // high-bit-clear slots receive the selected opponent. Advance
+            // wagers can choose an opponent above 255 for such a slot.
             identity = identity && *identity < 256
                            ? std::optional<std::uint16_t>{*colosseum_monster}
                            : std::nullopt;
@@ -61,6 +70,7 @@ BattleMonsters load_monsters(const BattlePreparationData& data,
             context.retain_vitals = retained->retain_vitals;
         }
         context.present = placement.present;
+        context.source = source;
         context.battle_identity = formation.selection.battle_identity;
         context.saved_doom_gaze_hp = saved_doom_gaze_hp;
         context.loaded_monsters = loaded;
@@ -79,7 +89,7 @@ BattleMonsters load_monsters(const BattlePreparationData& data,
 BattleMonsters initialize_battle_monsters(const BattlePreparationData& data,
                                           const BattleFormationEntry& formation,
                                           std::uint16_t saved_doom_gaze_hp,
-                                          std::optional<std::uint8_t> colosseum_monster,
+                                          std::optional<std::uint16_t> colosseum_monster,
                                           BattleRandom& random) {
     return load_monsters(data, formation, saved_doom_gaze_hp, colosseum_monster, random, nullptr);
 }
@@ -98,12 +108,14 @@ BattlePreparation prepare_battle(const BattlePreparationData& data,
         throw std::invalid_argument("Colosseum setup requires its selected opponent");
     auto next = roster;
     BattlePreparation result;
+    result.source = formation.selection.source;
     result.available_characters = roster.recruited;
     result.random = formation.random;
     result.status_timers = initialize_battle_status_timers(data.random, result.random);
     result.characters =
         initialize_battle_characters(data.commands, character_data, equipment, party, next,
-                                     context.menu.magic_order, context.menu.time, context.commands);
+                                     context.menu.magic_order, context.menu.time, context.commands,
+                                     context.advance_menu, context.progress);
     result.configuration = initialize_battle_configuration(context.menu);
     result.inventory = initialize_battle_inventory(data.inventory, inventory, result.characters);
     result.skills = initialize_battle_skills(next.abilities);

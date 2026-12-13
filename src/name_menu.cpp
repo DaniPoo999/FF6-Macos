@@ -1,4 +1,5 @@
 #include "ff6/name_menu.hpp"
+#include "ff6/menu_canvas.hpp"
 #include "rom-materials/name_portrait_x.macros.inc"
 #include "rom-materials/name_portrait_y.macros.inc"
 #include "rom-materials/name_indicator_y.macros.inc"
@@ -70,9 +71,25 @@ NameMenuAssets load_name_menu(const ContentPack& pack) {
     out.heading_x = static_cast<std::uint8_t>(cell % 32);
     out.heading_y = static_cast<std::uint8_t>(cell / 32);
     out.heading.assign(heading.begin() + 8, heading.end() - 1);
-    if (const auto title = pixel_text(pack, "name_prompt", 0); !title.empty())
-        out.translated_heading = fit_text(out.shared.sidebar_font, small_menu_text(title),
-                                          out.heading.size());
+    if (const auto title = pixel_text(pack, "name_prompt", 0); !title.empty()) {
+        const auto glyphs = small_menu_text(title);
+        const auto width = out.heading.size();
+        const auto split = menu_word_break(glyphs, width);
+        if (split && out.heading_y && split <= width && glyphs.size() - split - 1 <= width) {
+            // The name prompt has two rows. Center both at native glyph size.
+            --out.heading_y;
+            const ByteView words = glyphs;
+            for (const auto line : {words.first(split), words.subspan(split + 1)}) {
+                const auto start = out.translated_heading.size();
+                out.translated_heading.resize(start + (width - line.size()) / 2);
+                for (auto glyph : line)
+                    out.translated_heading.push_back(out.shared.sidebar_font[glyph]);
+                out.translated_heading.resize(start + width);
+            }
+        } else {
+            out.translated_heading = fit_text(out.shared.sidebar_font, glyphs, width);
+        }
+    }
     const auto sprites = decode_tiles(pack.get("menu_graphics_menu_sprite_4bpp"), 4);
     const auto arrow = pack.get("menu_name_arrow");
     // Frame identity is resource metadata; placement and holds are ROM-selected.
@@ -198,9 +215,14 @@ RasterScene NameMenu::scene(const NameMenuAssets& assets, const MenuWindowAppear
         for (unsigned i = 0; i < assets.heading.size(); ++i)
             put(assets.heading_x + i, assets.heading_y, assets.heading[i]);
     } else {
-        for (unsigned i = 0; i < assets.translated_heading.size(); ++i) {
-            put(assets.heading_x + i, assets.heading_y, static_cast<unsigned>(text.tiles.size()));
-            text.tiles.push_back(assets.translated_heading[i]);
+        unsigned x = 0, y = assets.heading_y;
+        for (const auto& tile : assets.translated_heading) {
+            put(assets.heading_x + x, y, static_cast<unsigned>(text.tiles.size()));
+            text.tiles.push_back(tile);
+            if (++x == assets.heading.size()) {
+                x = 0;
+                ++y;
+            }
         }
     }
     const auto visible = edited_ ? name_ : shared.actor_names(portrait_, name_);

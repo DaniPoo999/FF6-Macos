@@ -17,6 +17,15 @@
 #include <stdexcept>
 
 namespace ff6 {
+std::uint16_t advance_animation_id(const BattleQueuedCommand& command) {
+    if (command.bank == BattleAttackBank::advance_magic &&
+        command.attack >= 54 && command.attack < 57)
+        return static_cast<std::uint16_t>(406 + command.attack - 54);
+    if (command.bank == BattleAttackBank::advance_summon &&
+        command.attack >= 27 && command.attack < 35)
+        return static_cast<std::uint16_t>(409 + command.attack - 27);
+    throw std::invalid_argument("Invalid Advance action animation");
+}
 namespace {
 // AnimType09 selects this arithmetic. The native scene reverses the additive
 // base/operand ownership; that representation is separate from the ROM preset.
@@ -24,6 +33,18 @@ constexpr auto sliced_blend = composite_blend(
     (FF6_ROM_VALUE_BATTLE_ANIMATION_BLEND_PRESETS_37 & 0x80U) != 0,
     (FF6_ROM_VALUE_BATTLE_ANIMATION_BLEND_PRESETS_37 & 0x40U) != 0,
     (FF6_ROM_VALUE_BATTLE_ANIMATION_BLEND_PRESETS_36 & 2U) == 0).covered;
+bool advance_definition(std::uint16_t id) {
+    return id >= 406 && id < 417;
+}
+bool has_magic_prelude(std::uint16_t id) {
+    return id < 81 || advance_definition(id);
+}
+std::uint16_t magic_prelude(std::uint16_t id) {
+    // The Advance category prefix groups the first two additions with
+    // black magic and the third with support. The remaining rows summon.
+    if (advance_definition(id)) return id < 408 ? 284 : id == 408 ? 285 : 286;
+    return id < 24 ? 284 : id < 54 ? 285 : 286;
+}
 void require(bool ok, const char* message) {
     if (!ok)
         throw std::invalid_argument(message);
@@ -154,7 +175,7 @@ BattleActionAnimation::BattleActionAnimation(std::shared_ptr<const BattleEffectL
                                               : anchor.center_x;
             const auto y = protected_slot < 4 ? context_.characters[protected_slot].y
                                               : anchor.bottom_y;
-            // InitCoverAnim places the protector at its selected offset toward the
+            // InitCoverAnim places the protector sixteen pixels toward the
             // incoming attack, then PopObjPos restores it after the impact.
             for (unsigned slot = 0; slot < 10; ++slot) {
                 if (!context_.targets[slot]) continue;
@@ -207,7 +228,8 @@ BattleActionAnimation::BattleActionAnimation(std::shared_ptr<const BattleEffectL
     require(request.kind == BattleActionAnimationKind::health  ? request.attack == 302
             : request.kind == BattleActionAnimationKind::rage_magic ? request.attack < 256
             : request.kind == BattleActionAnimationKind::magic
-                ? request.attack < 81 || (request.attack >= 240 && request.attack <= 253)
+                ? request.attack < 81 || (request.attack >= 240 && request.attack <= 253) ||
+                  (advance_definition(request.attack) && request.attack < library_->definitions.size())
             : request.kind == BattleActionAnimationKind::blitz
                 ? request.attack >= 93 && request.attack <= 100
             : request.kind == BattleActionAnimationKind::bushido
@@ -227,7 +249,7 @@ BattleActionAnimation::BattleActionAnimation(std::shared_ptr<const BattleEffectL
     const bool magic_pre =
         (request.kind == BattleActionAnimationKind::magic ||
          request.kind == BattleActionAnimationKind::rage_magic) &&
-        request.attack < 81 && !request.skip_pre_cast;
+        has_magic_prelude(request.attack) && !request.skip_pre_cast;
     const bool armor_pre =
         request.kind == BattleActionAnimationKind::magitek && request.attack >= 134;
     // Health steps forward with arms raised, then runs its own body (C1/BB5F).
@@ -242,9 +264,7 @@ BattleActionAnimation::BattleActionAnimation(std::shared_ptr<const BattleEffectL
               : blitz_pre           ? 291
               : item_pre            ? 282
               : armor_pre           ? 256
-              : request.attack < 24 ? 284
-              : request.attack < 54 ? 285
-                                    : 286);
+                                    : magic_prelude(request.attack));
     } else
         start(request.attack);
 }
@@ -279,10 +299,9 @@ void BattleActionAnimation::create_body(std::uint16_t definition) {
     const bool command_prelude = (request_.lore_pre_cast || request_.dance_pre_cast || request_.capture) &&
         (phase_ == BattleActionAnimationPhase::pre_cast || phase_ == BattleActionAnimationPhase::loading_pre_cast);
     if (physical() && !command_prelude && !capture_return_) {
-        require(definition < 256, "Invalid physical animation identity");
         animation_.emplace(library_,
                            BattlePhysicalAttackPresentation{
-                               static_cast<std::uint8_t>(definition),
+                               definition,
                                request_.kind == BattleActionAnimationKind::monster_special ||
                                    request_.kind == BattleActionAnimationKind::character_special,
                                request_.critical},
@@ -395,9 +414,9 @@ void BattleActionAnimation::finish_boundary() {
                 start(275);
                 break;
             }
-            if (!physical() && request_.attack < 81 && !request_.skip_pre_cast) {
+            if (!physical() && has_magic_prelude(request_.attack) && !request_.skip_pre_cast) {
                 phase_ = BattleActionAnimationPhase::pre_cast;
-                start(request_.attack < 24 ? 284 : request_.attack < 54 ? 285 : 286);
+                start(magic_prelude(request_.attack));
                 break;
             }
         }
@@ -409,9 +428,9 @@ void BattleActionAnimation::finish_boundary() {
             }
             if ((request_.kind == BattleActionAnimationKind::magic ||
                  request_.kind == BattleActionAnimationKind::rage_magic) &&
-                request_.attack < 81 && !request_.skip_pre_cast) {
+                has_magic_prelude(request_.attack) && !request_.skip_pre_cast) {
                 phase_ = BattleActionAnimationPhase::pre_cast;
-                start(request_.attack < 24 ? 284 : request_.attack < 54 ? 285 : 286);
+                start(magic_prelude(request_.attack));
                 break;
             }
         }
@@ -421,7 +440,7 @@ void BattleActionAnimation::finish_boundary() {
             slot_swirl_ = true;
             context_.needs_step_back[context_.attacker] = true;
             phase_ = BattleActionAnimationPhase::pre_cast;
-            start(request_.attack < 24 ? 284 : request_.attack < 54 ? 285 : 286);
+            start(magic_prelude(request_.attack));
             break;
         }
         if (request_.lore_pre_cast || request_.dance_pre_cast || request_.kind == BattleActionAnimationKind::magic ||
@@ -746,7 +765,7 @@ void BattleActionAnimation::compose(RasterScene& scene,
         for (const auto& group : actors) {
             for (const auto& sprite : group.sprites) {
                 auto image = sprite.image;
-                if (visible_sliced_image_ && sprite.color_math) image.mix = {sliced_blend, ColorBlend::none};
+                if (visible_sliced_image_ && sprite.color_math) image.mix = {ColorBlend::add, ColorBlend::none};
                 scene.objects->sprites.push_back(std::move(image));
             }
         }

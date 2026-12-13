@@ -1,6 +1,7 @@
 #include "ff6/content.hpp"
 #include "ff6/codecs.hpp"
 #include "ff6/optional_mods.hpp"
+#include "ff6/advance.hpp"
 #include "ff6/pixel_text.hpp"
 #include <algorithm>
 #include <array>
@@ -220,7 +221,7 @@ std::string manifest_json(const ContentPack& pack) {
     }
     out << "  ]";
     if (has_japanese_title_mod(pack) || has_japanese_restoration_mod(pack) ||
-        !pixel_opera(pack).empty() || has_pixel_text(pack)) {
+        !pixel_opera(pack).empty() || has_pixel_text(pack) || advance_features(pack)) {
         out << ",\n  \"optional_mods\": [";
         bool first = true;
         for (const auto& entry : {std::pair{has_japanese_title_mod(pack), "jp_snes_title_v1"},
@@ -239,6 +240,16 @@ std::string manifest_json(const ContentPack& pack) {
         if (has_pixel_text(pack)) {
             if (!first) out << ", ";
             out << R"({"id": "pr_text_en_v1"})";
+            first = false;
+        }
+        for (const auto& entry : {std::pair{AdvanceFeature::adventures, "gba_adventures_v1"},
+                                  std::pair{AdvanceFeature::bestiary, "gba_bestiary_v1"},
+                                  std::pair{AdvanceFeature::music_player, "gba_music_player_v1"}}) {
+            if (!has_advance_feature(pack, entry.first)) continue;
+            if (!first) out << ", ";
+            out << "{\"id\": \"" << entry.second << "\", \"source_rom_sha256\": \""
+                << advance_rom_hash << "\"}";
+            first = false;
         }
         out << "]";
     }

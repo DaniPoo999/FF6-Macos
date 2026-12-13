@@ -1,4 +1,6 @@
 #include "ff6/battle_ai.hpp"
+#include "ff6/advance.hpp"
+#include "ff6/advance_formations.hpp"
 #include <algorithm>
 #include <bit>
 
@@ -315,10 +317,22 @@ std::uint8_t battle_ai_attack_command(const BattleAiData& data, std::uint8_t att
     return 2; // Ordinary magic before the first alternate command range.
 }
 BattleAiData load_battle_ai(const ContentPack& pack) {
+    return load_battle_ai(pack, BattleFormationSource::native);
+}
+BattleAiData load_battle_ai(const ContentPack& pack, BattleFormationSource bank) {
     BattleAiData result;
     auto source = pack.get("data_cf8700_ai_scripts");
     require(!source.empty() && source.size() <= 65536, "Invalid AI script data extent");
     result.scripts.assign(source.begin(), source.end());
+    if (bank != BattleFormationSource::native) {
+        require(bank == BattleFormationSource::advance &&
+                    has_advance_feature(pack, AdvanceFeature::adventures),
+                "Advance AI requires Adventures");
+        const auto tables = decode_advance_formations(pack.get(advance_formations_resource));
+        require(source.size() + tables.scripts.size() <= 65536,
+                "Combined AI bank exceeds its offset format");
+        append(result.scripts, tables.scripts);
+    }
     const auto copy = [&](const char* name, auto& out) {
         const auto bytes = pack.get(name);
         require(bytes.size() == out.size(), "Invalid AI lookup table extent");

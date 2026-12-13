@@ -1,8 +1,22 @@
 #include "ff6/party_menu.hpp"
 #include "rom-materials/menu_imp_portrait.macros.inc"
+#include "ff6/field_sprites.hpp"
 #include <algorithm>
 
 namespace ff6 {
+std::optional<std::uint8_t> menu_portrait(const Character& character) {
+    if (character.graphics >= field_sprite_graphics_count)
+        throw std::invalid_argument("Invalid field appearance for portrait");
+    if (character.status & 0x20U) return FF6_ROM_VALUE_MENU_IMP_PORTRAIT_0;
+    if (character.properties == 1) return 1;
+    if (character.graphics < std::tuple_size_v<decltype(MainMenuAssets::portrait_graphics)>)
+        return character.graphics;
+    // EventCmd_37 changes the field sheet independently of character
+    // properties. Only the fourteen regular properties identify a hero.
+    if (character.properties && *character.properties < 14) return character.properties;
+    return {};
+}
+
 void populate_party_menu(Roster& roster, MainMenuView& view) {
     auto next = view;
     auto characters = roster.characters;
@@ -18,12 +32,9 @@ void populate_party_menu(Roster& roster, MainMenuView& view) {
         character.hp.current = std::min(character.hp.current, maximum_hp);
         if (show_mp)
             character.mp.current = std::min(character.mp.current, maximum_mp);
-        // Graphics and palette loaders share this authenticated ROM selection.
-        const std::uint8_t portrait = (character.status & 0x20U) != 0 ? FF6_ROM_VALUE_MENU_IMP_PORTRAIT_0
-                                      : *character.properties == 1    ? 1
-                                                                      : character.graphics;
-        if (portrait >= 27 || character.level == 0 || character.level > 99)
-            throw std::invalid_argument("Unsupported party menu portrait or level");
+        const auto portrait = menu_portrait(character);
+        if (character.level == 0 || character.level > 99)
+            throw std::invalid_argument("Unsupported party menu level");
         // Hidden MP is absent from the display. Its authoritative current value
         // is retained, including an over-maximum value the original never clamps.
         next.party[slot] =

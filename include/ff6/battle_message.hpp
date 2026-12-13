@@ -10,6 +10,9 @@ struct BattleMessageAssets {
     std::array<std::uint8_t, 256> widths{};
     Bytes attack_names, magic_names, esper_names, bushido_names, command_names;
     std::shared_ptr<const BattleWordings> wordings{};
+    std::array<Bytes, 3> advance_magic_names{};
+    std::array<Bytes, 8> advance_summon_names{};
+    std::array<Bytes, item_count - native_item_count> advance_item_names{};
 };
 BattleMessageAssets load_battle_message_assets(const ContentPack& pack);
 enum class BattleMessageStepKind { glyph, newline, wait, confirm };
@@ -25,9 +28,11 @@ struct BattleMessage {
 };
 // Spell, esper and other ability names use their original distinct strides.
 BattleMessage format_battle_ability_name(const BattleMessageAssets& assets, std::uint8_t attack);
+BattleMessage format_battle_ability_name(const BattleMessageAssets& assets, std::uint8_t attack,
+                                          BattleAttackBank bank);
 BattleMessage format_battle_command_name(const BattleMessageAssets&, std::uint8_t command);
 BattleMessage format_battle_bushido_name(const BattleMessageAssets&, std::uint8_t attack);
-BattleMessage format_battle_item_name(const BattleMessageAssets& assets, std::uint8_t item);
+BattleMessage format_battle_item_name(const BattleMessageAssets& assets, ItemId item);
 BattleMessage format_battle_message(const BattleMessageAssets& assets, std::uint8_t message,
                                    std::array<std::uint32_t, 4> values, const BattleParty& party);
 std::uint8_t battle_announcement_message(BattleAnnouncement announcement);

@@ -1,6 +1,7 @@
 #pragma once
 #include "ff6/battle_actor_background.hpp"
 #include "ff6/battle_actor_scene.hpp"
+#include "ff6/advance_animations.hpp"
 #include "ff6/battle_effect_raster.hpp"
 #include "ff6/battle_raster_timeline.hpp"
 #include "ff6/music_player.hpp"
@@ -27,6 +28,7 @@ struct BattleEffectDefinition {
     std::array<std::optional<BattleEffectSelection>, 4> layers;
     std::array<std::uint8_t, 3> palettes{};
     std::uint8_t sound = 0, initialization = 0, target_delay = 0;
+    std::uint8_t advance_kind = 0;
 };
 struct BattleEffectGraphics {
     std::uint16_t tile_group = 0, first_frame = 0;
@@ -59,7 +61,7 @@ struct BattleEffectGradient {
 };
 std::array<BattleEffectSharedFrame, 7> decode_battle_effect_shared_frames(ByteView data);
 struct BattlePhysicalAttackPresentation {
-    std::uint8_t property = 0;
+    std::uint16_t property = 0;
     bool special = false, critical = false;
 };
 struct BattleBlockPresentationData {
@@ -74,6 +76,12 @@ struct BattleMiscMonsterAnimation {
 };
 // The small data programs choose an existing animation and its target scope.
 std::array<BattleMiscMonsterAnimation, 14> decode_battle_misc_monster_animations(ByteView);
+struct AdvanceGraphics;
+struct BattleAdvanceEffectBank {
+    AdvanceAnimations data;
+    // US Advance initializer IDs 80..85 each select one foreground image.
+    std::array<MonsterGraphic, 6> foreground;
+};
 struct BattleEffectLibrary {
     std::array<BattleMiscMonsterAnimation, 14> monster_misc{};
     std::optional<std::array<std::uint8_t, 64>> monster_flash_delays;
@@ -111,6 +119,9 @@ struct BattleEffectLibrary {
     std::array<std::optional<std::array<Rgb555, 16>>, 30> summon_following_colors;
     std::optional<BattleEffectGradientData> gradients;
     std::optional<std::array<std::uint8_t, 7>> target_copies;
+    // Program offsets and ten script identities overlap the native table.
+    // Only graphics and effect IDs occupy disjoint, consecutive ranges.
+    std::shared_ptr<const BattleAdvanceEffectBank> advance;
 };
 struct BattleEffectVector {
     std::uint8_t angle = 0, horizontal_distance = 0;
@@ -123,6 +134,7 @@ int scale_battle_effect_sine(const BattleEffectLibrary& library, std::uint8_t ph
 int scale_battle_effect_sine8(const BattleEffectLibrary& library, std::uint8_t phase,
                               std::uint8_t radius);
 BattleEffectLibrary load_battle_effects(const ContentPack& pack);
+void extend_battle_effects(BattleEffectLibrary& library, AdvanceAnimations data, AdvanceGraphics graphics);
 const std::array<Rgb555, 8>& battle_effect_palette(const BattleEffectLibrary& library,
                                                   std::uint8_t identity);
 // Public decoders also accept synthetic inputs. Shared by sprite/background
@@ -308,6 +320,7 @@ struct BattleEffectTask {
     std::optional<BattleAnimationPoint> monster_line_origin;
     BattleAnimationPoint monster_line_displacement;
     std::optional<BattleCharacterOrbit> character_orbit;
+    bool advance_program = false;
 };
 struct BattleEffectFrame {
     // PlayAnimSfx replaces one pending cue; UpdateSfx consumes the last value.
@@ -593,6 +606,9 @@ class BattleAttackAnimation {
     std::uint8_t monster_palette_shift_ = 0;
     std::array<bool, 2> masked_backgrounds_{};
     bool overlay_high_priority_ = true;
+    bool overlay_matches_foreground_ = false;
+    std::array<std::uint8_t, 2> background_sizes_{3, 3};
+    std::uint8_t advance_particle_ = 0;
     std::uint8_t visible_layers_ = 0x17;
     std::optional<unsigned> entrance_lines_, unfolding_lines_;
     std::bitset<10> recolored_targets_;
@@ -667,6 +683,7 @@ class BattleAttackAnimation {
     enum class TargetBackgroundCopy { monster_only, general, death, attacker };
     void copy_target_background(TargetBackgroundCopy kind);
     void load_summon(std::size_t identity, BattleEffectLayer layer);
+    void load_advance_sheet(std::size_t index, BattleEffectLayer layer);
     void load_monster_image(const MonsterGraphic&, BattleEffectLayer);
     void initialize_affine(std::size_t identity, bool folded);
     void initialize_authored_affine(unsigned graphics_offset, unsigned layout_offset);

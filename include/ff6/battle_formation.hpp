@@ -1,5 +1,6 @@
 #pragma once
 #include "ff6/content.hpp"
+#include "ff6/item_id.hpp"
 #include <array>
 #include <bitset>
 #include <optional>
@@ -45,8 +46,17 @@ struct BattleRandom {
     std::uint8_t next(const std::array<std::uint8_t, 256>& table);
     bool operator==(const BattleRandom&) const = default;
 };
+enum class BattleFormationSource : std::uint8_t { native, advance };
+// Shrine rematches and added wagers can use native numbers with Advance rules.
+// Do not change the bank used for formation lookup, AI identity or rewards.
+constexpr BattleFormationSource combat_source(BattleFormationSource formation, bool shrine_rematch,
+                                              ItemId wager) {
+    return shrine_rematch || wager >= native_item_count ? BattleFormationSource::advance : formation;
+}
 struct BattleFormationSelection {
     std::uint16_t formation = 0, battle_identity = 0;
+    BattleFormationSource source = BattleFormationSource::native;
+    void validate_source() const;
     bool operator==(const BattleFormationSelection&) const = default;
 };
 // An absent retained identity represents a fresh battle. Reinforcements may
@@ -61,6 +71,10 @@ struct BattleFormationEntry {
     BattleRandom random;
     BattleFormation formation;
 };
+// Direct extension table lookup only. Ordinary event groups and in-battle
+// replacements keep using the native conditional and variant selector.
+BattleFormationEntry load_advance_formation(const ContentPack& pack, std::uint16_t id,
+                                           BattleRandom random);
 // UpdateSRAM records encounters on return, including escape. Eligibility uses
 // the retained battle identity and original monster IDs, not survivors.
 void remember_veldt_formation(std::bitset<512>& history, const BattleFormationEntry& entry);

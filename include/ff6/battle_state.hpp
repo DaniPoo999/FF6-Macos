@@ -77,6 +77,7 @@ struct BattleQueuedCommand {
     std::uint8_t command = 0, attack = 0;
     std::uint16_t parameters = 0;
     std::uint8_t mp_cost = 0;
+    BattleAttackBank bank = BattleAttackBank::native;
     bool operator==(const BattleQueuedCommand&) const = default;
 };
 struct BattleParticipantSchedule {
@@ -180,12 +181,16 @@ struct BattlePlayerAttack {
     std::uint8_t attack = 0;
     // Encoded game target mask; not a host pointer or CPU address.
     std::uint16_t targets = 0;
+    BattleAttackBank bank = BattleAttackBank::native;
     bool operator==(const BattlePlayerAttack&) const = default;
 };
 struct BattlePlayerCommand {
     std::uint8_t character = 0, command = 0;
     BattlePlayerAttack first;
     std::optional<BattlePlayerAttack> second;
+    // Only the menu debits inventory. An attack operand alone is not proof
+    // of a debit, and an Advance Throw operand is not the item's identity.
+    ItemId reserved_item = 255;
     bool operator==(const BattlePlayerCommand&) const = default;
 };
 struct BattlePlayerQueue {
@@ -194,7 +199,8 @@ struct BattlePlayerQueue {
     bool operator==(const BattlePlayerQueue&) const = default;
 };
 struct BattlePlayerSelections {
-    std::array<std::uint8_t, 4> items{255, 255, 255, 255}, dances{255, 255, 255, 255};
+    std::array<ItemId, 4> items{255, 255, 255, 255};
+    std::array<std::uint8_t, 4> dances{255, 255, 255, 255};
     std::array<std::uint16_t, 4> rages{65535, 65535, 65535, 65535};
     std::uint8_t last_dance = 0;
     bool operator==(const BattlePlayerSelections&) const = default;
@@ -267,7 +273,7 @@ struct BattleState {
     std::array<BattleTargetLinks, 10> links;
     std::array<std::optional<std::uint8_t>, 4> actors;
     // Relic identities are needed by Umaro; their generic effect bits are insufficient.
-    std::array<std::array<std::uint8_t, 2>, 4> relics{};
+    std::array<std::array<ItemId, 2>, 4> relics{};
     // Original character attributes/equipment, separate from mutable combat
     // stats. Recalculation must not use already boosted or damaged statistics.
     std::array<std::optional<Character>, 4> equipment_characters;
@@ -298,6 +304,16 @@ struct BattleState {
     // FIFO intentions; this owner neither executes them nor restores HP.
     std::vector<BattleImmediateAction> immediate_actions;
     std::array<BattleCharacterReadout, 4> character_display;
+    // US Advance 08089A1C. A one-use physical boost, separate from statuses.
+    std::bitset<10> valor;
+    // Monster identities are scoped to this encounter, independent of
+    // player spell banks and of other optional content in the same pack.
+    BattleFormationSource formation_source = BattleFormationSource::native;
+    bool shrine_rematch = false;
+    ItemId colosseum_wager = 255;
+    BattleFormationSource combat_source() const {
+        return ff6::combat_source(formation_source, shrine_rematch, colosseum_wager);
+    }
 };
 BattleState initialize_battle_state(const BattlePreparation& preparation, const BattleParty& party,
                                     const BattleStatusState& status);

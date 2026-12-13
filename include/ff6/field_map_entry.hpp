@@ -7,9 +7,13 @@ struct FieldMapEntryAssets {
     FieldLoopAssets scene;
     std::vector<FieldNpcDefinition> npcs;
     std::uint32_t startup = 0;
+    bool extension = false;
 };
+// A dedicated Advance scene borrows scenery only. Ordinary visits and
+// reloads of the source map must retain that map's own actors and events.
 FieldMapEntryAssets load_field_map_entry_assets(const ContentPack& pack, std::uint16_t identity,
-                                                const FieldMap& previous_display);
+                                                const FieldMap& previous_display,
+                                                bool extension = false);
 struct PreparedFieldMapEntry {
     FieldLoopAssets assets;
     FieldLoopSeed seed;

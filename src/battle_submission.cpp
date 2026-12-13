@@ -1,4 +1,5 @@
 #include "ff6/battle_submission.hpp"
+#include "ff6/advance.hpp"
 #include <algorithm>
 #include <bit>
 
@@ -10,6 +11,21 @@ void require(bool ok, const char* reason) {
 }
 void validate(const BattlePlayerCommand& command) {
     require(command.character < 4 && command.command < 32, "Invalid player battle command");
+    require(command.reserved_item == 255 ||
+                ((command.command == 1 || command.command == 8) && command.reserved_item < item_count),
+            "Invalid battle item reservation");
+    const auto valid_bank = [&](const BattlePlayerAttack& cast) {
+        switch (cast.bank) {
+        case BattleAttackBank::native: return true;
+        case BattleAttackBank::advance_magic:
+            return (command.command == 2 || command.command == 23) && cast.attack >= 54 && cast.attack < 57;
+        case BattleAttackBank::advance_summon:
+            return command.command == 25 && cast.attack >= 27 && cast.attack < 31;
+        }
+        return false;
+    };
+    require(valid_bank(command.first) && (!command.second || valid_bank(*command.second)),
+            "Invalid attack bank for selection");
     require(command.second.has_value() == (command.command == 23), "Invalid second-cast selection");
 }
 std::uint8_t random_range(BattleState& state, const BattleSubmissionData& data, unsigned count) {
@@ -23,6 +39,19 @@ BattleQueuedCommand convert(BattleState& state, const BattleSubmissionData& data
     auto targets = selected.first.targets;
     if (command == 23)
         command = 2; // Only the first X-Magic cast takes the conversion path.
+    if (selected.first.bank == BattleAttackBank::advance_summon) {
+        const auto& owner = state.availability.spells[slot].esper;
+        require(data.advance && owner && owner->bank == selected.first.bank &&
+                owner->identity == attack && !state.availability.used_espers[slot],
+                "Advance summon is not equipped or was already used");
+        const auto variant = data.advance->choose_summon(attack - AdvanceMagic::first_esper,
+                                                         [&] { return state.random.next(data.random); });
+        state.availability.used_espers[slot] = true;
+        return {command, static_cast<std::uint8_t>(AdvanceMagic::first_esper + variant),
+                targets, 0, selected.first.bank};
+    }
+    if (selected.first.bank == BattleAttackBank::advance_magic)
+        return {command, attack, targets, 0, selected.first.bank};
     if (command == 25) {
         if (attack == 255) {
             const auto& esper = state.availability.spells[slot].esper;
@@ -30,8 +59,10 @@ BattleQueuedCommand convert(BattleState& state, const BattleSubmissionData& data
         }
         state.availability.used_espers[slot] = true;
     }
+    // C2/4DAF has one slot per actor. Removing a normal action does not
+    // publish an item mid-battle. A later selection replaces the old slot.
     if (command == 1 || command == 8)
-        state.selections.items[slot] = attack;
+        state.selections.items[slot] = selected.reserved_item;
     if (command == 15) {
         require(attack < data.slot_attacks.size(), "Invalid Slot selection");
         const auto selection = attack;
@@ -143,6 +174,8 @@ std::uint8_t choose_battle_rage_attack(BattleState& state, unsigned slot,
 }
 BattleSubmissionData load_battle_submission_data(const ContentPack& pack) {
     BattleSubmissionData out;
+    if (has_advance_feature(pack, AdvanceFeature::adventures))
+        out.advance = decode_advance_magic(pack.get(advance_magic_resource));
     const auto tables = pack.get("battle_player_command_tables"),
                dance = pack.get("data_cffe80_dance_prop"),
                rage = pack.get("data_cf4600_monster_rage"),
@@ -187,6 +220,15 @@ std::size_t consume_battle_player_commands(BattleState& state, const BattleSubmi
         const auto selected = *queue.pending[queue.read];
         validate(selected);
         const auto slot = selected.character;
+        const auto known = [&](const BattlePlayerAttack& cast) {
+            if (cast.bank != BattleAttackBank::advance_magic) return true;
+            return data.advance && std::ranges::any_of(next.availability.spells[slot].magic,
+                [&](const auto& spell) {
+                    return spell && spell->bank == cast.bank && spell->identity == cast.attack;
+                });
+        };
+        require(known(selected.first) && (!selected.second || known(*selected.second)),
+                "Advance spell is not learned");
         schedule_battle_turn(next, slot, false);
         next.turns[slot].weapon_locked = false;
         next.status.targets[slot].menu_allowed = false;
@@ -194,7 +236,8 @@ std::size_t consume_battle_player_commands(BattleState& state, const BattleSubmi
         queue.read = static_cast<std::uint8_t>((queue.read + 1U) & 3U);
         append(next, slot, convert(next, data, selected));
         if (selected.second)
-            append(next, slot, {23, selected.second->attack, selected.second->targets, 0});
+            append(next, slot, {23, selected.second->attack, selected.second->targets, 0,
+                                selected.second->bank});
         ++consumed;
     }
     state = std::move(next);

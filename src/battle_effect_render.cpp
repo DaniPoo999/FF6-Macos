@@ -258,13 +258,17 @@ void BattleAttackAnimation::compose(
             const auto& image = *images_[layer_index];
             // Retained 256-pixel images occupy independent quadrants. Uploading a
             // new top-left frame must not erase an off-screen image (e.g. Shiva).
-            layer.columns = layer.rows = 64;
+            const auto size = background_sizes_[layer_index - 1];
+            const unsigned across = size & 1U ? 2U : 1U;
+            const unsigned down = size & 2U ? 2U : 1U;
+            layer.columns = static_cast<std::uint16_t>(32U * across);
+            layer.rows = static_cast<std::uint16_t>(32U * down);
             layer.tiles.emplace_back();
-            layer.cells.resize(64 * 64);
+            layer.cells.resize(std::size_t{layer.columns} * layer.rows);
             layer.palettes.push_back(colors(layer_index));
             if (layer_index == 1) layer.palettes.push_back(colors(3));
             const bool horizontal = background_flipped_[layer_index - 1];
-            for (unsigned quadrant = 0; quadrant < 4; ++quadrant) {
+            for (unsigned quadrant = 0; quadrant < across * down; ++quadrant) {
                 const auto frame = layer_index == 1 && sketch_layout_
                     ? (quadrant == 0 ? sketch_frame_ : std::nullopt)
                     : background_images_[layer_index - 1][quadrant];
@@ -283,14 +287,14 @@ void BattleAttackAnimation::compose(
                                         image, piece, horizontal ? 15 - (bx * 8 + x) : bx * 8 + x,
                                         by * 8 + y, context_.published_character_frames,
                                         context_.published_status_tiles);
-                            auto& cell = layer.cells[(row + by + (quadrant / 2) * 32) * 64 +
-                                                     column + bx + (quadrant % 2) * 32];
+                            auto& cell = layer.cells[(row + by + (quadrant / across) * 32) * layer.columns +
+                                                     column + bx + (quadrant % across) * 32];
                             if (layer_index == 1 && *frame < image.secondary_palette_cells.size())
                                 cell.palette = image.secondary_palette_cells[*frame][(row / 2) * 16 + column / 2] ? 1 : 0;
                             cell.tile = static_cast<std::uint32_t>(layer.tiles.size());
-                            cell.depth = layer_index == 1         ? depth(8)
-                                         : overlay_high_priority_ ? 10
-                                                                  : 3;
+                            cell.depth = layer_index == 1 || overlay_matches_foreground_
+                                             ? depth(8)
+                                             : overlay_high_priority_ ? 10 : 3;
                             if (layer_index == 1 && *frame == 0 && row + by < foreground_low_rows_)
                                 cell.depth = depth(4);
                             layer.tiles.push_back(tile);

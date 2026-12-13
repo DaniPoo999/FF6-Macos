@@ -1,4 +1,5 @@
 #include "ff6/battle_commands.hpp"
+#include "ff6/advance_spells.hpp"
 #include <algorithm>
 
 namespace ff6 {
@@ -187,13 +188,19 @@ BattleCharacters initialize_battle_characters(const BattleCommandData& commands,
                                               const EquipmentData& equipment,
                                               const BattleParty& party, Roster& roster,
                                               std::uint8_t magic_order, GameTime time,
-                                              BattleCommandRules rules) {
+                                              BattleCommandRules rules,
+                                              const AdvanceSpellMenu* advance_menu,
+                                              const AdvanceProgress* progress) {
+    if (progress && progress->requires_adventures && !advance_menu)
+        throw std::invalid_argument("Advance battle missing its spell catalog");
+    const bool extended = progress && progress->requires_adventures;
     auto next = roster;
     std::array<std::optional<std::uint8_t>, 4> actors;
     for (std::size_t i = 0; i < actors.size(); ++i)
         actors[i] = party.slots[i].actor;
-    const auto master =
-        prepare_battle_spell_list(commands, actors, next.abilities, magic_order, time);
+    const auto master = extended
+        ? advance_menu->party_list(commands, next.abilities, actors, *progress, magic_order, time)
+        : prepare_battle_spell_list(commands, actors, next.abilities, magic_order, time);
     BattleCharacters result;
     result.shared_spells = master;
     for (unsigned remaining = 4; remaining != 0; --remaining) {
@@ -210,8 +217,11 @@ BattleCharacters initialize_battle_characters(const BattleCommandData& commands,
                                               *slot.graphics, party.script_targets[index]);
         persistent = character.combat.persistent;
         auto& stats = character.combat.stats;
-        character.spells = validate_battle_spell_list(commands, master, next.abilities, *slot.actor,
-                                                      persistent.esper, stats.relic_effects[1]);
+        character.spells = extended
+            ? advance_menu->actor_list(commands, master, next, *progress, *slot.actor,
+                                       *slot.roster_index, stats.relic_effects[1])
+            : validate_battle_spell_list(commands, master, next.abilities, *slot.actor,
+                                         persistent.esper, stats.relic_effects[1]);
         character.commands = prepare_battle_command_list(
             commands, persistent, *slot.actor, character.spells,
             character.combat.party_relic_effects, next.abilities.dances, rules);

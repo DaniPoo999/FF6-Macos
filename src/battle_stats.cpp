@@ -1,8 +1,12 @@
+#include "ff6/advance_combat.hpp"
 #include "ff6/battle_stats.hpp"
 #include "rom-materials/battle_character_vital_caps.macros.inc"
 #include "rom-materials/battle_moogle_suit_graphic.macros.inc"
 #include "rom-materials/battle_monster_stamina_parameters.macros.inc"
 #include "rom-materials/battle_monster_strength_parameters.macros.inc"
+#include "ff6/advance.hpp"
+#include "ff6/advance_monsters.hpp"
+#include "ff6/monster_record.hpp"
 #include <algorithm>
 
 namespace ff6 {
@@ -105,43 +109,48 @@ MonsterStatsData decode_monster_stats(ByteView properties, ByteView items, ByteV
         throw std::invalid_argument("Invalid monster statistic table extent");
     MonsterStatsData result;
     for (std::size_t i = 0; i < result.monsters.size(); ++i) {
-        const auto p = properties.subspan(i * 32, 32);
         auto& m = result.monsters[i];
-        m.speed = p[0];
-        m.attack = p[1];
-        m.hit_rate = p[2];
-        m.evade = p[3];
-        m.magic_evade = p[4];
-        m.defense = p[5];
-        m.magic_defense = p[6];
-        m.magic_power = p[7];
-        m.hp = read16(p, 8);
-        m.mp = read16(p, 10);
-        m.experience = read16(p, 12);
-        m.gil = read16(p, 14);
-        m.level = p[16];
-        m.metamorph = p[17];
-        m.flags = p[18];
-        m.behavior = p[19];
-        m.blocked_status = read16(p, 20) | (std::uint32_t{p[22]} << 16U);
-        m.absorbed = p[23];
-        m.nullified = p[24];
-        m.weak = p[25];
-        m.attack_item = p[26];
-        m.initial_status = read32(p, 27);
-        m.special = p[31];
+        m = decode_monster_record(properties.subspan(i * 32, 32), items.subspan(i * 4, 4));
         m.special_animation = special_animations[i];
-        m.steal_items = {items[i * 4], items[i * 4 + 1]};
-        m.drop_items = {items[i * 4 + 2], items[i * 4 + 3]};
         std::ranges::copy(names.subspan(i * 10, 10), m.name.begin());
         std::ranges::copy(names.subspan(i * 8, 8), m.grouping_key.begin());
     }
     return result;
 }
 MonsterStatsData load_monster_stats(const ContentPack& pack) {
-    return decode_monster_stats(
+    return load_monster_stats(pack, BattleFormationSource::native);
+}
+MonsterStatsData load_monster_stats(const ContentPack& pack, BattleFormationSource source) {
+    auto result = decode_monster_stats(
         pack.get("data_cf0000_monster_prop"), pack.get("data_cf3000_monster_items"),
         pack.get("text_monster_name_bin"), pack.get("data_cf37c0_monster_special_anim"));
+    if (source == BattleFormationSource::native)
+        return result;
+    if (source != BattleFormationSource::advance ||
+        !has_advance_feature(pack, AdvanceFeature::adventures))
+        throw std::invalid_argument("Advance monster statistics require Adventures");
+    const AdvanceCombat shared(pack);
+    static_assert(AdvanceCombat::monsters == std::tuple_size_v<decltype(result.monsters)>);
+    for (std::size_t id = 0; id < result.monsters.size(); ++id) {
+        const auto row = shared.monster(id);
+        auto& m = result.monsters[id];
+        m.flags = row[0];
+        m.blocked_status = (m.blocked_status & ~255U) | row[1];
+        m.special = row[2];
+    }
+    result.advance = std::make_shared<const AdvanceMonsters>(
+        decode_advance_monsters(pack.get(advance_monsters_resource)));
+    return result;
+}
+const MonsterStatsRecord& MonsterStatsData::at(std::uint16_t id,
+                                              BattleFormationSource source) const {
+    static_assert(AdvanceMonsters::first == std::tuple_size_v<decltype(monsters)>);
+    if (id < monsters.size())
+        return monsters[id];
+    if (source != BattleFormationSource::advance || !advance ||
+        id - monsters.size() >= advance->records.size())
+        throw std::invalid_argument("Monster outside selected source");
+    return advance->at(id);
 }
 void apply_monster_rage_properties(CombatStats& stats, const MonsterStatsRecord& m) {
     stats.monster_special = m.special;
@@ -164,25 +173,31 @@ initialize_monster_combat_stats(const MonsterStatsData& data, const BattlePartyD
                                 const std::array<std::uint8_t, 256>& random_table,
                                 std::uint16_t identity, const MonsterCombatContext& context,
                                 BattleRandom& random) {
-    if (identity >= data.monsters.size())
-        throw std::invalid_argument("Invalid monster identity");
+    const auto& m = data.at(identity, context.source);
     for (const auto loaded : context.loaded_monsters)
-        if (loaded && *loaded >= data.monsters.size())
-            throw std::invalid_argument("Invalid loaded monster identity");
-    const auto& m = data.monsters[identity];
+        if (loaded)
+            data.at(*loaded, context.source);
     MonsterCombatStats result;
     auto& stats = result.stats;
     stats = context.retained;
     result.identity = result.name_identity = identity;
     for (std::size_t i = context.loaded_monsters.size(); i-- > 0;) {
         const auto loaded = context.loaded_monsters[i];
-        if (loaded && data.monsters[*loaded].grouping_key == m.grouping_key) {
+        if (!loaded)
+            continue;
+        // The SNES grouping key is meaningful only in its original bank.
+        // Advance variants share their full names, including suffixes past
+        // the tenth glyph. Mixed groups never compare an empty legacy key.
+        const bool same = identity < data.monsters.size()
+            ? *loaded < data.monsters.size() && data.monsters[*loaded].grouping_key == m.grouping_key
+            : *loaded >= data.monsters.size() && data.advance->name(*loaded) == data.advance->name(identity);
+        if (same) {
             result.name_identity = *loaded;
             break;
         }
     }
     result.ai = context.ai;
-    initialize_battle_ai(result.ai, ai_data.ai[identity]);
+    initialize_battle_ai(result.ai, ai_data.monster_program(identity, context.source));
     result.steal_items = m.steal_items;
     result.experience = m.experience;
     result.gil = m.gil;

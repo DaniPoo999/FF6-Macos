@@ -15,6 +15,7 @@
 #include "rom-materials/gogo_command_visible_rows.macros.inc"
 #include "rom-materials/gogo_panel_column.macros.inc"
 #include "rom-materials/gogo_panel_row_width.macros.inc"
+#include "ff6/advance_learning.hpp"
 #include <algorithm>
 namespace ff6 {
 void FieldMenu::change_character(Buttons press, FieldMenuUpdate& out) {
@@ -38,7 +39,7 @@ void FieldMenu::change_character(Buttons press, FieldMenuUpdate& out) {
 void FieldMenu::advance_status(Buttons press, Buttons repeat, FieldMenuUpdate& out) {
     auto& c = values_.roster.characters[selected_character()];
     if (page_ == FieldMenuPage::gogo_commands) {
-        move_grid(static_cast<unsigned>(candidates_.size()), 1, repeat, out);
+        move_grid(static_cast<unsigned>(command_candidates_.size()), 1, repeat, out);
         if (cursor_ < scroll_)
             scroll_ = cursor_;
         if (cursor_ >= scroll_ + FF6_ROM_VALUE_GOGO_COMMAND_VISIBLE_ROWS_0)
@@ -48,7 +49,7 @@ void FieldMenu::advance_status(Buttons press, Buttons repeat, FieldMenuUpdate& o
             page_ = FieldMenuPage::status;
             cursor_ = selected_;
         } else if (held(press, Button::a)) {
-            c.commands[selected_] = candidates_.at(cursor_);
+            c.commands[selected_] = command_candidates_.at(cursor_);
             out.sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 & 255);
             page_ = FieldMenuPage::status;
             cursor_ = selected_;
@@ -75,7 +76,7 @@ void FieldMenu::advance_status(Buttons press, Buttons repeat, FieldMenuUpdate& o
             flash_start_ = ticks_;
             selected_ = cursor_;
             cursor_ = scroll_ = 0;
-            candidates_ = menu_gogo_commands(values_.roster, values_.initialized_characters, skills_);
+            command_candidates_ = menu_gogo_commands(values_.roster, values_.initialized_characters, skills_);
             page_ = FieldMenuPage::gogo_commands;
             return;
         }
@@ -129,12 +130,10 @@ RasterScene FieldMenu::status_scene() {
         }
     canvas.text(assets_.shared.actor_names(c), FF6_ROM_VALUE_STATUS_UPPER_CELLS_0 * 8, FF6_ROM_VALUE_STATUS_UPPER_CELLS_1 * 8 - 1);
     canvas.status(c.status, c.persistent_effects, FF6_ROM_VALUE_STATUS_ICON_ORIGIN_0, FF6_ROM_VALUE_STATUS_ICON_ORIGIN_1);
-    if (c.esper)
-        canvas.text(assets_.esper_names.at(*c.esper), FF6_ROM_VALUE_STATUS_UPPER_CELLS_2 * 8, FF6_ROM_VALUE_STATUS_UPPER_CELLS_3 * 8 - 1);
-    canvas.portrait((c.status & 32U)    ? FF6_ROM_VALUE_MENU_IMP_PORTRAIT_0
-                    : c.properties == 1 ? 1
-                                        : c.graphics,
-                    values_.roster.membership[selected_character()].back_row ? FF6_ROM_VALUE_MAIN_MENU_PORTRAIT_X_0 : FF6_ROM_VALUE_MAIN_MENU_PORTRAIT_X_1, FF6_ROM_VALUE_STATUS_PORTRAIT_Y_0);
+    if (const auto id = equipped_esper(values_.roster, skill_progress(), selected_character()))
+        canvas.text(assets_.esper_names.at(*id), FF6_ROM_VALUE_STATUS_UPPER_CELLS_2 * 8, FF6_ROM_VALUE_STATUS_UPPER_CELLS_3 * 8 - 1);
+    if (const auto portrait = menu_portrait(c))
+        canvas.portrait(*portrait, values_.roster.membership[selected_character()].back_row ? FF6_ROM_VALUE_MAIN_MENU_PORTRAIT_X_0 : FF6_ROM_VALUE_MAIN_MENU_PORTRAIT_X_1, FF6_ROM_VALUE_STATUS_PORTRAIT_Y_0);
     canvas.number(c.level % 100U, 2, FF6_ROM_VALUE_STATUS_UPPER_CELLS_4 * 8, FF6_ROM_VALUE_STATUS_UPPER_CELLS_5 * 8 - 1);
     canvas.number(c.hp.current, 4, FF6_ROM_VALUE_STATUS_UPPER_CELLS_6 * 8, FF6_ROM_VALUE_STATUS_UPPER_CELLS_7 * 8 - 1);
     canvas.number(maximum_vital(c.hp, 9999), 4, FF6_ROM_VALUE_STATUS_UPPER_CELLS_8 * 8, FF6_ROM_VALUE_STATUS_UPPER_CELLS_9 * 8 - 1);
@@ -142,12 +141,12 @@ RasterScene FieldMenu::status_scene() {
         canvas.number(c.mp.current, 3, (FF6_ROM_VALUE_STATUS_UPPER_CELLS_10 + 1) * 8, FF6_ROM_VALUE_STATUS_UPPER_CELLS_11 * 8 - 1);
         canvas.number(maximum_vital(c.mp, 999), 3, (FF6_ROM_VALUE_STATUS_UPPER_CELLS_12 + 1) * 8, FF6_ROM_VALUE_STATUS_UPPER_CELLS_13 * 8 - 1);
     }
-    canvas.number(c.experience, 8, lower[21], lower[22]);
+    canvas.number(c.experience, 8, 56, text_y(18));
     const auto threshold = c.level >= 99 ? 0U : experience_at_level(party_, c.level + 1U);
     const auto next = threshold > c.experience ? threshold - c.experience : 0U;
-    canvas.number(next, 8, lower[23], lower[24]);
+    canvas.number(next, 8, 56, text_y(22));
     for (unsigned i = 0; i < 4; ++i)
-        canvas.number(stats.attributes[i], 3, lower[3 + i * 2], lower[4 + i * 2]);
+        canvas.number(stats.attributes[i], 3, 96, text_y(26 + i * 2));
     const std::array<unsigned, 5> right{menu_attack_power(c, items_, stats), stats.defense,
                                         stats.evade, stats.magic_defense, stats.magic_evade};
     for (unsigned i = 0; i < right.size(); ++i)
@@ -164,7 +163,7 @@ RasterScene FieldMenu::status_scene() {
                          values_.font_color, intensity_);
         const auto height =
             static_cast<std::uint8_t>(std::min(unsigned(FF6_ROM_VALUE_GOGO_COMMAND_VISIBLE_ROWS_0 * 3 / 2),
-                                              unsigned(candidates_.size()) * 3 / 2 + 1));
+                                              unsigned(command_candidates_.size()) * 3 / 2 + 1));
         // Scroll the status page by nine tiles to expose the command window.
         constexpr int shift = 9 * 8;
         for (auto& layer : result.layers)
@@ -179,8 +178,8 @@ RasterScene FieldMenu::status_scene() {
                          FF6_ROM_VALUE_GOGO_PANEL_ROW_WIDTH_0 & 255,
                          FF6_ROM_VALUE_GOGO_PANEL_ROW_WIDTH_0 >> 8, height});
         for (unsigned i = 0;
-             i < FF6_ROM_VALUE_GOGO_COMMAND_VISIBLE_ROWS_0 && scroll_ + i < candidates_.size(); ++i) {
-            const auto cmd = candidates_[scroll_ + i];
+             i < FF6_ROM_VALUE_GOGO_COMMAND_VISIBLE_ROWS_0 && scroll_ + i < command_candidates_.size(); ++i) {
+            const auto cmd = command_candidates_[scroll_ + i];
             if (cmd < 32)
                 panel.text(assets_.command_names[cmd], FF6_ROM_VALUE_GOGO_COMMAND_CURSOR_X_0 - shift + 16,
                            FF6_ROM_VALUE_GOGO_COMMAND_ROWS_0 + 3 +

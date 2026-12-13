@@ -20,6 +20,8 @@ struct GameSong {
     std::uint8_t identity = 0, volume = 255;
     bool suspend_current = false;
     bool alternate = false;
+    // Direct listening only. Ordinary battle transitions still use MusicCue.
+    std::uint8_t preview_movement = 0;
 };
 std::bitset<85> load_game_song_policy(const ContentPack& pack);
 struct GameSoundEffect {

@@ -3,6 +3,9 @@
 #include "ff6/battle_monster_transition.hpp"
 
 namespace ff6 {
+// Appended native definitions, in extraction order. An action ID can
+// otherwise name completely different effects in the two editions.
+std::uint16_t advance_animation_id(const BattleQueuedCommand& command);
 enum class BattleActionAnimationKind {
     magic,
     rage_magic,

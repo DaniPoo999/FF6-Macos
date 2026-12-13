@@ -1,8 +1,10 @@
 #pragma once
 #include "ff6/battle_background.hpp"
 #include <bitset>
+#include <memory>
 
 namespace ff6 {
+struct AdvanceGraphics;
 struct MonsterDimensions {
     std::uint8_t width = 0, height = 0, overlap_y = 0;
     bool operator==(const MonsterDimensions&) const = default;
@@ -41,6 +43,9 @@ struct BattleMonsterGraphicsRequest {
     // Absent slots and imp substitutions preserve these previous display sizes
     // and overlap offsets. The caller owns their actual initialization.
     std::array<MonsterDimensions, 6> retained_dimensions{};
+    // Supplied only by an Advance formation. The actor owner retains this
+    // selection across status-driven image reloads, including Imp recovery.
+    std::shared_ptr<const AdvanceGraphics> advance{};
 };
 struct BattleMonsterGraphics {
     // Ordered decoded resources shared by the monster images. No device memory

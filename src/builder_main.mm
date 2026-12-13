@@ -1,3 +1,4 @@
+#include "ff6/advance.hpp"
 #include "ff6/content.hpp"
 #include "ff6/optional_mods.hpp"
 #include "ff6/switch_music_build.hpp"
@@ -8,6 +9,7 @@
 #include "builder_icon.hpp"
 #import <AppKit/AppKit.h>
 #import "builder_theme.hpp"
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <filesystem>
@@ -20,6 +22,36 @@
 
 namespace {
 namespace fs = std::filesystem;
+
+constexpr std::uint8_t advance_available = ff6::advance_mask;
+
+struct AdvanceOption {
+    ff6::AdvanceFeature feature;
+    std::string_view flag;
+    const char* title;
+    const char* detail;
+    constexpr std::uint8_t bit() const { return static_cast<std::uint8_t>(feature); }
+};
+constexpr AdvanceOption advance_options[] = {
+    {ff6::AdvanceFeature::adventures, "--gba-adventures", "Additional adventures (preview)",
+     "Four new Espers, the Dragons’ Den and the Soul Shrine."},
+    {ff6::AdvanceFeature::bestiary, "--gba-bestiary", "Bestiary",
+     "Browse monsters encountered on your journey."},
+    {ff6::AdvanceFeature::music_player, "--gba-music-player", "Music Player",
+     "Listen to music outside the main adventure."},
+};
+struct AdvanceSelection {
+    fs::path rom;
+    std::uint8_t flags = 0;
+    void validate() const {
+        if (flags & ~advance_available)
+            throw std::invalid_argument("Unknown Game Boy Advance option.");
+        if (flags && rom.empty())
+            throw std::invalid_argument("Choose a US Final Fantasy VI Advance ROM with --gba-rom.");
+        if (!flags && !rom.empty())
+            throw std::invalid_argument("Select at least one Game Boy Advance feature with --gba-rom.");
+    }
+};
 
 void signing_task(NSArray<NSString*>* arguments) {
     NSTask* task = [[NSTask alloc] init];
@@ -45,12 +77,14 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
                     const ff6::SwitchMusicBuildOptions& switch_music,
                     const fs::path& translation_nsp,
                     const ff6::DiscMovies& movies,
+                    const AdvanceSelection& advance,
                     const std::function<bool()>& cancelled,
                     const std::function<void(const std::string&)>& progress) {
     const auto checkpoint = [&] {
         if (cancelled())
             throw std::runtime_error("Build cancelled; no completed output was published.");
     };
+    advance.validate();
     const bool music = !switch_music.nsp.empty();
     if (translation_nsp.empty() || music) switch_music.validate();
     if (!translation_nsp.empty() && (switch_music.keys.empty() ||
@@ -88,6 +122,16 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     const auto native_materials = ff6::extract_rom_materials(rom);
     checkpoint();
 
+    // Fail before either long-running movie or audio conversion. Keep the
+    // validated suffix separate until the other selected resources are ready.
+    std::vector<ff6::Resource> extra;
+    if (advance.flags) {
+        checkpoint();
+        progress("Validating and extracting Game Boy Advance features…");
+        extra = ff6::extract_advance_resources(ff6::read_file(advance.rom, ff6::advance_rom_size),
+                                               advance.flags);
+    }
+
     const auto staging = folder / (std::string(".ffvi-build-") + [NSUUID UUID].UUIDString.UTF8String);
     if (!fs::create_directory(staging))
         throw std::runtime_error("Could not create a private build directory.");
@@ -109,6 +153,8 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
         progress("Preparing Pixel Remaster English text…");
         ff6::add_switch_text(pack, translation_nsp, switch_music.keys, checkpoint);
     }
+    for (auto& resource : extra)
+        pack.resources.push_back(std::move(resource));
     const auto bytes = ff6::encode_pack(pack);
     ff6::verify_canonical(ff6::decode_pack(bytes));
     const auto manifest = ff6::manifest_json(pack);
@@ -192,6 +238,9 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
 @property(strong) NSArray<NSButton*>* switchInputButtons;
 @property(strong) NSArray<NSTextField*>* switchInputFields;
 @property(strong) NSMutableArray<NSString*>* switchInputPaths;
+@property(strong) NSArray<NSButton*>* advanceChecks;
+@property(strong) NSButton* advanceRomButton;
+@property(strong) NSTextField* advanceRomField;
 @property(strong) NSButton* buildButton;
 @property(strong) NSButton* romButton;
 @property(strong) NSButton* folderButton;
@@ -255,10 +304,10 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     optionalScroll.hasVerticalScroller = YES;
     optionalScroll.autohidesScrollers = NO;
     optionalScroll.drawsBackground = NO;
-    NSView* optionalDocument = [[NSView alloc] initWithFrame:NSMakeRect(0,0,454,850)];
+    NSView* optionalDocument = [[NSView alloc] initWithFrame:NSMakeRect(0,0,454,1090)];
     optionalScroll.documentView = optionalDocument;
     [mods addSubview:optionalScroll];
-    mods = [[NSView alloc] initWithFrame:NSMakeRect(0,168,454,682)];
+    mods = [[NSView alloc] initWithFrame:NSMakeRect(0,408,454,682)];
     [optionalDocument addSubview:mods];
     FFBuilderLabel(mods, @"JAPANESE SNES", NSMakeRect(22,640,430,19), 11, NSFontWeightBold, FFBuilderAccent());
     self.japaneseTitleCheck = [NSButton checkboxWithTitle:@"Final Fantasy VI title artwork"
@@ -328,7 +377,8 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     self.switchInputFields = fields;
     FFBuilderLabel(mods, @"Both options use the same Switch files.", NSMakeRect(22,121,410,22),
                    12, NSFontWeightRegular, FFBuilderMuted());
-    mods = optionalDocument;
+    mods = [[NSView alloc] initWithFrame:NSMakeRect(0,240,454,274)];
+    [optionalDocument addSubview:mods];
     FFBuilderRule(mods, NSMakeRect(22,273,410,1));
     FFBuilderLabel(mods, @"PLAYSTATION", NSMakeRect(22,243,410,19), 11, NSFontWeightBold, FFBuilderAccent());
     self.openingCheck = [NSButton checkboxWithTitle:@"Opening movie" target:self action:@selector(optionalModsChanged:)];
@@ -354,9 +404,35 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
                                      @selector(chooseDisc:), NSMakeRect(22,89,410,36));
     self.discButton.enabled = NO;
     FFBuilderRule(mods, NSMakeRect(22,73,410,1));
-    FFBuilderLabel(mods, @"Game Boy Advance · Not yet available", NSMakeRect(22,43,410,21),
-                   12, NSFontWeightRegular, FFBuilderMuted());
-    FFBuilderLabel(mods, @"Leave unchecked for the original US experience.", NSMakeRect(22,16,410,19),
+    mods = optionalDocument;
+    FFBuilderLabel(mods, @"GAME BOY ADVANCE", NSMakeRect(22,283,410,19),
+                   11, NSFontWeightBold, FFBuilderAccent());
+    NSMutableArray<NSButton*>* advanceChecks = [NSMutableArray array];
+    CGFloat row = 251;
+    for (const auto& option : advance_options) {
+        const bool available = (advance_available & option.bit()) != 0;
+        NSString* title = [NSString stringWithUTF8String:option.title];
+        NSButton* check = [NSButton checkboxWithTitle:title target:self action:@selector(optionalModsChanged:)];
+        check.tag = option.bit();
+        check.frame = NSMakeRect(20,row,410,26);
+        check.font = [NSFont systemFontOfSize:15 weight:NSFontWeightSemibold];
+        check.contentTintColor = FFBuilderInk();
+        check.state = NSControlStateValueOff;
+        check.enabled = available;
+        [advanceChecks addObject:check];
+        [mods addSubview:check];
+        FFBuilderLabel(mods, [NSString stringWithUTF8String:option.detail], NSMakeRect(42,row-20,390,19),
+                       12, NSFontWeightRegular, FFBuilderMuted());
+        row -= 51;
+    }
+    self.advanceChecks = advanceChecks;
+    self.advanceRomField = FFBuilderLabel(mods, @"No US Advance ROM selected", NSMakeRect(22,98,410,22),
+                                          13, NSFontWeightMedium, FFBuilderMuted());
+    self.advanceRomField.lineBreakMode = NSLineBreakByTruncatingMiddle;
+    self.advanceRomButton = FFBuilderButton(mods, @"Choose FFVI Advance ROM (.gba)…", @"doc.badge.plus", self,
+                                             @selector(chooseAdvanceRom:), NSMakeRect(22,54,410,36));
+    self.advanceRomButton.enabled = NO;
+    FFBuilderLabel(mods, @"Advance uses separate saves. Press X on Load to copy a save.", NSMakeRect(22,16,410,19),
                    12, NSFontWeightRegular, FFBuilderMuted());
     [optionalScroll.contentView scrollToPoint:NSMakePoint(0,optionalDocument.frame.size.height - 338)];
     [optionalScroll reflectScrolledClipView:optionalScroll.contentView];
@@ -391,7 +467,13 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     self.switchInputButtons[1].nextKeyView = self.openingCheck;
     self.openingCheck.nextKeyView = self.endingCheck;
     self.endingCheck.nextKeyView = self.discButton;
-    self.discButton.nextKeyView = self.buildButton;
+    NSButton* previous = self.discButton;
+    for (NSButton* check in self.advanceChecks) {
+        previous.nextKeyView = check;
+        previous = check;
+    }
+    previous.nextKeyView = self.advanceRomButton;
+    self.advanceRomButton.nextKeyView = self.buildButton;
     self.buildButton.nextKeyView = self.cancelButton;
     self.cancelButton.nextKeyView = self.romButton;
     self.window.initialFirstResponder = self.romButton;
@@ -455,6 +537,25 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     return self.switchMusicCheck.state == NSControlStateValueOn ||
            self.switchTextCheck.state == NSControlStateValueOn;
 }
+- (std::uint8_t)advanceFlags {
+    std::uint8_t flags = 0;
+    for (NSButton* check in self.advanceChecks)
+        if (check.state == NSControlStateValueOn)
+            flags |= static_cast<std::uint8_t>(check.tag);
+    return flags;
+}
+- (void)chooseAdvanceRom:(id)sender {
+    (void)sender;
+    NSOpenPanel* panel = [NSOpenPanel openPanel];
+    panel.title = @"Choose Final Fantasy VI Advance (USA) for the selected features";
+    panel.canChooseDirectories = NO;
+    panel.allowsMultipleSelection = NO;
+    if ([panel runModal] == NSModalResponseOK) {
+        self.advanceRomField.stringValue = panel.URL.lastPathComponent;
+        self.advanceRomField.toolTip = panel.URL.path;
+        [self updateReadiness];
+    }
+}
 - (void)updateReadiness {
     if (self.busy) return;
     NSString* hint = nil;
@@ -467,10 +568,15 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
         hint = @"Choose the Switch NSP and key file below.";
     else if ([self usesDisc] && !self.discField.toolTip.length)
         hint = @"Choose a PlayStation FFVI disc image (.bin).";
+    else if ([self advanceFlags] && !self.advanceRomField.toolTip.length)
+        hint = @"Choose a US Final Fantasy VI Advance ROM (.gba).";
     self.buildButton.enabled = hint == nil;
-    self.status.stringValue = hint ? hint : [self usesDisc] ? @"Ready to build · PlayStation movies" : ([self usesSwitch]
-        ? @"Ready to build · Pixel Remaster options" : ([self usesJapaneseRom]
-        ? @"Ready to build · Japanese SNES options" : @"Ready to build · Original US game"));
+    if (hint) self.status.stringValue = hint;
+    else if ([self advanceFlags]) self.status.stringValue = @"Ready to build · Game Boy Advance options";
+    else if ([self usesDisc]) self.status.stringValue = @"Ready to build · PlayStation movies";
+    else if ([self usesSwitch]) self.status.stringValue = @"Ready to build · Pixel Remaster options";
+    else if ([self usesJapaneseRom]) self.status.stringValue = @"Ready to build · Japanese SNES options";
+    else self.status.stringValue = @"Ready to build · Original US game";
     self.status.toolTip = self.status.stringValue;
 }
 - (void)chooseRom:(id)sender {
@@ -492,6 +598,8 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     self.japaneseRomField.textColor = self.japaneseRomButton.enabled ? FFBuilderInk() : FFBuilderMuted();
     self.discButton.enabled = !self.busy && [self usesDisc];
     self.discField.textColor = self.discButton.enabled ? FFBuilderInk() : FFBuilderMuted();
+    self.advanceRomButton.enabled = !self.busy && [self advanceFlags] != 0;
+    self.advanceRomField.textColor = self.advanceRomButton.enabled ? FFBuilderInk() : FFBuilderMuted();
     const BOOL useSwitch = !self.busy && [self usesSwitch];
     for (NSUInteger i = 0; i < self.switchInputButtons.count; ++i) {
         self.switchInputButtons[i].enabled = useSwitch;
@@ -550,6 +658,8 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     self.switchTextCheck.enabled = !busy;
     self.japaneseTitleCheck.enabled = !busy;
     self.japaneseRestorationCheck.enabled = !busy;
+    for (NSButton* check in self.advanceChecks)
+        check.enabled = !busy && (advance_available & check.tag) != 0;
     [self optionalModsChanged:nil];
     self.cancelButton.enabled = busy;
     self.cancelButton.hidden = !busy;
@@ -590,6 +700,12 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
         movies.opening = self.openingCheck.state == NSControlStateValueOn;
         movies.ending = self.endingCheck.state == NSControlStateValueOn;
     }
+    AdvanceSelection advance;
+    advance.flags = [self advanceFlags];
+    if (advance.flags) {
+        if (!self.advanceRomField.toolTip.length) { [self updateReadiness]; return; }
+        advance.rom = self.advanceRomField.toolTip.UTF8String;
+    }
     const fs::path rom(self.romField.stringValue.UTF8String);
     const fs::path folder(self.outputField.stringValue.UTF8String);
     cancellation_ = false;
@@ -600,7 +716,8 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
           NSURL* completedGame = nil;
           try {
               auto output = build_game(
-                  rom, folder, japaneseRom, restorationRom, switchMusic, translation, movies, [&] { return self->cancellation_.load(); },
+                  rom, folder, japaneseRom, restorationRom, switchMusic, translation, movies, advance,
+                  [&] { return self->cancellation_.load(); },
                   [&](const std::string& text) {
                       NSString* update = [NSString stringWithUTF8String:text.c_str()];
                       dispatch_async(dispatch_get_main_queue(), ^{
@@ -659,30 +776,42 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
 int main(int argc, char** argv) {
     @autoreleasepool {
         // The CLI exercises exactly the same offline packaging path as the GUI.
-        if (argc >= 4 && argc % 2 == 0 && std::string_view(argv[1]) == "--build") {
+        if (argc >= 4 && std::string_view(argv[1]) == "--build") {
             try {
                 fs::path title, restoration, translation;
                 ff6::DiscMovies movies;
                 ff6::SwitchMusicBuildOptions switchMusic;
-                for (int i = 4; i < argc; i += 2) {
+                AdvanceSelection advance;
+                for (int i = 4; i < argc; ++i) {
                     const std::string_view flag(argv[i]);
-                    if (flag == "--japanese-title-rom" && title.empty()) title = argv[i+1];
-                    else if (flag == "--japanese-restoration-rom" && restoration.empty()) restoration = argv[i+1];
-                    else if (flag == "--switch-music-nsp" && switchMusic.nsp.empty()) switchMusic.nsp = argv[i+1];
-                    else if (flag == "--switch-text-nsp" && translation.empty() && argv[i+1][0]) translation = argv[i+1];
-                    else if (flag == "--switch-keys" && switchMusic.keys.empty()) switchMusic.keys = argv[i+1];
+                    const auto option = std::ranges::find(advance_options, flag, &AdvanceOption::flag);
+                    if (option != std::end(advance_options)) {
+                        if (advance.flags & option->bit())
+                            throw std::invalid_argument("Duplicate Game Boy Advance option");
+                        advance.flags |= option->bit();
+                        continue;
+                    }
+                    if (++i == argc || !argv[i][0] || std::string_view(argv[i]).starts_with("--"))
+                        throw std::invalid_argument("Missing file path for " + std::string(flag));
+                    const fs::path file(argv[i]);
+                    if (flag == "--gba-rom" && advance.rom.empty()) advance.rom = file;
+                    else if (flag == "--japanese-title-rom" && title.empty()) title = file;
+                    else if (flag == "--japanese-restoration-rom" && restoration.empty()) restoration = file;
+                    else if (flag == "--switch-music-nsp" && switchMusic.nsp.empty()) switchMusic.nsp = file;
+                    else if (flag == "--switch-text-nsp" && translation.empty()) translation = file;
+                    else if (flag == "--switch-keys" && switchMusic.keys.empty()) switchMusic.keys = file;
                     else if ((flag == "--ps1-opening" && !movies.opening) ||
                              (flag == "--ps1-ending" && !movies.ending)) {
-                        const fs::path disc(argv[i+1]);
-                        if (disc.empty() || (movies.enabled() && movies.disc != disc))
+                        if (movies.enabled() && movies.disc != file)
                             throw std::invalid_argument("Select the same PlayStation disc for both movies");
-                        movies.disc = disc;
+                        movies.disc = file;
                         if (flag == "--ps1-opening") movies.opening = true;
                         else movies.ending = true;
                     } else throw std::invalid_argument("Unknown or duplicate optional feature flag");
                 }
                 const auto output = build_game(
-                    argv[2], argv[3], title, restoration, switchMusic, translation, movies, [] { return false; },
+                    argv[2], argv[3], title, restoration, switchMusic, translation, movies, advance,
+                    [] { return false; },
                     [](const std::string& text) { std::cout << text << '\n'; });
                 std::cout << output << '\n';
                 return 0;
@@ -692,7 +821,14 @@ int main(int argc, char** argv) {
             }
         }
         if (argc != 1) {
-            std::cerr << "Usage: ff6-builder --build US_ROM OUTPUT [--japanese-title-rom JP_ROM] [--japanese-restoration-rom JP_ROM] [--switch-music-nsp NSP] [--switch-text-nsp NSP] [--switch-keys KEYS] [--ps1-opening BIN] [--ps1-ending BIN]\n";
+            std::cerr << "Usage: ff6-builder --build US_ROM OUTPUT [--japanese-title-rom JP_ROM] [--japanese-restoration-rom JP_ROM] [--switch-music-nsp NSP] [--switch-text-nsp NSP] [--switch-keys KEYS] [--ps1-opening BIN] [--ps1-ending BIN]";
+            if (advance_available) {
+                std::cerr << " [--gba-rom US_GBA";
+                for (const auto& option : advance_options)
+                    if (advance_available & option.bit()) std::cerr << " [" << option.flag << "]";
+                std::cerr << "]";
+            }
+            std::cerr << '\n';
             return 1;
         }
         [NSApplication sharedApplication];

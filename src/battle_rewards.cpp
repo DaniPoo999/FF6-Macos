@@ -1,10 +1,13 @@
 #include "ff6/battle_rewards.hpp"
+#include "ff6/advance_credit.hpp"
+#include "ff6/advance.hpp"
+#include "ff6/advance_items.hpp"
+#include "ff6/advance_magic.hpp"
 #include "ff6/battle_dance.hpp"
 #include <algorithm>
 #include <stdexcept>
 #include "rom-materials/battle_reward_experience_cap.macros.inc"
 #include "rom-materials/battle_reward_gil_cap.macros.inc"
-#include "rom-materials/battle_reward_attribute_cap.macros.inc"
 #include "rom-materials/battle_reward_level_cap.macros.inc"
 #include "rom-materials/battle_reward_drop_threshold.macros.inc"
 #include "rom-materials/battle_character_vital_caps.macros.inc"
@@ -12,32 +15,56 @@ namespace ff6 {
 BattleRewardData load_battle_reward_data(const ContentPack& pack) {
     BattleRewardData data;
     data.espers = load_espers(pack);
+    if (has_advance_feature(pack, AdvanceFeature::adventures)) {
+        data.advance_espers = decode_advance_magic(pack.get(advance_magic_resource)).espers;
+        data.formation_rewards = decode_advance_den_rewards(pack.get(advance_den_rewards_resource));
+    }
     data.terrain_dances = load_battle_dance(pack).terrain_dances;
     const auto ap = pack.get("data_dfb400_battle_magic_points");
-    const auto items = pack.get("data_d85000_item_prop");
-    if (ap.size() != 512 || items.size() != 256 * 30)
+    const auto items = load_item_properties(pack);
+    if (ap.size() != 512 || (items.size() != native_item_count * 30 && items.size() != item_count * 30))
         throw std::invalid_argument("Invalid victory learning tables");
     std::copy(ap.begin(), ap.end(), data.magic_points.begin());
-    for (unsigned i = 0; i < 256; ++i) data.item_magic[i] = {items[i * 30 + 3], items[i * 30 + 4]};
+    for (std::size_t i = 0; i < items.size() / 30; ++i)
+        data.item_magic[i] = {items[i * 30 + 3], items[i * 30 + 4]};
     return data;
 }
 namespace {
-void apply_esper_bonus(Character& character, std::uint8_t bonus, unsigned& hp, unsigned& mp) {
-    // C2/6170: bonuses multiply this level's growth, never the accumulated stat.
-    if (bonus < 6) {
-        auto& growth = bonus < 3 ? hp : mp;
-        constexpr unsigned fraction[] = {
-#include "rom-materials/esper_growth_fractions.inc"
-        };
-        growth += std::max(1U, (growth * fraction[bonus % 3]) >> 8U);
-    } else if (bonus == 6) hp *= 2;
-    else if (bonus >= 9 && bonus <= 16) {
-        auto& stat = character.attributes[(bonus - 9) / 2];
-        stat = static_cast<std::uint8_t>(std::min(unsigned{FF6_ROM_VALUE_BATTLE_REWARD_ATTRIBUTE_CAP_0},
-                                               unsigned{stat} + 1U + ((bonus - 9U) & 1U)));
-    } else if (bonus != 7 && bonus != 8 && bonus != 255)
-        throw std::invalid_argument("Invalid Esper level bonus");
+bool defeated_monster(const BattleState& battle, const BattlePreparation& preparation, unsigned slot) {
+    constexpr auto statuses = status_mask(BattleStatus::dead) | status_mask(BattleStatus::petrify) |
+                              status_mask(BattleStatus::zombie);
+    return preparation.monsters.slots[slot] && (battle.status.targets[slot + 4].active & statuses);
 }
+}
+
+void credit_advance_battle(AdvanceProgress& progress, const AdvanceCredit& credit,
+                           const BattleState& battle, const BattlePreparation& preparation,
+                           std::uint16_t identity, bool victory) {
+    // US Advance 08095EFC runs the common victory hook even in the Coliseum.
+    // 0808ED12 handles two scripted encounters on the immediate/escape path.
+    // Defeat, Leap and ordinary escape never award a partial list of kills.
+    if (!victory && battle.end_event != 2 && battle.end_event != 8) return;
+    if (victory && battle.end_event) return;
+    // The port constructs each scrolling tier as its own formation. Advance
+    // retains the initial encounter identity until the last victory.
+    if (battle.entry.final_scrolling) identity = credit.final_formation;
+    const auto rules = victory ? std::span<const AdvanceCredit::Rule>(credit.victory)
+                               : std::span<const AdvanceCredit::Rule>(credit.special);
+    const auto rule = std::ranges::find(rules, identity, &AdvanceCredit::Rule::formation);
+    if (!victory && rule == rules.end()) return;
+    if (victory && identity == credit.final_formation)
+        for (const auto id : credit.prior_tiers) progress.record_defeat(id);
+    // 080F4B90 tests the status byte or a forced slot, then the monster ID.
+    // Neither current sprite visibility nor Veldt enrollment is a kill.
+    for (unsigned slot = 0; slot < preparation.monsters.slots.size(); ++slot) {
+        const auto& monster = preparation.monsters.slots[slot];
+        if (!monster) continue;
+        const bool forced = rule != rules.end() && (rule->forced_slots & (0x20U >> slot));
+        if (!forced && !defeated_monster(battle, preparation, slot)) continue;
+        const auto id = slot == 0 && rule != rules.end() && rule->first_monster
+            ? *rule->first_monster : monster->identity;
+        progress.record_defeat(id);
+    }
 }
 
 void learn_battle_rages(LearnedAbilities& abilities, const BattleFormation& formation) {
@@ -83,7 +110,7 @@ void retain_battle_party(const BattleState& battle, const BattleParty& party,
         if (battle.inventory.hands[i])
             for (unsigned hand = 0; hand < 2; ++hand) {
                 const auto& held = (*battle.inventory.hands[i])[hand];
-                persistent.equipment[hand] = held.item ? held.item->identity : std::uint8_t{255};
+                persistent.equipment[hand] = held.item ? held.item->identity : ItemId{255};
             }
         const auto& stats = battle.stats[i];
         if (const auto& refreshed = battle.equipment_characters[i]) {
@@ -101,11 +128,23 @@ void retain_battle_party(const BattleState& battle, const BattleParty& party,
     next_inventory.gil = battle.inventory.gil;
     // Copy the combat inventory before adding drops. Empty slots lose their old
     // quantity; occupied duplicates keep their individual stored order.
-    for (unsigned i = 0; i < 256; ++i) {
+    if (next_inventory.slots.size() != battle.inventory.items.size())
+        throw std::invalid_argument("Battle and field inventory capacities disagree");
+    for (std::size_t i = 0; i < battle.inventory.items.size(); ++i) {
         const auto& stack = battle.inventory.items[i];
-        next_inventory.slots[i] = {stack.item ? stack.item->identity : std::uint8_t{255},
+        next_inventory.slots[i] = {stack.item ? stack.item->identity : ItemId{255},
                                   stack.item ? stack.quantity : std::uint8_t{0}};
     }
+    // C2/4903 calls C2/62C7 for all four actors before UpdateSRAM and
+    // drops. Cancelled orders leave their debit outstanding, including
+    // hand items, which go back to the bag. Rebuild from combat each time.
+    auto outstanding = battle.selections.items;
+    for (const auto& pending : battle.player_commands.pending)
+        if (pending && pending->reserved_item != 255)
+            outstanding.at(pending->character) = pending->reserved_item;
+    for (auto slot = outstanding.size(); slot-- > 0;)
+        if (outstanding[slot] != 255)
+            give_inventory_item(next_inventory, outstanding[slot]);
     if (battle.end_event == 4) {
         // C2/48E0 removes Gau's entire membership byte and availability bit;
         // the learned set and introduction flag survive his absence.
@@ -118,7 +157,7 @@ void retain_battle_party(const BattleState& battle, const BattleParty& party,
     inventory = std::move(next_inventory);
 }
 BattleRewards award_colosseum_victory(const BattleState& battle, const BattleParty& party,
-                                       Roster& roster, Inventory& inventory, std::uint8_t prize) {
+                                       Roster& roster, Inventory& inventory, ItemId prize) {
     if (!battle.colosseum) throw std::invalid_argument("Coliseum reward requires Coliseum battle");
     auto next_roster = roster;
     auto next_inventory = inventory;
@@ -136,23 +175,25 @@ BattleRewards award_battle_victory(BattleState& battle, const BattleParty& party
                                     const std::array<std::uint8_t, 256>& random,
                                     Roster& roster, Inventory& inventory, bool on_veldt,
                                     const BattleRewardData& learning, std::uint16_t formation,
-                                    bool morph_available, std::uint8_t cursed_shield_battles) {
+                                    bool morph_available, std::uint8_t cursed_shield_battles,
+                                    AdvanceProgress* advance) {
     if (battle.participation.enemy_count || !battle.participation.ally_count ||
         battle.colosseum || battle.end_event)
         throw std::invalid_argument("Rewards require an ordinary living-party victory");
     auto next_roster = roster;
     auto next_inventory = inventory;
     auto next_random = battle.random;
+    std::optional<AdvanceProgress> next_advance;
+    if (advance && advance->requires_adventures) next_advance = *advance;
     retain_battle_party(battle, party, next_roster, next_inventory);
+    if (next_advance && battle.shadow_departure) {
+        const auto slot = party.slots.at(*battle.shadow_departure).roster_index;
+        if (slot) next_advance->equipped_espers.at(*slot).reset();
+    }
     BattleRewards rewards;
     rewards.magic_points = formation < learning.magic_points.size() ? learning.magic_points[formation] : 0;
     bool learning_active = false;
-    const auto defeated = [&](unsigned slot) {
-        constexpr auto statuses = status_mask(BattleStatus::dead) | status_mask(BattleStatus::petrify) |
-                                  status_mask(BattleStatus::zombie);
-        return preparation.monsters.slots[slot] &&
-               (battle.status.targets[slot + 4].active & statuses);
-    };
+    const auto defeated = [&](unsigned slot) { return defeated_monster(battle, preparation, slot); };
     for (unsigned i = 0; i < 6; ++i)
         if (defeated(i)) {
             // C2/5DB0: Veldt battles still award gil and items, but no EXP.
@@ -173,6 +214,10 @@ BattleRewards award_battle_victory(BattleState& battle, const BattleParty& party
         const auto& stats = battle.stats[i];
         if (!battle.participation.living_allies[i]) continue;
         const auto actor = persistent.properties.value_or(255);
+        const auto* esper = active_esper(next_roster, next_advance ? &*next_advance : nullptr,
+                                         *character, learning.espers, learning.advance_espers);
+        auto* added = next_advance && actor < next_advance->magic.size()
+            ? &next_advance->magic[actor] : nullptr;
         const auto prior_magic = actor < 12 ? next_roster.abilities.magic[actor]
                                            : std::array<std::uint8_t, 54>{};
         if (actor == 0 && morph_available) {
@@ -185,11 +230,7 @@ BattleRewards award_battle_victory(BattleState& battle, const BattleParty& party
             const auto learn = [&](std::uint8_t rate, std::uint8_t spell) {
                 if (!rate || spell == 255) return;
                 if (spell >= progress.size()) throw std::invalid_argument("Invalid taught spell");
-                if (progress[spell] == 255) return;
-                learning_active = true;
-                // C2/604B deliberately keeps only the low byte of rate * AP.
-                const unsigned value = progress[spell] + wrap8(unsigned{rate} * rewards.magic_points);
-                progress[spell] = value >= 100 ? 128 : static_cast<std::uint8_t>(value);
+                learning_active |= learn_magic_points(progress[spell], rate, rewards.magic_points);
             };
             for (auto& item : persistent.equipment) {
                 // LearnItemMagic C2/5FEF: every eligible equipped copy advances
@@ -202,12 +243,13 @@ BattleRewards award_battle_victory(BattleState& battle, const BattleParty& party
                         rewards.dispelled_cursed_shield = true;
                     }
                 }
-                if (item != 255) learn(learning.item_magic[item][0], learning.item_magic[item][1]);
+                if (item != 255) {
+                    const auto& teaching = learning.item_magic.at(item);
+                    learn(teaching[0], teaching[1]);
+                }
             }
-            if (persistent.esper) {
-                const auto& esper = learning.espers.at(*persistent.esper);
-                for (unsigned j = 0; j < 5; ++j) learn(esper.rates[j], esper.spells[j]);
-            }
+            if (esper)
+                learning_active |= learn_esper_magic(*esper, rewards.magic_points, progress, added);
         }
         if ((stats.relic_effects[3] & 16U) && !doubled_gil) {
             rewards.gil *= 2;
@@ -225,7 +267,7 @@ BattleRewards award_battle_victory(BattleState& battle, const BattleParty& party
             const auto index = persistent.level - 1U;
             ++persistent.level;
             unsigned hp = growth.hp_growth[index], mp = growth.mp_growth[index];
-            if (persistent.esper) apply_esper_bonus(persistent, learning.espers.at(*persistent.esper).bonus, hp, mp);
+            if (esper) apply_esper_bonus(persistent, esper->bonus, hp, mp);
             persistent.hp.base = static_cast<std::uint16_t>(std::min(unsigned{persistent.hp.base} + hp,
                 unsigned{FF6_ROM_VALUE_BATTLE_CHARACTER_VITAL_CAPS_0}));
             persistent.mp.base = static_cast<std::uint16_t>(std::min(unsigned{persistent.mp.base} + mp,
@@ -233,6 +275,13 @@ BattleRewards award_battle_victory(BattleState& battle, const BattleParty& party
             learn_character_level_abilities(next_roster.abilities, growth, persistent);
         }
         if (persistent.level != before) rewards.levelled_characters.push_back(static_cast<std::uint8_t>(i));
+        if (added) for (auto spell = added->size(); spell; --spell) {
+            auto& value = (*added)[spell - 1];
+            if (value != 128) continue;
+            value = 255;
+            rewards.learned_spells.push_back({static_cast<std::uint8_t>(i),
+                static_cast<std::uint8_t>(AdvanceMagic::first_spell + spell - 1)});
+        }
         if (actor < 12) for (unsigned spell = 54; spell; --spell) {
             auto& value = next_roster.abilities.magic[actor][spell - 1];
             if (value == 128 || (value == 255 && prior_magic[spell - 1] != 255)) {
@@ -264,23 +313,33 @@ BattleRewards award_battle_victory(BattleState& battle, const BattleParty& party
         }
     }
     rewards.announce_magic_points = morph_available && learning_active && rewards.magic_points;
-    for (unsigned reverse = 6; reverse; --reverse) {
-        const auto i = reverse - 1;
-        if (!defeated(i)) continue;
-        const auto identity = preparation.monsters.slots[i]->identity;
-        const auto& items = monsters.monsters.at(identity).drop_items;
-        const auto item = items[next_random.next(random) < FF6_ROM_VALUE_BATTLE_REWARD_DROP_THRESHOLD_0 ? 0 : 1];
-        if (item == 255) continue;
-        auto found = std::ranges::find_if(rewards.items, [&](auto value) { return value.item == item; });
-        if (found == rewards.items.end()) rewards.items.push_back({item, 1});
-        else ++found->quantity;
-        give_inventory_item(next_inventory, item);
+    // US Advance 080967C8–0809691C. A matched formation awards a single
+    // guaranteed item, then jumps past the ordinary monster drop rolls.
+    const auto prize = std::ranges::find(learning.formation_rewards, formation,
+                                         &AdvanceDenReward::formation);
+    if (preparation.source == BattleFormationSource::advance && prize != learning.formation_rewards.end()) {
+        give_inventory_item(next_inventory, prize->item);
+        rewards.items.push_back({prize->item, 1});
+    } else {
+        for (unsigned reverse = 6; reverse; --reverse) {
+            const auto i = reverse - 1;
+            if (!defeated(i)) continue;
+            const auto identity = preparation.monsters.slots[i]->identity;
+            const auto& items = monsters.at(identity, preparation.source).drop_items;
+            const auto item = items[next_random.next(random) < FF6_ROM_VALUE_BATTLE_REWARD_DROP_THRESHOLD_0 ? 0 : 1];
+            if (item == 255) continue;
+            auto found = std::ranges::find_if(rewards.items, [&](auto value) { return value.item == item; });
+            if (found == rewards.items.end()) rewards.items.push_back({item, 1});
+            else ++found->quantity;
+            give_inventory_item(next_inventory, item);
+        }
     }
     next_inventory.gil = std::min(next_inventory.gil + rewards.gil,
         unsigned{FF6_ROM_VALUE_BATTLE_REWARD_GIL_CAP_0 + FF6_ROM_VALUE_BATTLE_REWARD_GIL_CAP_1});
     roster = std::move(next_roster);
     inventory = std::move(next_inventory);
     battle.random = next_random;
+    if (next_advance) *advance = *next_advance;
     rewards.cursed_shield_battles = cursed_shield_battles;
     return rewards;
 }

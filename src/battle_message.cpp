@@ -14,6 +14,9 @@
 #include "rom-materials/battle_window_gradient_geometry.macros.inc"
 #include "rom-materials/battle_message_gradient_period.macros.inc"
 #include "rom-materials/battle_window_gradient_period.macros.inc"
+#include "ff6/advance_catalog.hpp"
+#include "ff6/advance_items.hpp"
+#include "ff6/advance_magic.hpp"
 #include "battle_translation.hpp"
 #include <algorithm>
 #include "rom-materials/battle_message_first_wait.macros.inc"
@@ -76,6 +79,17 @@ BattleMessageAssets load_battle_message_assets(const ContentPack& pack) {
     BattleMessageAssets out;
     const auto own = [&](const char* id) { const auto bytes = pack.get(id); return Bytes(bytes.begin(), bytes.end()); };
     out.wordings = wordings(pack);
+    if (has_advance_feature(pack, AdvanceFeature::adventures)) {
+        const auto catalog = decode_advance_catalog(pack.get(advance_labels_resource),
+                                                    AdvanceFeature::adventures, true);
+        for (std::size_t i = 0; i < out.advance_magic_names.size(); ++i)
+            out.advance_magic_names[i] = small_menu_text(catalog.at(i).text);
+        for (std::size_t i = 0; i < out.advance_summon_names.size(); ++i)
+            out.advance_summon_names[i] = small_menu_text(catalog.at(14 + i).text);
+        const auto added_items = decode_advance_items(pack.get(advance_items_resource));
+        for (std::size_t i = 0; i < added_items.size(); ++i)
+            out.advance_item_names[i] = small_menu_text(added_items[i].name);
+    }
     out.messages = own("text_attack_msg_bin");
     out.pointers = own("text_attack_msg_ptr_bin");
     out.item_names = own("text_item_name_bin");
@@ -110,6 +124,23 @@ BattleMessage format_battle_ability_name(const BattleMessageAssets& assets, std:
     }
     return message;
 }
+BattleMessage format_battle_ability_name(const BattleMessageAssets& assets, std::uint8_t attack,
+                                          BattleAttackBank bank) {
+    if (bank == BattleAttackBank::native)
+        return format_battle_ability_name(assets, attack);
+    // At cast time a summon has already selected its alternate action. The
+    // command screen, by contrast, displays the equipped owner's name.
+    const auto added = [&](const auto& names, std::size_t first) {
+        require(attack >= first && attack - first < names.size(), "Invalid Advance ability");
+        const auto& text = names[attack - first];
+        require(!text.empty(), "Missing Advance ability label");
+        return BattleMessage{text, false, {}, true};
+    };
+    if (bank == BattleAttackBank::advance_magic)
+        return added(assets.advance_magic_names, AdvanceMagic::first_spell);
+    require(bank == BattleAttackBank::advance_summon, "Invalid battle ability bank");
+    return added(assets.advance_summon_names, AdvanceMagic::first_esper);
+}
 BattleMessage format_battle_command_name(const BattleMessageAssets& assets, std::uint8_t command) {
     // C1/5F16: seven-byte command names, stopping at their padding sentinel.
     require(command < 32, "Invalid battle command name identity");
@@ -137,7 +168,13 @@ BattleMessage format_battle_bushido_name(const BattleMessageAssets& assets, std:
     }
     return message;
 }
-BattleMessage format_battle_item_name(const BattleMessageAssets& assets, std::uint8_t item) {
+BattleMessage format_battle_item_name(const BattleMessageAssets& assets, ItemId item) {
+    if (item >= native_item_count) {
+        require(item < item_count, "Invalid Advance battle item identity");
+        const auto& name = assets.advance_item_names[item - native_item_count];
+        require(!name.empty(), "Missing Advance battle item name");
+        return {name, false, {}, true};
+    }
     if (assets.wordings && !assets.wordings->items[item].empty())
         return {assets.wordings->items[item], false, {}, true};
     BattleMessage message;
@@ -190,10 +227,19 @@ BattleMessage format_battle_message(const BattleMessageAssets& assets, std::uint
                 require(values[1] < 4, "Battle message character outside party");
                 name(party.slots[values[1]].name);
             } else if (type == 1) {
-                require(values[0] < 256, "Battle message item outside inventory");
-                const auto item = format_battle_item_name(assets, static_cast<std::uint8_t>(values[0]));
+                require(values[0] < item_count, "Battle message item outside inventory");
+                const auto item = format_battle_item_name(assets, static_cast<ItemId>(values[0]));
                 glyphs.insert(glyphs.end(), item.glyphs.begin(), item.glyphs.end());
             } else if (type == 2) {
+                // Learned spell text and attack names use different namespaces.
+                // These same IDs still name native summons in battle messages.
+                if (message == 50 && values[0] >= AdvanceMagic::first_spell &&
+                    values[0] < AdvanceMagic::first_spell + assets.advance_magic_names.size()) {
+                    const auto& text = assets.advance_magic_names[values[0] - AdvanceMagic::first_spell];
+                    require(!text.empty(), "Missing Advance learning label");
+                    glyphs.insert(glyphs.end(), text.begin(), text.end());
+                    continue;
+                }
                 require(values[0] < 256, "Battle message attack outside ability table");
                 const auto ability = format_battle_ability_name(assets, static_cast<std::uint8_t>(values[0]));
                 glyphs.insert(glyphs.end(), ability.glyphs.begin(), ability.glyphs.end());
@@ -269,6 +315,7 @@ void compose_battle_message(RasterScene& scene, const BattleReadoutAssets& asset
                             const BattleReadoutView& readout,
                             const BattleMessageAssets& text_assets, const BattleMessage& message,
                             bool dialogue, unsigned scroll) {
+    require(scene.objects.has_value(), "Missing battle message sprite layer");
     // WindowBufTbl's wide-message rectangle and InitMsgWindowHDMA's gradient.
     // Keep the message surface independent of the command-list canvases.
     auto window = make_battle_readout_layers(assets, readout).windows;

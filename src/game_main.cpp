@@ -151,7 +151,8 @@ int main(int argc, char** argv) {
 #ifdef __APPLE__
             const auto action = static_cast<ff6::Buttons>(pressed[0] | pressed[1]);
             const auto& end = host->session.the_end();
-            const bool starting = !movie && active && end && ff6::play_after_credits(end->phase(), action);
+            const bool starting = !movie && active && end && !host->session.save_menu() &&
+                                  ff6::play_after_credits(end->phase(), action);
             if (starting) movie = ff6::open_movie(movies / ff6::ending_movie);
             if (movie) {
                 host->clock.update(SDL_GetTicksNS(), false);

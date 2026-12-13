@@ -6,6 +6,7 @@
 #include <bitset>
 
 namespace ff6 {
+struct AdvanceProgress;
 struct FieldMovement {
     // Mode 0 = stopped, 1 = script, 2 = player; other object modes and the
     // four retained option flags belong to the future movement engine.
@@ -138,9 +139,10 @@ EventYield advance_field_event(FieldState& state, FieldEventRunner& runner, Even
 // False leaves operations needing another owner (dialogue/cutscene/occupancy) pending.
 // Invalid state/unsupported dummy writes throw without changing any owned state.
 bool apply_field_operation(FieldState& state, const EventOperation& operation,
-                           const PartyData& party_data, const EquipmentData& equipment);
+                           const PartyData& party_data, const EquipmentData& equipment,
+                           AdvanceProgress* advance = nullptr);
 // Acknowledge only an operation actually completed here. Unknown owners keep the
 // exact request pending; calling without a pending request is a contract error.
 bool consume_field_request(FieldState& state, FieldEventRunner& runner, const PartyData& party_data,
-                           const EquipmentData& equipment);
+                           const EquipmentData& equipment, AdvanceProgress* advance = nullptr);
 } // namespace ff6

@@ -15,7 +15,30 @@ struct BattleAiState {
     bool operator==(const BattleAiState&) const = default;
 };
 // Width of one instruction in the game's AI data language, including opcode.
-std::size_t battle_ai_command_size(std::uint8_t command);
+inline std::size_t battle_ai_command_size(std::uint8_t command) {
+    // AI data-language record widths, including the command byte. FE/FF are
+    // boundaries; operands can contain either byte without ending the script.
+    switch (command) {
+    case 0xf0:
+    case 0xf2:
+    case 0xf4:
+    case 0xf5:
+    case 0xf6:
+    case 0xf9:
+    case 0xfa:
+    case 0xfc:
+        return 4;
+    case 0xf3:
+    case 0xf8:
+    case 0xfb:
+        return 3;
+    case 0xf1:
+    case 0xf7:
+        return 2;
+    default:
+        return 1;
+    }
+}
 BattleAiProgram locate_battle_ai(ByteView script, std::uint16_t entry);
 // A script without retaliation leaves an existing retaliation entry unchanged.
 void initialize_battle_ai(BattleAiState& state, const BattleAiProgram& program);
@@ -40,9 +63,14 @@ struct BattlePartyData {
     std::array<BattleCharacterScript, 24> scripts;
     std::array<BattleAiProgram, 384> ai;
     ActorNames actor_names{};
+    // Extension entries address the extra programs after the native AI bank.
+    // The original actor-script namespace remains limited to the base table.
+    std::vector<BattleAiProgram> advance_ai{};
+    const BattleAiProgram& monster_program(std::uint16_t id, BattleFormationSource source) const;
 };
 BattlePartyData decode_battle_party_data(ByteView characters, ByteView pointers, ByteView script);
 BattlePartyData load_battle_party_data(const ContentPack& pack);
+BattlePartyData load_battle_party_data(const ContentPack& pack, BattleFormationSource source);
 struct BattlePartySeedSlot {
     std::optional<BattleActorSelection> actor;
     std::optional<std::uint8_t> graphics_override;

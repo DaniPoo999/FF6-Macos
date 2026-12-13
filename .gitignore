@@ -29,3 +29,6 @@ prod.keys
 *.cue
 *.str
 *.mov
+
+# Local Game Boy Advance cartridge images
+*.[gG][bB][aA]

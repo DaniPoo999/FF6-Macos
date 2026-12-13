@@ -1,5 +1,6 @@
 #pragma once
 #include "rom-materials/battle_sketch_level_boost.macros.inc"
+#include "ff6/advance_enemy_actions.hpp"
 #include "ff6/battle_state.hpp"
 
 namespace ff6 {
@@ -20,8 +21,10 @@ struct BattleMagicData {
     std::array<std::array<std::uint8_t, 4>, 384> control_attacks{};
     std::array<BattleMagicEffect, 256> effects;
     std::array<std::uint8_t, 256> random{};
+    std::optional<AdvanceEnemyActions::Rows<4>> advance_control{};
 };
-BattleMagicData load_battle_magic(const ContentPack& pack);
+BattleMagicData load_battle_magic(const ContentPack& pack,
+    BattleFormationSource source = BattleFormationSource::native);
 // CheckSketchHit is shared by Sketch/Beret and Control/Coronet (C2/3792).
 constexpr unsigned battle_sketch_threshold(std::uint8_t user_level, std::uint8_t target_level, bool boosted) {
     // MultAB keeps the high byte; division by zero yields the source FFFF.
@@ -36,11 +39,11 @@ struct BattleItemEffectData {
     std::array<std::uint8_t, 256> random{};
     std::array<std::optional<std::uint16_t>, 32> animations;
     std::array<BattleMagicEffect, 8> tools;
-    std::array<BattleMagicEffect, 256> thrown;
-    std::array<std::optional<std::uint16_t>, 256> throw_animations;
-    std::array<std::uint16_t, 256> jump_animations{};
-    std::array<bool, 256> throw_weapon_animation{};
-    std::array<std::optional<std::uint8_t>, 256> throw_spells;
+    std::array<BattleMagicEffect, item_count> thrown;
+    std::array<std::optional<std::uint16_t>, item_count> throw_animations;
+    std::array<std::uint16_t, item_count> jump_animations{};
+    std::array<bool, item_count> throw_weapon_animation{};
+    std::array<std::optional<std::uint8_t>, item_count> throw_spells;
     std::array<std::optional<std::uint8_t>, 256> item_spells;
     std::bitset<256> reusable_items;
     std::array<std::optional<std::uint8_t>, 8> tool_spells;

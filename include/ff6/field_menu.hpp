@@ -1,4 +1,5 @@
 #pragma once
+#include "ff6/advance_bestiary.hpp"
 #include "ff6/game_menu_state.hpp"
 #include "ff6/menu_canvas.hpp"
 #include "ff6/menu_items.hpp"
@@ -23,6 +24,7 @@ struct FieldMenuValues {
     std::bitset<28> rare_items;
     FieldItemPermissions permissions;
     bool morph_available = false, on_veldt = false;
+    std::optional<AdvanceProgress> advance{};
 };
 enum class FieldMenuPage {
     main,
@@ -52,7 +54,8 @@ enum class FieldMenuPage {
     controllers,
     naming,
     save,
-    closed
+    closed,
+    bestiary
 };
 struct FieldMenuUpdate {
     std::vector<std::uint8_t> sounds, game_sounds;
@@ -85,9 +88,9 @@ class FieldMenu {
         return page_ == FieldMenuPage::magic_target ? target_slot_ : character_slot_;
     }
     unsigned equipment_slot() const { return equip_slot_; }
-    std::optional<std::uint8_t> equipment_candidate() const {
+    std::optional<ItemId> equipment_candidate() const {
         return page_ == FieldMenuPage::equip_list && cursor_ < candidates_.size()
-                   ? std::optional<std::uint8_t>{values_.inventory.slots[candidates_[cursor_]].item}
+                   ? std::optional<ItemId>{values_.inventory.slots[candidates_[cursor_]].item}
                    : std::nullopt;
     }
     std::uint8_t selected_character() const;
@@ -103,8 +106,24 @@ class FieldMenu {
     PartyData party_;
     EquipmentData equipment_;
     MenuSkillData skills_;
+    struct AdvanceSkills {
+        explicit AdvanceSkills(const ContentPack&, const MenuLayoutAssets&);
+        std::array<Esper, 4> espers;
+        std::array<MenuName, 3> spell_names;
+        std::array<std::string, 4> esper_descriptions;
+        std::array<std::string, 3> spell_descriptions;
+        std::array<std::uint8_t, 4> summon_costs;
+        std::array<std::uint8_t, 3> spell_costs, categories;
+    };
+    std::optional<AdvanceSkills> advance_skills_;
+    const AdvanceProgress* skill_progress() const;
+    const MenuName& magic_name(unsigned id) const;
+    std::optional<std::uint8_t> esper_owner(std::uint8_t id) const;
+    void skill_description(MenuCanvas&, unsigned id, bool summon) const;
+    std::uint8_t skill_cost(std::uint8_t id, const EquipmentStats&) const;
     NameMenuAssets name_assets_;
     std::optional<NameMenu> naming_;
+    std::optional<AdvanceBestiary> bestiary_;
     FieldMenuValues values_;
     std::optional<std::uint16_t> timer_frames_;
     std::optional<std::uint8_t> inspected_character_;
@@ -130,16 +149,18 @@ class FieldMenu {
     unsigned saved_skill_cursor_ = 0, saved_skill_scroll_ = 0;
     bool magic_costs_ = false, multi_target_ = false;
     std::vector<std::uint8_t> skill_list_;
-    std::uint8_t target_item_ = 255;
+    ItemId target_item_ = 255;
     unsigned saved_item_cursor_ = 0, saved_item_scroll_ = 0;
-    std::vector<std::uint8_t> candidates_;
-    std::array<std::uint8_t, 2> old_relics_{};
+    std::vector<unsigned> candidates_;
+    std::vector<std::uint8_t> command_candidates_;
+    std::array<ItemId, 2> old_relics_{};
     std::optional<FieldItemResult> item_handoff_;
     void transition(FieldMenuPage target);
     void enter_page();
     void sidebar();
     bool move_list(unsigned size, unsigned height, Buttons repeat, FieldMenuUpdate& out,
                    unsigned columns = 1, bool paging = true);
+    unsigned rare_item_cells() const;
     void move_grid(unsigned size, unsigned columns, Buttons repeat, FieldMenuUpdate& out);
     void move_character(Buttons repeat, FieldMenuUpdate& out);
     void swap_party_order();

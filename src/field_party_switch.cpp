@@ -1,3 +1,4 @@
+#include "ff6/advance_den.hpp"
 #include "ff6/field_party_switch.hpp"
 #include "rom-materials/field_transition_fade.macros.inc"
 #include "rom-materials/field_transition_brightness.macros.inc"
@@ -16,7 +17,8 @@ FieldMapLoadPlan reload_plan(const FieldLoopSeed& seed, std::uint8_t leader,
                             FieldTilePosition position, bool startup) {
     const auto& field = seed.state.field;
     const auto& actor = field.objects[leader];
-    require(actor.map >= 3 && actor.map < 415, "Party switch requires a field destination");
+    const bool den = seed.advance && seed.advance->requires_adventures && advance_den_room(actor.map);
+    require(actor.map >= 3 && (actor.map < 415 || den), "Party switch requires a field destination");
     FieldMapLoadPlan plan;
     plan.map = actor.map;
     plan.arrival = FieldMapArrival{position, static_cast<FieldFacing>(actor.facing), false, true};

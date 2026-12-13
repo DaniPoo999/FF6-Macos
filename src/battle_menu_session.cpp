@@ -82,6 +82,7 @@
 #include "rom-materials/battle_effect_dream_scroll.macros.inc"
 #include "rom-materials/battle_slot_fade_step.macros.inc"
 #include "ff6/battle_menu_session.hpp"
+#include "ff6/advance_effects.hpp"
 #include "ff6/battle_entry.hpp"
 #include "ff6/battle_schedule.hpp"
 #include "ff6/battle_time.hpp"
@@ -299,9 +300,7 @@ void BattleMenuSession::window_step(const BattleState& battle, const BattleMenuC
         break;
     case WindowTask::open_list: {
         // scr_tmp_line_set resets only vertical offsets, retaining horizontal
-        // bindings saved by earlier exchanges. The frozen native layout has a
-        // four-pixel bias versus the source buffer origin. Keep that known
-        // reconstruction discrepancy while preserving the comparison binary.
+        // bindings saved by earlier exchanges. Generic list rows start at -155.
         auto& bank = transition_.text_banks[index(BattleTextBank::list)];
         for (unsigned i = FF6_ROM_VALUE_BATTLE_GENERIC_LIST_START_0; i < FF6_ROM_VALUE_BATTLE_GENERIC_LIST_START_0 + FF6_ROM_VALUE_BATTLE_GENERIC_LIST_EXTENT_0 / 4U; ++i)
             bank[i].offset_y = static_cast<std::int16_t>(-FF6_ROM_VALUE_BATTLE_GENERIC_LIST_SCROLL_0 + 4 +
@@ -461,14 +460,14 @@ void BattleMenuSession::stage_choices(const BattleState& battle) {
         // inventory quantities, in fifteen-cell columns (C1/4BE6).
         for (unsigned column = 0; column < 2; ++column) {
             const auto at = first * 2 + column;
-            const auto id =
-                at < tool_list_.size() ? tool_list_[at].item->identity : std::uint8_t{255};
-            Bytes label{4, FF6_ROM_VALUE_BATTLE_EQUIPMENT_TEXT_FLAGS_0, 14, id, 0};
+            BattleReadoutView view{};
+            if (at < tool_list_.size()) view.list_item = tool_list_[at].item->identity;
+            Bytes label{4, FF6_ROM_VALUE_BATTLE_EQUIPMENT_TEXT_FLAGS_0, 14, 255, 0};
             auto& canvas = *work_.text[index(BattleTextCanvas::list)];
             for (unsigned y = list_row_ * 2; y < list_row_ * 2 + 2; ++y)
                 for (unsigned x = column * FF6_ROM_VALUE_BATTLE_TOOLS_NAME_STRIDE_0; x < column * FF6_ROM_VALUE_BATTLE_TOOLS_NAME_STRIDE_0 + FF6_ROM_VALUE_BATTLE_TOOLS_NAME_STRIDE_0; ++x)
                     canvas.cells[y * 32 + x] = {255, 0, 10};
-            draw_battle_text(assets_.surfaces.readout, {},
+            draw_battle_text(assets_.surfaces.readout, view,
                              {static_cast<std::uint8_t>(FF6_ROM_VALUE_BATTLE_TOOLS_NAME_START_0 + column * FF6_ROM_VALUE_BATTLE_TOOLS_NAME_STRIDE_0),
                               static_cast<std::uint8_t>(list_row_ * 2), 13, 2},
                              label, canvas, &assets_.surfaces.names, BattleTextLanguage::list);
@@ -521,27 +520,36 @@ void BattleMenuSession::choice_input(BattleState& battle, const BattleMenuContex
         wait(BattleMenuPhase::equipment);
         return;
     }
-    if (choice_kind_ == 2 && !cursor.row && !scroll && held(input_.repeating, Button::up)) {
+    const auto moved = move_battle_list_cursor(cursor, choice_kind_ == 1 || choice_kind_ == 8 || choice_kind_ == 12 ? 1 : 2,
+                                               input_.repeating);
+    if (choice_kind_ == 2 && !scroll && moved.scroll < 0) {
+        // C1/8184: Up or a left wrap plays the cursor cue. Only ordinary
+        // Magic can open the Esper row, before committing the new column.
+        // X-Magic uses the same list but must retain both spell selections.
+        ++sounds_.move;
         const auto& esper = battle.availability.spells[*active_].esper;
-        if (esper && !esper->disabled) {
-            ++sounds_.move;
+        if (draft_ && draft_->selection.command == 2 && esper && !esper->disabled) {
             windows_ = {WindowTask::open_esper};
             wait(BattleMenuPhase::esper);
             return;
         }
     }
-    const auto moved = move_battle_list_cursor(cursor, choice_kind_ == 1 || choice_kind_ == 8 || choice_kind_ == 12 ? 1 : 2,
-                                               input_.repeating);
     if (choice_kind_ != 19 || !moved.scroll) cursor = moved.cursor;
     if (moved.sound)
         ++sounds_.move;
+    // Advance extends the spell grid to 57 positions. Its 29th row has
+    // one selectable entry. Keep the original bounds if the tail is empty.
+    const auto& magic = battle.availability.spells[*active_].magic;
+    const unsigned magic_limit = magic[56] ? 25U : magic[54] || magic[55] ? 24U : 23U;
     const unsigned limit = choice_kind_ == 12 ? 20
                            : choice_kind_ == 16 ? 124
                            : choice_kind_ == 9 || choice_kind_ == 19 ? 0
-                           : choice_kind_ == 2 ? 23
-                                               : 251; // US inventory's original last-row bound.
+                           : choice_kind_ == 2 ? magic_limit
+                           : battle.inventory.items.size() == advance_inventory_slots
+                               ? advance_inventory_slots - 4U
+                               : 251U; // US inventory's original last-row bound.
     if ((moved.scroll > 0 && scroll < limit) || (moved.scroll < 0 && scroll > 0)) {
-        scroll = static_cast<std::uint8_t>(int{scroll} + (moved.scroll > 0 ? 1 : -1));
+        scroll = static_cast<std::uint16_t>(int{scroll} + (moved.scroll > 0 ? 1 : -1));
         ++sounds_.move;
         list_row_ = 0;
         reopening_choices_ = true;
@@ -570,12 +578,14 @@ void BattleMenuSession::choice_input(BattleState& battle, const BattleMenuContex
                 : spells.magic.at(position * 2 + cursor.column);
             if (!spell || spell->disabled)
                 ++sounds_.invalid;
-            else if (!assets_.magic_supported[spell->identity + (choice_kind_ == 12 ? 139U : 0U)]) {
+            else if (spell->bank == BattleAttackBank::native &&
+                     !assets_.magic_supported[spell->identity + (choice_kind_ == 12 ? 139U : 0U)]) {
                 notice_ = "This spell effect is not implemented yet";
                 ++sounds_.invalid;
             } else {
                 notice_.clear();
                 attack_ = spell->identity;
+                attack_bank_ = spell->bank;
                 ++sounds_.select;
                 begin_target(spell->targeting, context);
             }
@@ -600,7 +610,12 @@ void BattleMenuSession::choice_input(BattleState& battle, const BattleMenuContex
                 ++sounds_.invalid;
             else {
                 notice_.clear();
-                attack_ = tool_list_[position].item->identity;
+                const auto id = tool_list_[position].item->identity;
+                require(id < item_count, "Invalid Throw item");
+                attack_ = id >= native_item_count
+                    ? static_cast<std::uint8_t>(first_extra_throw + id - native_item_count)
+                    : static_cast<std::uint8_t>(id);
+                require(throw_identity(attack_) == id, "Conflicting Throw operand");
                 ++sounds_.select;
                 begin_target(tool_list_[position].item->targeting, context);
             }
@@ -608,11 +623,12 @@ void BattleMenuSession::choice_input(BattleState& battle, const BattleMenuContex
             const unsigned at = position * 2 + cursor.column;
             if (at >= tool_list_.size())
                 ++sounds_.invalid;
-            else if (!assets_.tools_supported[tool_list_[at].item->identity]) {
+            else if (tool_list_[at].item->identity >= native_item_count ||
+                     !assets_.tools_supported[tool_list_[at].item->identity]) {
                 notice_ = "This tool effect is not implemented yet";
                 ++sounds_.invalid;
             } else {
-                attack_ = tool_list_[at].item->identity;
+                attack_ = static_cast<std::uint8_t>(tool_list_[at].item->identity);
                 ++sounds_.select;
                 begin_target(tool_list_[at].item->targeting, context);
             }
@@ -641,12 +657,12 @@ void BattleMenuSession::choice_input(BattleState& battle, const BattleMenuContex
             const auto& stack = battle.inventory.items[position];
             if (!stack.item || !stack.quantity || (stack.item->usage_flags & 128U))
                 ++sounds_.invalid;
-            else if (!assets_.items_supported[stack.item->identity]) {
+            else if (stack.item->identity >= native_item_count || !assets_.items_supported[stack.item->identity]) {
                 notice_ = "This item effect is not implemented yet";
                 ++sounds_.invalid;
             } else {
                 notice_.clear();
-                attack_ = stack.item->identity;
+                attack_ = static_cast<std::uint8_t>(stack.item->identity);
                 ++sounds_.select;
                 begin_target(stack.item->targeting, context);
             }
@@ -701,11 +717,11 @@ void BattleMenuSession::equipment_input(BattleState& battle, const BattleMenuCon
             selected_hand_.reset();
             const auto& stack = (*battle.inventory.hands[*active_])[equipment_cursor_];
             if (!stack.item || (stack.item->usage_flags & 128U)) ++sounds_.invalid;
-            else if (!assets_.items_supported[stack.item->identity]) {
+            else if (stack.item->identity >= native_item_count || !assets_.items_supported[stack.item->identity]) {
                 notice_ = "This item effect is not implemented yet"; ++sounds_.invalid;
             } else {
                 notice_.clear(); ++sounds_.select;
-                attack_ = stack.item->identity;
+                attack_ = static_cast<std::uint8_t>(stack.item->identity);
                 item_source_ = equipment_cursor_ ? BattleItemSource::left_hand : BattleItemSource::right_hand;
                 begin_target(stack.item->targeting, context);
             }
@@ -761,6 +777,7 @@ void BattleMenuSession::input_step(BattleState& battle, const BattleMenuContext&
         } else if (result.decision == BattleMenuDecision::command) {
             notice_.clear();
             draft_ = begin_battle_command(*active_, result.command->identity);
+            attack_bank_ = BattleAttackBank::native;
             attack_ = result.attack ? result.attack->attack : 255;
             choice_kind_ = result.command->identity == 23 ? 2 : result.command->identity;
             selected_item_.reset();
@@ -829,19 +846,21 @@ void BattleMenuSession::input_step(BattleState& battle, const BattleMenuContext&
     }
     case BattleMenuPhase::esper: {
         hand_.reset();
-        if (closing_ || held(input_.pressed, Button::b) ||
-            held(input_.repeating, Button::down) || held(input_.repeating, Button::right)) {
+        // C1/82BE: B cancels targeting back to this row. Only Down or
+        // Right returns to the spell list, and Right resets the column.
+        if (closing_ || held(input_.repeating, Button::down) || held(input_.repeating, Button::right)) {
             if (held(input_.repeating, Button::right)) magic_cursors_[*active_].column = 0;
             draft_ = begin_battle_command(*active_, 2);
             windows_ = {WindowTask::close_esper};
             wait(BattleMenuPhase::choices);
-            ++sounds_.move;
+            if (!closing_) ++sounds_.move;
         } else if (held(input_.repeating, Button::a)) {
             const auto& esper = battle.availability.spells[*active_].esper;
             if (!esper || esper->disabled) ++sounds_.invalid;
             else {
                 draft_ = begin_battle_command(*active_, 25);
                 attack_ = esper->identity;
+                attack_bank_ = esper->bank;
                 ++sounds_.select;
                 begin_target(esper->targeting, context);
             }
@@ -1009,7 +1028,7 @@ void BattleMenuSession::input_step(BattleState& battle, const BattleMenuContext&
             phase_ = target_return_;
         } else if (result.decision == BattleTargetDecision::confirm) {
             const auto confirmed = confirm_battle_command(battle, *draft_, targets_, attack_,
-                                                           {context.enemy_character_proxy, item_source_});
+                                                           {context.enemy_character_proxy, item_source_, attack_bank_});
             if (confirmed == BattleConfirmation::submitted) {
                 confirmed_ = draft_->selection;
                 closing_ = true;
@@ -1289,16 +1308,17 @@ std::uint8_t BattleMenuPreview::cursed_shield_battles() const {
     return queue_context_.ai.variables[16];
 }
 BattleMenuPreview::BattleMenuPreview(const ContentPack& pack, const BattleEntrance& entrance,
-                                     GameMenuState options, InputState input)
+                                     GameMenuState options, InputState input,
+                                     BattleFormationSource source)
     : assets_(entrance.scene_assets()), seed_(entrance.scene_seed()), gauges_(entrance.gauges()),
       menus_(load_battle_menu_session_assets(pack), seed_.readout, options, input),
-      magitek_(load_battle_magitek(pack)), magic_(load_battle_magic(pack)),
+      magitek_(load_battle_magitek(pack)), magic_(load_battle_magic(pack, source)),
       dances_(load_battle_dance(pack)),
-      rage_monsters_(load_monster_stats(pack)),
+      rage_monsters_(load_monster_stats(pack, source)),
       items_(load_battle_item_effects(pack)),
       event_assets_(std::make_shared<BattleEventAssets>(load_battle_event_assets(pack))),
-      physical_(load_battle_physical(pack)), equipment_party_(load_party_data(pack)),
-      equipment_data_(load_equipment_data(pack)), execution_data_(load_battle_execution(pack)),
+      physical_(load_battle_physical(pack, source)), equipment_party_(load_party_data(pack)),
+      equipment_data_(load_equipment_data(pack)), execution_data_(load_battle_execution(pack, source)),
       commands_(load_battle_commands(pack)),
       effects_(assets_.effects ? assets_.effects
                                : std::make_shared<BattleEffectLibrary>(load_battle_effects(pack))),
@@ -1462,7 +1482,7 @@ void BattleMenuPreview::advance_selected_action(BattleState& battle, const Battl
         attack_name_.reset();
     }
     if (defeat_) {
-        // LoseBattle closes command windows, waits the ROM-selected duration, then
+        // LoseBattle closes command windows, waits 32 ordinary frames, then
         // shows the authored defeat message before returning to the field.
         // The caller's event script decides whether this means Game Over.
         if (menus_.phase() != BattleMenuPhase::idle || menus_.active_character()) return;
@@ -1932,6 +1952,19 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
                                           umaro->kind == BattleUmaroAttackKind::ally_throw);
     if (umaro_storm) request.command = {2, FF6_ROM_VALUE_BATTLE_UMARO_STORM_ATTACK_0, request.command.parameters, 0};
     const auto command = request.command;
+    // C2/1885–18B8: Item, Throw and Tools consume the actor's slot on
+    // dispatch, even if targeting finds nobody. Reusable Item magic owns
+    // the one return through the obtained-item queue instead.
+    if (slot < 4 && (command.command == 8 || command.command == 9 ||
+                     (command.command == 1 && !items_.reusable_items[command.attack])))
+        next.selections.items[slot] = 255;
+    const auto thrown_id = command.command == 8 && execution_data_.queue.preparation.advance
+        ? throw_identity(command.attack) : ItemId{command.attack};
+    const auto& advance = execution_data_.queue.preparation.advance;
+    const bool extended = command.bank != BattleAttackBank::native;
+    require(!extended || (slot < 4 && advance), "Advance action without its battle catalog");
+    const auto& cast_effect = extended ? advance_magic_effect(*advance, command)
+                                       : magic_.effects[command.attack];
     next_physical.property_source = sketch_attack ? std::optional{sketch_->source} : std::nullopt;
     const bool bushido = slot < 4 && command.command == 7;
     if (bushido && !repeated_hit_) {
@@ -1971,7 +2004,7 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
                 static_cast<std::uint8_t>(command.parameters >> 8U),
                 static_cast<std::uint8_t>(command.parameters & 255U)};
         if (command.command == 33)
-            open_message(message_, format_monster_message(*event_assets_, command.attack, party));
+            open_message(message_, format_monster_message(*event_assets_, command.attack, party, battle.formation_source));
         if (command.command == 35) {
             event_.emplace(event_assets_, command.attack, effects_, effect_context(battle),
                            message_speed_);
@@ -2028,11 +2061,12 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
     // Magicite and weapon continuations therefore keep working under either
     // status. Ordinary Mimic only waives the queued cost and stays interruptible.
     const bool casting = !item_summon && !weapon_spell && !raging && !umaro_storm &&
-        (!sketch_attack || magic_.effects[command.attack].original_mp_cost) &&
+        (!sketch_attack || cast_effect.original_mp_cost) &&
         (command.command == 2 || command.command == 23 || command.command == 12 ||
          command.command == 7 || command.command == 25);
     const bool interrupted_cast =
-        casting && execution_data_.queue.spell_mp[command.attack] &&
+        casting && (extended ? cast_effect.original_mp_cost
+                             : execution_data_.queue.spell_mp[command.attack]) &&
         ((next.status.targets[slot].active & status_mask(BattleStatus::silence)) ||
          ((next.status.targets[slot].active & status_mask(BattleStatus::imp)) &&
           command.attack != 35));
@@ -2189,13 +2223,12 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
                                                                 : BattleDamageNumberKind::damage,
                                              target.amount});
     } else if (command.command == 1 || item_summon ||
-               (command.command == 8 && items_.throw_spells[command.attack]) || (slot < 4 && (!sketch_attack || !(magic_.effects[command.attack].flags & 1U)) &&
+               (command.command == 8 && items_.throw_spells[thrown_id]) || (slot < 4 && (!sketch_attack || !(magic_.effects[command.attack].flags & 1U)) &&
                (((raging || sketch_attack) && command.command != 0 && !(magic_.effects[command.attack].flags & 1U)) || command.command == 2 || command.command == 23 || command.command == 12 || command.command == 15 || command.command == 25 || command.command == 19 || command.command == 1 ||
                 (command.command == 9 && items_.tool_spells.at(command.attack - 163)) ||
                 ((command.command == 10 || bushido) && !(magic_.effects[command.attack].flags & 1U))))) {
         if (!weapon_spell || !weapon_sequence_.front().same_target) {
-            auto targeting = battle_attack_target_rules(execution_data_.queue.preparation,
-                                                        command.command, command.attack);
+            auto targeting = battle_attack_target_rules(execution_data_.queue.preparation, command);
             // ExecAttack's copied-action path chooses anew using the copied
             // spell's side/group policy, not the monster selected for Sketch.
             targeting.policy.force_retarget |= sketch_attack || item_summon;
@@ -2212,7 +2245,8 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
         const auto item_spell = item ? items_.item_spells[command.attack] : std::nullopt;
         const bool tool = command.command == 9;
         const bool thrown = command.command == 8;
-        result = weapon_spell ? resolve_battle_weapon_magic(next, slot, request.command, magic_,
+        result = extended ? resolve_advance_magic(next, slot, request.command, *advance, magic_)
+                 : weapon_spell ? resolve_battle_weapon_magic(next, slot, request.command, magic_,
                                                             weapon_sequence_.front().same_target)
                  : command.command == 15 ? resolve_battle_slot(next, slot, request.command, magic_)
                  : item_summon ? resolve_battle_item_summon(next, slot, request.command, magic_)
@@ -2222,7 +2256,7 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
                  : dancing ? resolve_battle_dance_magic(next, slot, request.command, magic_)
                  : raging ? resolve_battle_rage_magic(next, slot, request.command, magic_)
                  : thrown ? resolve_battle_throw_magic(next, slot, request.command, magic_,
-                                                       *items_.throw_spells[command.attack])
+                                                       *items_.throw_spells[thrown_id])
                  : tool   ? resolve_battle_tool_magic(next, slot, request.command, magic_,
                                                     *items_.tool_spells.at(command.attack - 163))
                  : item_spell ? resolve_battle_item_magic(next, slot, request.command, magic_, *item_spell,
@@ -2232,7 +2266,8 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
                  : command.command == 10
                      ? resolve_battle_blitz_magic(next, slot, request.command, magic_)
                      : resolve_battle_character_magic(next, slot, request.command, magic_);
-        const auto definition = thrown ? items_.throw_animations[command.attack]
+        const auto definition = extended ? std::optional{advance_animation_id(command)}
+                                : thrown ? items_.throw_animations[thrown_id]
                                 : tool ? std::optional<std::uint16_t>{static_cast<std::uint16_t>(
                                              FF6_ROM_VALUE_BATTLE_CONTINUATION_TOOLS_0 + command.attack - 163)}
                                 : item_spell ? std::optional<std::uint16_t>{*item_spell}
@@ -2370,7 +2405,7 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
             battle_rear_attack_targets(next.entry.approach, slot, facing_right);
         if (command.command == 8)
             require(!battle_attack_target_rules(execution_data_.queue.preparation, 8, command.attack).spell &&
-                        items_.throw_animations[command.attack].has_value(),
+                        items_.throw_animations[thrown_id].has_value(),
                     "Physical Throw requires a physical item and animation");
         auto technique = magic_.effects[command.attack];
         if (technique.special == 50) technique.special = 255;
@@ -2386,7 +2421,7 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
                                                           request.command)
             : command.command == 8
                 ? resolve_battle_physical_technique(next, next_physical, physical_, slot,
-                                                    request.command, items_.thrown[command.attack])
+                                                    request.command, items_.thrown[thrown_id])
             : command.command == 28
                 ? resolve_battle_possess(next, next_physical, physical_, slot, request.command)
             : command.command == 5
@@ -2493,11 +2528,11 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
         if (command.command == 8)
             presentation = {slot < 4 ? BattleActionAnimationKind::command_effect
                                      : BattleActionAnimationKind::monster_effect,
-                            *items_.throw_animations[command.attack], true, true};
-        if (command.command == 8 && items_.throw_weapon_animation[command.attack])
+                            *items_.throw_animations[thrown_id], true, true};
+        if (command.command == 8 && items_.throw_weapon_animation[thrown_id])
             presentation = {slot < 4 ? BattleActionAnimationKind::character_fight
                                      : BattleActionAnimationKind::monster_fight,
-                            *items_.throw_animations[command.attack], false, true};
+                            *items_.throw_animations[thrown_id], false, true};
         if (command.command == 10)
             presentation = {BattleActionAnimationKind::blitz, command.attack, false, true};
         if (slot < 4 && command.command == 7)
@@ -2567,7 +2602,7 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
     if (raging && magic_.effects[command.attack].special == 25)
         presentation.skip_pre_cast = true;
     presentation.explode_attacker = (command.command == 2 || command.command == 23 || command.command == 12) &&
-                                    magic_.effects[command.attack].special == 25;
+                                    cast_effect.special == 25;
     if (result.golem_hp) next_physical.golem_hp = *result.golem_hp;
     for (unsigned i = 0; i < 10; ++i) {
         if (result.seize_started[i]) next_queue.ai.personal_variables[i] |= 128;
@@ -2688,10 +2723,12 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
         // Validate the complete path before publishing its first frame/cue. An
         // unsupported command must not strand actors halfway through an effect.
         std::optional<BattleMessage> name;
-        if (command.command == 26 || command.command == 27)
+        if (extended)
+            name = format_battle_ability_name(victory_assets_->messages, command.attack, command.bank);
+        else if (command.command == 26 || command.command == 27)
             name = format_battle_command_name(victory_assets_->messages, command.command);
         else if (command.command == 8)
-            name = format_battle_item_name(victory_assets_->messages, command.attack);
+            name = format_battle_item_name(victory_assets_->messages, thrown_id);
         else if (command.command == 15)
             name = format_battle_ability_name(victory_assets_->messages,
                                               command.attack == 148 ? FF6_ROM_VALUE_BATTLE_SLOT_FAILURE_NAME_0 : command.attack);
@@ -2756,11 +2793,6 @@ void BattleMenuPreview::finish_selected_action(BattleState& battle) {
     refresh_battle_actions(battle, commands_, magitek_.random, battle.stats[slot].level);
     refresh_battle_control_commands(battle, magic_);
     publish_battle_items(battle.inventory);
-    // FixPlayerAttack reserves an Item/Throw selection only on submission.
-    // Once its action finishes, a subsequent Mimic owns no such inventory item.
-    if (!immediate_attack_ && slot < 4 && mimic_command_ &&
-        (mimic_command_->command == 1 || mimic_command_->command == 8))
-        battle.selections.items[slot] = 255;
     if (immediate_attack_)
         immediate_attack_ = false;
     else if (battle.retaliation_action) {

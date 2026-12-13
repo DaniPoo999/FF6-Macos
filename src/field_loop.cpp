@@ -3,7 +3,13 @@
 #include "rom-materials/field_event_fade_brightness.macros.inc"
 #include "rom-materials/field_window_anchor_x.macros.inc"
 #include "rom-materials/field_flashlight_anchor_y.macros.inc"
+#include "ff6/advance_formations.hpp"
+#include "ff6/advance_den_maps.hpp"
+#include "ff6/advance_den.hpp"
 #include "ff6/field_loop.hpp"
+#include "ff6/advance_learning.hpp"
+#include "ff6/advance_events.hpp"
+#include "ff6/advance.hpp"
 #include "ff6/field_party_switch.hpp"
 #include <algorithm>
 
@@ -54,6 +60,15 @@ FieldLoopAssets load_field_loop_assets(const ContentPack& pack, std::uint16_t ma
     result.animation = load_field_animation(pack, result.map.definition);
     result.objects = load_field_object_view(pack);
     result.actions = load_field_action_data(pack);
+    if (has_advance_feature(pack, AdvanceFeature::adventures)) {
+        const auto events = decode_advance_events(pack.get(advance_events_resource));
+        const auto auction = decode_advance_auction(pack.get(advance_auction_resource));
+        require(auction.flags.purchased == events.coliseum.purchased_flag &&
+                auction.flags.defeated == events.coliseum.defeated_flag,
+                "Mismatched Advance auction flags");
+        result.advance_auction = auction;
+        result.advance_awards = {events.ferry.award, events.desert.award, events.coliseum.award, events.den.award};
+    }
     result.player = load_field_player_data(pack, map);
     result.party = load_party_data(pack);
     result.actor_names = ActorNames(pack);
@@ -63,19 +78,34 @@ FieldLoopAssets load_field_loop_assets(const ContentPack& pack, std::uint16_t ma
     result.battles = load_field_battle_data(pack);
     result.timer_graphics = load_event_timer_graphics(pack);
     result.window_sine = load_field_window_sine(pack);
-    const auto triggers = pack.get("data_c40000_event_triggers");
-    constexpr unsigned base = 417U * 2U;
-    require(triggers.size() >= base, "Truncated field trigger resource");
-    const auto entries = records(slice(triggers, 0, base),
-                                 slice(triggers, base, triggers.size() - base), map, 416, base, 5);
-    for (std::size_t at = 0; at < entries.size(); at += 5) {
-        const auto event = read24(entries, at + 2);
-        require(event < result.actions.script.size(), "Field trigger event outside script");
-        result.triggers.push_back({{entries[at], entries[at + 1]}, event});
-    }
     result.entrances = load_field_entrances(pack, map);
-    const auto properties =
-        slice(pack.get("field_structure_map_prop_bin"), std::size_t{map} * 33, 33);
+    std::array<std::uint8_t, 33> properties{};
+    if (is_advance_extra_map(map) && has_advance_feature(pack, AdvanceFeature::adventures)) {
+        const auto den = decode_advance_den(pack.get(advance_den_resource));
+        const auto& room = den.room(map);
+        for (const auto& tile : room.tiles)
+            result.triggers.push_back({{tile.x, tile.y}, tile.event});
+        properties = decode_advance_den_map(pack.get(advance_den_maps_resource), map).properties;
+        if (properties[5] & 128U) {
+            const auto groups = decode_advance_formations(pack.get(advance_formations_resource));
+            result.battles.map_groups[map] = room.group;
+            result.battles.map_rates[map] = room.rate;
+            result.battles.random_groups[room.group] = groups.random_group(room.group);
+        }
+    } else {
+        const auto triggers = pack.get("data_c40000_event_triggers");
+        constexpr unsigned base = 417U * 2U;
+        require(triggers.size() >= base, "Truncated field trigger resource");
+        const auto entries = records(slice(triggers, 0, base),
+                                     slice(triggers, base, triggers.size() - base), map, 416, base, 5);
+        for (std::size_t at = 0; at < entries.size(); at += 5) {
+            const auto event = read24(entries, at + 2);
+            require(event < result.actions.script.size(), "Field trigger event outside script");
+            result.triggers.push_back({{entries[at], entries[at + 1]}, event});
+        }
+        std::ranges::copy(slice(pack.get("field_structure_map_prop_bin"), std::size_t{map} * 33, 33),
+                          properties.begin());
+    }
     result.random_encounters = (properties[5] & 128U) != 0;
     result.map_title = properties[0];
     result.menu_permissions = properties[1] & 3U;
@@ -105,6 +135,27 @@ FieldLoop::FieldLoop(FieldLoopAssets assets, FieldLoopSeed seed)
     require(owned_.state.field.update_count <= owned_.state.field.update_order.size(),
             "Invalid initial field update count");
     (void)selected(owned_.state.field);
+    if (owned_.advance && owned_.advance->requires_adventures) {
+        const auto& progress = *owned_.advance;
+        for (unsigned i = 0; i < progress.den_dragons.size(); ++i)
+            owned_.events.set_advance_flag(wrap8(i), progress.den_dragons.test(i));
+        owned_.events.set_advance_flag(8, progress.den_cleared);
+        for (unsigned i = 0; i < progress.den_switches.size(); ++i)
+            owned_.events.set_advance_flag(wrap8(AdvanceProgress::den_flag(i)), progress.den_switches.test(i));
+        // The clear save owns bit 5E even when loading a pre-Shrine save
+        // whose legacy Den switch snapshot still has the bit reset.
+        owned_.events.set_advance_flag(0x5e, progress.game_cleared);
+        owned_.state.flags.story[0x1e5] = progress.shrine_cleared;
+        for (const auto& award : assets_.advance_awards)
+            owned_.events.set_advance_flag(award.acquired_flag,
+                                           owned_.advance->espers_owned.test(award.esper));
+        if (assets_.advance_auction) {
+            const auto flags = assets_.advance_auction->flags;
+            owned_.events.set_advance_flag(flags.unlocked, owned_.advance->auction_unlocked);
+            owned_.events.set_advance_flag(flags.purchased, owned_.advance->excalipoor_purchased);
+            owned_.events.set_advance_flag(flags.defeated, owned_.advance->gilgamesh_defeated);
+        }
+    }
     if (owned_.world) {
         // A world save retains the previous field for the next field arrival,
         // but does not re-enter it. Its last scripted coordinates can lie beyond
@@ -142,6 +193,16 @@ bool FieldLoop::run_events(std::size_t& budget) {
         if (result != EventYield::operation)
             return true;
         FieldFlagAccess flags(owned_.state);
+        if (const auto* esper = std::get_if<EventInventoryEsper>(&owned_.events.pending_request()->operation);
+            esper && esper->advance) {
+            require(owned_.advance && owned_.advance->requires_adventures && esper->give,
+                    "Advance reward outside an adventure");
+            // The grant belongs to the event after its animations and battle
+            // check. Repeating an already owned grant cannot equip it twice.
+            grant_advance_esper(*owned_.advance, esper->esper);
+            owned_.events.complete_request(owned_.events.pending_request()->identity, flags);
+            continue;
+        }
         if (const auto* timer =
                 std::get_if<EventSetTimer>(&owned_.events.pending_request()->operation)) {
             owned_.timers.at(timer->identity) =
@@ -411,7 +472,8 @@ bool FieldLoop::run_events(std::size_t& budget) {
             consume_field_map_edit(assets_.map, updates_, owned_.events, flags) ||
             consume_field_party_request(owned_.state, owned_.actions.occupancy, owned_.events) ||
             queue_field_map_request(owned_.state, owned_.transition, owned_.events) ||
-            consume_field_request(owned_.state, owned_.events, assets_.party, assets_.equipment))
+            consume_field_request(owned_.state, owned_.events, assets_.party, assets_.equipment,
+                                  owned_.advance ? &*owned_.advance : nullptr))
             continue;
         return false;
     }
@@ -629,10 +691,11 @@ void FieldLoop::compose_dialogue() {
 void FieldLoop::publish_battle_transition(Buttons buttons, std::uint8_t mosaic_size, bool visible) {
     if (phase_ != Phase::stopped || stopped_ != FieldLoopBoundary::battle || !owned_.battle)
         throw std::logic_error("No suspended field battle transition");
-    // Dialogue bands change mosaic's vertical restart point. Do not silently
-    // approximate that unverified path with the ordinary full-field profile.
-    if (owned_.dialogue.title_remaining() != 0 ||
-        std::ranges::any_of(owned_.dialogue.bands(), [](auto value) { return value != 0; }))
+    // CheckBattleSub can admit a fight while the location title is visible.
+    // BattleMosaic updates the map profile ($8233), not OpenMapTitleWindow's
+    // four strips ($81B3). publish_frame already composes that clear title
+    // over the mosaic without advancing the field text timer.
+    if (std::ranges::any_of(owned_.dialogue.bands(), [](auto value) { return value != 0; }))
         throw std::runtime_error("Battle mosaic with visible dialogue is not implemented yet");
     auto next = *this;
     next.publish_frame(false, mosaic_size);
@@ -752,6 +815,27 @@ FieldLoopResult FieldLoop::advance(Buttons first, Buttons second, std::size_t bu
     next.music_finished_ = music_finished;
     next.music_position_ = music_position;
     const auto result = next.advance_impl(first, second, budget, audio_ready);
+    // Room scripts clear pressure plates and reset puzzles as well as
+    // setting them. Carry both directions through the next map entry.
+    if (next.owned_.advance && next.owned_.advance->requires_adventures) {
+        auto& progress = *next.owned_.advance;
+        const auto& events = next.owned_.events;
+        for (unsigned i = 0; i < progress.den_dragons.size(); ++i)
+            progress.den_dragons[i] = events.advance_flag(wrap8(i));
+        progress.den_cleared = events.advance_flag(8);
+        progress.shrine_cleared = next.owned_.state.flags.story[0x1e5];
+        for (unsigned i = 0; i < progress.den_switches.size(); ++i) {
+            const auto bit = wrap8(AdvanceProgress::den_flag(i));
+            if (bit != 0x5e) progress.den_switches[i] = events.advance_flag(bit);
+        }
+        // Wagering the sword must not reopen its auction lot.
+        if (next.assets_.advance_auction) {
+            const auto flags = next.assets_.advance_auction->flags;
+            progress.auction_unlocked |= events.advance_flag(flags.unlocked);
+            progress.excalipoor_purchased |= events.advance_flag(flags.purchased);
+            progress.gilgamesh_defeated |= events.advance_flag(flags.defeated);
+        }
+    }
     next.owned_.palette = next.display_.palette();
     next.owned_.third_phase = next.display_.third_phase();
     *this = std::move(next);

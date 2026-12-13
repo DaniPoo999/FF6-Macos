@@ -1,4 +1,8 @@
+#include "ff6/advance_den.hpp"
 #include "ff6/field_map_entry.hpp"
+#include "ff6/advance.hpp"
+#include "ff6/advance_deck.hpp"
+#include "ff6/advance_scenes.hpp"
 #include <algorithm>
 
 namespace ff6 {
@@ -7,14 +11,108 @@ void require(bool value, const char* why) {
     if (!value)
         throw std::invalid_argument(why);
 }
+
+// The handheld's 160-line viewport omits the dock just above the ferry.
+// The native field exposes eight pixels of it. Continue the sea one metatile
+// upward, using the startup's own solid water/clear fills on all three layers.
+// Do this on each deck load, including the return from battle.
+void extend_ferry_sea(FieldMap& map, ByteView script) {
+    constexpr std::array<std::size_t, 3> fills{0x3288a, 0x32908, 0x32990};
+    const auto band = slice(script, fills.front(), 5);
+    require(band[2] > 0 && band[2] < 64, "Invalid Advance ferry waterline");
+    for (std::uint8_t layer = 0; layer < fills.size(); ++layer) {
+        const auto header = slice(script, fills[layer], 5);
+        const auto row = slice(script, fills[layer] + 5, header[3]);
+        require(header[0] == 0x73 && header[2] >> 6U == layer && !row.empty() &&
+                std::ranges::all_of(row, [&](auto tile) { return tile == row.front(); }),
+                "Invalid Advance ferry sea edit");
+        apply_field_map_patch(map, layer, band[1], wrap8(band[2] - 1U),
+                              {band[3], 1, Bytes(band[3], row.front())});
+    }
+}
 } // namespace
 FieldMapEntryAssets load_field_map_entry_assets(const ContentPack& pack, std::uint16_t identity,
-                                                const FieldMap& previous_display) {
+                                                const FieldMap& previous_display, bool extension) {
     FieldMapEntryAssets result;
     result.identity = identity;
-    result.scene = load_field_loop_assets(pack, identity, &previous_display);
-    result.npcs = load_field_npcs(pack, identity);
-    result.startup = field_map_startup_event(pack, identity);
+    result.extension = extension;
+    std::optional<AdvanceDeck> deck;
+    if (has_advance_feature(pack, AdvanceFeature::adventures))
+        deck = decode_advance_deck(pack.get(advance_deck_resource));
+    const auto* extra = deck ? deck->find(identity) : nullptr;
+    const bool landing = deck && extension && identity == 227;
+    require(!extension || landing || (extra && extra->trigger), "No matching Advance field scene");
+    const auto scenery = landing ? std::uint16_t{11} : extension ? extra->scenery : identity;
+    result.scene = load_field_loop_assets(pack, scenery, &previous_display);
+    if (landing) {
+        // The extra landing uses the Falcon's deck without its crew and exits.
+        const auto den = decode_advance_den(pack.get(advance_den_resource));
+        require(den.deck.map == identity, "Advance landing scene mismatch");
+        result.scene.triggers = {{{den.deck.x, den.deck.y}, den.entry}};
+        result.scene.entrances = {};
+        result.scene.player.treasures.clear();
+        result.startup = 0x31361; // empty supplemental startup
+        return result;
+    }
+    if (deck && (advance_den_room(identity) || advance_shrine_room(identity))) {
+        const auto den = decode_advance_den(pack.get(advance_den_resource));
+        const auto& room = den.room(identity);
+        result.startup = advance_scene_startup(room.startup);
+        for (const auto& actor : room.npcs) result.npcs.push_back(decode_field_npc(actor));
+        return result;
+    }
+    result.startup = identity == 11 && deck ? advance_startup_chain(identity)
+                                            : field_map_startup_event(pack, identity);
+    if (!extension)
+        result.npcs = load_field_npcs(pack, identity);
+    if (const auto& auction = result.scene.advance_auction) {
+        for (const auto& actor : auction->actors) {
+            if (actor.map != identity) continue;
+            const auto npc = decode_field_npc(actor.npc);
+            require(actor.slot == 16 + result.npcs.size() && advance_scene_address(npc.interaction_data),
+                    "Advance auction NPC mismatch");
+            result.npcs.push_back(npc);
+            result.startup = advance_startup_chain(identity);
+        }
+        if (identity == auction->arena) {
+            // Advance enters a blank field for the confrontation. The SNES
+            // placeholder has the same layout but starts a different song.
+            const auto definition = decode_field_map_definition(auction->properties);
+            result.scene.map.definition.song = definition.song;
+            require(result.scene.map.definition == definition && result.scene.triggers.empty() &&
+                    result.npcs.empty(), "Unexpected Advance arena scenery");
+            result.scene.triggers.push_back({{auction->x, auction->y}, auction->trigger});
+            result.startup = auction->startup;
+        }
+    }
+    if (!extra || extension != extra->trigger.has_value())
+        return result;
+
+    require(std::ranges::equal(extra->properties, slice(pack.get("field_structure_map_prop_bin"),
+                std::size_t{scenery} * 33, 33)), "Advance scenery does not match the base map");
+    // US Advance 080261BC appends NPCs after the ordinary map list. Preserve
+    // that order because event selectors address the resulting object slot.
+    require(extra->slot == 16 + result.npcs.size(), "Advance scene actor slot mismatch");
+    const auto npc = decode_field_npc(extra->npc);
+    const auto& script = result.scene.actions.script;
+    require(npc.interaction_data < script.size() && extra->startup < script.size(),
+            "Advance actor or startup event outside script");
+    result.npcs.push_back(npc);
+    if (extension) {
+        const auto trigger = *extra->trigger;
+        require(trigger.event < script.size(), "Advance scene tile event outside script");
+        result.scene.triggers = {{{trigger.x, trigger.y}, trigger.event}};
+        result.scene.player.treasures.clear();
+        result.scene.entrances = {};
+        if (extra->startup)
+            result.startup = extra->startup;
+        if (extra->startup == 0x32869)
+            extend_ferry_sea(result.scene.map, script);
+    } else {
+        // US Advance 0801522C retains the existing startup before the extra one.
+        result.startup = advance_startup_chain(identity);
+        require(result.startup < script.size(), "Advance startup chain outside script");
+    }
     return result;
 }
 PreparedFieldMapEntry prepare_field_map_entry(FieldMapEntryAssets assets, FieldLoopSeed retained,
@@ -24,7 +122,9 @@ PreparedFieldMapEntry prepare_field_map_entry(FieldMapEntryAssets assets, FieldL
     reloading_same_map = reloading_same_map || plan.reload_same_map;
     require(!plan.dispatch_world && std::holds_alternative<FieldMapArrival>(plan.arrival),
             "World destinations require the world-map owner");
-    require(assets.identity == plan.map && plan.map >= 3 && plan.map < 415,
+    require(assets.identity == plan.map && assets.extension == plan.advance_scene &&
+            plan.map >= 3 && (plan.map < (assets.extension ? 512 : 415) ||
+            (advance_den_room(plan.map) && retained.advance && retained.advance->requires_adventures)),
             "Destination resources do not match the pending map");
     require(!plan.keep_dimensions || reloading_same_map, "Retained-dimension new map entry is not implemented");
     require(!reloading_same_map || retained.state.field.current_map == plan.map,
@@ -125,7 +225,8 @@ PreparedFieldMapEntry prepare_field_map_entry(FieldMapEntryAssets assets, FieldL
 FieldLoop FieldLoop::load_destination(const ContentPack& pack) const {
     require(phase_ == Phase::stopped && stopped_ == FieldLoopBoundary::map_load,
             "Field scene is not at its destination-load boundary");
-    auto assets = load_field_map_entry_assets(pack, owned_.transition.pending->map, display_.map());
+    const auto& plan = *owned_.transition.pending;
+    auto assets = load_field_map_entry_assets(pack, plan.map, display_.map(), plan.advance_scene);
     // Ordinary character clearing and vehicle loading do not replace this
     // prefix. New special definitions can overwrite it during preparation.
     std::copy_n(assets_.objects.special_tiles.begin(), 32,

@@ -9,12 +9,13 @@ struct BattleItemDefinition {
     std::optional<std::uint16_t> equipment_mask;
 };
 struct BattleInventoryData {
-    std::array<BattleItemDefinition, 256> items;
+    std::array<BattleItemDefinition, item_count> items;
 };
 BattleInventoryData decode_battle_inventory(ByteView items, ByteView type_flags);
 BattleInventoryData load_battle_inventory(const ContentPack& pack);
 struct BattleItem {
-    std::uint8_t identity = 0, usage_flags = 128, targeting = 0;
+    ItemId identity = 0;
+    std::uint8_t usage_flags = 128, targeting = 0;
     std::optional<std::bitset<4>> equippable_by;
     bool operator==(const BattleItem&) const = default;
 };
@@ -25,7 +26,7 @@ struct BattleItemStack {
 };
 struct BattleInventory {
     std::uint32_t gil = 0;
-    std::array<BattleItemStack, 256> items;
+    std::vector<BattleItemStack> items = std::vector<BattleItemStack>(native_inventory_slots);
     std::array<std::uint16_t, 4> actor_masks{};
     std::vector<BattleItemStack> obtained;
     // One optional pair per occupied actor: right hand, then left hand. A real
@@ -37,7 +38,7 @@ struct BattleInventory {
 // Obtained items retain their metadata and wait if the bag is full. Existing
 // identities take precedence over empty slots, matching the battle menu owner.
 void queue_battle_item(BattleInventory& inventory, const BattleInventoryData& data,
-                       std::uint8_t identity);
+                       ItemId identity);
 void publish_battle_items(BattleInventory& inventory);
 // Equipment swaps are immediate menu operations, not queued Item actions.
 // Empty bag slots unequip a hand. Invalid/full native inventories are rejected

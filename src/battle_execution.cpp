@@ -63,8 +63,9 @@ void random_monster_action(BattleState& battle, BattleQueueContext& queue,
                             std::uint16_t targets) {
     require(participant >= 4, "Deferred monster choice requires a monster");
     const auto identity = execution.monster_identities[participant - 4];
-    require(identity && *identity < data.monster_choices.size(), "Missing monster choice identity");
-    const auto& choices = data.monster_choices[*identity];
+    require(identity.has_value(), "Missing monster choice identity");
+    const auto& choices = monster_action_choices(data.monster_choices, data.advance_choices,
+                                                 battle.formation_source, *identity);
     auto cursor = unsigned{battle.random.next(data.queue.ai.random)} & 3U;
     std::uint8_t attack = 255;
     for (unsigned count = 0; count < 4; ++count) {
@@ -186,15 +187,17 @@ BattleQueuedCommand begin_battle_rage(BattleState& battle, std::uint8_t slot,
     command.command = battle_ai_attack_command(ai, command.attack);
     return command;
 }
-BattleExecutionData load_battle_execution(const ContentPack& pack) {
+BattleExecutionData load_battle_execution(const ContentPack& pack, BattleFormationSource source) {
     BattleExecutionData data;
-    data.queue = load_battle_queue(pack);
+    data.queue = load_battle_queue(pack, source);
     const auto properties = pack.get("data_cffe00_battle_cmd_prop");
     const auto choices = pack.get("data_cf3d00_monster_control");
     require(properties.size() == 64 && choices.size() == 384 * 4, "Invalid execution tables");
     for (unsigned i = 0; i < 32; ++i) data.command_properties[i] = properties[i * 2];
     for (unsigned i = 0; i < 384; ++i)
         std::ranges::copy(choices.subspan(i * 4, 4), data.monster_choices[i].begin());
+    if (source == BattleFormationSource::advance)
+        data.advance_choices = load_advance_enemy_actions(pack).control;
     return data;
 }
 BattleInitializedCommand initialize_battle_command(BattleState& battle, BattleQueueContext& queue,
@@ -203,6 +206,11 @@ BattleInitializedCommand initialize_battle_command(BattleState& battle, BattleQu
                                                     BattleQueuedCommand command,
                                                     bool retarget_changed_status) {
     require(participant < 10 && command.command < 52, "Invalid queued execution command");
+    if (command.bank != BattleAttackBank::native) {
+        require(participant < 4 && data.queue.preparation.advance.has_value(),
+                "Advance command needs a character and Adventure data");
+        (void)advance_magic_effect(*data.queue.preparation.advance, command);
+    }
     auto random = battle.random;
     auto changed = queue.retarget_pending;
     const auto original = command.command;
@@ -215,6 +223,7 @@ BattleInitializedCommand initialize_battle_command(BattleState& battle, BattleQu
     if (original < 30 && (battle.status.targets[participant].active & status_mask(BattleStatus::imp)) &&
         !(data.command_properties[original] & 4U)) {
         command.command = command.attack = command.mp_cost = 0;
+        command.bank = BattleAttackBank::native;
         if (participant < 4)
             command.parameters &= static_cast<std::uint16_t>(0xff00U | battle.participation.enemy_characters.to_ulong());
         // Monsters are all allies to each other for this conversion.

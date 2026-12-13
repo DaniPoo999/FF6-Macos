@@ -1,4 +1,6 @@
+#include "ff6/advance_den.hpp"
 #include "ff6/saved_game.hpp"
+#include "ff6/advance_deck.hpp"
 #include "ff6/sha256.hpp"
 #include <algorithm>
 #include <type_traits>
@@ -9,6 +11,7 @@ constexpr std::array<std::uint8_t, 8> magic{'F', 'F', '6', 'S', 'A', 'V', 'E', 0
 // padding, compiler bitfields or host pointer sizes enter the wire format.
 struct Writer {
     Bytes bytes;
+    bool wide_items = false;
     template <class T> void scalar(T& value) {
         if constexpr (std::is_same_v<T, bool>)
             bytes.push_back(value ? 1 : 0);
@@ -22,6 +25,7 @@ struct Writer {
 };
 struct Reader {
     ByteView bytes;
+    bool wide_items = false;
     std::size_t at = 0;
     template <class T> void scalar(T& value) {
         if (at > bytes.size() || sizeof(T) > bytes.size() - at)
@@ -88,9 +92,22 @@ template <class A> void field(A& a, FieldEventTimer& v) {
 template <class A> void field(A& a, VitalStat& v) {
     members(a, v.current, v.base, v.boost);
 }
+// Only schema 12 widens the identity. Quantity, physical slot and all
+// unrelated values retain their old widths, including on legacy writes.
+template <class A> void item_identity(A& a, ItemId& id) {
+    if (a.wide_items) {
+        a.scalar(id);
+    } else {
+        auto byte = static_cast<std::uint8_t>(id);
+        a.scalar(byte);
+        if constexpr (std::is_same_v<A, Reader>) id = byte;
+    }
+}
 template <class A> void field(A& a, Character& v) {
     members(a, v.properties, v.graphics, v.level, v.name, v.hp, v.mp, v.experience, v.status,
-            v.persistent_effects, v.commands, v.attributes, v.equipment, v.esper);
+            v.persistent_effects, v.commands, v.attributes);
+    for (auto& id : v.equipment) item_identity(a, id);
+    field(a, v.esper);
 }
 template <class A> void field(A& a, PartyMembership& v) {
     members(a, v.enabled, v.back_row, v.party, v.position, v.visible);
@@ -103,10 +120,18 @@ template <class A> void field(A& a, Roster& v) {
             v.morph_gauge);
 }
 template <class A> void field(A& a, InventorySlot& v) {
-    members(a, v.item, v.quantity);
+    item_identity(a, v.item);
+    field(a, v.quantity);
 }
 template <class A> void field(A& a, Inventory& v) {
-    members(a, v.slots, v.gil);
+    if (a.wide_items) {
+        bool expanded = v.slots.size() == advance_inventory_slots;
+        a.scalar(expanded);
+        if constexpr (std::is_same_v<A, Reader>)
+            if (expanded) v.slots.resize(advance_inventory_slots);
+    }
+    for (auto& slot : v.slots) field(a, slot);
+    field(a, v.gil);
 }
 template <class A> void field(A& a, FieldFlags& v) {
     members(a, v.story, v.npc, v.treasure);
@@ -118,7 +143,14 @@ template <class A> void field(A& a, MenuCursorPosition& v) {
     members(a, v.x, v.y);
 }
 template <class A> void field(A& a, MenuListPosition& v) {
-    members(a, v.position, v.scroll);
+    field(a, v.position);
+    if (a.wide_items) {
+        a.scalar(v.scroll);
+    } else {
+        auto byte = static_cast<std::uint8_t>(v.scroll);
+        a.scalar(byte);
+        if constexpr (std::is_same_v<A, Reader>) v.scroll = byte;
+    }
 }
 template <class A> void field(A& a, MenuCursorMemory& v) {
     members(a, v.main, v.character, v.rare_items, v.item_options, v.items, v.skills, v.magic);
@@ -189,6 +221,18 @@ template <class A> void field(A& a, SavedGame& v) {
             v.map_song, v.field_random, v.travel, v.battle_random, v.encounter_counter,
             v.doom_gaze_hp, v.battle_conditions, v.battle_rules, v.original_slot);
 }
+template <class A> void field(A& a, AdvanceProgress& v) {
+    // Only the gameplay expansion can become a save dependency. Neither
+    // gallery nor the presentation options restrict a player's next build.
+    std::uint8_t required = v.requires_adventures ? 1 : 0;
+    a.scalar(required);
+    if (required > 1)
+        throw IncompatibleSave("This save needs a newer Advance expansion");
+    v.requires_adventures = required != 0;
+    members(a, v.game_cleared, v.den_cleared, v.shrine_cleared, v.den_dragons,
+            v.espers_owned, v.equipped_espers, v.magic,
+            v.bestiary_defeats, v.bestiary_seen);
+}
 template <class A, class T> void field(A& a, T& value) {
     if constexpr (std::is_enum_v<T>) {
         auto v = static_cast<std::underlying_type_t<T>>(value);
@@ -203,8 +247,59 @@ void require(bool ok, const char* why) {
     if (!ok)
         throw std::invalid_argument(why);
 }
+template <class A> void auction_fields(A& a, AdvanceProgress& v) {
+    members(a, v.auction_unlocked, v.excalipoor_purchased, v.gilgamesh_defeated);
+}
+
+bool needs_wide_items(const SavedGame& v) {
+    if (v.inventory.slots.size() == advance_inventory_slots ||
+        (v.advance && v.advance->den_switches.any()) || advance_den_room(v.destination.map)) return true;
+    if (v.advance && (v.advance->auction_unlocked || v.advance->excalipoor_purchased ||
+                      v.advance->gilgamesh_defeated)) return true;
+    for (const auto& slot : v.inventory.slots)
+        if (slot.item >= native_item_count) return true;
+    for (const auto& character : v.roster.characters)
+        for (auto id : character.equipment)
+            if (id >= native_item_count) return true;
+    return false;
+}
+
+void validate_advance(const AdvanceProgress& v, const Roster& roster) {
+    for (auto defeats : v.bestiary_defeats)
+        require(defeats <= AdvanceProgress::maximum_defeats, "Invalid Bestiary defeat count");
+    if (!v.requires_adventures)
+        require(!v.den_cleared && !v.shrine_cleared && v.den_dragons.none() && v.den_switches.none() &&
+                    v.espers_owned.none(),
+                "Adventure progress is missing its save dependency");
+    std::bitset<4> equipped;
+    for (std::size_t i = 0; i < v.equipped_espers.size(); ++i) {
+        const auto id = v.equipped_espers[i];
+        if (!id) continue;
+        const auto& c = roster.characters[i];
+        require(*id < equipped.size() && v.espers_owned[*id] && !equipped[*id] &&
+                    !c.esper && c.properties && *c.properties < v.magic.size(),
+                "Invalid equipped Advance Esper");
+        equipped.set(*id);
+    }
+    for (const auto& actor : v.magic)
+        for (auto learned : actor)
+            require(!learned || (v.requires_adventures && (learned < 100 || learned == 255)),
+                    "Invalid Advance magic progress");
+}
 } // namespace
 void validate_saved_game(const SavedGame& v) {
+    if (v.advance)
+        validate_advance(*v.advance, v.roster);
+    require(v.inventory.slots.size() == native_inventory_slots ||
+                v.inventory.slots.size() == advance_inventory_slots, "Invalid inventory capacity");
+    if (needs_wide_items(v)) {
+        require(v.advance && v.advance->requires_adventures, "Advance items need Adventures");
+        for (const auto& slot : v.inventory.slots)
+            require(slot.item < item_count, "Invalid saved item");
+        for (const auto& actor : v.roster.characters)
+            for (auto id : actor.equipment)
+                require(id < item_count, "Invalid saved equipment");
+    }
     for (const auto& timer : v.timers)
         require(timer.event < 0x40000, "Invalid saved timer callback");
     if (v.world)
@@ -217,7 +312,11 @@ void validate_saved_game(const SavedGame& v) {
                 "Invalid saved airship navigation");
     for (auto level : v.party_levels)
         require(level <= 3, "Invalid saved party terrain level");
-    require(v.destination.map >= 3 && v.destination.map < 415,
+    const bool retained_desert = v.world && v.world->map == 1 && v.advance &&
+                                 v.advance->requires_adventures &&
+                                 v.destination.map == advance_desert_reward_map;
+    require((v.destination.map >= 3 && v.destination.map < 415) || retained_desert ||
+            (v.advance && v.advance->requires_adventures && advance_den_room(v.destination.map)),
             "This save requires an unsupported world-map destination");
     require(v.leader < 16 && v.destination.facing < 4 && v.terrain_level <= 3,
             "Invalid saved field placement");
@@ -267,19 +366,26 @@ void validate_saved_game(const SavedGame& v) {
                 "Invalid saved input mapping");
     require(v.input.repeat_period != 0, "Invalid saved input repeat period");
     const auto& c = v.menu.cursors;
-    require(c.main.y < 7 && c.character.y < 4 && c.rare_items.x < 2 && c.rare_items.y < 10 &&
-                c.item_options.x < 3 && c.items.scroll <= 245 && c.items.position.y < 10,
+    require(c.main.y < 7 && c.character.y < 4 && c.rare_items.x < 2 &&
+                c.rare_items.y < (v.advance && v.advance->requires_adventures ? 11 : 10) &&
+                c.item_options.x < 3 && c.items.position.y < 10 &&
+                c.items.scroll <= (v.inventory.slots.size() == advance_inventory_slots
+                                   ? advance_inventory_slots - 10 : 245U),
             "Invalid saved menu cursor");
     for (auto s : c.skills)
         require(s.y < 7, "Invalid saved skills cursor");
+    // Two columns and eight visible rows. The last Advance row has a
+    // trailing empty slot, as in the Esper list.
+    const unsigned last_scroll = v.advance && v.advance->requires_adventures ? 21U : 19U;
     for (auto s : c.magic)
-        require(s.position.x < 2 && s.position.y < 8 && s.scroll <= 19,
+        require(s.position.x < 2 && s.position.y < 8 && s.scroll <= last_scroll,
                 "Invalid saved magic cursor");
 }
 Bytes encode_saved_game(const SavedGame& game) {
     validate_saved_game(game);
     auto copy = game;
     Writer w;
+    w.wide_items = needs_wide_items(game);
     field(w, copy);
     field(w, copy.party_levels);
     w.scalar(copy.world_minimap);
@@ -291,8 +397,13 @@ Bytes encode_saved_game(const SavedGame& game) {
     parked_airship_field(w, copy.parked_airship);
     airship_resume_field(w, copy.airship_resume);
     field(w, copy.timers);
+    if (copy.advance) field(w, *copy.advance);
+    if (w.wide_items) auction_fields(w, *copy.advance);
+    const bool den = copy.advance && (copy.advance->den_switches.any() ||
+                                      advance_den_room(copy.destination.map));
+    if (den) field(w, copy.advance->den_switches);
     Bytes out(magic.begin(), magic.end());
-    append32(out, 10);
+    append32(out, den ? 13 : w.wide_items ? 12 : copy.advance ? 11 : 10);
     append(out, parse_digest(rom_hash));
     append32(out, static_cast<std::uint32_t>(w.bytes.size()));
     append(out, sha256(w.bytes));
@@ -302,16 +413,18 @@ Bytes encode_saved_game(const SavedGame& game) {
 SavedGame decode_saved_game(ByteView bytes) {
     require(bytes.size() >= 80 && bytes.size() <= 16384, "Invalid native save extent");
     const auto version = read32(bytes, 8);
-    require(std::ranges::equal(bytes.first(8), magic) && (version >= 1 && version <= 10),
-            "Unsupported native save format/version");
-    require(std::ranges::equal(bytes.subspan(12, 32), parse_digest(rom_hash)),
-            "Save belongs to another game revision");
+    require(std::ranges::equal(bytes.first(8), magic) && version >= 1,
+            "Invalid native save format/version");
+    if (version > 13)
+        throw IncompatibleSave("This save needs a newer game version");
+    if (!std::ranges::equal(bytes.subspan(12, 32), parse_digest(rom_hash)))
+        throw IncompatibleSave("Save belongs to another game revision");
     require(read32(bytes, 44) == bytes.size() - 80, "Native save payload length mismatch");
     const auto payload = bytes.subspan(80);
     require(std::ranges::equal(bytes.subspan(48, 32), sha256(payload)),
             "Native save checksum mismatch");
     SavedGame result;
-    Reader r{payload};
+    Reader r{payload, version >= 12};
     field(r, result);
     if (version >= 2) field(r, result.party_levels);
     else if (result.roster.active_party < result.party_levels.size())
@@ -328,6 +441,12 @@ SavedGame decode_saved_game(ByteView bytes) {
     if (version >= 8) parked_airship_field(r, result.parked_airship);
     if (version >= 9) airship_resume_field(r, result.airship_resume);
     if (version >= 10) field(r, result.timers);
+    if (version >= 11) field(r, result.advance.emplace());
+    if (version >= 12) {
+        auction_fields(r, *result.advance);
+        require(result.advance->requires_adventures, "Wide items need Adventures");
+    }
+    if (version >= 13) field(r, result.advance->den_switches);
     require(r.at == payload.size(), "Unexpected native save fields");
     validate_saved_game(result);
     return result;

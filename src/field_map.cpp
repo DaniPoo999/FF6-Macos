@@ -1,3 +1,6 @@
+#include "ff6/advance_den_maps.hpp"
+#include "ff6/advance_den.hpp"
+#include "ff6/advance.hpp"
 #include "ff6/field_map.hpp"
 #include "ff6/optional_mods.hpp"
 #include "rom-materials/field_camera_minimum_x.macros.inc"
@@ -87,7 +90,7 @@ void apply_field_map_patch(FieldMap& map, std::uint8_t layer, std::uint8_t x, st
     map.tile_edits[layer] = std::move(edits);
 }
 
-FieldMapDefinition decode_field_map_definition(ByteView record) {
+static FieldMapDefinition decode_definition(ByteView record, unsigned layout_count) {
     require(record.size() == 33, "Invalid field map record length");
     FieldMapDefinition result;
     result.graphics = {static_cast<std::uint8_t>(record[7] & 127U),
@@ -121,13 +124,16 @@ FieldMapDefinition decode_field_map_definition(ByteView record) {
     for (auto id : result.tilesets)
         require(id < 75, "Unknown field metatile identity");
     for (auto layout : result.layouts)
-        require(layout.resource < 350, "Unknown field layout identity");
+        require(layout.resource < layout_count, "Unknown field layout identity");
     require(result.background3_graphics < 18 && result.tile_properties < 42 &&
                 result.palette < 48 && result.background_animation < 20 &&
                 result.background3_animation <= 6 && result.palette_animation <= 10 &&
                 result.parallax < 21 && result.color_math < 19,
             "Unsupported field map selector");
     return result;
+}
+FieldMapDefinition decode_field_map_definition(ByteView record) {
+    return decode_definition(record, 350);
 }
 MapMetatiles decode_map_metatiles(ByteView data) {
     require(data.size() == 2048, "Invalid metatile descriptor length");
@@ -215,10 +221,17 @@ FieldCamera initialize_field_camera(const FieldMapDefinition& definition,
 }
 FieldMap load_field_map(const ContentPack& pack, std::uint16_t identity) {
     const auto records = pack.get("field_structure_map_prop_bin");
-    require(records.size() == 415 * 33 && identity >= 3 && identity < 415,
-            "Field map identity outside ordinary maps (3..414)");
+    const bool den = is_advance_extra_map(identity) && has_advance_feature(pack, AdvanceFeature::adventures);
+    require(records.size() == 415 * 33 && identity >= 3 && (identity < 415 || den),
+            "Field map identity outside available maps");
     FieldMap map{};
-    map.definition = decode_field_map_definition(slice(records, std::size_t{identity} * 33, 33));
+    if (den) {
+        auto extra = decode_advance_den_map(pack.get(advance_den_maps_resource), identity);
+        map.definition = decode_definition(extra.properties, 389);
+        map.layouts = std::move(extra.layouts);
+    } else {
+        map.definition = decode_field_map_definition(slice(records, std::size_t{identity} * 33, 33));
+    }
     const auto& definition = map.definition;
     const auto styles = pack.get("data_c0fe00_map_color_math");
     const auto parallax = pack.get("data_c0fe40_map_parallax");
@@ -227,7 +240,7 @@ FieldMap load_field_map(const ContentPack& pack, std::uint16_t identity) {
         decode_field_composition(slice(styles, std::size_t{definition.color_math} * 3, 3));
     map.parallax = decode_field_parallax(slice(parallax, std::size_t{definition.parallax} * 8, 8));
     for (std::size_t layer = 0; layer < 3; ++layer)
-        if (definition.layouts[layer].resource != 0)
+        if (!den && definition.layouts[layer].resource != 0)
             map.layouts[layer] =
                 compressed(pack, "submap_sub_tilemap_bin_lz", "submap_sub_tilemap_ptr_bin", 350, 3,
                            definition.layouts[layer].resource, 8192);

@@ -175,6 +175,11 @@ MainMenuAssets load_main_menu(const ContentPack& pack) {
     if (has_pixel_text(pack)) {
         const auto replace = [&](MenuLabel& entry, std::size_t index, std::size_t cells) {
             if (const auto row = pixel_text(pack, "menu", index); !row.empty()) {
+                // The sidebar has six tiles. Keep the ROM's short form here,
+                // while the settings page has room for the full heading.
+                constexpr std::size_t configuration = 25;
+                if (index == configuration && row.size() > cells)
+                    return;
                 entry.cells = cells;
                 entry.glyphs = small_menu_text(row);
             }
@@ -315,7 +320,7 @@ static RasterScene make_party_menu(const MainMenuAssets& assets, const MainMenuV
         const auto& character = *view.party[slot];
         require(character.maximum_hp <= 9999 && character.hp <= character.maximum_hp &&
                     character.maximum_mp <= 999 && character.mp <= character.maximum_mp &&
-                    character.portrait < 27,
+                    (!character.portrait || *character.portrait < assets.portrait_graphics.size()),
                 "Invalid character display values");
         const unsigned palette = character.wounded ? FF6_ROM_VALUE_MAIN_MENU_WOUNDED_PALETTE_0 : 0U;
         for (std::size_t label = 0; label < 5; ++label)
@@ -362,8 +367,9 @@ static RasterScene make_party_menu(const MainMenuAssets& assets, const MainMenuV
         if (!view.party[slot])
             continue;
         const auto& character = *view.party[slot];
-        const auto image = assets.portrait_graphics[character.portrait];
-        const auto palette = assets.portrait_palettes[character.portrait];
+        if (!character.portrait) continue;
+        const auto image = assets.portrait_graphics[*character.portrait];
+        const auto palette = assets.portrait_palettes[*character.portrait];
         require(image < 19 && palette < 19 && assets.portraits.size() == 19 * 25,
                 "Invalid resolved portrait identity");
         std::array<Tile, 25> tiles{};

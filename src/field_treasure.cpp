@@ -1,5 +1,6 @@
 #include "ff6/field_treasure.hpp"
 #include "rom-materials/field_treasure_choices.macros.inc"
+#include "ff6/advance_den_treasures.hpp"
 #include <algorithm>
 
 namespace ff6 {
@@ -12,7 +13,9 @@ void validate(const FieldTreasureData& data, std::span<const FieldTreasureDefini
     require(data.chest.width == 1 && data.chest.height == 1 && data.chest.tiles.size() == 1,
             "Invalid treasure chest patch");
     for (const auto& def : definitions)
-        require(def.opened_flag < 512 && static_cast<unsigned>(def.kind) < 4,
+        require(def.opened_flag < 512 && static_cast<unsigned>(def.kind) < 4 &&
+                    def.contents < (def.kind == FieldTreasureKind::item ? item_count : native_item_count) &&
+                    (!def.advance_group || def.kind == FieldTreasureKind::monster),
                 "Invalid native treasure definition");
 }
 } // namespace
@@ -27,6 +30,21 @@ FieldTreasureDefinition decode_field_treasure(ByteView record) {
 }
 std::vector<FieldTreasureDefinition> load_field_treasures(const ContentPack& pack,
                                                           std::uint16_t map) {
+    if (map >= advance_den_treasure_first_map) {
+        auto rows = advance_den_treasure_records(pack.get(advance_den_treasures_resource), map);
+        std::vector<FieldTreasureDefinition> result;
+        while (!rows.empty()) {
+            auto def = decode_field_treasure(rows.first(5));
+            // US Advance 08021C6A–08021CAC. Bit 10 supplies item bit 8
+            // for both the inventory and the message. It is not a flag bit.
+            if (def.kind == FieldTreasureKind::item && (rows[3] & 4U))
+                def.contents |= 0x100U;
+            def.advance_group = def.kind == FieldTreasureKind::monster;
+            result.push_back(def);
+            rows = rows.subspan(5);
+        }
+        return result;
+    }
     const auto pointers = pack.get("field_structure_treasure_prop_ptr_bin");
     const auto records = pack.get("field_structure_treasure_prop_bin");
     require(pointers.size() == 416 * 2 && records.size() == 286 * 5 && map < 415,
@@ -107,7 +125,8 @@ try_collect_field_treasure(FieldState& state, FieldMap& map, FieldEventRunner& r
         give_inventory_item(next.inventory, found->contents);
         break;
     case FieldTreasureKind::monster:
-        messages.battle_formation = found->contents;
+        messages.battle_formation = static_cast<std::uint8_t>(found->contents);
+        messages.advance_group = found->advance_group;
         break;
     case FieldTreasureKind::empty:
         break;

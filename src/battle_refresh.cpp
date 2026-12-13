@@ -82,7 +82,10 @@ void refresh_battle_spells(BattleAvailability& state, std::size_t slot, std::uin
     auto refresh = [&](std::optional<BattleSpell>& spell, unsigned count, bool used) {
         if (!spell)
             return;
-        if (spell->identity >= count)
+        const bool valid = spell->bank == BattleAttackBank::native ? spell->identity < count
+            : spell->bank == BattleAttackBank::advance_summon ? count == 27 && spell->identity >= 27 && spell->identity < 31
+            : spell->bank == BattleAttackBank::advance_magic && count == 54 && spell->identity >= 54 && spell->identity < 57;
+        if (!valid)
             throw std::invalid_argument("Invalid battle spell identity");
         spell->disabled = used || (imp && spell->identity != FF6_ROM_VALUE_BATTLE_IMP_ALLOWED_SPELL_0) || spell->mp_cost >= limit;
     };

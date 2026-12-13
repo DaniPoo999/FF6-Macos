@@ -98,6 +98,7 @@
 #include "rom-materials/battle_animation_mask_span_pattern.macros.inc"
 #include "rom-materials/battle_animation_affine_sources.macros.inc"
 #include "rom-materials/battle_animation_palette_rectangle_prefix.source.macros.inc"
+#include "ff6/item_id.hpp"
 #include <algorithm>
 #include <stdexcept>
 
@@ -151,11 +152,8 @@ std::array<Rgb555, 16> specter_colors(const BattleEffectContext& context) {
     // to character banks 0/1. Preserve this visible game quirk explicitly.
     // InitAnimType's completed clear fixes the first six colors. Subsequent
     // colors combine the scroll selections and semantic actor coordinates in
-    // the source's byte order (C1/0659). The prefix is functional completed-
-    // transfer metadata: idle flag, advanced source/destination addresses,
-    // chunk size, zero remaining size, completion flag and cleared padding
-    // (C1/B0F9, C1/198D). It is not an authored palette. No memory image or
-    // transfer device is exposed to the renderer.
+    // the source's byte order (C1/0659). No memory image or transfer device is
+    // exposed to the renderer. See SPECTER.md for the source/capture evidence.
     Bytes color_bytes{0x00, 0x7f, 0xad, 0x7e, 0x00, 0x56,
                       0x00, 0x04, 0x00, 0x00, 0x01, 0x00};
     for (const auto program : context.scroll_programs)
@@ -249,15 +247,28 @@ std::uint8_t physical_block(const BattleEffectContext& context) {
     require(block <= 7, "Invalid physical block presentation");
     return static_cast<std::uint8_t>(block);
 }
+const auto& physical_property(const BattleEffectLibrary& library, BattlePhysicalAttackPresentation request) {
+    // Advance 0D3B90/0D3CA4 selects a separate eight-byte property table.
+    // Keep the native 93 Fight and 35 Special rows in their original order.
+    const bool extra = request.property >= native_item_count;
+    require(extra ? !request.special && request.property < item_count
+                  : request.property < (request.special ? 35U : 93U),
+            "Invalid physical animation property");
+    const auto index = extra ? 128U + request.property - native_item_count
+                             : request.property + (request.special ? 93U : 0U);
+    require(index < library.weapon_properties.size(), "Unowned physical animation property");
+    const auto& row = library.weapon_properties[index];
+    require(!extra || std::ranges::any_of(row, [](auto byte) { return byte != 0; }),
+            "Advance equipment has no weapon animation");
+    return row;
+}
 BattleEffectDefinition physical_definition(const std::shared_ptr<const BattleEffectLibrary>& library,
                                           BattlePhysicalAttackPresentation request,
                                           const BattleEffectContext& context) {
-    require(library && context.attacker < 10,
+    require(library && context.attacker < 10 &&
+                (request.property < native_item_count || context.attacker < 4),
             "Invalid physical animation participant");
-    const unsigned index = request.property + (request.special ? 93U : 0U);
-    require(request.property < (request.special ? 35U : 93U) &&
-                index < library->weapon_properties.size(), "Unowned physical animation property");
-    const auto& row = library->weapon_properties[index];
+    const auto& row = physical_property(*library, request);
     require((row[5] & 127U) <= 2, "Unknown weapon presentation initializer");
     BattleEffectDefinition definition;
     definition.layers[0] = BattleEffectSelection{
@@ -389,7 +400,7 @@ BattleAttackAnimation::BattleAttackAnimation(std::shared_ptr<const BattleEffectL
                             std::move(retained), true) {
     // Weapon initializer 2 shares two actor tasks with the normal type, but
     // leaves color addition disabled. Slime-like opaque hits use this path.
-    const auto kind = library_->weapon_properties[request.property + (request.special ? 93U : 0U)][5];
+    const auto kind = physical_property(*library_, request)[5];
     if ((kind & 127U) != 0) set_blend(0, 0, 0);
     if ((kind & 127U) == 1) {
         // InitWeaponType::THROWN duplicates the weapon task with two/four
@@ -472,7 +483,7 @@ BattleAttackAnimation::BattleAttackAnimation(std::shared_ptr<const BattleEffectL
         context_.repeated_hit != 0, context_.message_window_uses != 0);
     // Shared foreground/overlay reset; the actor-background prefix also clears
     // a full target plane and waits around its actor-copy publication.
-    loading_waits_ += (definition_.initialization & 128U) ? 9U : 3U;
+    loading_waits_ += (!definition_.advance_kind && (definition_.initialization & 128U)) ? 9U : 3U;
     // anim_window_rset (C1/9914) keeps its use count after clearing: every
     // later LoadAnimProp, including repeated hits, republishes blank text,
     // blank glyphs and the foreground before continuing. Fight's separate
@@ -545,10 +556,19 @@ BattleAttackAnimation::BattleAttackAnimation(std::shared_ptr<const BattleEffectL
                                                 : definition_.layers[layer];
         if (!selection || (layer < 3 && !selection->runs))
             return;
-        require(selection->script < library_->entries.size(), "Unowned animation script identity");
-        const auto entry = library_->entries[selection->script];
-        require(std::size_t{entry} + 2 <= library_->programs.size(), "Truncated animation header");
         BattleEffectTask task;
+        // A shared reflection block still uses the native program bank.
+        task.advance_program = definition_.advance_kind && !reflection_block;
+        require(task.advance_program ? library_->advance &&
+                    selection->script >= AdvanceAnimations::first_script &&
+                    selection->script - AdvanceAnimations::first_script < library_->advance->data.entries.size()
+                    : selection->script < library_->entries.size(),
+                "Unowned animation script identity");
+        const auto& programs = task.advance_program ? library_->advance->data.programs : library_->programs;
+        const auto entry = task.advance_program
+            ? library_->advance->data.entries.at(selection->script - AdvanceAnimations::first_script)
+            : library_->entries.at(selection->script);
+        require(std::size_t{entry} + 2 <= programs.size(), "Truncated animation header");
         task.layer = layer == 3 ? BattleEffectLayer::sprite : static_cast<BattleEffectLayer>(layer);
         auto& s = task.script;
         // C2/34E4 stores reflector -> recipient: BitToTargetID returns Y,
@@ -559,10 +579,10 @@ BattleAttackAnimation::BattleAttackAnimation(std::shared_ptr<const BattleEffectL
                          ? static_cast<std::uint8_t>(target) : context_.attacker;
         s.target = recipient.value_or(static_cast<std::uint8_t>(target));
         s.flipped = flipped(context_, context_.attacker);
-        s.rate = static_cast<std::uint8_t>((library_->programs[entry] >> 4U) + 1U);
+        s.rate = static_cast<std::uint8_t>((programs[entry] >> 4U) + 1U);
         s.counter = delay;
         s.resume = s.instruction = entry + 2U;
-        const auto alignment = static_cast<std::uint8_t>(library_->programs[entry + 1] & 0xe0U);
+        const auto alignment = static_cast<std::uint8_t>(programs[entry + 1] & 0xe0U);
         require(selection->script < library_->graphics.size(), "Unowned task geometry");
         auto geometry = library_->graphics[selection->script];
         if (reflection_block)
@@ -579,7 +599,7 @@ BattleAttackAnimation::BattleAttackAnimation(std::shared_ptr<const BattleEffectL
     std::uint8_t delay = 1;
     for (unsigned i = 0; i < 10; ++i)
         if (context_.targets[i]) {
-            const auto init = definition_.initialization & 127U;
+            const auto init = definition_.initialization & (definition_.advance_kind ? 255U : 127U);
             const unsigned count = init == 2 || init == 5 ? 3 : 1;
             for (unsigned copy = 0; copy < count; ++copy) {
                 create(i * 8 + (copy == 0 ? 0 : copy + 3), i, 0, delay);
@@ -614,7 +634,7 @@ BattleAttackAnimation::BattleAttackAnimation(std::shared_ptr<const BattleEffectL
         if (!extra->runs)
             create(82, preferred_owner, 3, 1);
         else {
-            const auto init = definition_.initialization & 127U;
+            const auto init = definition_.initialization & (definition_.advance_kind ? 255U : 127U);
             const unsigned copies = init == 0x11 ? FF6_ROM_VALUE_BATTLE_PARTICLE_COPY_COUNTS_21
                 : init == 0x12 ? FF6_ROM_VALUE_BATTLE_PARTICLE_COPY_COUNTS_22 : 1;
             const unsigned first =
@@ -863,14 +883,38 @@ void BattleAttackAnimation::initialize(std::uint8_t identity) {
         identity == 0xa7 || identity == 0x88 || identity == 0xe2 || identity == 0xf7 || identity == 0xe6 ||
         identity == 0xf3)
         identity &= 127U;
-    // Blend preset operands come from the ROM; set_blend owns only native
-    // format conversion. Nonzero shape choices also come from ROM operands;
-    // zero initialization is native state. Other setup/choreography retains
-    // separate provenance, including window routing and reset control flow.
     // Each case owns the complete setup for this family, including pause and
     // duplicate timing. Families needing unowned actor/window/raster setup
     // remain rejected; sharing an eventual script does not make setup optional.
     switch (identity) {
+    case 0x80:
+    case 0x81:
+    case 0x82:
+    case 0x84:
+    case 0x85: {
+        // US Advance 080EA01C selects the full initializer byte for the
+        // new summons. The common copier at 080ED190 receives count and
+        // delay, followed by a foreground monster and optional second image.
+        require(library_->advance && definition_.advance_kind && images_[1],
+                "Advance summon requires its foreground image");
+        const auto& bank = *library_->advance;
+        load_monster_image(bank.foreground.at(identity - 0x80U), BattleEffectLayer::foreground);
+        secondary_colors_ = secondary_base_colors_ = images_[1]->colors;
+        if (identity == 0x80) {
+            copies = copy_delay = 6;
+            break;
+        }
+        const bool overlay = identity == 0x85;
+        const auto image_id = identity == 0x81 ? 0U : overlay ? 1U : identity == 0x82 ? 2U : 3U;
+        load_advance_sheet(image_id, overlay ? BattleEffectLayer::overlay : BattleEffectLayer::sprite);
+        if (identity == 0x84)
+            // 080EA468 opens a shape-2 mask for both image planes via A5..A7.
+            masked(2, true, true);
+        const bool wide = identity == 0x81 || overlay;
+        copies = wide ? 7 : 5;
+        copy_delay = wide ? 3 : 8;
+        break;
+    }
     case 0:
     case 2:
         if (identity == 2)
@@ -1194,9 +1238,8 @@ void BattleAttackAnimation::initialize(std::uint8_t identity) {
         load_summon((FF6_ROM_VALUE_BATTLE_SUMMON_IMAGE_CHOICES_20 - 0x180), BattleEffectLayer::foreground);
         set_blend(FF6_ROM_VALUE_BATTLE_ANIMATION_BLEND_PRESETS_27, FF6_ROM_VALUE_BATTLE_ANIMATION_BLEND_PRESETS_28, FF6_ROM_VALUE_BATTLE_ANIMATION_BLEND_PRESETS_29);
         // Justice's initializer resets actor depth, then lowers participants
-        // whose bottom anchor is above the ROM-selected cutoff. Rectangle
-        // extents/endpoints are separate ROM operands; four bytes represent
-        // one source row record, independently of depth and blend operands.
+        // whose bottom anchor is above 129. The mask reveals the upper 128
+        // rows, independently of those actor depths and of blend operands.
         for (unsigned slot = 0; slot < 10; ++slot) {
             const std::uint8_t priority = context_.anchors[slot].bottom_y < FF6_ROM_VALUE_BATTLE_ANIMATION_MASK_EXTENTS_1 ? 2 : 3;
             if (slot < 4)
@@ -1591,8 +1634,8 @@ void BattleAttackAnimation::initialize(std::uint8_t identity) {
         set_blend(FF6_ROM_VALUE_BATTLE_ANIMATION_BLEND_PRESETS_30, FF6_ROM_VALUE_BATTLE_ANIMATION_BLEND_PRESETS_31, FF6_ROM_VALUE_BATTLE_ANIMATION_BLEND_PRESETS_32);
         break;
     case 0x5c:
-        // Shared missile/launcher setup opens the ROM-selected foreground
-        // rectangle. Dedicated-task start counters come from the same script owner.
+        // Shared missile/launcher setup: only the top 72 rows of the
+        // foreground mask open. Three dedicated tasks start eight frames apart.
         mask_.rows.fill({});
         std::fill_n(mask_.rows.begin(), FF6_ROM_VALUE_BATTLE_ANIMATION_MASK_EXTENTS_2 / 4, BattleMaskSpan{FF6_ROM_VALUE_BATTLE_ANIMATION_MASK_SPAN_PATTERN_0 & 0xffffU, FF6_ROM_VALUE_BATTLE_ANIMATION_MASK_SPAN_PATTERN_0 >> 16U});
         mask_.published = true;
@@ -1622,7 +1665,7 @@ void BattleAttackAnimation::initialize(std::uint8_t identity) {
         break;
     case 0x5f: {
         // C2/EDAC edits two rectangles in frame zero's 16x16-cell layout,
-        // rather than separate animation frames. Extraction decodes their extents.
+        // not five frames. Each loop advances one row of sixteen cells.
         require(images_[1].has_value(), "Unfolding effect needs a foreground image");
         auto& cells = images_[1]->secondary_palette_cells;
         cells.resize(1);
@@ -1800,8 +1843,9 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
     auto& task = *tasks_[id];
     auto& s = task.script;
     const bool event_script = event_task_sources_[id];
-    const ByteView programs =
-        event_script ? ByteView{*event_programs_} : ByteView{library_->programs};
+    const ByteView programs = event_script ? ByteView{*event_programs_}
+        : task.advance_program ? ByteView{library_->advance->data.programs}
+                               : ByteView{library_->programs};
     const auto read = [&]() {
         require(s.instruction < programs.size(), "Truncated attack animation command");
         return programs[s.instruction++];
@@ -1868,7 +1912,57 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
     switch (op) {
     case 0x80: {
         const auto extension = read();
-        if (extension == 0x00 || extension == 0x01) {
+        if (task.advance_program && extension == 0x9b) {
+            // US Advance 080A1750 uses all four encounter approaches directly.
+            const auto at = s.instruction + (context_.battle_type & 3U) * 2U;
+            require(at + 2 <= programs.size(), "Truncated Advance approach table");
+            jump(read16(programs, at));
+        } else if (task.advance_program && extension == 0x91) {
+            // 080A1CFC -> 080EECB8 reopens the two window spans on every row.
+            mask_.rows.fill({0, 248});
+            mask_publication_rows_ = mask_.rows;
+            mask_pending_ = true;
+            mask_.published = true;
+        } else if (task.advance_program && extension == 0x8d) {
+            // 080A1FD0 -> 08146DDC unpacks four two-bit priorities, lower in front.
+            const auto order = read();
+            // 081455EE / 0814567E map the first field to the foreground
+            // and the third to the overlay. Equal priority retains layer order.
+            const unsigned foreground = order >> 6U;
+            const unsigned overlay = (order >> 2U) & 3U;
+            overlay_matches_foreground_ = overlay == foreground;
+            overlay_high_priority_ = overlay <= foreground;
+        } else if (task.advance_program && extension == 0x8e) {
+            // 080A1F54 seeds the polar angle, zeroing only the low radius byte.
+            task.motion_phase = random() & read();
+            task.radius &= 0xff00U;
+        } else if (task.advance_program && extension == 0x90) {
+            // 080A1D08 restores the definition's selected sheet after the
+            // supplemental image. Keep scripts and pending frames running.
+            const auto part = read();
+            require(part == 0 || part == 1 || part == 3, "Unknown Advance sheet selector");
+            const unsigned layer = part == 3 ? 2U : part;
+            if (const auto& selection = definition_.layers[layer])
+                images_[layer] = load_battle_effect_image(*library_, selection->script,
+                    static_cast<BattleEffectLayer>(layer), definition_.palettes[layer]);
+        } else if (task.advance_program && extension == 0x92) {
+            // 080A1C30 selects the visible tilemap extent independently of
+            // the quadrant written by EA (081455CC, 08145658).
+            const auto selection = read();
+            if (selection & 0xc0U)
+                background_sizes_[selection & 64U ? 1 : 0] = selection & 3U;
+        } else if (task.advance_program && extension == 0x93) {
+            // 080A1C24 -> 080EA540 exchanges the foreground with monster 419.
+            load_monster_image(library_->advance->foreground[3], BattleEffectLayer::foreground);
+            secondary_colors_ = secondary_base_colors_ = images_[1]->colors;
+        } else if (task.advance_program && extension == 0x94) {
+            // 080A1B34 also transfers the fourth packed sheet to the overlay.
+            load_advance_sheet(3, BattleEffectLayer::overlay);
+        } else if (task.advance_program && extension == 0x95) {
+            // 080A1AEC releases the summon window before the concluding flash.
+            masked_backgrounds_ = {};
+            mask_.published = false;
+        } else if (extension == 0x00 || extension == 0x01) {
             require(s.attacker < 4, "Character return requires a character attacker");
             auto& actor = context_.characters[s.attacker];
             // C1/D9A9,D9BE retain the step-forward displacement separately
@@ -2019,9 +2113,10 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
             gradient_.intensity = read();
         else if (extension == 0x37) {
             begin_gradient(extension, 0);
-        } else if (extension == 0x38)
+        } else if (extension == 0x38) {
             overlay_high_priority_ = true;
-        else if (extension == 0x33 || extension == 0x39 || extension == 0x4b || extension == 0x5f) {
+            overlay_matches_foreground_ = false;
+        } else if (extension == 0x33 || extension == 0x39 || extension == 0x4b || extension == 0x5f) {
             begin_gradient(extension, read());
         } else if (extension == 0x34) {
             for (unsigned i = 0; i < 3; ++i)
@@ -2612,6 +2707,17 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         break;
     }
     case 0x8d:
+        if (task.advance_program) {
+            // 080B256C reuses the ordinary attacker vector measurement
+            // (080B26A4) with an explicit destination instead of a target.
+            const auto coordinate = [](std::uint16_t value) {
+                return (value & 256U) ? std::uint8_t{255} : wrap8(value);
+            };
+            const auto x = read(), y = read();
+            set_vector(task, coordinate(s.attacker_position.x), coordinate(s.attacker_position.y), x, y);
+            break;
+        }
+        [[fallthrough]];
     case 0x8f: {
         const auto direction = read();
         // C1/F263 compares character facing with the selected hand's direction.
@@ -3033,6 +3139,18 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         break;
     }
     case 0xc5: {
+        if (task.advance_program) {
+            // US Advance 080ACC38 prefixes the table with its last index.
+            // Each particle consumes the shared counter, including those
+            // clamped to the final entry (often an immediate termination).
+            const auto last = read();
+            require(s.instruction + (unsigned{last} + 1U) * 2U <= programs.size(),
+                    "Truncated Advance particle table");
+            const auto choice = std::min(advance_particle_, last);
+            jump(read16(programs, s.instruction + unsigned{choice} * 2U));
+            ++advance_particle_;
+            break;
+        }
         // C1/E8FB selects a pointer by the attack caller's retained hit index.
         require(context_.repeated_hit < 4, "Repeated-hit animation index outside branch table");
         const auto at = s.instruction + unsigned{context_.repeated_hit} * 2U;

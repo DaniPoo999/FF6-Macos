@@ -43,6 +43,8 @@ struct FieldMapLoadPlan {
     bool reload_same_map = false;
     // Event map commands retain this setting; ordinary field entrances write it.
     std::optional<std::uint8_t> saved_level;
+    // Supplemental scenes can share a numeric identity with a native field.
+    bool advance_scene = false;
     bool operator==(const FieldMapLoadPlan&) const = default;
 };
 FieldMapLoadPlan resolve_field_map_load(const FieldObjects& field, const EventMapLoad& command,

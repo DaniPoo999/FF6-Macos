@@ -1,4 +1,8 @@
+#include "ff6/advance_combat.hpp"
+#include "ff6/advance.hpp"
+#include "ff6/advance_items.hpp"
 #include "ff6/battle_magitek.hpp"
+#include "ff6/advance_effects.hpp"
 #include "ff6/battle_action_preparation.hpp"
 #include "rom-materials/magic_stone_bonus.macros.inc"
 #include "rom-materials/magic_gil_level_cost.macros.inc"
@@ -56,17 +60,36 @@ std::uint32_t random_ailment(std::uint32_t candidates, BattleState& state,
     const bool high = (unsigned{state.random.next(data.random)} * count >> 8U) >= low_count;
     return std::uint32_t{random_set_bit(high ? upper : lower, state, data)} << (high ? 16U : 0U);
 }
+bool blocked_imp(const CombatStats& stats, const BattleMagicEffect& effect) {
+    return (effect.status & status_mask(S::imp)) && !(effect.behavior & 4U) &&
+           (stats.blocked_status & status_mask(S::imp));
+}
+bool vanish_shortcut(BattleState& state, unsigned slot, const BattleMagicEffect& effect, bool item) {
+    if (item || !has(state, slot, S::vanish)) return false;
+    if (state.combat_source() == BattleFormationSource::native) return true;
+    // US Advance 08081D02..08081E2C: these exceptions break invisibility
+    // before normal Reflect and immunity checks, even on a subsequent miss.
+    const auto& stats = state.stats[slot];
+    if ((effect.behavior & 64U) || ((effect.flags & 2U) && stats.instant_death_protection) ||
+        blocked_imp(stats, effect)) {
+        state.status.targets[slot].pending.remove |= status_mask(S::vanish);
+        return false;
+    }
+    return true;
+}
 bool check_hit(BattleState& state, unsigned slot, const BattleMagicEffect& effect,
-               const BattleMagitekData& data, bool item) {
-    // The original Vanish shortcut precedes instant-death protection (the
-    // well-known original quirk), Reflect and hit-rate rolls.
-    if (!item && !(effect.behavior & 64U) && has(state, slot, S::vanish))
+               const BattleMagitekData& data, bool invisible) {
+    if (invisible && !(effect.behavior & 64U))
         return true;
     if ((effect.flags & 2U) && state.stats[slot].instant_death_protection)
         return false;
     if ((effect.flags & 4U) &&
         (has(state, slot, S::dead) == ((state.stats[slot].monster_flags & 128U) != 0)))
         return false; // Resurrection hits a dead living target or a living undead target.
+    // 08081F14 checks Imp immunity before the automatic hit. Removing
+    // Vanish is not itself a successful status attack.
+    if (state.combat_source() == BattleFormationSource::advance && blocked_imp(state.stats[slot], effect))
+        return false;
     if (effect.behavior & 32U)
         return true;
     if (effect.behavior & 64U)
@@ -108,7 +131,7 @@ std::uint16_t target_damage(BattleState& state, unsigned attacker, unsigned targ
     if (!item && !unmodified && !ratio && !(effect.behavior & 1U) && attacker < 4 && target < 4)
         damage /= 2;
     if (effect.special == 34 && state.stats[attacker].level == stats.level) {
-        // Stone adds its selected operand plus the equal-level carry in half-damage increments AFTER variance, defense
+        // Stone adds fourteen half-damage increments AFTER variance, defense
         // and friendly-fire scaling (C2/3922, C2/0D34). Keep odd-value rounding.
         damage = static_cast<std::uint16_t>(std::min(65535U,
             unsigned{damage} + unsigned{damage / 2U} * (FF6_ROM_VALUE_MAGIC_STONE_BONUS_0 + 1U)));
@@ -198,6 +221,17 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
     require(!(command.parameters & 0xc0f0U), "Invalid magical target mask");
     require(immediate_self || !state.links[attacker].seize_attacker,
             "Magic linked-action context is not implemented yet");
+    // US Advance 0808A988/0808A9D4 use the same fixed-damage path as
+    // 0808A8F0, with a different constant. Keep the extended special numbers
+    // local to their bank. Runic can still replace the effect below.
+    const bool valor = command.bank == BattleAttackBank::advance_magic && effect.special == 91;
+    if (valor) effect.special = 255;
+    std::uint16_t fixed_damage = FF6_ROM_VALUE_MAGIC_NEEDLES_DAMAGE_0;
+    if (command.bank == BattleAttackBank::advance_summon &&
+        (effect.special == 89 || effect.special == 90)) {
+        fixed_damage = effect.special == 89 ? FF6_ROM_VALUE_PHYSICAL_DAMAGE_CAP_0 : 1;
+        effect.special = 26;
+    }
     if (!battle_magic_effect_supported(effect, item))
         throw std::invalid_argument("Unsupported magic effect " + std::to_string(effect.special) +
                                     " for attack " + std::to_string(command.attack));
@@ -284,6 +318,10 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
             effect.special = 255;
         }
     }
+    // RunicEffect (C2/352B) divides the cost before CalcAttackEffect
+    // (C2/3292) calls ChooseTarget with retargeting disabled. The new
+    // mask comes from armed stances, so apply normal admission to it too.
+    const auto runic_targets = result.runic ? battle_target_admission(next) : std::bitset<10>{};
     for (unsigned slot = 0; slot < 10; ++slot) {
         if (!(targets & target_bit(slot)))
             continue;
@@ -311,6 +349,10 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
                     !(slot >= 4 && (has(next, slot, S::petrify) || has(next, slot, S::zombie)) &&
                       !(item && (effect.status & 0xc2U))) &&
                     (joker || immediate_self || (!next.away_from_battle[slot] && !next.links[slot].seize_attacker));
+        if (result.runic && (!eligible || !runic_targets[slot])) {
+            targets &= static_cast<std::uint16_t>(~target_bit(slot));
+            continue;
+        }
         if (!eligible)
             throw std::invalid_argument("Magic target changed; caller must retarget: attack " +
                 std::to_string(command.attack) + ", target " + std::to_string(slot) +
@@ -360,7 +402,7 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
     // They still use the ordinary target, elemental, status and result owners.
     if (effect.special == 81) {
         // C2/3FB7 uses the party wallet for characters and the attacking
-        // monster's remaining reward gil for enemies. Both use the extracted level rate
+        // monster's remaining reward gil for enemies. Both spend up to level*30
         // and divide twice that payment across targets, without damage modifiers.
         const unsigned available = attacker < 4 ? next.inventory.gil
             : next.monster_information[attacker - 4].remaining_gil;
@@ -376,7 +418,7 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
         }
         base = targets ? static_cast<std::uint16_t>(paid * 2U / static_cast<unsigned>(std::popcount(targets))) : 0;
     }
-    if (effect.special == 26) base = FF6_ROM_VALUE_MAGIC_NEEDLES_DAMAGE_0;
+    if (effect.special == 26) base = fixed_damage;
     if (effect.special == 25 || effect.special == 27) base = next.stats[attacker].hp.current;
     if (effect.special == 61) base = wrap16(unsigned{next.stats[attacker].hp.maximum} - next.stats[attacker].hp.current);
     if (effect.special == 30)
@@ -478,7 +520,12 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
         // C2/3601 retains item identity separately from the most recent spell.
         // Ordinary consumables must not overwrite that spell history.
         auto& observed = item ? memory.item : memory.attack;
-        observed = BattleObservedAttackValue{static_cast<std::uint8_t>(source), command.attack};
+        // The native AI condition accepts only native spell IDs. Neither
+        // an old observation nor an overlapping Advance ID should match.
+        if (command.bank == BattleAttackBank::native)
+            observed = BattleObservedAttackValue{static_cast<std::uint8_t>(source), command.attack};
+        else
+            observed.reset();
         memory.elements =
             BattleObservedAttackValue{static_cast<std::uint8_t>(source), effect.elements};
         // C2/344E records the attack, then skips effects on the possessor.
@@ -516,6 +563,10 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
             if (effect.special != 40 && effect.special != 59)
                 return;
         }
+        // US Advance 08089A1C sets the target's flag, even on a recast.
+        // An intercepted cast restores MP instead of granting the boost.
+        if (valor && !result.runic)
+            next.valor.set(target.slot);
         if (effect.special == 83) {
             require(extended && source < 4, "Control requires character ownership and monster commands");
             constexpr auto blocked = status_mask(S::dead) | status_mask(S::petrify) |
@@ -603,6 +654,8 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
                 return;
             }
             result.obtained_items.push_back(obtained);
+            // C2/3A7C shares the actor's held item with Steal and Item.
+            if (source < 4) next.selections.items[source] = 255;
             status.pending.apply |= status_mask(S::dead);
         }
         if (effect.special == 19) {
@@ -781,10 +834,11 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
             continue;
         const auto hp = next.stats[slot].hp.current;
         const auto status = next.status.targets[slot].active;
+        const bool invisible = !force_miss && vanish_shortcut(next, slot, effect, item);
         const bool reflected = !force_miss && !(effect.options & 2U) &&
-                               has(next, slot, S::reflect) && (item || !has(next, slot, S::vanish));
+                               has(next, slot, S::reflect) && !invisible;
         const bool hit = !force_miss && !reflected && !(random_misses & target_bit(slot)) &&
-                         check_hit(next, slot, effect, data, item) &&
+                         check_hit(next, slot, effect, data, invisible) &&
                          // C2/42B7 removes non-Reflect targets from the hit
                          // mask. Reflect??? retains its ordinary status data.
                          (effect.special != 28 || has(next, slot, S::reflect));
@@ -828,11 +882,7 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
             attacker < 4 ? !(targets & 15U) : (targets & 15U) != 0;
         BattleTargetEnvironment environment;
         environment.previous_attacker = attacker;
-        environment.selectable =
-            next.participation.targetable & next.participation.active & ~next.away_from_battle;
-        for (unsigned i = 0; i < 10; ++i)
-            if (next.links[i].seize_attacker)
-                environment.selectable.reset(i);
+        environment.selectable = battle_target_admission(next);
         const auto mask = choose_battle_targets(next, static_cast<std::uint8_t>(source), 0, rules,
                                                 environment, data.random, next.random);
         if (!mask)
@@ -841,7 +891,8 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
         while (!(mask & target_bit(slot)))
             ++slot;
         BattleAttackTargetResult target{static_cast<std::uint8_t>(slot),
-                                        check_hit(next, slot, effect, data, item),
+                                        check_hit(next, slot, effect, data,
+                                                  vanish_shortcut(next, slot, effect, item)),
                                         false,
                                         0,
                                         next.stats[slot].hp.current,
@@ -908,7 +959,7 @@ BattleAttackResult resolve_battle_magitek(BattleState& state, std::uint8_t attac
             "Unsupported queued Magitek command");
     return resolve_magic(state, attacker, command, data.effects[command.attack - 131], data);
 }
-BattleMagicData load_battle_magic(const ContentPack& pack) {
+BattleMagicData load_battle_magic(const ContentPack& pack, BattleFormationSource source) {
     BattleMagicData data;
     const auto raw = pack.get("data_c46ac0_magic_prop");
     require(raw.size() == 256 * 14, "Invalid magic property resource");
@@ -926,6 +977,16 @@ BattleMagicData load_battle_magic(const ContentPack& pack) {
     require(control.size() == data.control_attacks.size() * 4, "Invalid Control attack table");
     for (unsigned i = 0; i < data.control_attacks.size(); ++i)
         std::ranges::copy(control.subspan(i * 4, 4), data.control_attacks[i].begin());
+    if (source == BattleFormationSource::advance) {
+        const AdvanceCombat shared(pack);
+        for (std::size_t id = 0; id < AdvanceCombat::spells; ++id) {
+            const auto row = shared.spell(id);
+            auto& effect = data.effects[id];
+            effect.options = row[0];
+            effect.status = (effect.status & 0x00ffffffU) | (std::uint32_t{row[1]} << 24U);
+        }
+        data.advance_control = load_advance_enemy_actions(pack).control;
+    }
     data.inventory = load_battle_inventory(pack);
     return data;
 }
@@ -936,11 +997,12 @@ void refresh_battle_control_commands(BattleState& state, const BattleMagicData& 
         if (!link || link->remove_pending) continue;
         require(link->target >= 4 && link->target < 10, "Invalid controlled monster");
         const auto id = state.monster_information[link->target - 4].identity;
-        require(id < data.control_attacks.size(), "Invalid Control monster identity");
+        const auto& attacks = monster_action_choices(data.control_attacks, data.advance_control,
+                                                     state.formation_source, id);
         // SetControlCmd compares against MP+1 as a word; no character relic discount.
         const auto available = wrap16(unsigned{state.stats[link->target].mp.current} + 1U);
         for (unsigned i = 0; i < 4; ++i) {
-            const auto attack = data.control_attacks[id][i];
+            const auto attack = attacks[i];
             if (attack == 255) continue;
             const auto& effect = data.effects[attack];
             state.control_commands[slot][i] = BattleSpell{attack, effect.targeting,
@@ -1086,7 +1148,8 @@ BattleAttackResult resolve_battle_slot(BattleState& state, std::uint8_t attacker
 }
 BattleAttackResult resolve_battle_summon(BattleState& state, std::uint8_t attacker,
     BattleQueuedCommand command, const BattleMagicData& data) {
-    require(attacker < 4 && command.command == 25 && command.attack >= 54 && command.attack < 81,
+    require(command.bank == BattleAttackBank::native && attacker < 4 && command.command == 25 &&
+                command.attack >= 54 && command.attack < 81,
             "Invalid summon command");
     BattleMagitekData shared;
     shared.random = data.random;
@@ -1132,6 +1195,27 @@ BattleAttackResult resolve_battle_weapon_magic(BattleState& state, std::uint8_t 
     shared.random = data.random;
     return resolve_magic(state, attacker, command, effect, shared);
 }
+namespace {
+BattleAttackResult resolve_character_spell(BattleState& state, std::uint8_t attacker,
+    BattleQueuedCommand command, BattleMagicEffect effect, const BattleMagicData& data) {
+    BattleMagitekData shared;
+    shared.random = data.random;
+    auto next = state;
+    // C2/1741: the authored flag is consumed by Terra's first Magic command,
+    // regardless of target. Its spell cannot be evaded; the reaction is queued
+    // after the attack, not substituted for it or tied to a particular map.
+    if ((command.command == 2 || command.command == 23) &&
+        !(command.attack >= 240 && command.attack <= 251) &&
+        next.actors[attacker] == 0 && next.terra_magic_pending) {
+        append_battle_immediate_action(next, BattleScriptedEventAction{6});
+        next.terra_magic_pending = false;
+        effect.behavior |= 32;
+    }
+    auto result = resolve_magic(next, attacker, command, effect, shared);
+    state = std::move(next);
+    return result;
+}
+} // namespace
 BattleAttackResult resolve_battle_character_magic(BattleState& state, std::uint8_t attacker,
                                                   BattleQueuedCommand command,
                                                   const BattleMagicData& data) {
@@ -1141,23 +1225,19 @@ BattleAttackResult resolve_battle_character_magic(BattleState& state, std::uint8
     // C2/175F joins the ordinary spell effect owner for Lore. Character slots
     // may be controlled by enemy scripts too; those casts still pay their
     // prepared MP cost and retain the original command for retaliation.
-    require(attacker < 4 && (magic || lore), "Invalid character spell command");
+    require(command.bank == BattleAttackBank::native && attacker < 4 && (magic || lore),
+            "Invalid character spell command");
+    return resolve_character_spell(state, attacker, command, data.effects[command.attack], data);
+}
+BattleAttackResult resolve_advance_magic(BattleState& state, std::uint8_t attacker,
+    BattleQueuedCommand command, const AdvanceMagic& advance, const BattleMagicData& data) {
+    require(attacker < 4, "Advance magic requires a character");
+    const auto& effect = advance_magic_effect(advance, command);
+    if (command.bank == BattleAttackBank::advance_magic)
+        return resolve_character_spell(state, attacker, command, effect, data);
     BattleMagitekData shared;
     shared.random = data.random;
-    auto next = state;
-    auto effect = data.effects[command.attack];
-    // C2/1741: the authored flag is consumed by Terra's first Magic command,
-    // regardless of target. Its spell cannot be evaded; the reaction is queued
-    // after the attack, not substituted for it or tied to a particular map.
-    if (magic && !(command.attack >= 240 && command.attack <= 251) &&
-        next.actors[attacker] == 0 && next.terra_magic_pending) {
-        append_battle_immediate_action(next, BattleScriptedEventAction{6});
-        next.terra_magic_pending = false;
-        effect.behavior |= 32;
-    }
-    auto result = resolve_magic(next, attacker, command, effect, shared);
-    state = std::move(next);
-    return result;
+    return resolve_magic(state, attacker, command, effect, shared, false, {}, 0, &data);
 }
 BattleAttackResult resolve_battle_bushido_magic(BattleState& state, std::uint8_t attacker,
     BattleQueuedCommand command, const BattleMagicData& data, bool mp_pass, bool retort_stance) {
@@ -1230,13 +1310,22 @@ BattleItemEffectData load_battle_item_effects(const ContentPack& pack) {
         data.tool_spells[i] =
             battle_attack_target_rules(targeting, 9, static_cast<std::uint8_t>(163 + i)).spell;
     }
-    for (unsigned i = 0; i < 256; ++i) {
+    const auto weapon = [&](std::size_t i, ByteView p, std::uint8_t picture) {
+        // C2/188D and CalcItemEffect use power and element, ignoring weapon
+        // procs and evasion. C1/BA4E uses the high nibble for Jump.
+        data.thrown[i] = {p[14], p[15], 33, 34, 32, p[20], 0, 0, 255, 0};
+        const auto jump = (picture & 127U) >> 4U;
+        data.jump_animations[i] = static_cast<std::uint16_t>(jump ? 303U + jump : 279U);
+        data.throw_weapon_animation[i] = (picture & 128U) != 0;
+        const auto graphic = i < native_item_count
+            ? ItemId{wrap8(static_cast<unsigned>(i) + 1U)} : static_cast<ItemId>(i);
+        data.throw_animations[i] = data.throw_weapon_animation[i]
+            ? graphic : static_cast<std::uint16_t>(312U + (picture & 15U));
+    };
+    for (unsigned i = 0; i < native_item_count; ++i) {
         const auto p = raw.subspan(i * 30, 30);
-        // C2/188D and CalcItemEffect: a physical throw uses the item's power
-        // and element, ignoring weapon procs, defense and evasion. Its separate
-        // two-half-step multiplier belongs to the physical damage owner.
+        weapon(i, p, animation[64U + wrap8(i + 1U)]);
         auto& thrown = data.thrown[i];
-        thrown = {p[14], p[15], 33, 34, 32, p[20], 0, 0, 255, 0};
         // CalcItemEffect's two defensive scrolls retain the physical,
         // zero-power effect and apply their status through the shared pass.
         if (i == 174) thrown.status = status_mask(BattleStatus::vanish);
@@ -1248,14 +1337,6 @@ BattleItemEffectData load_battle_item_effects(const ContentPack& pack) {
             data.item_spells[i] = rules.spell;
             data.reusable_items[i] = !rules.break_item;
         }
-        const auto picture = animation[64U + wrap8(i + 1U)];
-        // C1/BA4E selects the Jump family from the same item's high nibble.
-        const auto jump = (picture & 127U) >> 4U;
-        data.jump_animations[i] = static_cast<std::uint16_t>(jump ? 303U + jump : 279U);
-        data.throw_weapon_animation[i] = (picture & 128U) != 0;
-        data.throw_animations[i] = data.throw_weapon_animation[i]
-            ? static_cast<std::uint16_t>(wrap8(i + 1U))
-            : static_cast<std::uint16_t>(312U + (picture & 15U));
         auto& e = data.effects[i];
         // CalcItemEffect constructs a magical effect with level zero, always
         // hit and no variance/defense modifiers. Keep the original bit meanings.
@@ -1271,6 +1352,11 @@ BattleItemEffectData load_battle_item_effects(const ContentPack& pack) {
         e.special = p[27] & 128U ? 255 : static_cast<std::uint8_t>(72 + p[27]);
         if (e.special == 76)
             e.options &= 127; // Elixir's target effect restores MP separately.
+    }
+    if (has_advance_feature(pack, AdvanceFeature::adventures)) {
+        const auto added = decode_advance_items(pack.get(advance_items_resource));
+        for (std::size_t n = 0; n < added.size(); ++n)
+            weapon(native_item_count + n, added[n].properties, added[n].throw_jump);
     }
     for (unsigned i = 0; i < 32; ++i) {
         const auto offset = read16(animation, i * 2);
@@ -1401,7 +1487,7 @@ BattleAttackResult resolve_battle_seize_drain(BattleState& state, std::uint8_t a
     BattleAttackResult result{attacker, command.attack, {}, true};
     const auto captive = next.links[attacker].seize_target;
     if (next.participation.enemy_count && captive && !next.turns[attacker].status_actions_blocked) {
-        // C2/51B2 shares one selected level/power operand, zero magic and uncapped HP drain.
+        // C2/51B2 uses level 16, magic 0, power 16 and uncapped HP drain.
         // Preserve the shared variance, undead inversion and HP application.
         BattleMagicEffect effect;
         effect.targeting = 64;

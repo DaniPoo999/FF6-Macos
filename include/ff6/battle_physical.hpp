@@ -8,8 +8,10 @@ struct BattlePhysicalData {
     BattleInventoryData inventory;
     std::array<std::array<std::uint16_t, 4>, 4> umaro_weights{};
     std::array<std::array<std::uint8_t, 2>, 384> sketch_attacks{};
+    std::optional<AdvanceEnemyActions::Rows<2>> advance_sketch{};
 };
-BattlePhysicalData load_battle_physical(const ContentPack& pack);
+BattlePhysicalData load_battle_physical(const ContentPack& pack,
+    BattleFormationSource source = BattleFormationSource::native);
 // Fight admission only, once before weapon repetitions (C2/15C8). A returned
 // spell replaces Fight; the ordinary magic owner executes its authored effect.
 std::optional<std::uint8_t> choose_battle_desperation(BattleState&, const BattlePhysicalData&,
@@ -62,7 +64,9 @@ struct BattlePhysicalResult {
     std::vector<BattlePhysicalImpact> impacts;
     std::vector<BattleMagicMessage> messages;
     bool suppress_retaliation = false, chainsaw_death = false;
-    std::uint8_t weapon_hand = 0, weapon_animation = 0;
+    std::uint8_t weapon_hand = 0;
+    // Native property number, or a full Advance item ID (never the low byte).
+    std::uint16_t weapon_animation = 0;
     std::optional<std::uint8_t> sketch_source, sketch_attack;
     std::optional<std::uint8_t> followup_spell, death_animation;
     bool followup_same_target = false, thrown_weapon = false;

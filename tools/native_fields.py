@@ -1225,7 +1225,16 @@ def symbol_offsets(path, data):
         address = int(parts[0], 16)
         for start, stop, offset in mappings:
             if start <= address < stop:
-                symbols[parts[2]] = offset + address - start
+                location = offset + address - start
+                name = parts[2]
+                # Different translation units can emit the same local text
+                # name (e.g. _OUTLINED_FUNCTION_0) at distinct addresses.
+                # Preserve all nm-backed starts for compact unwind validation
+                # while keeping the existing named lookup for field owners.
+                if parts[1] == 't' and name in symbols and symbols[name] != location:
+                    previous = symbols[name]
+                    symbols.setdefault(f'{name} [local {previous:x}]', previous)
+                symbols[name] = location
     return symbols
 
 

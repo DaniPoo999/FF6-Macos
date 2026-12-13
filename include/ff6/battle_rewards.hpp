@@ -1,9 +1,15 @@
 #pragma once
-#include "ff6/esper.hpp"
+#include "ff6/advance_den_treasures.hpp"
+#include "ff6/advance_learning.hpp"
 #include "ff6/battle_state.hpp"
 namespace ff6 {
+struct AdvanceCredit;
+// Called once at battle return, including scripted endings without rewards.
+void credit_advance_battle(AdvanceProgress&, const AdvanceCredit&, const BattleState&,
+                           const BattlePreparation&, std::uint16_t identity, bool victory);
 struct BattleRewardItem {
-    std::uint8_t item = 255, quantity = 0;
+    ItemId item = 255;
+    std::uint8_t quantity = 0;
 };
 struct BattleRewardData {
     EsperData espers{};
@@ -11,7 +17,9 @@ struct BattleRewardData {
         std::array<std::uint8_t, 64> result{}; result.fill(255); return result;
     }();
     std::array<std::uint8_t, 512> magic_points{};
-    std::array<std::array<std::uint8_t, 2>, 256> item_magic{}; // rate, spell
+    std::array<std::array<std::uint8_t, 2>, item_count> item_magic{}; // rate, spell
+    std::optional<AdvanceEspers> advance_espers{};
+    std::vector<AdvanceDenReward> formation_rewards;
 };
 BattleRewardData load_battle_reward_data(const ContentPack&);
 struct BattleLearnedSpell { std::uint8_t character = 0, spell = 0; };
@@ -36,7 +44,7 @@ void learn_battle_rages(LearnedAbilities&, const BattleFormation&);
 void retain_battle_party(const BattleState& battle, const BattleParty& party,
                         Roster& roster, Inventory& inventory);
 BattleRewards award_colosseum_victory(const BattleState&, const BattleParty&, Roster&,
-                                       Inventory&, std::uint8_t prize);
+                                       Inventory&, ItemId prize);
 BattleRewards award_battle_victory(BattleState& battle, const BattleParty& party,
                                     const BattlePreparation& preparation,
                                     const MonsterStatsData& monsters, const PartyData& growth,
@@ -44,5 +52,6 @@ BattleRewards award_battle_victory(BattleState& battle, const BattleParty& party
                                     Roster& roster, Inventory& inventory, bool on_veldt = false,
                                     const BattleRewardData& learning = {},
                                     std::uint16_t formation = 512, bool morph_available = false,
-                                    std::uint8_t cursed_shield_battles = 0);
+                                    std::uint8_t cursed_shield_battles = 0,
+                                    AdvanceProgress* advance = nullptr);
 } // namespace ff6

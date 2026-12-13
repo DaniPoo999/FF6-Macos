@@ -1,7 +1,9 @@
 #pragma once
 #include "ff6/field_state.hpp"
+#include "ff6/battle_formation.hpp"
 #include "ff6/colosseum.hpp"
 #include "rom-materials/field_battle_mosaic_end.macros.inc"
+#include <optional>
 
 namespace ff6 {
 // Separate streams seeded together by load-menu return. Formation selection
@@ -20,6 +22,9 @@ struct FieldBattleData {
     std::array<std::array<std::uint16_t, 4>, 256> random_groups{};
     std::array<std::uint8_t, 512> map_groups{}, map_rates{};
     std::array<std::uint16_t, 16> rates{};
+    // Advance groups overlap native indices. Select this bank only for an
+    // Advance owner, even in a combined build.
+    std::vector<std::array<std::uint16_t, 2>> advance_event_groups;
 };
 FieldBattleData decode_field_battle_data(ByteView random, ByteView groups);
 FieldBattleData load_field_battle_data(const ContentPack& pack);
@@ -27,6 +32,7 @@ struct FieldBattleContext {
     FieldTilePosition scroll, party, contact;
     std::uint8_t map_background = 0, treasure_group = 0;
     bool continue_music = false;
+    bool advance_treasure = false;
 };
 struct FieldBattleReturn {
     FieldTilePosition scroll, party;
@@ -41,12 +47,17 @@ struct FieldBattleRequest {
     bool mosaic = true, sound = true, continue_music = false;
     bool on_veldt = false;
     FieldBattleReturn field_return;
+    BattleFormationSource source = BattleFormationSource::native;
+    bool shrine_rematch = false;
     bool operator==(const FieldBattleRequest&) const = default;
 };
 FieldBattleRequest select_field_battle(const FieldBattleData& data, const EventStartBattle& command,
                                        const FieldBattleContext& context,
                                        FieldBattleRandom& random);
 struct FieldLoopSeed;
+void retain_field_battle_variables(FieldLoopSeed& seed, const FieldBattleRequest& request,
+                                   std::array<std::uint8_t, 20> variables,
+                                   std::optional<std::uint16_t> doom_gaze_hp);
 // Called once per eligible completed step. Selection starts the shared encounter
 // event; its party regrouping must finish before command 4E admits the battle.
 bool check_field_random_battle(FieldLoopSeed& seed, const FieldBattleData& data,

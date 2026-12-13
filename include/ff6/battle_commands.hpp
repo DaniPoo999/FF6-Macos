@@ -20,15 +20,21 @@ struct BattleCommandData {
 BattleCommandData decode_battle_commands(ByteView spells, ByteView commands, ByteView relic_changes,
                                          ByteView magic_order);
 BattleCommandData load_battle_commands(const ContentPack& pack);
+// Attack numbers overlap between editions. Do not infer the bank from
+// command or attack alone, especially when queuing a repeat or a counter.
+enum class BattleAttackBank : std::uint8_t { native, advance_magic, advance_summon };
 struct BattleSpell {
     // Identity is local to its list: magic, esper or lore, not an attack address.
     std::uint8_t identity = 0, targeting = 0, mp_cost = 0;
     bool disabled = true; // Availability is refreshed after status application.
+    BattleAttackBank bank = BattleAttackBank::native;
     bool operator==(const BattleSpell&) const = default;
 };
 struct BattleSpellList {
     std::optional<BattleSpell> esper;
-    std::array<std::optional<BattleSpell>, 54> magic;
+    // Extra storage keeps the nineteenth three-spell row and pads the
+    // last battle menu pair. Unextended lists still use the first 54.
+    std::array<std::optional<BattleSpell>, 58> magic;
     std::array<std::optional<BattleSpell>, 24> lores;
     std::uint8_t known_magic = 0;
     bool operator==(const BattleSpellList&) const = default;
@@ -82,6 +88,8 @@ struct BattleCharacters {
     std::uint8_t party_relic_effects = 0;
     bool magitek_cue = false;
 };
+struct AdvanceProgress;
+struct AdvanceSpellMenu;
 // Full initial character preparation, before pending statuses are applied.
 // Occupied slots participate even if hidden. Persistent edits commit together;
 // a malformed later slot cannot leave earlier equipment/status edits behind.
@@ -90,5 +98,7 @@ BattleCharacters initialize_battle_characters(const BattleCommandData& commands,
                                               const EquipmentData& equipment,
                                               const BattleParty& party, Roster& roster,
                                               std::uint8_t magic_order, GameTime time,
-                                              BattleCommandRules rules);
+                                              BattleCommandRules rules,
+                                              const AdvanceSpellMenu* advance_menu = nullptr,
+                                              const AdvanceProgress* progress = nullptr);
 } // namespace ff6

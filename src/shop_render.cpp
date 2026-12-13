@@ -46,9 +46,8 @@ RasterScene ShopMenu::scene() const {
     else
         canvas.windows({"shopselltitlewindow", "shopsellmsgwindow", "shopselloptionswindow",
                         "shopsellgilwindow", "shopselllistwindow"});
-    // The ROM display bands determine caption offsets and stock-row spacing.
-    // Fixed text pairs are gil, owned, equipped, transaction name/quantity/total,
-    // item power and the first stock name, in that order.
+    // ShopScrollHDMA compresses buy rows to twelve visible pixels. Quantity
+    // screens use the same compressed text rows.
     const auto caption = [&](std::string_view name, unsigned color = 0) {
         canvas.caption(name, color, 0, -FF6_ROM_VALUE_SHOP_CAPTION_SCROLL_0);
     };
@@ -60,12 +59,16 @@ RasterScene ShopMenu::scene() const {
         canvas.number(values_.inventory.gil, 7, FF6_ROM_VALUE_SHOP_FIXED_TEXT_POSITIONS_0,
             FF6_ROM_VALUE_SHOP_FIXED_TEXT_POSITIONS_1);
         if (page_ == ShopPage::sell) {
-            canvas.scroll_indicator(scroll_, FF6_ROM_VALUE_SHOP_SELL_SCROLL_MAXIMUM_0,
-                FF6_ROM_VALUE_SHOP_SELL_SCROLL_RATE_0, FF6_ROM_VALUE_SHOP_SELL_SCROLL_X_0,
+            const auto count = menu_inventory_size(values_.inventory);
+            constexpr auto rows = (FF6_ROM_VALUE_SHOP_SELL_ROWS_2 - FF6_ROM_VALUE_SHOP_SELL_ROWS_0) /
+                                  FF6_ROM_VALUE_SHOP_SELL_ROWS_1;
+            static_assert(255U - rows == FF6_ROM_VALUE_SHOP_SELL_SCROLL_MAXIMUM_0);
+            static_assert(FF6_ROM_VALUE_SHOP_SELL_SCROLL_RATE_0 == FF6_ROM_VALUE_MENU_ITEM_LIST_SCROLLBAR_0);
+            const auto maximum = count - rows;
+            canvas.scroll_indicator(scroll_, maximum, menu_inventory_scroll_rate(maximum),
+                FF6_ROM_VALUE_SHOP_SELL_SCROLL_X_0,
                 FF6_ROM_VALUE_SHOP_SELL_SCROLL_Y_0, ticks_);
-            for (unsigned row = 0;
-                 row < (FF6_ROM_VALUE_SHOP_SELL_ROWS_2 - FF6_ROM_VALUE_SHOP_SELL_ROWS_0) /
-                           FF6_ROM_VALUE_SHOP_SELL_ROWS_1 && scroll_ + row < 255; ++row) {
+            for (unsigned row = 0; row < rows && scroll_ + row < count; ++row) {
                 const auto stock = values_.inventory.slots[scroll_ + row];
                 if (stock.item == 255)
                     continue;
@@ -74,9 +77,9 @@ RasterScene ShopMenu::scene() const {
                 // native discrepancy for binary identity; do not call it accurate.
                 const int y = FF6_ROM_VALUE_SHOP_SELL_ROWS_0 + 4 - 1 +
                               int(row) * FF6_ROM_VALUE_SHOP_SELL_ROWS_1;
+                const auto icon = data_.items.items.at(stock.item).icon;
                 canvas.inventory_name(stock.item, FF6_ROM_VALUE_SHOP_SELL_NAME_X_0, y);
                 canvas.number(stock.quantity, 2, FF6_ROM_VALUE_SHOP_SELL_QUANTITY_X_0, y);
-                const auto icon = data_.items.items[stock.item].icon;
                 if (icon >= 0xd8 && icon <= 0xe7)
                     canvas.text(assets_.item_symbols[icon - 0xd8], FF6_ROM_VALUE_SHOP_SELL_SYMBOL_X_0, y);
             }
@@ -89,8 +92,8 @@ RasterScene ShopMenu::scene() const {
             canvas.cursor(x[option_], FF6_ROM_VALUE_SHOP_CURSOR_Y_0);
         }
     }
-    const auto selected = quantity ? transaction_item_
-                          : buying ? definition().items[cursor_]
+    const ItemId selected = quantity ? transaction_item_
+                          : buying ? ItemId{definition().items[cursor_]}
                                    : values_.inventory.slots[cursor_].item;
     if (buying || quantity) {
         caption("shopgiltext1", FF6_ROM_VALUE_SHOP_LABEL_PALETTE_0);

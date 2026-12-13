@@ -4,6 +4,10 @@
 #include "rom-materials/menu_save_success_sound.macros.inc"
 #include "rom-materials/menu_navigation_sound_bound.macros.inc"
 #include "rom-materials/field_transition_brightness.macros.inc"
+#include "ff6/advance_spells.hpp"
+#include "ff6/advance.hpp"
+#include "ff6/advance_clear.hpp"
+#include "ff6/advance_credit.hpp"
 #include "ff6/battle_display.hpp"
 #include "ff6/battle_entry.hpp"
 #include "ff6/battle_scene.hpp"
@@ -25,9 +29,6 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
             return advance_save_menu(pack, buttons);
         if (menu_fade_) {
             scene_.advance_external_timers();
-            // Preserve the frozen port's two-level decrement. FadeOut and
-            // UpdateBrightness use one level per field NMI; this native timing
-            // difference is recorded, not presented as an extracted ROM rate.
             menu_fade_ = static_cast<std::uint8_t>(menu_fade_ > 2 ? menu_fade_ - 2 : 0);
             auto image = scene_.owned_.world ? world_scene() : *scene_.visible();
             image.intensity.assign(image.height, menu_fade_);
@@ -61,9 +62,9 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
                 const auto& v = field_menu_->values();
                 save_menu_.emplace(
                     pack, SaveMenuMode::save,
-                    save_store_ ? save_store_->read() : std::array<SaveSlot, 3>{},
+                    save_store_ ? save_store_->save_destinations() : std::array<SaveSlot, 3>{},
                     MenuWindowAppearance{v.window_skin, v.window_colors[v.window_skin]}, v.input,
-                    buttons, restart_slot_);
+                    buttons, last_slot());
             } else if (field_menu_->complete())
                 return_from_field_menu(pack);
             return tick;
@@ -242,6 +243,15 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
             const auto sounds = the_end_->advance(music_position, music_finished);
             tick.audio.insert(tick.audio.end(), sounds.begin(), sounds.end());
             visible_ = render_scene(the_end_->scene());
+            // Only the optional Advance route can leave the terminal display.
+            // End music must have completed. Never commit without slot input.
+            if (pending_clear_ && save_store_ && the_end_->phase() == TheEndPhase::silence) {
+                const auto& game = *pending_clear_;
+                save_menu_.emplace(pack, SaveMenuMode::save, save_store_->save_destinations(),
+                                   MenuWindowAppearance{game.skin, game.colors[game.skin]},
+                                   game.input, buttons, last_slot());
+                save_menu_->offer_clear_save();
+            }
             ++ticks_;
             tick.complete = true;
             // BB jumps permanently into TheEnd; there is no field continuation
@@ -345,7 +355,7 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
                 return tick;
             }
             if (battle_menus_->victory_ready() && !rewards_applied_) {
-                const auto preparation = load_battle_preparation_data(pack);
+                const auto preparation = load_battle_preparation_data(pack, battle_state_->combat_source());
                 auto rewards = battle_state_->colosseum
                     ? award_colosseum_victory(*battle_state_, *battle_party_, scene_.owned_.state.roster,
                                                scene_.owned_.state.inventory, scene_.owned_.colosseum->prize)
@@ -355,7 +365,8 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
                     battle_entry_->request.on_veldt, load_battle_reward_data(pack),
                     battle_formation_->selection.formation,
                     (scene_.owned_.state.battle_variables[8] & 8U) != 0,
-                    battle_menus_->cursed_shield_battles());
+                    battle_menus_->cursed_shield_battles(),
+                    scene_.owned_.advance ? &*scene_.owned_.advance : nullptr);
                 battle_state_->menus_disabled = true;
                 battle_menus_->begin_victory(std::move(rewards));
                 rewards_applied_ = true;
@@ -389,7 +400,7 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
                 advance_game_time(scene_.owned_.menu.time, scene_.owned_.menu.time_frames);
             if (battle_entrance_->complete()) {
                 battle_menus_.emplace(pack, *battle_entrance_, scene_.owned_.menu,
-                                      scene_.owned_.input);
+                                      scene_.owned_.input, battle_state_->combat_source());
                 const bool scrolling = battle_state_->entry.final_scrolling;
                 if (!single_action_study_)
                     battle_menus_->connect_combat(*battle_formation_, *battle_preparation_,
@@ -543,6 +554,7 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
                     values.initialized_characters = scene_.owned_.state.flags.initialized_characters();
                     values.inventory = scene_.owned_.state.inventory;
                     values.preferences = scene_.owned_.menu;
+                    values.advance = scene_.owned_.advance;
                     values.input = scene_.owned_.settings;
                     values.window_colors =
                         scene_.owned_.window_colors.value_or(scene_.assets_.dialogue.colors);
@@ -563,6 +575,7 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
                     values.window_colors = scene_.owned_.window_colors.value_or(scene_.assets_.dialogue.colors);
                     values.window_skin = scene_.owned_.window_skin;
                     values.font_color = scene_.owned_.font_color;
+                    values.advance = scene_.owned_.advance;
                     colosseum_menu_.emplace(pack, std::move(values), scene_.owned_.state.flags.story[0x1ef], buttons);
                     append_field_audio(tick.audio);
                     stopped_ = false;
@@ -606,11 +619,17 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
                                scene_.state().events.pending_request()->operation)) {
                     const auto slots =
                         save_store_ ? save_store_->read() : std::array<SaveSlot, 3>{};
-                    if (std::ranges::any_of(slots, [](const auto& slot) {
+                    auto sources = save_store_ ? save_store_->import_sources()
+                                               : std::array<SaveSlot, 3>{};
+                    if (has_advance_feature(pack, AdvanceFeature::bestiary) ||
+                        has_advance_feature(pack, AdvanceFeature::music_player) ||
+                        std::ranges::any_of(sources, [](const auto& s) { return s.game.has_value(); }) ||
+                        std::ranges::any_of(slots, [](const auto& slot) {
                             return slot.game || !slot.error.empty();
                         })) {
                         save_menu_.emplace(pack, SaveMenuMode::load, slots, MenuWindowAppearance{},
                                            InputSettings{}, buttons);
+                        save_menu_->offer_import(std::move(sources));
                         stopped_ = false;
                         notice_.clear();
                     } else if (scene_.complete_load_without_save(storage_)) {
@@ -664,8 +683,7 @@ SavedGame FieldSession::menu_save_snapshot() const {
     seed.state.roster = v.roster;
     seed.state.inventory = v.inventory;
     seed.menu = v.preferences;
-    seed.menu.save_count = wrap16(unsigned{seed.menu.save_count} + 1);
-    seed.menu.saved_time = seed.menu.time;
+    seed.advance = v.advance;
     seed.settings = v.input;
     seed.window_colors = v.window_colors;
     seed.window_skin = v.window_skin;
@@ -674,28 +692,61 @@ SavedGame FieldSession::menu_save_snapshot() const {
 }
 FieldSessionTick FieldSession::advance_save_menu(const ContentPack& pack, Buttons buttons) {
     FieldSessionTick tick;
-    scene_.advance_external_timers();
+    if (!save_menu_->clearing()) scene_.advance_external_timers();
     if (field_menu_)
         field_menu_->advance(0);
     for (auto sound : save_menu_->advance(buttons))
         tick.audio.push_back(SystemSoundEffect{sound});
+    if (const auto preview = save_menu_->take_preview()) {
+        tick.audio.push_back(StopPlayback{PlaybackGroup::music});
+        if (preview->song) {
+            tick.audio.push_back(GameSong{preview->song, 255, false, false, preview->movement});
+            if (preview->cue) tick.audio.push_back(MusicCue{});
+        } else if (save_menu_->phase() == SaveMenuPhase::extra && scene_.state().map_song) {
+            tick.audio.push_back(GameSong{scene_.state().map_song, 255});
+        }
+    }
     if (save_menu_->phase() == SaveMenuPhase::request) {
         try {
             if (save_menu_->mode() == SaveMenuMode::save) {
                 if (!save_store_)
                     throw std::runtime_error("No save folder has been configured");
-                auto game = menu_save_snapshot();
-                save_store_->write(save_menu_->choice()->slot, game);
-                restart_slot_ = save_menu_->choice()->slot;
-                field_menu_->record_save(game.menu);
-                save_menu_->saved(std::move(game));
+                auto game = save_menu_->clearing()
+                    ? make_advance_clear_save(pack, *pending_clear_) : menu_save_snapshot();
+                if (save_menu_->clearing()) {
+                    // The battle snapshot protects rewards from the ending's
+                    // temporary roster. The clock kept running through credits.
+                    game.menu.time = scene_.state().menu.time;
+                    game.menu.time_frames = scene_.state().menu.time_frames;
+                }
+                // SaveGame and CopyGameDataToSRAM (C3/25DF and C3/151D).
+                // Stamp the outgoing copy so a failed write cannot count twice.
+                game.menu.save_count = wrap16(unsigned{game.menu.save_count} + 1);
+                game.menu.saved_time = game.menu.time;
+                const auto slot = save_menu_->choice()->slot;
+                save_store_->write(slot, game);
+                restart_.emplace(slot, game);
+                if (save_menu_->clearing()) {
+                    save_menu_->finish_request();
+                } else {
+                    field_menu_->record_save(game.menu);
+                    save_menu_->saved(std::move(game));
+                }
+                tick.audio.push_back(SystemSoundEffect{FF6_ROM_VALUE_MENU_SAVE_SUCCESS_SOUND_0});
+            } else if (const auto destination = save_menu_->choice()->import_to) {
+                if (!save_store_)
+                    throw std::runtime_error("No save folder has been configured");
+                save_store_->import_vanilla(save_menu_->choice()->slot, *destination,
+                                            &save_menu_->selected_game());
+                save_menu_->imported(save_store_->read());
                 tick.audio.push_back(SystemSoundEffect{FF6_ROM_VALUE_MENU_SAVE_SUCCESS_SOUND_0});
             } else if (!save_menu_->choice()->new_game) {
-                loaded_scene_.reset(
-                    new FieldLoop(restore_saved_game(pack, save_menu_->selected_game())));
-                restart_slot_ = save_menu_->choice()->slot;
+                const auto& game = save_menu_->selected_game();
+                loaded_scene_.reset(new FieldLoop(restore_saved_game(pack, game)));
+                restart_.emplace(save_menu_->choice()->slot, game);
             }
-            if (save_menu_->mode() == SaveMenuMode::load)
+            if (save_menu_->mode() == SaveMenuMode::load &&
+                save_menu_->phase() == SaveMenuPhase::request)
                 save_menu_->finish_request();
         } catch (const std::exception& error) {
             save_menu_->finish_request(error.what());
@@ -707,10 +758,12 @@ FieldSessionTick FieldSession::advance_save_menu(const ContentPack& pack, Button
     ++ticks_;
     tick.complete = tick.input_sampled = true;
     if (save_menu_->phase() == SaveMenuPhase::complete) {
-        if (save_menu_->mode() == SaveMenuMode::save)
+        if (save_menu_->clearing())
+            pending_clear_.reset();
+        else if (save_menu_->mode() == SaveMenuMode::save)
             field_menu_->finish_save();
         else if (save_menu_->choice()->new_game) {
-            restart_slot_.reset();
+            restart_.reset();
             OriginalSram empty;
             if (!scene_.complete_load_without_save(empty))
                 throw std::logic_error("New game failed");
@@ -738,19 +791,15 @@ FieldSessionTick FieldSession::advance_save_menu(const ContentPack& pack, Button
     return tick;
 }
 FieldSessionTick FieldSession::restart_after_game_over(const ContentPack& pack) {
-    // C0/RestartGame uses the last saved/loaded slot without a selection menu.
-    // An absent or invalid slot goes through Reset. Experience survives only a
-    // valid reload; no dead actors or in-flight battle/event work are retained.
-    std::optional<SavedGame> saved;
-    if (restart_slot_ && save_store_)
-        saved = save_store_->read().at(*restart_slot_).game;
-    if (saved) {
-        auto restored = retain_game_over_progress(std::move(*saved), scene_.owned_.state.roster,
+    // C0/RestartGame retains experience against the last successful save/load.
+    // A different file at that path must never receive this session's EXP.
+    // Rebuild from the checkpoint each time, including on consecutive defeats.
+    if (restart_) {
+        auto restored = retain_game_over_progress(restart_->game, scene_.owned_.state.roster,
                                                   scene_.assets_.party);
         scene_ = restore_saved_game(pack, restored);
     } else {
         scene_ = std::move(make_initial_field_session(pack).scene_);
-        restart_slot_.reset();
         storage_ = {};
     }
     world_assets_.reset();
@@ -780,6 +829,7 @@ void FieldSession::enter_field_menu(const ContentPack& pack, Buttons buttons) {
     values.initialized_characters = retained.state.flags.initialized_characters();
     values.inventory = retained.state.inventory;
     values.preferences = retained.menu;
+    values.advance = retained.advance;
     values.input = retained.settings;
     values.window_colors = retained.window_colors.value_or(scene_.assets_.dialogue.colors);
     values.window_skin = retained.window_skin;
@@ -799,6 +849,7 @@ void FieldSession::return_from_field_menu(const ContentPack& pack) {
     retained.state.roster = values.roster;
     retained.state.inventory = values.inventory;
     retained.menu = values.preferences;
+    retained.advance = values.advance;
     retained.settings = values.input;
     retained.window_colors = values.window_colors;
     retained.window_skin = values.window_skin;
@@ -915,32 +966,57 @@ void FieldSession::return_from_event_menu(const ContentPack& pack, bool fade_in)
 }
 void FieldSession::return_from_battle(const ContentPack& pack) {
     auto retained = scene_.owned_;
-    retained.state.terra_magic_pending = battle_state_->terra_magic_pending;
-    retained.state.battle_variables = battle_menus_->global_script_variables();
-    if (const auto target = battle_preparation_->monsters.doom_gaze_target) {
-        // C2/49C4 retains HP on every ending, including Doom Gaze's own Escape.
-        // Keep the existing save field and its original global-variable alias
-        // consistent. The death script, not HP alone, decides Bahamut eligibility.
-        const auto hp = battle_state_->stats[*target + 4U].hp.current;
-        retained.saved_doom_gaze_hp = hp;
-        retained.state.battle_variables[10] = wrap8(hp);
-        retained.state.battle_variables[11] = wrap8(hp >> 8U);
+    if (retained.advance && (retained.advance->requires_adventures ||
+                             has_advance_feature(pack, AdvanceFeature::bestiary))) {
+        credit_advance_battle(*retained.advance, decode_advance_credit(pack.get(advance_credit_resource)),
+                              *battle_state_, *battle_preparation_, battle_formation_->selection.battle_identity,
+                              rewards_applied_ && battle_menus_->victory_complete());
     }
+    std::optional<AdvanceSceneEntry> award_scene;
+    if (advance_encounter_) {
+        if (!retained.advance || !retained.world ||
+            battle_preparation_->source != BattleFormationSource::advance ||
+            advance_encounter_->battle.formation != battle_formation_->selection.formation)
+            throw std::logic_error("Lost Advance world battle continuation");
+        award_scene = advance_encounter_->return_from_battle(
+            *retained.advance, battle_formation_->selection.formation,
+            rewards_applied_ && battle_menus_->victory_complete());
+        advance_encounter_.reset();
+    }
+    retained.state.terra_magic_pending = battle_state_->terra_magic_pending;
+    std::optional<std::uint16_t> doom_gaze_hp;
+    if (const auto target = battle_preparation_->monsters.doom_gaze_target)
+        doom_gaze_hp = battle_state_->stats[*target + 4U].hp.current;
+    retain_field_battle_variables(retained, battle_entry_->request,
+                                  battle_menus_->global_script_variables(), doom_gaze_hp);
     remember_veldt_formation(retained.state.encountered_formations, *battle_formation_);
     if (battle_state_->end_event == 4 || battle_state_->end_event == 8 || battle_state_->end_event == 10 ||
         battle_state_->end_event == 2 ||
         battle_menus_->defeat_complete())
         retain_battle_party(*battle_state_, *battle_party_, retained.state.roster, retained.state.inventory);
+    const bool arena = battle_state_->colosseum && retained.colosseum && advance_events_ &&
+                       retained.colosseum->wager == advance_events_->coliseum.auction_item;
     if (battle_state_->colosseum) {
         if (!retained.colosseum) throw std::logic_error("Coliseum return lost its wager");
         // Sneeze/escape clears the wager in C2/48E0; other endings pay it,
         // after the victory prize has entered the shared inventory.
         if (battle_state_->end_event != 2)
             consume_colosseum_wager(retained.state.inventory, retained.colosseum->wager);
+        if (arena) {
+            // GBA 0800C644 sends this wager through the arena. The event
+            // tests battle switch $44, set on escape but not on an ordinary loss.
+            auto& switches = retained.state.battle_variables[8];
+            switches = wrap8((switches & 0xefU) | (battle_state_->end_event == 2 ? 0x10U : 0U));
+        }
         retained.colosseum.reset();
     }
     if (battle_state_->end_event == 4 || battle_state_->end_event == 10)
         learn_battle_rages(retained.state.roster.abilities, battle_formation_->formation);
+    if (retained.advance && battle_formation_->selection.formation == 514 &&
+        !battle_menus_->defeat_complete() && (battle_menus_->victory_complete() ||
+                                               battle_menus_->scripted_return_ready())) {
+        pending_clear_ = std::make_shared<SavedGame>(capture_saved_game(retained));
+    }
     // ExecBattle (C0/C13E) calls PopCharFlags before returning to field events.
     // Publish battle recruitment/removal for every return path, including a
     // retained-map reload, or the next party update restores stale membership.
@@ -963,7 +1039,7 @@ void FieldSession::return_from_battle(const ContentPack& pack) {
             plan.characters = save_field_character_locations(retained.state.field);
             plan.parent = retained.state.field.parent_map;
             plan.fade_in = false;
-            retained.events = FieldEventRunner(field_event_script(pack), 0x2e);
+            retained.events = FieldEventRunner(field_program(pack), 0x2e);
             retained.transition.pending = plan;
             auto assets = load_field_map_entry_assets(pack, plan.map, scene_.display_.map());
             auto entry = prepare_field_map_entry(std::move(assets), std::move(retained));
@@ -990,7 +1066,7 @@ void FieldSession::return_from_battle(const ContentPack& pack) {
             plan.characters = save_field_character_locations(retained.state.field);
             plan.parent = retained.state.field.parent_map;
             plan.fade_in = false;
-            retained.events = FieldEventRunner(field_event_script(pack), party_defeated_event);
+            retained.events = FieldEventRunner(field_program(pack), party_defeated_event);
             retained.state.last_battle_lost = true;
             retained.battle.reset();
             scene_.owned_ = std::move(retained);
@@ -1005,6 +1081,10 @@ void FieldSession::return_from_battle(const ContentPack& pack) {
         retained.battle.reset();
         scene_.owned_ = std::move(retained);
         clear_battle();
+        if (award_scene) {
+            begin_advance_scene(*award_scene);
+            return;
+        }
         // EE/042B reloads the world with VehicleEvent_05 after complete Engulf.
         // Let the authored world destination set the cave's parent/entry flags.
         // Persistent field variables start at AI variable four: result 12
@@ -1027,16 +1107,29 @@ void FieldSession::return_from_battle(const ContentPack& pack) {
     plan.fade_in = back.fade_in;
     plan.keep_dimensions = back.keep_dimensions;
     plan.saved_level = battle_entry_->terrain_level;
+    if (arena) {
+        const auto& tile = advance_events_->coliseum.arena;
+        plan.map = tile.map;
+        plan.arrival = FieldMapArrival{{tile.x, tile.y}};
+        plan.run_startup = true;
+        plan.fade_in = plan.keep_dimensions = false;
+        plan.saved_level.reset();
+        retained.events = FieldEventRunner::parked(field_program(pack), scene_.assets_.player.idle_event);
+    }
     retained.battle.reset();
     retained.state.last_battle_lost = battle_menus_->defeat_complete();
+    const bool deck = advance_events_ && plan.map == advance_events_->ferry.deck.map &&
+                      battle_entry_->request.source == BattleFormationSource::advance;
+    plan.advance_scene = deck;
     retained.transition.pending = plan;
     retained.transition.fade = {};
-    auto assets = load_field_map_entry_assets(pack, plan.map, scene_.display_.map());
+    auto assets = load_field_map_entry_assets(pack, plan.map, scene_.display_.map(), deck);
     std::copy_n(scene_.assets_.objects.special_tiles.begin(), 32,
                 assets.scene.objects.special_tiles.begin());
-    auto entry = prepare_field_map_entry(std::move(assets), std::move(retained), true);
-    entry.seed.actions.scroll = initialize_field_scroll(entry.assets.map.definition,
-        entry.assets.map.parallax, back.scroll.x, back.scroll.y);
+    auto entry = prepare_field_map_entry(std::move(assets), std::move(retained), !arena);
+    if (!arena)
+        entry.seed.actions.scroll = initialize_field_scroll(entry.assets.map.definition,
+            entry.assets.map.parallax, back.scroll.x, back.scroll.y);
     // Keep the field song identity: the story override can request that exact
     // song after return. GameSong duplicate suppression belongs to the audio
     // owner, whose current song already reflects the intervening battle.
@@ -1062,21 +1155,31 @@ void FieldSession::clear_battle() {
     battle_entry_.reset();
 }
 void FieldSession::enter_battle(const ContentPack& pack) {
-    const auto data = load_battle_formation_data(pack);
     auto random = BattleRandom::from_game_clock(scene_.owned_.menu.time_frames);
-    const auto selection = select_battle_formation(data, scene_.owned_.battle->formation,
-                                                   scene_.owned_.battle_conditions, {}, random);
-    // A fresh field battle clears the retained combat identity. Reinforcements
-    // will use the same formation owner with their retained battle identity.
-    const BattleFormationEntry formation{selection, random, data.formations[selection.formation]};
+    const auto& request = *scene_.owned_.battle;
+    const auto formation = [&]() {
+        if (request.source == BattleFormationSource::advance) {
+            if (!scene_.owned_.advance || !scene_.owned_.advance->requires_adventures || request.on_veldt)
+                throw std::invalid_argument("Invalid Advance battle context");
+            return load_advance_formation(pack, request.formation, random);
+        }
+        const auto data = load_battle_formation_data(pack);
+        const auto choice = select_battle_formation(data, request.formation,
+                                                     scene_.owned_.battle_conditions, {}, random);
+        return BattleFormationEntry{choice, random, data.formations[choice.formation]};
+    }();
+    const auto& selection = formation.selection;
     // Those callers need their real selection UI/state; do not fabricate a
     // final lineup or colosseum participant for the generic field entry.
     if (selection.battle_identity == 0x1d7 && !final_order_)
         throw std::runtime_error("Final battle requires the event-selected lineup");
-    const bool colosseum = selection.battle_identity >= 574;
+    const bool colosseum = selection.source == BattleFormationSource::native &&
+                           selection.battle_identity >= 574;
     if (colosseum && !scene_.owned_.colosseum)
         throw std::logic_error("Coliseum entry lost its wager selection");
-    const auto preparation_data = load_battle_preparation_data(pack);
+    const auto wager = colosseum ? scene_.owned_.colosseum->wager : ItemId{255};
+    const auto preparation_data = load_battle_preparation_data(
+        pack, combat_source(selection.source, request.shrine_rematch, wager));
     auto next = scene_.owned_;
     const auto entry = prepare_field_battle_entry(next);
     const auto party =
@@ -1088,13 +1191,19 @@ void FieldSession::enter_battle(const ContentPack& pack) {
                                  .colosseum_actor = colosseum ? std::optional{BattleActorSelection{next.colosseum->actor}} : std::nullopt});
     auto command_rules = next.battle_command_rules;
     command_rules.on_veldt = entry.request.on_veldt;
+    const auto* progress = next.advance ? &*next.advance : nullptr;
+    std::optional<AdvanceSpellMenu> advance_menu;
+    if (progress && progress->requires_adventures) advance_menu.emplace(pack);
     auto preparation =
         prepare_battle(preparation_data, formation, party, scene_.assets_.party,
                        scene_.assets_.equipment, next.state.roster, next.state.inventory,
-                       {next.menu, command_rules, next.saved_doom_gaze_hp,
-                        colosseum ? std::optional{next.colosseum->monster} : std::nullopt});
+                       {next.menu, command_rules, entry.request.shrine_rematch ? std::uint16_t{0} : next.saved_doom_gaze_hp,
+                        colosseum ? std::optional{next.colosseum->monster} : std::nullopt,
+                        advance_menu ? &*advance_menu : nullptr, progress});
     auto status = initialize_battle_status(preparation, party);
     auto battle = initialize_battle_state(preparation, party, status);
+    battle.shrine_rematch = entry.request.shrine_rematch;
+    battle.colosseum_wager = wager;
     battle.terra_magic_pending = next.state.terra_magic_pending;
     battle.field_steps = next.player.effects.steps;
     battle.morph.saved_gauge = next.state.roster.morph_gauge;
@@ -1168,7 +1277,10 @@ FieldSession make_development_field_session(const ContentPack& pack, std::uint16
         throw std::invalid_argument("Development entry supports Narshe maps 19 and 20");
     auto assets = load_field_map_entry_assets(pack, map, FieldMap{});
     FieldLoopSeed seed(
-        FieldEventRunner::parked(field_event_script(pack), assets.scene.player.idle_event));
+        FieldEventRunner::parked(field_program(pack), assets.scene.player.idle_event));
+    if (advance_features(pack))
+        seed.advance.emplace().requires_adventures =
+            has_advance_feature(pack, AdvanceFeature::adventures);
     seed.state.roster = new_roster(assets.scene.party);
     initialize_field_flags(seed.state, pack);
     initialize_field_treasure_flags(seed.state.flags);

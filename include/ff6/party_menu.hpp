@@ -4,6 +4,9 @@
 #include "ff6/party.hpp"
 
 namespace ff6 {
+// Field-only guests need not have a face in the menu's portrait table.
+std::optional<std::uint8_t> menu_portrait(const Character& character);
+
 // Applies the original display-time HP clamp, and MP clamp only when visible.
 // Validates the whole party before publishing mutations or replacing the view.
 void populate_party_menu(Roster& roster, MainMenuView& view);

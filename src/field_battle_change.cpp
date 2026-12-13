@@ -1,5 +1,6 @@
 #include "ff6/field_session.hpp"
 #include "rom-materials/battle_initial_refresh_level.macros.inc"
+#include "ff6/advance_spells.hpp"
 #include "ff6/battle_entry.hpp"
 #include "ff6/battle_display.hpp"
 #include "ff6/battle_scene.hpp"
@@ -23,9 +24,13 @@ void FieldSession::advance_final_tier(const ContentPack& pack) {
         scene_.owned_.battle_conditions, {}, random);
     BattleFormationEntry formation{selection, random, formations.formations.at(selection.formation)};
     auto party = initialize_battle_party(data.party, roster, formation, retained);
+    const auto* progress = scene_.owned_.advance ? &*scene_.owned_.advance : nullptr;
+    std::optional<AdvanceSpellMenu> advance_menu;
+    if (progress && progress->requires_adventures) advance_menu.emplace(pack);
     auto preparation = prepare_battle(data, formation, party, scene_.assets_.party, scene_.assets_.equipment,
         roster, inventory, {scene_.owned_.menu, scene_.owned_.battle_command_rules,
-                            scene_.owned_.saved_doom_gaze_hp, {}});
+                            scene_.owned_.saved_doom_gaze_hp, {},
+                            advance_menu ? &*advance_menu : nullptr, progress});
     auto battle = initialize_battle_state(preparation, party, initialize_battle_status(preparation, party));
     retain_final_battle_state(battle, *battle_state_, retained);
     battle.morph.saved_gauge = roster.morph_gauge;
@@ -70,7 +75,7 @@ void FieldSession::change_battle(const ContentPack& pack) {
     // its own cinematic owner; never silently treat it as an instant change.
     if (request.transition != 0)
         throw std::runtime_error("Scrolling battle change is not implemented yet");
-    const auto data = load_battle_preparation_data(pack);
+    const auto data = load_battle_preparation_data(pack, battle_state_->combat_source());
     const auto formations = load_battle_formation_data(pack);
     auto battle = *battle_state_;
     auto preparation = *battle_preparation_;

@@ -2,6 +2,7 @@
 #include "ff6/main_menu.hpp"
 #include <map>
 #include <string>
+#include <vector>
 
 namespace ff6 {
 struct MenuCaption {
@@ -20,15 +21,15 @@ struct MenuLayoutAssets {
     std::map<std::string, MenuWindowPlacement, std::less<>> windows;
     std::map<std::string, Bytes, std::less<>> data;
     std::array<std::array<std::uint8_t, 10>, 8> blitz_inputs{};
-    std::array<MenuName, 256> item_names;
+    std::array<MenuName, item_count> item_names;
     std::array<Bytes, 17> item_symbols;
-    std::array<Bytes, 256> item_descriptions;
-    std::array<MenuName, 20> rare_names;
-    std::array<Bytes, 20> rare_descriptions;
+    std::array<Bytes, item_count> item_descriptions;
+    std::vector<MenuName> rare_names = std::vector<MenuName>(20);
+    std::vector<Bytes> rare_descriptions = std::vector<Bytes>(20);
     std::array<MenuName, 256> attack_names;
     std::array<Bytes, 54> magic_descriptions;
     std::array<MenuName, 32> command_names;
-    std::array<MenuName, 27> esper_names;
+    std::array<MenuName, 31> esper_names;
     std::array<Bytes, 27> esper_descriptions;
     std::array<MenuName, 8> bushido_names, dance_names;
     std::array<Bytes, 8> blitz_descriptions, bushido_descriptions, dance_descriptions;
@@ -44,6 +45,8 @@ struct MenuLayoutAssets {
     bool translated = false;
 };
 MenuLayoutAssets load_menu_layouts(const ContentPack& pack);
+// Space nearest the midpoint of a two-line caption, or zero to keep one line.
+std::size_t menu_word_break(ByteView glyphs, std::size_t cells);
 // Menu text is a native positioned graphic, independent of tilemap pages and
 // video transfers. Callers supply recovered visible geometry for each screen.
 class MenuCanvas {
@@ -61,8 +64,9 @@ class MenuCanvas {
         text(name.glyphs, x, y, color, name.cells);
     }
     void number(std::uint32_t value, unsigned digits, int x, int y, unsigned color = 0);
-    void inventory_name(std::uint8_t item, int x, int y, unsigned color = 0);
+    void inventory_name(ItemId item, int x, int y, unsigned color = 0);
     void description(ByteView glyphs, int x, int y, unsigned revealed = 256);
+    void description(std::string_view text, int x, int y, unsigned revealed = 256);
     void cursor(int x, int y);
     void page_arrow(bool up, int x, int y);
     void scroll_indicator(unsigned position, unsigned maximum, unsigned rate, int x, int y,

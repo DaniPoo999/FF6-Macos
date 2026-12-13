@@ -3,7 +3,9 @@
 #include <stdexcept>
 
 namespace ff6 {
-void give_inventory_item(Inventory& inventory, std::uint8_t item) {
+void give_inventory_item(Inventory& inventory, ItemId item) {
+    if (item >= item_count)
+        throw std::invalid_argument("Invalid inventory item");
     const auto found = std::ranges::find(inventory.slots, item, &InventorySlot::item);
     if (found != inventory.slots.end()) {
         // Equality-only cap: malformed retained counts above 99 still increment.
@@ -16,7 +18,9 @@ void give_inventory_item(Inventory& inventory, std::uint8_t item) {
         throw std::invalid_argument("Inventory has no represented empty slot for an absent item");
     *empty = {item, 1};
 }
-void take_inventory_item(Inventory& inventory, std::uint8_t item) {
+void take_inventory_item(Inventory& inventory, ItemId item) {
+    if (item >= item_count)
+        throw std::invalid_argument("Invalid inventory item");
     const auto found = std::ranges::find(inventory.slots, item, &InventorySlot::item);
     if (found == inventory.slots.end())
         return;

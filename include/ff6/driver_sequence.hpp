@@ -148,7 +148,7 @@ class DriverSequencer {
     bool echo_enabled() const {
         return echo_enabled_;
     }
-    DriverSongOutput load(SongLoad request);
+    DriverSongOutput load(SongLoad request, std::uint8_t preview_movement = 0);
     // Complete allocation-handler work; dispatch/arrival timing is separate.
     std::uint16_t effect(std::uint8_t identity, std::uint8_t pan);
     std::uint16_t system_effect(std::uint8_t identity);

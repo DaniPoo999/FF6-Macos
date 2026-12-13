@@ -70,25 +70,98 @@
 #include "rom-materials/skills_esper_error_palette.macros.inc"
 #include "rom-materials/skills_blitz_input_palette.macros.inc"
 #include "rom-materials/skills_lore_cost_palette.macros.inc"
+#include "ff6/advance_catalog.hpp"
+#include "ff6/advance_learning.hpp"
+#include "ff6/advance_magic.hpp"
+#include "ff6/fit_text.hpp"
 #include <algorithm>
 #include <numeric>
 namespace ff6 {
+FieldMenu::AdvanceSkills::AdvanceSkills(const ContentPack& pack, const MenuLayoutAssets& assets) {
+    const auto magic = decode_advance_magic(pack.get(advance_magic_resource));
+    const auto labels = decode_advance_catalog(pack.get(advance_labels_resource),
+                                               AdvanceFeature::adventures, true);
+    espers = magic.espers;
+    for (unsigned i = 0; i < espers.size(); ++i) {
+        esper_descriptions[i] = labels[10 + i].text;
+        summon_costs[i] = magic.summons[i].original_mp_cost;
+    }
+    constexpr std::array<unsigned, 3> starts{0, 24, 45};
+    for (unsigned i = 0; i < spell_names.size(); ++i) {
+        categories[i] = labels[i].category.value();
+        const auto icon = assets.attack_names[starts.at(categories[i])].glyphs.at(0);
+        auto glyphs = small_menu_text(labels[i].text);
+        glyphs.insert(glyphs.begin(), icon);
+        spell_names[i] = {std::move(glyphs), 7};
+        spell_descriptions[i] = labels[7 + i].text;
+        spell_costs[i] = magic.spells[i].original_mp_cost;
+    }
+}
+const AdvanceProgress* FieldMenu::skill_progress() const {
+    return advance_skills_ ? &values_.advance.value() : nullptr;
+}
+const MenuName& FieldMenu::magic_name(unsigned id) const {
+    return id < 54 ? assets_.attack_names[id] : advance_skills_.value().spell_names.at(id - 54);
+}
+std::optional<std::uint8_t> FieldMenu::esper_owner(std::uint8_t id) const {
+    for (std::uint8_t i = 0; i < values_.roster.characters.size(); ++i)
+        if (equipped_esper(values_.roster, skill_progress(), i) == id)
+            return i;
+    return {};
+}
+void FieldMenu::skill_description(MenuCanvas& c, unsigned id, bool summon) const {
+    constexpr int x = FF6_ROM_VALUE_SKILLS_DESCRIPTION_COLUMN_0 * 8;
+    constexpr int y = FF6_ROM_VALUE_SKILLS_DESCRIPTION_SCROLLED_Y_0 + 3;
+    if (summon && id >= 27)
+        c.description(advance_skills_.value().esper_descriptions.at(id - 27), x, y,
+                      description_ticks_);
+    else if (!summon && id >= 54)
+        c.description(advance_skills_.value().spell_descriptions.at(id - 54), x, y,
+                      description_ticks_);
+    else
+        c.description(summon ? assets_.esper_descriptions[id] : assets_.magic_descriptions[id],
+                      x, y, description_ticks_);
+}
+std::uint8_t FieldMenu::skill_cost(std::uint8_t id, const EquipmentStats& stats) const {
+    if (skill_ == 0 && id >= 27)
+        return battle_mp_cost(advance_skills_.value().summon_costs.at(id - 27), stats.relic_effects[2]);
+    if (skill_ == 1 && id >= 54)
+        return battle_mp_cost(advance_skills_.value().spell_costs.at(id - 54), stats.relic_effects[2]);
+    return menu_spell_cost(skills_, skill_ == 0 ? wrap8(54U + id) : id, stats,
+                           values_.preferences.time);
+}
+
 void FieldMenu::prepare_skill_list() {
     skill_list_.clear();
     const auto& learned = values_.roster.abilities;
     if (skill_ == 0) {
+        const auto append = [&](std::uint8_t id) {
+            skill_list_.push_back(owns_esper(values_.roster, skill_progress(), id) ? id : 255);
+        };
         for (auto id : skills_.esper_order)
-            skill_list_.push_back((values_.roster.espers_owned & (1U << id)) ? id : 255);
+            append(id);
+        // US Advance 62CC40 retains the original order and appends the four
+        // additions in identity order. The empty slot still removes equipment.
+        if (advance_skills_)
+            for (std::uint8_t id = 27; id < 31; ++id)
+                append(id);
         skill_list_.push_back(255);
     } else if (skill_ == 1) {
-        skill_list_.assign(54, 255);
-        for (unsigned i = 0; i < 54; ++i) {
-            const auto progress = menu_magic_progress(values_.roster, selected_character(),
-                                                      static_cast<std::uint8_t>(i));
-            if (progress && (!magic_costs_ || progress == 255))
-                skill_list_[skills_.commands.magic_order.at(values_.preferences.magic_order)[i]] =
-                    static_cast<std::uint8_t>(i);
-        }
+        const auto fill = [&](auto& order) {
+            skill_list_.assign(order.size() + order.size() % 2, 255);
+            for (std::uint8_t i = 0; i < order.size(); ++i) {
+                const auto progress =
+                    menu_magic_progress(values_.roster, selected_character(), i, skill_progress());
+                if (progress && (!magic_costs_ || progress == 255))
+                    skill_list_[order[i]] = i;
+            }
+        };
+        const auto& order = skills_.commands.magic_order.at(values_.preferences.magic_order);
+        if (advance_skills_) {
+            const auto extended = advance_magic_order(order, advance_skills_->categories);
+            fill(extended);
+        } else
+            fill(order);
     } else {
         const unsigned count = skill_ == 5 ? 256 : skill_ == 4 ? 24 : 8;
         for (unsigned i = 0; i < count; ++i) {
@@ -134,7 +207,10 @@ void FieldMenu::advance_skills(Buttons press, Buttons repeat, FieldMenuUpdate& o
                     const auto saved = values_.preferences.cursors.magic[character_slot_];
                     scroll_ = saved.scroll * FF6_ROM_VALUE_SKILLS_DOUBLE_COLUMNS_0;
                     cursor_ = scroll_ + saved.position.y * FF6_ROM_VALUE_SKILLS_DOUBLE_COLUMNS_0 + saved.position.x;
-                    if (cursor_ >= 54 || scroll_ > FF6_ROM_VALUE_SKILLS_MAGIC_SCROLL_MAXIMUM_0 * FF6_ROM_VALUE_SKILLS_DOUBLE_COLUMNS_0)
+                    static_assert((FF6_ROM_VALUE_SKILLS_MAGIC_SCROLL_MAXIMUM_0 + FF6_ROM_VALUE_SKILLS_DENSE_ROWS_0) *
+                                      FF6_ROM_VALUE_SKILLS_DOUBLE_COLUMNS_0 == 54);
+                    if (cursor_ >= skill_list_.size() ||
+                        scroll_ + FF6_ROM_VALUE_SKILLS_DENSE_ROWS_0 * FF6_ROM_VALUE_SKILLS_DOUBLE_COLUMNS_0 > skill_list_.size())
                         throw std::invalid_argument("Invalid saved magic cursor");
                 }
             }
@@ -154,17 +230,15 @@ void FieldMenu::advance_skills(Buttons press, Buttons repeat, FieldMenuUpdate& o
         }
         if (held(press, Button::b) || (held(press, Button::a) && cursor_ == 0)) {
             if (held(press, Button::a)) {
-                const auto owner = std::ranges::find_if(
-                    values_.roster.characters, [&](const auto& c) { return c.esper == selected_; });
-                if (owner != values_.roster.characters.end()) {
-                    esper_owner_ =
-                        static_cast<std::uint8_t>(owner - values_.roster.characters.begin());
+                esper_owner_ = esper_owner(static_cast<std::uint8_t>(selected_));
+                if (esper_owner_) {
                     esper_error_ticks_ = FF6_ROM_VALUE_SKILLS_ESPER_ERROR_HOLD_0;
                     reject(out);
                     return;
                 }
                 if (!equip_menu_esper(values_.roster, selected_character(),
-                                      static_cast<std::uint8_t>(selected_))) {
+                                      static_cast<std::uint8_t>(selected_),
+                                      values_.advance ? &*values_.advance : nullptr)) {
                     reject(out);
                     return;
                 }
@@ -231,7 +305,7 @@ void FieldMenu::advance_skills(Buttons press, Buttons repeat, FieldMenuUpdate& o
         values_.preferences.cursors.magic[character_slot_] = {
             {static_cast<std::uint8_t>(cursor_ % FF6_ROM_VALUE_SKILLS_DOUBLE_COLUMNS_0),
              static_cast<std::uint8_t>((cursor_ - scroll_) / FF6_ROM_VALUE_SKILLS_DOUBLE_COLUMNS_0)},
-            static_cast<std::uint8_t>(scroll_ / FF6_ROM_VALUE_SKILLS_DOUBLE_COLUMNS_0)};
+            static_cast<std::uint16_t>(scroll_ / FF6_ROM_VALUE_SKILLS_DOUBLE_COLUMNS_0)};
     if (paged)
         return;
     if (held(press, Button::b)) {
@@ -248,7 +322,8 @@ void FieldMenu::advance_skills(Buttons press, Buttons repeat, FieldMenuUpdate& o
         if (skill_ == 0) {
             out.sounds.push_back(FF6_ROM_VALUE_CONFIG_SELECT_PUBLICATION_CUE_0);
             if (selected == 255)
-                equip_menu_esper(values_.roster, selected_character(), {});
+                equip_menu_esper(values_.roster, selected_character(), {},
+                                  values_.advance ? &*values_.advance : nullptr);
             else {
                 selected_ = selected;
                 saved_skill_cursor_ = cursor_;
@@ -320,14 +395,11 @@ RasterScene FieldMenu::skill_scene() {
             {"skillsmagicwindow2", "skillscharwindow2", "skillsdescwindow2", "skillsmpwindow"});
     const auto& c = values_.roster.characters[selected_character()];
     const auto stats = calculate_equipment(c, party_, equipment_);
-    if (page_ != FieldMenuPage::skills)
-        canvas.portrait((c.status & 32U)    ? FF6_ROM_VALUE_MENU_IMP_PORTRAIT_0
-                        : c.properties == 1 ? 1
-                                            : c.graphics,
-                        values_.roster.membership[selected_character()].back_row ? FF6_ROM_VALUE_MAIN_MENU_PORTRAIT_X_0
+    if (const auto portrait = menu_portrait(c); portrait && page_ != FieldMenuPage::skills)
+        canvas.portrait(*portrait, values_.roster.membership[selected_character()].back_row ? FF6_ROM_VALUE_MAIN_MENU_PORTRAIT_X_0
                             : FF6_ROM_VALUE_MAIN_MENU_PORTRAIT_X_1, FF6_ROM_VALUE_STATUS_PORTRAIT_Y_0);
-    if (c.esper)
-        canvas.text(assets_.esper_names[*c.esper], FF6_ROM_VALUE_SKILLS_EQUIPPED_ESPER_COLUMN_0 * 8,
+    if (const auto id = equipped_esper(values_.roster, skill_progress(), selected_character()))
+        canvas.text(assets_.esper_names.at(*id), FF6_ROM_VALUE_SKILLS_EQUIPPED_ESPER_COLUMN_0 * 8,
                     FF6_ROM_VALUE_SKILLS_EQUIPPED_ESPER_ROW_0 * 8 - 1, FF6_ROM_VALUE_SKILLS_EQUIPPED_ESPER_PALETTE_0);
     canvas.status(c.status, c.persistent_effects, FF6_ROM_VALUE_SKILLS_STATUS_X_0,
                   FF6_ROM_VALUE_SKILLS_STATUS_Y_0);
@@ -367,15 +439,16 @@ RasterScene FieldMenu::skill_scene() {
     if (skill_ == 0 && flashing_cursor())
         canvas.cursor(FF6_ROM_VALUE_SKILLS_EQUIPPED_ESPER_COLUMN_0 * 8 - 24, 54);
     if (page_ == FieldMenuPage::esper_details) {
-        const auto& esper = skills_.espers.at(selected_);
-        canvas.text(assets_.esper_names[selected_], FF6_ROM_VALUE_SKILLS_ESPER_NAME_COLUMN_0 * 8,
+        const auto& esper = selected_ < 27 ? skills_.espers[selected_]
+                                            : advance_skills_.value().espers.at(selected_ - 27);
+        canvas.text(assets_.esper_names.at(selected_), FF6_ROM_VALUE_SKILLS_ESPER_NAME_COLUMN_0 * 8,
                     FF6_ROM_VALUE_SKILLS_ESPER_NAME_ROW_0 * 8 - 5, FF6_ROM_VALUE_SKILLS_ESPER_NAME_DEFAULT_PALETTE_0);
         canvas.caption("genjulearnratetext", FF6_ROM_VALUE_SKILLS_ESPER_DETAIL_PALETTE_0, 0, -4);
         canvas.caption("genjulearnpcttext", FF6_ROM_VALUE_SKILLS_ESPER_DETAIL_PALETTE_0, 0, -4);
         for (unsigned i = 0; i < 5; ++i)
-            if (esper.spells[i] < 54) {
+            if (esper.spells[i] < (advance_skills_ ? 57 : 54)) {
                 const auto spell = esper.spells[i];
-                canvas.text(assets_.attack_names[spell], FF6_ROM_VALUE_SKILLS_ESPER_SPELL_COLUMN_0 * 8,
+                canvas.text(magic_name(spell), FF6_ROM_VALUE_SKILLS_ESPER_SPELL_COLUMN_0 * 8,
                             FF6_ROM_VALUE_SKILLS_ESPER_SPELL_FIRST_ROW_0 * 6 + 25 + int(i) * 12, FF6_ROM_VALUE_SKILLS_ESPER_DETAIL_PALETTE_0);
                 canvas.glyph(0xd3, FF6_ROM_VALUE_SKILLS_ESPER_SPELL_COLUMN_0 * 8 + 7 * 8,
                              FF6_ROM_VALUE_SKILLS_ESPER_SPELL_FIRST_ROW_0 * 6 + 25 + int(i) * 12, FF6_ROM_VALUE_SKILLS_ESPER_DETAIL_PALETTE_0);
@@ -385,7 +458,7 @@ RasterScene FieldMenu::skill_scene() {
                 canvas.number(esper.rates[i], 2, FF6_ROM_VALUE_SKILLS_ESPER_SPELL_COLUMN_0 * 8 + 11 * 8,
                               FF6_ROM_VALUE_SKILLS_ESPER_SPELL_FIRST_ROW_0 * 6 + 25 + int(i) * 12, FF6_ROM_VALUE_SKILLS_ESPER_DETAIL_PALETTE_0);
                 const auto progress =
-                    menu_magic_progress(values_.roster, selected_character(), spell);
+                    menu_magic_progress(values_.roster, selected_character(), spell, skill_progress());
                 canvas.number(progress == 255 ? 100 : progress % 100U, 3,
                               FF6_ROM_VALUE_SKILLS_ESPER_PROGRESS_COLUMN_0 * 8,
                               FF6_ROM_VALUE_SKILLS_ESPER_SPELL_FIRST_ROW_0 * 6 + 25 + int(i) * 12, FF6_ROM_VALUE_SKILLS_ESPER_DETAIL_PALETTE_0);
@@ -406,7 +479,7 @@ RasterScene FieldMenu::skill_scene() {
             Bytes message;
             const auto& wording = assets_.data.at("genjuequiperrormsgtext");
             if (assets_.translated) {
-                message = assets_.esper_names[selected_].glyphs;
+                message = assets_.esper_names.at(selected_).glyphs;
                 message.insert(message.end(), wording.begin(), wording.end());
             }
             for (auto glyph : assets_.shared.actor_names(values_.roster.characters[*esper_owner_])) {
@@ -422,16 +495,13 @@ RasterScene FieldMenu::skill_scene() {
                         FF6_ROM_VALUE_SKILLS_ESPER_ERROR_ROW_0 * 8 - 1, FF6_ROM_VALUE_SKILLS_ESPER_ERROR_PALETTE_0,
                         assets_.translated ? 28 : 0);
         } else if (cursor_ == 0)
-            canvas.description(assets_.esper_descriptions[selected_], FF6_ROM_VALUE_SKILLS_DESCRIPTION_COLUMN_0 * 8,
-                               FF6_ROM_VALUE_SKILLS_DESCRIPTION_SCROLLED_Y_0 + 3, description_ticks_);
+            skill_description(canvas, selected_, true);
         else if (cursor_ == 6 && esper.bonus < 17)
             canvas.description(assets_.esper_bonus_descriptions[esper.bonus], FF6_ROM_VALUE_SKILLS_DESCRIPTION_COLUMN_0 * 8,
                                FF6_ROM_VALUE_SKILLS_DESCRIPTION_SCROLLED_Y_0 + 3,
                                description_ticks_);
-        else if (cursor_ < 6 && esper.spells[cursor_ - 1] < 54)
-            canvas.description(assets_.magic_descriptions[esper.spells[cursor_ - 1]], FF6_ROM_VALUE_SKILLS_DESCRIPTION_COLUMN_0 * 8,
-                               FF6_ROM_VALUE_SKILLS_DESCRIPTION_SCROLLED_Y_0 + 3,
-                               description_ticks_);
+        else if (cursor_ < 6 && esper.spells[cursor_ - 1] < (advance_skills_ ? 57 : 54))
+            skill_description(canvas, esper.spells[cursor_ - 1], false);
         return canvas.finish();
     }
     const unsigned columns = skill_ == 4 ? FF6_ROM_VALUE_SKILLS_SINGLE_COLUMN_0 : FF6_ROM_VALUE_SKILLS_DOUBLE_COLUMNS_0,
@@ -439,7 +509,9 @@ RasterScene FieldMenu::skill_scene() {
     const unsigned pitch = rows == FF6_ROM_VALUE_SKILLS_SPARSE_ROWS_0 ? FF6_ROM_VALUE_SKILLS_LIST_ROW_STEPS_0 : FF6_ROM_VALUE_SKILLS_LIST_ROW_STEPS_2;
     if (skill_ == 0 || skill_ == 1 || skill_ == 4 || skill_ == 5) {
         const auto maximum = static_cast<unsigned>(skill_list_.size()) / columns - rows;
-        const unsigned rate = skill_ == 0 ? FF6_ROM_VALUE_SKILLS_SCROLL_RATES_0
+        const unsigned rate = (skill_ == 0 || skill_ == 1) && advance_skills_
+                            ? 96U * 256 / maximum
+                            : skill_ == 0 ? FF6_ROM_VALUE_SKILLS_SCROLL_RATES_0
                             : skill_ == 1 ? FF6_ROM_VALUE_SKILLS_SCROLL_RATES_1
                             : skill_ == 4 ? FF6_ROM_VALUE_SKILLS_SCROLL_RATES_2
                                           : FF6_ROM_VALUE_SKILLS_SCROLL_RATES_3;
@@ -456,15 +528,13 @@ RasterScene FieldMenu::skill_scene() {
                       (skill_ == 1 ? FF6_ROM_VALUE_SKILLS_LIST_MAGIC_COLUMN_STEP_0 : FF6_ROM_VALUE_SKILLS_LIST_OTHER_COLUMN_STEP_0),
                   y = 65535 - FF6_ROM_VALUE_SKILLS_LIST_TEXT_SCROLL_0 + 8 + int(i / columns) * int(pitch);
         unsigned color = FF6_ROM_VALUE_SKILLS_LIST_ENABLED_PALETTE_0;
-        if (skill_ == 0 && std::ranges::any_of(values_.roster.characters, [&](const auto& actor) {
-                return actor.esper == id;
-            }))
+        if (skill_ == 0 && esper_owner(id))
             color = FF6_ROM_VALUE_SKILLS_LIST_DISABLED_PALETTE_0;
         if (skill_ == 1 && !menu_spell_available(skills_, values_.roster, selected_character(),
                                                  stats, id, values_.permissions))
             color = FF6_ROM_VALUE_SKILLS_LIST_DISABLED_PALETTE_0;
-        const auto& name = skill_ == 0   ? assets_.esper_names[id]
-                           : skill_ == 1 ? assets_.attack_names[id]
+        const auto& name = skill_ == 0   ? assets_.esper_names.at(id)
+                           : skill_ == 1 ? magic_name(id)
                            : skill_ == 2 ? assets_.bushido_names[id]
                            : skill_ == 3 ? assets_.attack_names[93 + id]
                            : skill_ == 4 ? assets_.attack_names[139 + id]
@@ -478,9 +548,7 @@ RasterScene FieldMenu::skill_scene() {
             canvas.text(name, x, y, color);
         if (skill_ == 0) {
             canvas.glyph(0xc7, x + 64, y, color);
-            canvas.number(menu_spell_cost(skills_, static_cast<std::uint8_t>(54 + id), stats,
-                                          values_.preferences.time),
-                          3, x + 72, y, color);
+            canvas.number(skill_cost(id, stats), 3, x + 72, y, color);
         }
         if (skill_ == 3) {
             const auto& table = assets_.data.at("blitzinputtiletbl");
@@ -497,10 +565,10 @@ RasterScene FieldMenu::skill_scene() {
             }
         }
         if (skill_ == 1) {
-            const auto progress = menu_magic_progress(values_.roster, selected_character(), id);
+            const auto progress =
+                menu_magic_progress(values_.roster, selected_character(), id, skill_progress());
             if (magic_costs_)
-                canvas.number(menu_spell_cost(skills_, id, stats, values_.preferences.time) % 100U,
-                              2, x + 64, y, color);
+                canvas.number(skill_cost(id, stats) % 100U, 2, x + 64, y, color);
             else if (progress != 255) {
                 canvas.number(progress % 100U, 2, x + 64, y, FF6_ROM_VALUE_ITEM_DETAIL_LABEL_PALETTE_0);
                 const std::array<std::uint8_t, 1> percent{0xcd};
@@ -519,19 +587,19 @@ RasterScene FieldMenu::skill_scene() {
                   FF6_ROM_VALUE_SKILLS_LIST_CURSOR_Y_0 + int((cursor_ - scroll_) / columns) * int(pitch));
     const auto id = skill_list_.at(cursor_);
     if (id != 255) {
-        const Bytes* description = skill_ == 0   ? &assets_.esper_descriptions[id]
-                                   : skill_ == 1 ? &assets_.magic_descriptions[id]
-                                   : skill_ == 2 ? &assets_.bushido_descriptions[id]
+        const Bytes* description = skill_ == 2   ? &assets_.bushido_descriptions[id]
                                    : skill_ == 3 ? &assets_.blitz_descriptions[id]
                                    : skill_ == 4 ? &assets_.lore_descriptions[id]
                                    : skill_ == 6 && !assets_.dance_descriptions[id].empty()
                                        ? &assets_.dance_descriptions[id]
                                                  : nullptr;
-        if (description)
+        if (skill_ == 0 || skill_ == 1)
+            skill_description(canvas, id, skill_ == 0);
+        else if (description)
             canvas.description(*description, FF6_ROM_VALUE_SKILLS_DESCRIPTION_COLUMN_0 * 8,
                                FF6_ROM_VALUE_SKILLS_DESCRIPTION_SCROLLED_Y_0 + 3, description_ticks_);
         if (skill_ == 1)
-            canvas.number(menu_spell_cost(skills_, id, stats, values_.preferences.time), 3, (FF6_ROM_VALUE_SKILLS_LIST_COST_COLUMN_0 - 1) * 8,
+            canvas.number(skill_cost(id, stats), 3, (FF6_ROM_VALUE_SKILLS_LIST_COST_COLUMN_0 - 1) * 8,
                           FF6_ROM_VALUE_SKILLS_LIST_COST_ROW_0 * 8 - 1, FF6_ROM_VALUE_SKILLS_TARGET_DEFAULT_PALETTE_0);
     }
     return canvas.finish();

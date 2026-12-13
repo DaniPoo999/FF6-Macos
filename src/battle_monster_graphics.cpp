@@ -1,4 +1,5 @@
 #include "ff6/battle_monster_graphics.hpp"
+#include "ff6/advance_graphics.hpp"
 #include "ff6/optional_mods.hpp"
 #include "rom-materials/battle_monster_imp_graphic.macros.inc"
 #include "rom-materials/battle_train_dimensions.macros.inc"
@@ -139,8 +140,13 @@ initialize_battle_monster_graphics(const BattleMonsterGraphicsData& data,
         const auto identity = request.identities[slot];
         if (!identity)
             continue;
-        require(*identity < 384, "Invalid battle monster graphics identity");
-        const auto& original = data.records[*identity];
+        // Native graphics slots 384..415 are summons and special images.
+        // They are never the added monsters with those numeric identities.
+        require(*identity < 384 || (request.advance &&
+                    *identity - 384U < request.advance->monsters.size()),
+                "Invalid battle monster graphics identity");
+        const auto& original = *identity < 384 ? data.records[*identity]
+                                               : request.advance->monsters[*identity - 384U];
         const auto& graphic = request.imp[slot] ? data.records[FF6_ROM_VALUE_BATTLE_MONSTER_IMP_GRAPHIC_0] : original;
         const auto allocation = data.allocations[request.layout][slot];
         const auto width = std::min(graphic.dimensions.width, allocation.width);

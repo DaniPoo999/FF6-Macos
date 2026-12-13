@@ -38,6 +38,26 @@ void require(bool ok, const char* why) {
 bool has(const BattleState& b, unsigned slot, S status) {
     return (b.status.targets[slot].active & status_mask(status)) != 0;
 }
+unsigned physical_accuracy(const BattleState& b, unsigned attacker, unsigned slot, unsigned rate) {
+    const auto& target = b.stats[slot];
+    // The US SNES release uses magic evasion even for physical attacks.
+    if (b.combat_source() == BattleFormationSource::native)
+        return rate * target.magic_evade_threshold >> 8U;
+
+    // US Advance 080823B8..080825C6. Each status group is tested once.
+    // The first quarter rounds to nearest, the second is truncated. Stamina
+    // checks use a separate path at 080825D0, still using magic evasion.
+    if (has(b, attacker, S::blind)) rate /= 2;
+    if (target.relic_effects[2] & 4U) rate /= 2;
+    const auto status = b.status.targets[slot].active;
+    if (status & (status_mask(S::blind) | status_mask(S::zombie) | status_mask(S::confuse) |
+                  status_mask(S::slow) | status_mask(S::reraise)))
+        rate = std::min(255U, rate + (rate + 2U) / 4U);
+    if (status & (status_mask(S::image) | status_mask(S::near_fatal) | status_mask(S::sap) |
+                  status_mask(S::haste)))
+        rate -= rate / 4U;
+    return rate * target.evade_threshold >> 8U;
+}
 std::uint16_t mask(unsigned slot) {
     return static_cast<std::uint16_t>(1U << (slot < 4 ? slot : slot + 4));
 }
@@ -99,7 +119,7 @@ std::bitset<10> battle_rear_attack_targets(BattleApproach approach, std::uint8_t
             result[target] = facing_right[attacker] == facing_right[target];
     return result;
 }
-BattlePhysicalData load_battle_physical(const ContentPack& pack) {
+BattlePhysicalData load_battle_physical(const ContentPack& pack, BattleFormationSource source) {
     BattlePhysicalData data{load_battle_action_preparation(pack), load_battle_inventory(pack)};
     const auto weights = pack.get("battle_umaro_attack_weights");
     require(weights.size() == 16, "Invalid Umaro attack weights");
@@ -110,6 +130,8 @@ BattlePhysicalData load_battle_physical(const ContentPack& pack) {
     require(sketch.size() == data.sketch_attacks.size() * 2, "Invalid Sketch attack table");
     for (unsigned i = 0; i < data.sketch_attacks.size(); ++i)
         std::copy_n(sketch.begin() + i * 2, 2, data.sketch_attacks[i].begin());
+    if (source == BattleFormationSource::advance)
+        data.advance_sketch = load_advance_enemy_actions(pack).sketch;
     const auto p = pack.get("data_c46ac0_magic_prop").subspan(238 * 14, 14);
     // The ordinary Fight record supplies physical/no-reflect behavior. Reject
     // changed content until its additional effect has an explicit native owner.
@@ -263,7 +285,11 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
     BattlePhysicalResult result;
     result.attacker = attacker;
     result.weapon_hand = static_cast<std::uint8_t>(hand_index);
-    result.weapon_animation = wrap8(unsigned{hand.item} + 1U);
+    // Advance 084C62..084D48 selects an alternate bank for new weapons.
+    // Keep that bank distinct without remapping into native byte IDs.
+    require(hand.item < item_count && (hand.item < native_item_count || property_source < 4),
+            "Invalid physical weapon identity");
+    result.weapon_animation = hand.item < native_item_count ? wrap8(unsigned{hand.item} + 1U) : hand.item;
     result.special = !technique && !jumping && command.attack == 239 && !has(b, attacker, S::imp);
     if (technique) {
         if (b.stats[attacker].mp.current < command.mp_cost) {
@@ -313,6 +339,8 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
         targets = cover(b, attacker, targets, result);
     auto power = hand.attack;
     if (!character && has(b, attacker, S::imp) && !(b.stats[attacker].monster_flags & 64U)) power = 1;
+    // Advance 0855F8 also uses ordinary character scaling for a power-one
+    // weapon. Its power is an input to the formula, not a final damage cap.
     auto base = character
         ? battle_character_physical_base(power, offense.strength,
                                           umaro ? offense.level : b.stats[attacker].level, (hand.flags & 64U) != 0)
@@ -395,7 +423,7 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
         }
     }
     // C2/3F22 runs before hit checks, including misses and friendly targets.
-    // The charge adds the source-selected base cost and random variance,
+    // The charge is one random 12..19 MP amount (28..35 for the unused variant),
     // not a queued spell cost and not conditional on a successful hit.
     bool paid_critical = false;
     if (mp_critical && !no_critical && target_count) {
@@ -439,10 +467,8 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
                 impact.hit = false;
                 image_miss = true; // Image bypasses the equipment block-animation draw.
             } else {
-                // USA Rev 1's preserved Evade quirk: ordinary physical checks
-                // use magic evasion and bypass Blind/Beads hit-rate modifiers.
                 impact.hit = (unsigned{draw()} * 100U >> 8U) <
-                    (unsigned{hand.hit_rate} * b.stats[slot].magic_evade_threshold >> 8U);
+                             physical_accuracy(b, attacker, slot, hand.hit_rate);
             }
         }
         if (!impact.hit && !image_miss && slot < 4 && !has(b, slot, S::vanish) &&
@@ -523,7 +549,7 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
         if ((technique && technique->special == 82) || stealing_weapon) {
             if (!character) {
                 // C2/3A09: monsters steal gil, not the target's item stock.
-                // XBA keeps the level in the high byte; the low byte comes from the source operand.
+                // XBA keeps the level in the high byte; the low byte is 20.
                 unsigned message = 2;
                 std::uint32_t taken = 0;
                 if (draw() < FF6_ROM_VALUE_PHYSICAL_MONSTER_STEAL_CHANCE_0) {
@@ -553,6 +579,8 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
                         const auto item = stock[draw() < FF6_ROM_VALUE_PHYSICAL_STEAL_RARE_CHANCE_0 ? 0 : 1];
                         if (item != 255) {
                             queue_battle_item(b.inventory, data.inventory, item);
+                            // C2/39EC replaces the same actor's held item.
+                            if (character) b.selections.items[attacker] = 255;
                             stock.fill(255);
                             result.messages.push_back({3, {item}});
                             message = 3;
@@ -578,9 +606,10 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
                 continue;
             }
             const auto identity = b.monster_information[slot - 4].identity;
-            require(identity < data.sketch_attacks.size(), "Sketch monster identity out of range");
+            const auto& attacks = monster_action_choices(data.sketch_attacks, data.advance_sketch,
+                                                         b.formation_source, identity);
             result.sketch_source = static_cast<std::uint8_t>(slot);
-            result.sketch_attack = data.sketch_attacks[identity][draw() < FF6_ROM_VALUE_PHYSICAL_SKETCH_RARE_CHANCE_0 ? 0 : 1];
+            result.sketch_attack = attacks[draw() < FF6_ROM_VALUE_PHYSICAL_SKETCH_RARE_CHANCE_0 ? 0 : 1];
             continue;
         }
         if (technique && technique->special == 86) {
@@ -707,6 +736,14 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
                 const auto random = draw();
                 if (random < FF6_ROM_VALUE_PHYSICAL_ZOMBIE_STATUS_CHANCE_0)
                     status.pending.apply |= status_mask(random < FF6_ROM_VALUE_PHYSICAL_ZOMBIE_POISON_CHANCE_0 ? S::poison : S::blind);
+            }
+            // US Advance 0807AB6C..0807AC84. This consumes one successful
+            // physical impact after elemental modifiers, before drain caps.
+            // Golem and Interceptor bypass the whole block, as do misses.
+            if (b.valor[attacker]) {
+                b.valor.reset(attacker);
+                if (amount < FF6_ROM_VALUE_PHYSICAL_DAMAGE_CAP_0)
+                    amount = static_cast<std::uint16_t>(unsigned{amount} * 3U);
             }
             status.pending.remove |= status.active & (status_mask(S::sleep) | status_mask(S::confuse)) & ~statuses;
             if (b.links[slot].controlled_by) b.links[slot].controlled_by->remove_pending = true;

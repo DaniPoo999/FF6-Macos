@@ -1,5 +1,6 @@
 #pragma once
 #include "ff6/battle_entrance.hpp"
+#include "ff6/advance_encounters.hpp"
 #include "ff6/battle_formation.hpp"
 #include "ff6/battle_menu_session.hpp"
 #include "ff6/battle_party.hpp"
@@ -46,8 +47,14 @@ class FieldSession {
     void set_save_folder(std::filesystem::path folder, std::optional<unsigned> loaded_slot = {}) {
         if (loaded_slot && *loaded_slot >= 3)
             throw std::invalid_argument("Invalid loaded save slot");
-        save_store_.emplace(std::move(folder));
-        restart_slot_ = loaded_slot;
+        const auto& advance = scene_.state().advance;
+        save_store_.emplace(std::move(folder), advance ? SaveBank::advance : SaveBank::vanilla,
+                            advance && advance->requires_adventures);
+        restart_.reset();
+        if (loaded_slot) {
+            auto slot = save_store_->read().at(*loaded_slot);
+            if (slot.game) restart_.emplace(*loaded_slot, std::move(*slot.game));
+        }
     }
     std::uint64_t game_over_restarts() const {
         return game_over_restarts_;
@@ -60,6 +67,7 @@ class FieldSession {
                              bool music_finished = false,
                              std::optional<std::uint8_t> music_position = std::nullopt);
     const std::optional<WorldState>& world() const { return scene_.state().world; }
+    bool world_transition_pending() const { return world_exit_.has_value() || world_script_.has_value(); }
     const WorldAssets* world_assets() const { return world_assets_ ? &*world_assets_ : nullptr; }
     const FieldLoop& scene() const {
         return scene_;
@@ -148,6 +156,9 @@ class FieldSession {
   private:
     FieldLoop scene_;
     std::optional<WorldAssets> world_assets_;
+    std::optional<AdvanceEvents> advance_events_;
+    std::optional<AdvanceEncounter> advance_encounter_;
+    void begin_advance_scene(const AdvanceSceneEntry& encounter);
     std::uint8_t world_brightness_ = 0, world_battle_zoom_ = 0;
     DoomGazeLocations doom_gaze_locations_{};
     bool doom_gaze_encounter_ = false;
@@ -177,6 +188,8 @@ class FieldSession {
     std::optional<EndingFlight> ending_flight_;
     std::optional<EndingAirship> ending_airship_;
     std::optional<TheEnd> the_end_;
+    // Captured after combat commit, before the ending alters story actors.
+    std::shared_ptr<const SavedGame> pending_clear_;
     FieldSessionTick advance_mine_cart(const ContentPack& pack);
     std::optional<NameMenu> name_menu_;
     std::optional<NameMenuAssets> name_assets_;
@@ -188,7 +201,16 @@ class FieldSession {
     std::optional<std::array<std::optional<std::uint8_t>, 12>> final_order_;
     std::optional<PartySelectionMenu> party_menu_;
     std::optional<SaveStore> save_store_;
-    std::optional<unsigned> restart_slot_;
+    // Keep the accepted file and its cursor together. A slot number alone
+    // can name another campaign after a concurrent save or backup recovery.
+    struct RestartPoint {
+        unsigned slot;
+        SavedGame game;
+    };
+    std::optional<RestartPoint> restart_;
+    std::optional<unsigned> last_slot() const {
+        return restart_ ? std::optional{restart_->slot} : std::nullopt;
+    }
     std::uint64_t game_over_restarts_ = 0;
     std::optional<SaveMenu> save_menu_;
     std::shared_ptr<const FieldLoop> loaded_scene_;

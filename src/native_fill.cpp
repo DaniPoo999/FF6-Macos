@@ -156,7 +156,7 @@ Bytes make_native_text_column_fragment(unsigned width, unsigned columns,
                            (static_cast<unsigned>(low) << 10U) | (base << 5U) | base);
         return code;
     }
-    require(operation == 0 && rows > 0 && rows <= 2 && format[4] < 32 &&
+    require((operation == 0 || operation == 2) && rows > 0 && rows <= 2 && format[4] < 32 &&
                 format[5] < 31 && format[6] < 31 &&
                 format[5] != base && format[5] != scratch &&
                 format[6] != base && format[6] != scratch,
@@ -168,7 +168,10 @@ Bytes make_native_text_column_fragment(unsigned width, unsigned columns,
     constexpr std::array<std::uint32_t, 3> scaled{0xfd000000U, 0xb9000000U, 0x39000000U};
     constexpr std::array<std::uint32_t, 3> unscaled{0xfc000000U, 0xb8000000U, 0x38000000U};
     for (unsigned row = 0; row < rows; ++row) {
-        for (unsigned column = 0; column < width; ++column) {
+        // The split form ends at the stride calculation. The three stores
+        // for its last cell use fixed offsets from the anchor at any width.
+        const unsigned end = operation == 2 && row + 1U == rows ? width - 1U : width;
+        for (unsigned column = 0; column < end; ++column) {
             for (unsigned part = 0; part < component.size(); ++part) {
                 const auto position = (row * columns + column) * 16U + component[part];
                 const auto distance = anchor - position;
@@ -1895,6 +1898,21 @@ std::uint32_t native_branch_delta(std::uint32_t from, std::uint32_t to, unsigned
 }
 
 Bytes make_native_boolean_value(ByteView choices, std::span<const std::uint32_t> format) {
+    if (format.size() == 3) {
+        // The Skills list spills a palette after each test. The spell check
+        // retains the previous value on success. An occupied Esper chooses
+        // the disabled palette from an unsigned comparison instead.
+        const auto test = format[0], reg = format[1], slot = format[2];
+        require(choices.size() == 2 && choices[0] == 0 && choices[1] == 1 &&
+                    test < 2 && reg < 31 && slot % 4 == 0 && slot / 4 < 4096,
+                "Invalid native Boolean palette spill");
+        Bytes code;
+        const auto prior = test == 0 ? reg : 31U;
+        const auto condition = test == 0 ? 1U : 9U; // NE or LS
+        append32(code, 0x1a9f0400U | (condition << 12U) | (prior << 5U) | reg);
+        append32(code, 0xb90003e0U | ((slot / 4) << 10U) | reg);
+        return code;
+    }
     require(choices.size() == 2 && format.size() == 2,
             "Invalid native Boolean value ABI");
     Bytes code;
@@ -2285,9 +2303,27 @@ Bytes make_native_boolean_argument(ByteView operand, unsigned shift, unsigned wi
     word(0x94000000U | (static_cast<std::uint32_t>(delta / 4) & 0x3ffffffU));
     return code;
 }
-Bytes make_native_tagged_byte_constant(unsigned value, unsigned tag, unsigned destination) {
+Bytes make_native_tagged_byte_constant(unsigned value, unsigned tag, unsigned destination,
+                                       unsigned event_stride) {
     require(value <= 255 && tag <= 255 && destination < 31,
             "Invalid native tagged-byte constant");
+    if (event_stride) {
+        // The wider event variant stores its cue byte separately from its
+        // discriminator. x0 owns the new element and x9 receives its end.
+        require(event_stride <= 4095 && destination != 0, "Invalid native event layout");
+        Bytes code;
+        if (!value) {
+            append32(code, 0x3900001fU); // strb wzr,[x0]
+            append32(code, 0x52800000U | (tag << 5U) | destination);
+        } else {
+            require(value == tag && destination != 9,
+                    "Native cue and shared discriminator disagree");
+            append32(code, 0x52800000U | (value << 5U) | destination);
+            append32(code, 0x39000000U | destination);
+            append32(code, 0x91000009U | (event_stride << 10U));
+        }
+        return code;
+    }
     std::uint32_t word = 0;
     if (value == 0) {
         // MOVZ clears the low word implicitly. Its upper-word immediate is

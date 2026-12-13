@@ -16,6 +16,8 @@ Bytes make_native_coordinate_pair(ByteView coordinates,
 // Lower a blank-cell rectangle or column-stride multiply for the pinned ABI.
 // Width comes from decoded text positions. Format: operation, row count,
 // base/output register, address/input register, dword/word/byte value registers.
+// Operation 2 emits the width-dependent prefix when scheduling interleaves
+// the stride calculation before the final anchor cell.
 // Blank-cell payload and record padding are native layout, not ROM content.
 Bytes make_native_text_column_fragment(unsigned width, unsigned columns,
                                       std::span<const std::uint32_t> format);
@@ -117,6 +119,7 @@ Bytes make_native_dimension_choice(ByteView operands, std::span<const std::uint3
 
 // Lower a normalized native Boolean to two ROM-selected palette indices.
 // Format: input and result registers; choices are ordered (true, false).
+// The flags form instead uses predicate type, result and byte stack offset.
 Bytes make_native_boolean_value(ByteView choices, std::span<const std::uint32_t> format);
 // The call form first obtains the Boolean from an existing native helper.
 // Format: input/result registers, call/helper addresses.
@@ -251,7 +254,9 @@ Bytes make_native_boolean_argument(ByteView operand, unsigned shift, unsigned wi
 // original native ABI; no original CPU instruction stream is consumed.
 // One native constant for a byte value plus a C++ variant tag at bit 32.
 // Reject constants requiring a larger fragment; no original instruction is read.
-Bytes make_native_tagged_byte_constant(unsigned value, unsigned tag, unsigned destination);
+// A separate byte store and tag can use the native event stride as context.
+Bytes make_native_tagged_byte_constant(unsigned value, unsigned tag, unsigned destination,
+                                       unsigned event_stride = 0);
 Bytes make_native_inline_byte_append(unsigned value, std::span<const std::uint32_t> format);
 // Form a stack-byte reference for a native call/tail branch. Format: scratch,
 // stack byte offset, argument register, optional x0 source and save register

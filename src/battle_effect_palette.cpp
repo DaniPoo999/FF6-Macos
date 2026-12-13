@@ -137,7 +137,9 @@ bool BattleAttackAnimation::palette_command(std::uint8_t command, std::uint8_t p
     if (owner < 3) {
         auto& colors = images_[owner] ? images_[owner]->colors : imageless_colors_[owner];
         const auto& base = effect_colors(static_cast<BattleEffectLayer>(owner), true);
-        for (unsigned i = 0; i < (owner == 2 ? 4U : 16U); ++i)
+        // US Advance 080ADE2A and 080ADE92 process a full overlay palette,
+        // including the supplemental four-bit summon transfers.
+        for (unsigned i = 0; i < (owner == 2 && !definition_.advance_kind ? 4U : 16U); ++i)
             colors[i] = offset.apply(base[i]);
     }
     if (owner == 1)

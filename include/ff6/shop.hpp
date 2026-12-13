@@ -9,15 +9,15 @@ struct ShopDefinition {
 };
 struct ShopData {
     std::vector<ShopDefinition> shops;
-    std::array<std::uint16_t, 256> prices{};
+    std::array<std::uint16_t, item_count> prices{};
     MenuItemData items;
 };
 ShopData load_shop_data(const ContentPack& pack);
 std::uint16_t shop_price(std::uint16_t base, std::uint8_t rule, std::uint8_t graphics);
 std::uint16_t shop_character_mask(const Roster& roster, std::uint16_t initialized);
-unsigned shop_equipped(const Roster& roster, std::uint16_t initialized, std::uint8_t item);
-unsigned shop_comparison(const MenuItemData& data, const Character& character, std::uint8_t item);
-unsigned shop_owned(const Inventory& inventory, std::uint8_t item);
+unsigned shop_equipped(const Roster& roster, std::uint16_t initialized, ItemId item);
+unsigned shop_comparison(const MenuItemData& data, const Character& character, ItemId item);
+unsigned shop_owned(const Inventory& inventory, ItemId item);
 enum class ShopResult { success, unavailable, insufficient_gil, capacity, tool_owned };
 ShopResult buy_shop_item(const ShopData& data, const ShopDefinition& shop, const Roster& roster,
                          std::uint16_t initialized, Inventory& inventory, std::uint8_t graphics,
@@ -60,7 +60,7 @@ class ShopMenu {
     ShopPage page_ = ShopPage::options;
     unsigned option_ = 0, cursor_ = 0, scroll_ = 0, quantity_ = 1, wait_ = 0;
     unsigned ticks_ = 0;
-    std::uint8_t transaction_item_ = 255;
+    ItemId transaction_item_ = 255;
     std::string message_ = "shopgreetingmsgtext";
     const ShopDefinition& definition() const {
         return data_.shops[identity_];

@@ -2,6 +2,8 @@
 #include "rom-materials/battle_dialogue_fixed_wait.macros.inc"
 #include "rom-materials/battle_dialogue_scroll_step.macros.inc"
 #include "rom-materials/battle_dialogue_last_line.macros.inc"
+#include "ff6/advance.hpp"
+#include "ff6/advance_battle_dialogue.hpp"
 #include "battle_translation.hpp"
 #include <algorithm>
 
@@ -21,24 +23,34 @@ std::size_t message_offset(ByteView data, ByteView pointers, unsigned identity, 
 }
 struct BattleCaptions {
     std::array<std::string, 256> events, monsters;
+    std::optional<AdvanceBattleDialogue> advance;
     std::array<Bytes, 14> defaults{};
     std::array<std::uint8_t, 256> widths{};
 };
 namespace {
 std::shared_ptr<const BattleCaptions> captions(const ContentPack& pack) {
-    if (!has_pixel_text(pack)) return {};
+    const bool remaster = has_pixel_text(pack);
+    const bool adventures = has_advance_feature(pack, AdvanceFeature::adventures);
+    if (!remaster && !adventures) return {};
     auto result = std::make_shared<BattleCaptions>();
-    for (unsigned id = 0; id < result->defaults.size(); ++id)
-        result->defaults[id] = battle_label(pack, "character", id);
-    for (unsigned id = 0; id < 256; ++id) {
-        result->events[id] = battle_ascii(pixel_text(pack, "battle_dialogue", id));
-        result->monsters[id] = battle_ascii(pixel_text(pack, "monster_dialogue", id));
+    if (adventures)
+        result->advance = decode_advance_battle_dialogue(pack.get(advance_battle_dialogue_resource));
+    if (remaster) {
+        for (unsigned id = 0; id < result->defaults.size(); ++id)
+            result->defaults[id] = battle_label(pack, "character", id);
+        for (unsigned id = 0; id < 256; ++id) {
+            result->events[id] = battle_ascii(pixel_text(pack, "battle_dialogue", id));
+            result->monsters[id] = battle_ascii(pixel_text(pack, "monster_dialogue", id));
+        }
     }
     const auto widths = pack.get("font_tables_widths");
     require(widths.size() == result->widths.size(), "Invalid dialogue widths");
     std::ranges::copy(widths, result->widths.begin());
     return result;
 }
+
+Bytes reflow_caption(const BattleCaptions& captions, const BattleParty& party,
+                     std::string_view text, bool top, bool confirm, unsigned trailing_waits);
 
 // Keep the original distinction between timed and confirmed entries. A PR
 // pause inside an automatic event must not introduce a new button requirement.
@@ -57,7 +69,11 @@ Bytes caption_stream(const BattleEventAssets& assets, const BattleParty& party,
         if (op == 2 || op == 6) ++i;
         trailing_waits = op == 5 ? trailing_waits + 1U : 0U;
     }
+    return reflow_caption(captions, party, text, top, confirm, trailing_waits);
+}
 
+Bytes reflow_caption(const BattleCaptions& captions, const BattleParty& party,
+                     std::string_view text, bool top, bool confirm, unsigned trailing_waits) {
     // Expand live names before word wrapping, including renamed characters
     // who aren't participating in the battle. Do not retain views into saves.
     constexpr std::string_view actors[] = {
@@ -192,7 +208,17 @@ BattleMessage format_dialogue_stream(ByteView data, std::size_t at, const Battle
 }
 } // namespace
 BattleMessage format_monster_message(const BattleEventAssets& assets, std::uint8_t identity,
-                                     const BattleParty& party) {
+                                     const BattleParty& party, BattleFormationSource source) {
+    // Shared F3 identities still use the chosen base translation. The new
+    // ones overlap aliases in the SNES directory and need their own text.
+    if (source == BattleFormationSource::advance && identity >= AdvanceBattleDialogue::first) {
+        require(assets.captions && assets.captions->advance, "Missing Advance battle dialogue");
+        const auto& messages = assets.captions->advance->messages;
+        const auto index = identity - AdvanceBattleDialogue::first;
+        require(index < messages.size(), "Invalid Advance monster message");
+        const auto stream = reflow_caption(*assets.captions, party, messages[index], true, false, 1);
+        return format_dialogue_stream(stream, 0, party);
+    }
     const auto entry = message_offset(assets.monster_dialogue, assets.monster_pointers, identity, 0xe1e0);
     const auto stream = caption_stream(assets, party, identity, entry, true, true);
     return stream.empty() ? format_dialogue_stream(assets.monster_dialogue, entry, party)

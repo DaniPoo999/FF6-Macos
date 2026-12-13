@@ -1,4 +1,6 @@
+#include "ff6/advance_items.hpp"
 #include "ff6/battle_action_preparation.hpp"
+#include "ff6/advance.hpp"
 #include <algorithm>
 #include <bit>
 
@@ -129,6 +131,8 @@ std::uint16_t choose(const BattleState& battle, std::uint8_t attacker, std::uint
 } // namespace
 BattleActionPreparationData load_battle_action_preparation(const ContentPack& pack) {
     BattleActionPreparationData data;
+    if (has_advance_feature(pack, AdvanceFeature::adventures))
+        data.advance = decode_advance_magic(pack.get(advance_magic_resource));
     const auto copy = [&](const char* name, auto& out) {
         const auto bytes = pack.get(name);
         require(bytes.size() == out.size(), "Invalid action preparation table extent");
@@ -140,15 +144,16 @@ BattleActionPreparationData load_battle_action_preparation(const ContentPack& pa
     const auto tools = pack.get("battle_tool_target_mapping");
     const auto commands = pack.get("data_cffe00_battle_cmd_prop");
     const auto spells = pack.get("data_c46ac0_magic_prop");
-    const auto items = pack.get("data_d85000_item_prop");
-    require(tools.size() == 10 && commands.size() == 64 && spells.size() == 256 * 14 &&
-                items.size() == 256 * 30, "Invalid targeting property extent");
+    const auto items = load_item_properties(pack);
+    require(tools.size() == 10 && commands.size() == 64 && spells.size() == 256 * 14, "Invalid targeting property extent");
     std::ranges::copy(tools.first(5), data.tool_items.begin());
     std::ranges::copy(tools.subspan(5), data.tool_offsets.begin());
     for (unsigned i = 0; i < 32; ++i)
         data.targeting[i] = commands[i * 2 + 1];
     for (unsigned i = 0; i < 256; ++i) {
         data.spells[i] = {spells[i * 14], spells[i * 14 + 2]};
+    }
+    for (unsigned i = 0; i < items.size() / 30; ++i) {
         data.items[i] = {items[i * 30 + 14], items[i * 30 + 18], items[i * 30 + 21]};
     }
     return data;
@@ -161,7 +166,14 @@ std::uint8_t battle_action_delay(const BattleActionPreparationData& data, std::u
 }
 BattleAttackTargetRules battle_attack_target_rules(const BattleActionPreparationData& data,
                                                    std::uint8_t command, std::uint8_t attack) {
+    return battle_attack_target_rules(data, BattleQueuedCommand{command, attack});
+}
+BattleAttackTargetRules battle_attack_target_rules(const BattleActionPreparationData& data,
+                                                   const BattleQueuedCommand& cast) {
+    const auto command = cast.command;
+    auto attack = cast.attack;
     BattleAttackTargetRules rules;
+    rules.bank = cast.bank;
     rules.targeting = command < 30 ? data.targeting[command] : 64;
     const auto flags = command < 30 ? data.command_flags[command] : 0U;
     auto& policy = rules.policy;
@@ -174,7 +186,13 @@ BattleAttackTargetRules battle_attack_target_rules(const BattleActionPreparation
     policy.force_retarget = (flags & 64U) != 0;
     policy.exclude_characters = (flags & 128U) != 0;
     auto type = flags & 6U;
-    if (type == 6) {
+    BattleActionSpellTarget spell;
+    if (cast.bank != BattleAttackBank::native) {
+        require(data.advance.has_value(), "Advance targeting requires Adventure data");
+        const auto& effect = advance_magic_effect(*data.advance, cast);
+        spell = {effect.targeting, effect.flags};
+        type = 4;
+    } else if (type == 6) {
         for (unsigned i = 5; i != 0; --i)
             if (attack == data.tool_items[i - 1]) {
                 attack = static_cast<std::uint8_t>(unsigned{attack} - data.tool_offsets[i - 1]);
@@ -183,8 +201,8 @@ BattleAttackTargetRules battle_attack_target_rules(const BattleActionPreparation
             }
     }
     if (type == 2 || type == 6) {
-        rules.item = attack;
-        const auto item = data.items[attack];
+        rules.item = command == 8 && data.advance ? throw_identity(attack) : ItemId{attack};
+        const auto item = data.items[*rules.item];
         rules.targeting = item.targeting;
         if (!(item.statuses & 0xc2U))
             policy.allow_dead = false;
@@ -198,7 +216,8 @@ BattleAttackTargetRules battle_attack_target_rules(const BattleActionPreparation
     }
     if (type == 4)
         rules.spell = attack;
-    const auto spell = data.spells[type == 4 ? attack : 238];
+    if (cast.bank == BattleAttackBank::native)
+        spell = data.spells[type == 4 ? attack : 238];
     if (rules.targeting == 255)
         rules.targeting = spell.targeting;
     policy.allow_dead = policy.allow_dead || (spell.flags & 4U);
@@ -206,6 +225,19 @@ BattleAttackTargetRules battle_attack_target_rules(const BattleActionPreparation
     policy.exclude_characters = policy.exclude_characters || (spell.flags & 128U);
     return rules;
 }
+std::bitset<10> battle_target_admission(const BattleState& battle,
+                                       std::bitset<6> monster_targets, bool allow_away) {
+    monster_targets &= battle.monster_targets;
+    auto admitted = battle.participation.targetable & battle.participation.active;
+    for (unsigned i = 0; i < 10; ++i) {
+        if (i < 4 ? battle.links[i].seize_attacker.has_value() : !monster_targets[i - 4])
+            admitted.reset(i);
+    }
+    if (!allow_away)
+        admitted &= ~battle.away_from_battle;
+    return admitted;
+}
+
 std::uint16_t choose_battle_targets(const BattleState& battle, std::uint8_t attacker,
                                     std::uint16_t targets, const BattleAttackTargetRules& rules,
                                     BattleTargetEnvironment& environment,
@@ -222,12 +254,14 @@ BattlePreparedAction prepare_battle_action(const BattleActionPreparationData& da
                                             BattleQueuedCommand command, std::uint8_t duration,
                                             BattleTargetEnvironment& environment, BattleRandom& random) {
     require(attacker < 10, "Action participant outside battle");
+    require(command.bank == BattleAttackBank::native || (attacker < 4 && command.command < 30),
+            "Advance casts require a character command");
     BattlePreparedAction out{command, duration, {}};
     if (command.command >= 30)
         return out;
     require((command.parameters & 0xc0f0U) == 0, "Invalid action target identity");
     out.duration = battle_action_delay(data, command.command, duration);
-    out.targeting = battle_attack_target_rules(data, command.command, command.attack);
+    out.targeting = battle_attack_target_rules(data, command);
     out.targeting->policy.no_retarget = false;
     if (!command.parameters) {
         auto next_environment = environment;
