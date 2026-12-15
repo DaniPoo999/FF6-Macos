@@ -46,6 +46,8 @@ std::shared_ptr<const BattleCaptions> captions(const ContentPack& pack) {
     const auto widths = pack.get("font_tables_widths");
     require(widths.size() == result->widths.size(), "Invalid dialogue widths");
     std::ranges::copy(widths, result->widths.begin());
+    if (remaster)
+        proportional_widths(decode_glyphs(pack.get("large_font_large_font_rows_1bpp")), result->widths);
     return result;
 }
 

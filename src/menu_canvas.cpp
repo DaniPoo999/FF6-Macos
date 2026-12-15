@@ -29,26 +29,38 @@ Bytes wrap_description(const MenuLayoutAssets& assets, std::string_view value, u
     if (encoded.size() > 160)
         throw std::invalid_argument("Excessive translated description length");
     std::vector<std::size_t> spaces;
-    std::vector<unsigned> length{0};
+    std::vector<unsigned> length{0}, compact{0};
     for (std::size_t i = 0; i < encoded.size(); ++i) {
         if (encoded[i] == 0xff)
             spaces.push_back(i);
         length.push_back(length.back() + assets.widths.at(encoded[i] - 96));
+        compact.push_back(compact.back() + small_advance(assets.shared.sidebar_font.at(encoded[i])));
     }
     if (length.back() <= 222) return encoded;
-    for (auto i = spaces.rbegin(); i != spaces.rend(); ++i)
-        if (length[*i] <= 222 && length.back() - length[*i + 1] <= last * 8 - 2) {
-            encoded[*i] = 1;
-            return encoded;
+    // Avoid a one-word widow when a balanced break fits the second line.
+    unsigned score = 0;
+    std::size_t split = 0;
+    for (auto i : spaces) {
+        const auto left = length[i], right = length.back() - length[i + 1];
+        if (left > 222 || right > last * 8 - 2) continue;
+        const auto cost = std::max(left * last, right * 28);
+        if (!score || cost < score) {
+            score = cost;
+            split = i;
         }
+    }
+    if (split) {
+        encoded[split] = 1;
+        return encoded;
+    }
     std::size_t a = 0, b = 0;
     unsigned best = 0;
     for (auto first : spaces)
         for (auto second : spaces) {
             if (first >= second) continue;
-            const auto need = std::max({length[first] * last,
-                                        (length[second] - length[first + 1]) * last,
-                                        (length.back() - length[second + 1]) * 28});
+            const auto need = std::max({compact[first] * last,
+                                        (compact[second] - compact[first + 1]) * last,
+                                        (compact.back() - compact[second + 1]) * 28});
             if (best && need >= best) continue;
             best = need;
             a = first;
@@ -61,6 +73,7 @@ Bytes wrap_description(const MenuLayoutAssets& assets, std::string_view value, u
 
 void localize_menu(MenuLayoutAssets& assets, const ContentPack& pack) {
     assets.translated = true;
+    proportional_widths(assets.large_font, assets.widths);
     // The full relic notice needs a third row above the portrait at y=48.
     assets.windows.emplace("reequipnotice", MenuWindowPlacement{0, 1, 1, 28, 3});
     for (auto& [id, label] : assets.captions) {
@@ -70,7 +83,11 @@ void localize_menu(MenuLayoutAssets& assets, const ContentPack& pack) {
             label.column = 2;
         const auto row = pixel_text(pack, id, 0);
         // The native message-speed label names the slider and fits before the hand.
-        if (row.empty() || id == "configmsgspeedtext") continue;
+        if (id == "configmsgspeedtext") {
+            label.cells = 10;
+            continue;
+        }
+        if (row.empty()) continue;
         if (id == "equipoptimummsgtext" || id == "equipemptymsgtext") {
             assets.data[id] = wrap_description(assets, row, 28);
             continue;
@@ -105,7 +122,16 @@ void localize_menu(MenuLayoutAssets& assets, const ContentPack& pack) {
         }
         if (id == "colosseumitemmsgtext")
             label.cells = assets.windows.at("colosseumitemmsgwindow").interior_columns;
-        if (id == "genjulearnpcttext") label.cells = 6;
+        // The narrow header sits over the multiplier, beside the progress
+        // column. Use the existing final word when the qualifier won't fit.
+        if (id == "genjulearnratetext" && row.find(' ') != row.npos) {
+            label.glyphs = small_menu_text(row.substr(row.rfind(' ') + 1));
+            continue;
+        }
+        if (id == "genjulearnpcttext") {
+            --label.column;
+            label.cells = 7;
+        }
         if (id.starts_with("shop") && label.column == 11)
             label.cells = assets.windows.at("shopbuymsgwindow").interior_columns;
         if (id.starts_with("game") && label.column == 23) label.cells = 7;
@@ -399,6 +425,10 @@ void MenuCanvas::swatch(Rgb555 color, int x, int y) {
     layer.palettes[0][1] = color;
 }
 void MenuCanvas::text(ByteView glyphs, int x, int y, unsigned color, std::size_t cells) {
+    text(glyphs, x, y, color, cells, false);
+}
+void MenuCanvas::text(ByteView glyphs, int x, int y, unsigned color, std::size_t cells,
+                      bool center, unsigned revealed) {
     if (color >= 8 || glyphs.size() > 64)
         throw std::invalid_argument("Invalid menu text");
     if (glyphs.empty())
@@ -411,8 +441,18 @@ void MenuCanvas::text(ByteView glyphs, int x, int y, unsigned color, std::size_t
     std::copy_n(assets_.shared.text_colors.begin() + color * 4, 4, layer.palettes[0].begin());
     if (color == 0)
         layer.palettes[0][3] = font_color_;
-    if (cells && glyphs.size() > cells) {
-        layer.tiles = fit_text(assets_.shared.sidebar_font, glyphs, cells);
+    // Captions without an explicit budget retain their original bounds.
+    // Quantities, page markers, individual tiles and number padding remain
+    // fixed on the grid even with the translated menu selected.
+    if (!cells && assets_.translated &&
+        std::ranges::any_of(glyphs, [](auto c) { return c >= 0x80 && c < 0xb4; }))
+        cells = glyphs.size();
+    unsigned clip = 256;
+    if (cells && (assets_.translated || glyphs.size() > cells || center || revealed < 256)) {
+        auto run = layout_menu_text(assets_.shared.sidebar_font, glyphs, cells, center);
+        if (revealed < run.ends.size())
+            clip = revealed ? run.ends[revealed - 1] : 0U;
+        layer.tiles = std::move(run.tiles);
         layer.columns = static_cast<std::uint16_t>(layer.tiles.size());
     } else {
         bool ended = false;
@@ -427,15 +467,21 @@ void MenuCanvas::text(ByteView glyphs, int x, int y, unsigned color, std::size_t
     for (auto& line : layer.lines) {
         line.offset_x = -x;
         line.offset_y = -y;
+        if (clip < 256)
+            line.right = static_cast<std::uint16_t>(std::clamp(x + int(clip), 0, 256));
     }
     scene_.layers.push_back(std::move(layer));
 }
-std::size_t menu_word_break(ByteView glyphs, std::size_t cells) {
-    if (!cells || glyphs.size() <= cells) return 0;
-    std::size_t split = 0, longest = glyphs.size();
+std::size_t menu_word_break(ByteView glyphs, std::size_t cells, std::span<const Tile> font) {
+    const auto measure = [&](ByteView words) {
+        return font.empty() ? words.size() * 8 : small_width(font, words);
+    };
+    const auto total = measure(glyphs);
+    if (!cells || total <= cells * 8) return 0;
+    std::size_t split = 0, longest = total;
     for (std::size_t i = 1; i + 1 < glyphs.size(); ++i) {
         if (glyphs[i] != 0xff) continue;
-        const auto width = std::max(i, glyphs.size() - i - 1);
+        const auto width = std::max(measure(glyphs.first(i)), measure(glyphs.subspan(i + 1)));
         if (width <= longest) {
             longest = width;
             split = i;
@@ -452,17 +498,25 @@ void MenuCanvas::caption(std::string_view name, unsigned color, int x, int y) {
     const bool order = name == "finalordermsgtext";
     if (assets_.translated && (order || (name.starts_with("shop") && name.ends_with("msgtext")))) {
         const ByteView words = label.glyphs;
-        if (const auto split = menu_word_break(words, label.cells)) {
+        if (const auto split = menu_word_break(words, label.cells, assets_.shared.sidebar_font)) {
             const auto line = [&](ByteView part, int top) {
-                const auto pad = order && part.size() < label.cells ? (label.cells - part.size()) * 4 : 0;
-                text(part, x + static_cast<int>(pad), top, color, label.cells);
+                text(part, x, top, color, label.cells, order);
             };
             line(words.first(split), y - (order ? 10 : 3));
             line(words.subspan(split + 1), y + (order ? 0 : 5));
             return;
         }
     }
-    text(label, x, y, color);
+    const bool center = assets_.translated && (order || name == "configtitletext" ||
+        name == "genjulearnratetext" || name == "genjulearnpcttext");
+    text(label.glyphs, x, y, color, label.cells, center);
+}
+void MenuCanvas::speed_number(std::uint32_t value, unsigned digits, int x, int y, unsigned color) {
+    // The translated scale fits between the two legends. Keep the original
+    // positions supplied by each row for the unmodified layout.
+    if (assets_.translated)
+        x = 143 + (static_cast<int>(value) - 1) * 12;
+    number(value, digits, x, y, color);
 }
 void MenuCanvas::number(std::uint32_t value, unsigned digits, int x, int y, unsigned color) {
     text(menu_number(value, digits, digits), x, y, color);
@@ -509,15 +563,10 @@ void MenuCanvas::description(ByteView text, int x, int y, unsigned revealed) {
             // The skills title inset starts at y=32. Finish the second
             // full-width row above it and reserve space on the final line.
             const int top = y == 17 ? 15 : y;
-            this->text(text.first(count), x, top + row * 9, 0, cells);
-            if (revealed <= count) {
-                // Compose the whole line before revealing it. Re-fitting each
-                // prefix would move every preceding letter as the text types.
-                const unsigned width = 8 * std::min(count, cells) * revealed / count;
-                for (auto& line : scene_.layers.back().lines)
-                    line.right = static_cast<std::uint16_t>(std::clamp(x + int(width), 0, 256));
-                break;
-            }
+            // Measure the final row once and reveal whole letters, never a
+            // fraction of the window or a differently fitted prefix.
+            this->text(text.first(count), x, top + row * 9, 0, cells, false, revealed);
+            if (revealed <= count) break;
             if (end == text.end()) break;
             text = text.subspan(count + 1);
             revealed -= count + 1;

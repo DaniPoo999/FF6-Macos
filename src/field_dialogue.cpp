@@ -21,6 +21,7 @@
 #include "rom-materials/field_dialogue_bottom_band.macros.inc"
 #include "rom-materials/field_dialogue_ending_bands.macros.inc"
 #include "rom-materials/field_viewport_bounds.macros.inc"
+#include "ff6/fit_text.hpp"
 #include "ff6/advance.hpp"
 #include "ff6/advance_dialogue.hpp"
 #include "ff6/advance_items.hpp"
@@ -54,13 +55,8 @@ Bytes item_glyphs(const FieldDialogueAssets& a, ItemId item) {
     return name_glyphs(slice(a.item_names, std::size_t{item} * 13 + 1, 12));
 }
 
-// Remaster text uses the same eleven-row glyphs. Most US advances include
-// two blank columns. Keep one for ink separation, without scaling glyphs.
 unsigned translated_advance(const FieldDialogueAssets& a, std::uint8_t glyph) {
-    const unsigned width = a.widths[glyph];
-    if (glyph == 127) return std::min(width, 3U);
-    if (glyph == 0x29 || glyph == 0x6c || glyph >= 0x74 || width < 3) return width;
-    return width - 1;
+    return glyph < 32 ? a.widths[glyph] : text_advance(a.glyphs[glyph - 32U], glyph, a.widths[glyph]);
 }
 bool take(std::string_view& text, std::string_view prefix) {
     if (!text.starts_with(prefix)) return false;
@@ -431,13 +427,16 @@ FieldDialogueAssets load_field_dialogue(const ContentPack& pack) {
         if (translation) translation->messages.at(id).clear();
         at += 4 + length;
     }
+    const auto glyphs = decode_glyphs(pack.get("large_font_large_font_rows_1bpp"));
+    require(glyphs.size() == a.glyphs.size(), "Invalid dialogue font");
+    std::copy(glyphs.begin(), glyphs.end(), a.glyphs.begin());
     copy_bytes(pack.get("font_tables_widths"), a.widths);
     if (translation) {
         for (std::size_t i = 0; i < a.titles.size(); ++i) {
             if (a.titles[i].empty()) continue;
             const auto title = translated_label(pixel_text(pack, "map", i));
             unsigned width = 0;
-            for (auto glyph : title) width += a.widths[glyph];
+            for (auto glyph : title) width += translated_advance(a, glyph);
             if (!title.empty() && width < FF6_ROM_VALUE_FIELD_DIALOGUE_TEXT_WIDTH_0) a.titles[i] = title;
         }
         a.translation = std::move(translation);
@@ -467,9 +466,6 @@ FieldDialogueAssets load_field_dialogue(const ContentPack& pack) {
         }
     }
     copy_bytes(pack.get("data_c0dfa0_dte_character_pairs"), a.pairs);
-    const auto glyphs = decode_glyphs(pack.get("large_font_large_font_rows_1bpp"));
-    require(glyphs.size() == a.glyphs.size(), "Invalid dialogue font");
-    std::copy(glyphs.begin(), glyphs.end(), a.glyphs.begin());
     const auto tiles = decode_tiles(pack.get("menu_graphics_window_gfx_4bpp"), 4);
     const auto colors = pack.get("menu_graphics_window_pal_pal");
     require(tiles.size() == 8 * 28 && colors.size() == 8 * 32, "Invalid dialogue window skins");
@@ -569,7 +565,7 @@ void FieldDialogue::show_map_title(const FieldDialogueAssets& a, std::uint8_t ti
     unsigned width = 0;
     for (const auto glyph : a.titles[title]) {
         require(glyph >= 32 && glyph < 128, "Invalid map-title glyph");
-        width += a.widths[glyph];
+        width += a.translation ? translated_advance(a, glyph) : a.widths[glyph];
         require(width < FF6_ROM_VALUE_FIELD_DIALOGUE_TEXT_WIDTH_0, "Map title exceeds supported single-line width");
     }
     auto next = *this;
@@ -578,7 +574,7 @@ void FieldDialogue::show_map_title(const FieldDialogueAssets& a, std::uint8_t ti
     // ShowMapTitle publishes each glyph synchronously using the ordinary text
     // canvas, including the blank-glyph overhang flush at the terminator.
     for (const auto glyph : a.titles[title]) {
-        next.draw(a, glyph);
+        next.draw(a, glyph, bool(a.translation));
         next.publish();
         ++next.state_.position;
     }
@@ -669,8 +665,8 @@ void FieldDialogue::stage() {
     destination_ = {state_.line, state_.block};
     text_pending_ = true;
 }
-void FieldDialogue::draw(const FieldDialogueAssets& a, std::uint8_t glyph) {
-    const auto width = translation_script_ ? translated_advance(a, glyph) : a.widths[glyph];
+void FieldDialogue::draw(const FieldDialogueAssets& a, std::uint8_t glyph, bool title) {
+    const auto width = (translation_script_ || title) ? translated_advance(a, glyph) : a.widths[glyph];
     const auto next_x = wrap8(unsigned{state_.x} + width);
     if (next_x >= FF6_ROM_VALUE_FIELD_DIALOGUE_TEXT_WIDTH_0) {
         newline(a, false);

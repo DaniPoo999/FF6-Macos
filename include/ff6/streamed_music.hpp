@@ -1,5 +1,6 @@
 #pragma once
 #include "ff6/mixer.hpp"
+#include <algorithm>
 #include <memory>
 #include <optional>
 
@@ -7,6 +8,27 @@ namespace ff6 {
 // Recording keys outside the native song namespace. Only the decoder sees
 // these. The sequencer keeps playing one conditional score across the tiers.
 inline constexpr std::array<std::uint8_t, 2> tower_continuations{0x80, 0x81};
+
+// Only reduce the recorded bed when adding it would approach full scale.
+// Use the tighter channel's gain on both channels to keep the stereo image.
+// The knee is continuous with ordinary addition and asymptotic to the room
+// left by the native bus. A silent recording leaves even full-scale SFX intact.
+inline StereoFrame mix_recording(StereoFrame effects, StereoFrame music) {
+    constexpr int unity = 65536;
+    int gain = unity;
+    for (unsigned c = 0; c < 2; ++c) {
+        const int magnitude = music[c] < 0 ? -int(music[c]) : music[c];
+        const int room = music[c] < 0 ? 32768 + effects[c] : 32767 - effects[c];
+        const int knee = std::min(room / 2, 2048);
+        const int over = magnitude - (room - knee);
+        if (over <= 0) continue;
+        const int allowed = room - knee + over * knee / (over + knee);
+        gain = std::min(gain, static_cast<int>(std::int64_t{allowed} * unity / magnitude));
+    }
+    for (unsigned c = 0; c < 2; ++c)
+        effects[c] = static_cast<std::int16_t>(effects[c] + int(music[c]) * gain / unity);
+    return effects;
+}
 
 struct StreamedMusicInfo {
     std::uint32_t sample_rate = 0;
@@ -31,7 +53,7 @@ class StreamedMusicSource {
     virtual ~StreamedMusicSource() = default;
     // Recording-mastering balance, applied only to the replacement bed, before
     // adding untouched native effects. 256 = unity; independent of game fades.
-    virtual std::uint16_t mix_gain_q8() const { return 256; }
+    virtual std::uint16_t mix_gain_q8(std::uint8_t /*song*/) const { return 256; }
     // An absent mapping deliberately retains the original synthesized song.
     // Alternate entries must be explicit; do not silently substitute a normal
     // opening when the supplied source cannot represent that event segment.

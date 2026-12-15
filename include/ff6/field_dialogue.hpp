@@ -122,7 +122,7 @@ class FieldDialogue {
     std::uint8_t word_width(const FieldDialogueAssets&, const FieldDialogueValues&) const;
     void paint(const FieldDialogueAssets&, std::uint8_t glyph);
     void stage();
-    void draw(const FieldDialogueAssets&, std::uint8_t glyph);
+    void draw(const FieldDialogueAssets&, std::uint8_t glyph, bool title = false);
     void newline(const FieldDialogueAssets&, bool page);
     void draw_buffer(const FieldDialogueAssets&);
     void draw_cursor(const FieldDialogueAssets&, Buttons);

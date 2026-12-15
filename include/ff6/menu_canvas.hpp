@@ -46,7 +46,7 @@ struct MenuLayoutAssets {
 };
 MenuLayoutAssets load_menu_layouts(const ContentPack& pack);
 // Space nearest the midpoint of a two-line caption, or zero to keep one line.
-std::size_t menu_word_break(ByteView glyphs, std::size_t cells);
+std::size_t menu_word_break(ByteView glyphs, std::size_t cells, std::span<const Tile> font = {});
 // Menu text is a native positioned graphic, independent of tilemap pages and
 // video transfers. Callers supply recovered visible geometry for each screen.
 class MenuCanvas {
@@ -57,12 +57,15 @@ class MenuCanvas {
     void windows(std::span<const std::string_view> names);
     void caption(std::string_view name, unsigned color = 0, int x_offset = 0, int y_offset = 0);
     void text(ByteView glyphs, int x, int y, unsigned color = 0, std::size_t cells = 0);
+    void text(ByteView glyphs, int x, int y, unsigned color, std::size_t cells,
+              bool center, unsigned revealed = 256);
     void text(const MenuCaption& label, int x, int y, unsigned color = 0) {
         text(label.glyphs, x, y, color, label.cells);
     }
     void text(const MenuName& name, int x, int y, unsigned color = 0) {
         text(name.glyphs, x, y, color, name.cells);
     }
+    void speed_number(std::uint32_t value, unsigned digits, int x, int y, unsigned color);
     void number(std::uint32_t value, unsigned digits, int x, int y, unsigned color = 0);
     void inventory_name(ItemId item, int x, int y, unsigned color = 0);
     void description(ByteView glyphs, int x, int y, unsigned revealed = 256);

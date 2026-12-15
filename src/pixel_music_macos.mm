@@ -96,9 +96,16 @@ class CafSource final : public StreamedMusicSource {
   public:
     CafSource(std::filesystem::path directory, std::vector<PixelMusicEntry> entries)
         : directory_(std::move(directory)), entries_(std::move(entries)) {}
-    // Arranged recordings measured roughly 8–12 dB above native music in the
-    // reviewed excerpts. Keep their dynamics, with -8.52 dB of music-only trim.
-    std::uint16_t mix_gain_q8() const override { return 96; }
+    // Port mix calibration (Q8), independent of the source volume envelopes.
+    // Matched excerpts with sustained excess level get a further 1–2 dB cut.
+    // Never boost quiet introductions or ride the gain within a performance.
+    std::uint16_t mix_gain_q8(std::uint8_t song) const override {
+        switch (song) {
+        case 34: case 40: case 68: case 70: case 84: return 74;
+        case 10: case 13: case 15: case 26: case 65: case 67: return 82;
+        default: return 92;
+        }
+    }
     std::unique_ptr<StreamedMusicStream> open(std::uint8_t song, bool alternate) const override {
         const auto found = std::find_if(entries_.begin(), entries_.end(), [&](const auto& entry) {
             return entry.song == song && entry.alternate == alternate;

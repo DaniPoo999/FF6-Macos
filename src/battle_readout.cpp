@@ -59,11 +59,6 @@ std::shared_ptr<const BattleLabelTiles> make_labels(const ContentPack& pack, con
             dest.push_back(icon);
             --width;
         }
-        if (glyphs.size() <= width) {
-            dest.insert(dest.end(), glyphs.begin(), glyphs.end());
-            dest.resize(dest.size() + width - glyphs.size(), 255);
-            return;
-        }
         for (const auto& tile : fit_text(a.font, glyphs, width)) {
             const auto [it, inserted] = atlas.emplace(tile,
                 static_cast<std::uint32_t>(a.font.size() + out->extra.size()));
@@ -93,7 +88,7 @@ std::shared_ptr<const BattleLabelTiles> make_labels(const ContentPack& pack, con
     }
     if (!pixel) return out;
     for (unsigned i = 0; i < out->monsters.size(); ++i)
-        fit(out->monsters[i], pixel_text(pack, "monster", i), 10);
+        fit(out->monsters[i], target_list_name(a.font, battle_ascii(pixel_text(pack, "monster", i)), 10), 10);
     for (unsigned i = 0; i < out->commands.size(); ++i)
         fit(out->commands[i], pixel_text(pack, "command", i), 7);
     for (unsigned i = 0; i < out->stance.size(); ++i)

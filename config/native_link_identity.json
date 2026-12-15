@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game with counters after monster removal (2026-12-15). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game with Pixel Remaster text layout and music mixing (2026-12-15). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8117008,
-      "signed_prefix_size": 8100896,
-      "masked_prefix_sha256": "76b863dea5add62b320eb5f7126c42a39cddc2d1134a9e206ae70545fe71dd6f",
-      "restored_prefix_sha256": "b142a1780fdad80c73b1d52033b5af3bedee8b2626e0824026f4ce4ef15d9da6",
+      "image_size": 8117760,
+      "signed_prefix_size": 8101648,
+      "masked_prefix_sha256": "42811e6bcfd3da46be7f2b34da49a074178650df9dba78b80ffc28b3735c0188",
+      "restored_prefix_sha256": "93eee44dc15bda7884daf77a190947acef79a6f13ea44bc179dcc1c28ceaecac",
       "fields": {
-        "uuid": "93334e37f52438ee872d0130cc1240ad",
+        "uuid": "67ddc6a4f2093d4782eda687c0f11f28",
         "sdk": 1770240,
         "linker": 1776419072,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

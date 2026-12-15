@@ -448,9 +448,10 @@ RasterScene FieldMenu::skill_scene() {
         for (unsigned i = 0; i < 5; ++i)
             if (esper.spells[i] < (advance_skills_ ? 57 : 54)) {
                 const auto spell = esper.spells[i];
-                canvas.text(magic_name(spell), FF6_ROM_VALUE_SKILLS_ESPER_SPELL_COLUMN_0 * 8,
-                            FF6_ROM_VALUE_SKILLS_ESPER_SPELL_FIRST_ROW_0 * 6 + 25 + int(i) * 12, FF6_ROM_VALUE_SKILLS_ESPER_DETAIL_PALETTE_0);
-                canvas.glyph(0xd3, FF6_ROM_VALUE_SKILLS_ESPER_SPELL_COLUMN_0 * 8 + 7 * 8,
+                const auto& name = magic_name(spell);
+                canvas.text(name.glyphs, FF6_ROM_VALUE_SKILLS_ESPER_SPELL_COLUMN_0 * 8,
+                            FF6_ROM_VALUE_SKILLS_ESPER_SPELL_FIRST_ROW_0 * 6 + 25 + int(i) * 12, FF6_ROM_VALUE_SKILLS_ESPER_DETAIL_PALETTE_0, name.cells ? 8 : 0);
+                canvas.glyph(0xd3, FF6_ROM_VALUE_SKILLS_ESPER_SPELL_COLUMN_0 * 8 + (name.cells ? 8 : 7) * 8,
                              FF6_ROM_VALUE_SKILLS_ESPER_SPELL_FIRST_ROW_0 * 6 + 25 + int(i) * 12, FF6_ROM_VALUE_SKILLS_ESPER_DETAIL_PALETTE_0);
                 canvas.glyph(FF6_ROM_VALUE_ITEM_DETAIL_LEARN_MULTIPLIER_GLYPH_0,
                              FF6_ROM_VALUE_SKILLS_ESPER_SPELL_COLUMN_0 * 8 + 10 * 8,
@@ -519,7 +520,7 @@ RasterScene FieldMenu::skill_scene() {
                                 FF6_ROM_VALUE_SKILLS_SCROLL_Y_0, ticks_);
     }
     // Rage uses two extra text cells of indentation for the hand and name.
-    const int inset = skill_ == 5 ? 2 * 8 : 0;
+    const int inset = skill_ == 5 ? (assets_.translated ? 8 : 16) : 0;
     for (unsigned i = 0; i < rows * columns && scroll_ + i < skill_list_.size(); ++i) {
         const auto id = skill_list_[scroll_ + i];
         if (id == 255)
@@ -544,6 +545,10 @@ RasterScene FieldMenu::skill_scene() {
         // The supported USA Rev 1 submenu intentionally has no attack-name labels.
         if (skill_ == 3 && name.cells)
             canvas.text(name.glyphs, x + 8, y, 3, 12);
+        else if (skill_ == 1 && name.cells)
+            canvas.text(name.glyphs, x, y, color, 8); // Reserve x+64 for MP or progress.
+        else if (skill_ == 5 && name.cells)
+            canvas.text(name.glyphs, x, y, color, 11); // Ends before the next hand or scroll bar.
         else if (skill_ != 3)
             canvas.text(name, x, y, color);
         if (skill_ == 0) {

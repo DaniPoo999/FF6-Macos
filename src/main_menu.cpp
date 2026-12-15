@@ -178,9 +178,10 @@ MainMenuAssets load_main_menu(const ContentPack& pack) {
                 // The sidebar has six tiles. Keep the ROM's short form here,
                 // while the settings page has room for the full heading.
                 constexpr std::size_t configuration = 25;
+                entry.cells = std::min(cells, entry.glyphs.size());
                 if (index == configuration && row.size() > cells)
                     return;
-                entry.cells = cells;
+                entry.cells = std::min(cells, row.size());
                 entry.glyphs = small_menu_text(row);
             }
         };
@@ -282,14 +283,14 @@ static RasterScene make_party_menu(const MainMenuAssets& assets, const MainMenuV
         const auto start =
             (std::size_t{position.column} / 32) * 1024 + position.row * 32 + position.column % 32;
         const auto offset = static_cast<std::uint32_t>(layer.tiles.size());
-        const bool fit = cells && glyphs.size() > cells;
+        const bool fit = cells != 0;
         if (fit) {
             const auto tiles = fit_text(layer.tiles, glyphs, cells);
             layer.tiles.insert(layer.tiles.end(), tiles.begin(), tiles.end());
         }
         const auto width = fit ? cells : glyphs.size();
         require(width <= 2048 - start, "Menu text extends outside canvas");
-        for (std::size_t i = 0; i < width && glyphs[i] != 0; ++i) {
+        for (std::size_t i = 0; i < width && (fit || glyphs[i] != 0); ++i) {
             const auto cell = start + i;
             const auto at = (cell % 1024) / 32 * 64 + (cell / 1024) * 32 + cell % 32;
             layer.cells[at].tile = fit ? offset + static_cast<std::uint32_t>(i) : glyphs[i];

@@ -74,20 +74,18 @@ NameMenuAssets load_name_menu(const ContentPack& pack) {
     if (const auto title = pixel_text(pack, "name_prompt", 0); !title.empty()) {
         const auto glyphs = small_menu_text(title);
         const auto width = out.heading.size();
-        const auto split = menu_word_break(glyphs, width);
-        if (split && out.heading_y && split <= width && glyphs.size() - split - 1 <= width) {
-            // The name prompt has two rows. Center both at native glyph size.
+        const auto& font = out.shared.sidebar_font;
+        const auto split = menu_word_break(glyphs, width, font);
+        const auto line = [&](ByteView words) {
+            const auto tiles = fit_text(font, words, width, true);
+            out.translated_heading.insert(out.translated_heading.end(), tiles.begin(), tiles.end());
+        };
+        if (split && out.heading_y) {
             --out.heading_y;
-            const ByteView words = glyphs;
-            for (const auto line : {words.first(split), words.subspan(split + 1)}) {
-                const auto start = out.translated_heading.size();
-                out.translated_heading.resize(start + (width - line.size()) / 2);
-                for (auto glyph : line)
-                    out.translated_heading.push_back(out.shared.sidebar_font[glyph]);
-                out.translated_heading.resize(start + width);
-            }
+            line(ByteView(glyphs).first(split));
+            line(ByteView(glyphs).subspan(split + 1));
         } else {
-            out.translated_heading = fit_text(out.shared.sidebar_font, glyphs, width);
+            line(glyphs);
         }
     }
     const auto sprites = decode_tiles(pack.get("menu_graphics_menu_sprite_4bpp"), 4);

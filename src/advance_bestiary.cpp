@@ -280,7 +280,9 @@ RasterScene AdvanceBestiary::scene(const AdvanceProgress& p, const MenuWindowApp
     // Long localized names can use the whole row up to the kill counter.
     const auto name = assets_->name(entry);
     c.text(name, 48, 15, 0, 19);
-    if (name.size() <= 11)
+    if (assets_->layouts.translated
+            ? small_width(assets_->layouts.shared.sidebar_font, name) <= 88
+            : name.size() <= 11)
         c.text(assets_->label(0x9a5), 140, 15, 3, 9);
     else
         c.text(small_menu_text("x"), 208, 15, 3);

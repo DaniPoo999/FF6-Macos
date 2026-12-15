@@ -221,6 +221,40 @@ class ReplacementMusic {
     const unsigned rate_;
     std::optional<Song> current_, suspended_;
     bool selected_ = false, paused_ = false;
+    StereoFrame last_{}, outgoing_{};
+    unsigned join_ = 0;
+    DriverRamp ramp_{};
+    unsigned ramp_frame_ = 0, ramp_length_ = 0;
+    unsigned previous_countdown_ = 0, service_phase_ = 0;
+
+    // The driver publishes one volume every seven normal services. Interpolate
+    // the recording only, up to the NEXT driver value. The countdown matters
+    // for a fade requested partway through a period. Re-anchor at every update
+    // so delayed services, new commands and the last zero cannot accrue drift.
+    unsigned volume_q8(const DriverRamp& ramp, unsigned countdown) {
+        // Measure the current service in canonical samples times the output
+        // rate. A command can arrive between any two samples of that service.
+        const unsigned period = 156U * rate_;
+        if (countdown != previous_countdown_) {
+            previous_countdown_ = countdown;
+            service_phase_ = 0;
+        }
+        const unsigned remaining = countdown ? countdown * period - service_phase_ : 0U;
+        service_phase_ = std::min(period, service_phase_ + music_sample_rate);
+        if (ramp != ramp_) {
+            ramp_ = ramp;
+            ramp_frame_ = 0;
+            // DriverClock normal period = 39 groups of four native samples.
+            ramp_length_ = std::max(1U, remaining / music_sample_rate);
+        }
+        if (!ramp.remaining) return ramp.value & 0xff00U;
+        const int from = ramp.value;
+        int to = static_cast<std::uint16_t>(from + ramp.step);
+        if (ramp.remaining == 1) to &= 0xff00;
+        const auto level = from + (std::int64_t{to - from} * ramp_frame_) / ramp_length_;
+        if (ramp_frame_ < ramp_length_) ++ramp_frame_;
+        return static_cast<unsigned>(level);
+    }
     using Cues = std::array<std::uint32_t, 5>;
     std::optional<std::array<Cues, 2>> opera_;
 
@@ -268,6 +302,12 @@ class ReplacementMusic {
         // that bypass suspension. Do not duplicate its game-specific rules.
         const bool same_resume = resumed && current_ && current_->identity == command.identity;
         if (!same_resume) {
+            // Bridge a hard cut without pulling the suspended decoder forward.
+            // Silent loads and the first attack of a fresh cue remain exact.
+            outgoing_ = last_;
+            join_ = selected_ && !paused_ && last_ != StereoFrame{} ? rate_ / 500 : 0;
+            ramp_ = {};
+            previous_countdown_ = 0;
             if (current_ && saved_identity == current_->identity)
                 suspended_ = std::move(current_);
             if (resumed && suspended_ && suspended_->identity == command.identity) {
@@ -285,6 +325,7 @@ class ReplacementMusic {
         if (!saved_identity)
             suspended_.reset();
         selected_ = current_ && bool(current_->recording);
+        if (!selected_) last_ = {};
         paused_ = false;
     }
     void arm_section() {
@@ -301,6 +342,8 @@ class ReplacementMusic {
     }
     void pause(bool paused) { paused_ = paused; }
     void stop() {
+        last_ = {};
+        join_ = 0;
         current_.reset();
         suspended_.reset();
     }
@@ -328,7 +371,7 @@ class ReplacementMusic {
         return (!control.muted || control.muted == 255) &&
                (linked_rate || (control.tempo.value >> 8U) == (control.pitch.value >> 8U));
     }
-    StereoFrame render(const PlaybackControls& control, std::uint8_t native_cue) {
+    StereoFrame render(const PlaybackControls& control, std::uint8_t native_cue, unsigned countdown) {
         if (!current_ || !current_->recording || paused_)
             return {};
         auto& song = *current_;
@@ -366,17 +409,29 @@ class ReplacementMusic {
             if (--song.blend == 0) song.previous.reset();
         }
         if (song.identity == 83 || song.identity == 84) song.advance_ending(native_cue);
-        if (control.muted == 255)
+        const unsigned volume = volume_q8(control.music_volume, countdown);
+        if (control.muted == 255 || volume == 0) {
+            last_ = {};
+            join_ = 0;
             return {};
+        }
         if (control.mono) {
             const auto average = static_cast<std::int16_t>((int(out[0]) + out[1]) / 2);
             out = {average, average};
         }
-        const unsigned volume = control.music_volume.value >> 8U;
+        const auto trim = source_->mix_gain_q8(song.identity);
         for (auto& channel : out)
             channel = static_cast<std::int16_t>(std::clamp<std::int64_t>(
-                std::int64_t{channel} * volume * source_->mix_gain_q8() / (255 * 256),
+                std::int64_t{channel} * volume * trim / (255 * 256 * 256),
                 -32768, 32767));
+        if (join_) {
+            const unsigned length = rate_ / 500;
+            for (unsigned c = 0; c < out.size(); ++c)
+                out[c] = static_cast<std::int16_t>((std::int64_t{outgoing_[c]} * join_ +
+                    std::int64_t{out[c]} * (length - join_)) / length);
+            --join_;
+        }
+        last_ = out;
         return out;
     }
 };
@@ -629,7 +684,8 @@ struct MusicPlayer::Impl {
         const bool advance = !upsampler || upsampler->needs_input();
         const auto native = advance ? render_native() : NativeFrame{};
         const auto music = replacement->render(driver.state().playback.controls,
-                                                driver.state().global.output_code);
+                                                driver.state().global.output_code,
+                                                driver.state().control_countdown);
         // Select after rendering the recording: a missing continuation can
         // return ownership to the native song at the current branch.
         const bool selected = replacement->selected(driver.state().playback.controls, linked_rate);
@@ -638,10 +694,7 @@ struct MusicPlayer::Impl {
             if (advance) upsampler->push(result);
             result = upsampler->render();
         }
-        if (selected)
-            for (unsigned i = 0; i < result.size(); ++i)
-                result[i] = static_cast<std::int16_t>(
-                    std::clamp(int(result[i]) + music[i], -32768, 32767));
+        if (selected) result = mix_recording(result, music);
         return result;
     }
 };

@@ -105,6 +105,7 @@ BattleMessageAssets load_battle_message_assets(const ContentPack& pack) {
                 out.esper_names.size() == 27 * 8 && out.bushido_names.size() == 8 * 12 && out.command_names.size() == 32 * 7,
             "Invalid battle message resources");
     std::ranges::copy(widths, out.widths.begin());
+    if (out.wordings) proportional_widths(out.glyphs, out.widths);
     return out;
 }
 BattleMessage format_battle_ability_name(const BattleMessageAssets& assets, std::uint8_t attack) {

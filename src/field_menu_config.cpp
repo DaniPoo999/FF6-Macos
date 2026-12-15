@@ -417,13 +417,20 @@ RasterScene FieldMenu::configuration_page_scene(unsigned page) {
         pair("configctrlsingletext", "configctrlmultitext", prefs.multiplayer);
         if (bestiary_)
             canvas.text(bestiary_->title(), 112, 188);
-        caption("configfasttext");
-        caption("configslowtext");
+        if (assets_.translated) {
+            // Flank the two scales. Otherwise both legends touch the glyphs
+            // in the two numeric rows at the original 8-pixel pitch.
+            canvas.text(assets_.captions.at("configfasttext"), 112, 68);
+            canvas.text(assets_.captions.at("configslowtext"), 211, 68);
+        } else {
+            caption("configfasttext");
+            caption("configslowtext");
+        }
         for (unsigned i = 0; i < 6; ++i) {
-            canvas.number(i + 1, 1, battle_number_x + int(i) * battle_number_step, battle_number_y,
+            canvas.speed_number(i + 1, 1, battle_number_x + int(i) * battle_number_step, battle_number_y,
                           i == prefs.battle_speed ? FF6_ROM_VALUE_CONFIG_PAGE_ONE_SELECTED_PALETTE_0
                                                  : FF6_ROM_VALUE_CONFIG_PAGE_ONE_DISABLED_PALETTE_0);
-            canvas.number(i + 1, 1, message_number_x + int(i) * message_number_step, message_number_y,
+            canvas.speed_number(i + 1, 1, message_number_x + int(i) * message_number_step, message_number_y,
                           i == prefs.message_speed ? FF6_ROM_VALUE_CONFIG_PAGE_ONE_SELECTED_PALETTE_0
                                                  : FF6_ROM_VALUE_CONFIG_PAGE_ONE_DISABLED_PALETTE_0);
         }
