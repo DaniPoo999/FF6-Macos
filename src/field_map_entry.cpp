@@ -176,6 +176,9 @@ PreparedFieldMapEntry prepare_field_map_entry(FieldMapEntryAssets assets, FieldL
     retained.transition.pending.reset();
     retained.transition.fade.brightness = 0;
     retained.player.effects.encounters_enabled = false;
+    // A map load (including party reloads) starts a new movement sequence.
+    retained.actions.player_stride = {};
+    retained.actions.stride_actor = 0;
     retained.actions.collision.stage = FieldCollision::Stage::none;
     retained.dialogue = FieldDialogue{};
     retained.ending_bars = state.flags.story[0x2c0];

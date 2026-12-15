@@ -373,9 +373,9 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     self.switchDashCheck.font = self.switchMusicCheck.font;
     self.switchDashCheck.contentTintColor = FFBuilderInk();
     self.switchDashCheck.state = NSControlStateValueOff;
-    self.switchDashCheck.toolTip = @"Hold B (Backspace by default) to dash on foot. Sprint Shoes give an extra boost in towns and dungeons. Works without the music or text options.";
+    self.switchDashCheck.toolTip = @"Hold B (Backspace by default) or equip Sprint Shoes for 2x speed in towns and dungeons. Use both for 3x speed. World travel is unchanged.";
     [mods addSubview:self.switchDashCheck];
-    FFBuilderLabel(mods, @"Hold B to dash. Sprint Shoes boost town and dungeon speed.", NSMakeRect(42,274,390,19),
+    FFBuilderLabel(mods, @"B or Sprint Shoes doubles speed. Together they triple it.", NSMakeRect(42,274,390,19),
                    12, NSFontWeightRegular, FFBuilderMuted());
     NSMutableArray<NSButton*>* buttons = [NSMutableArray array];
     NSMutableArray<NSTextField*>* fields = [NSMutableArray array];

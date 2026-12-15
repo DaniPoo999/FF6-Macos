@@ -269,6 +269,15 @@ struct BattleState {
     bool departed(unsigned slot) const {
         return slot < 4 ? departed_characters[slot] : departed_monsters[slot - 4];
     }
+    bool can_resolve_attack(unsigned slot) const {
+        if (slot >= status.targets.size()) return false;
+        if (status.targets[slot].present) return true;
+        // C2/4FCB removes targets from play, but C2/4BB4–4BD5 still
+        // dispatches a monster's admitted counter after a peer hides it.
+        // Its AI and stats survive without restoring a target or a turn.
+        return slot >= 4 && retaliation_action && ai[slot].retaliation &&
+               (status.targets[slot].active & status_mask(BattleStatus::hide)) != 0;
+    }
     std::vector<BattleMenuRequest> menu_requests;
     std::array<BattleTargetLinks, 10> links;
     std::array<std::optional<std::uint8_t>, 4> actors;

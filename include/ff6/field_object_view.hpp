@@ -36,6 +36,9 @@ struct FieldObjectClocks {
     std::uint8_t logic = 0, vblank = 0;
     bool diagonal_tile = false, party_on_ladder = false;
 };
+// MoveObjs and DrawObjSprites visit the same ordered set, including
+// invisible objects. CheckTimer retains the identity of the last visit.
+std::uint8_t last_field_frame_object(const FieldObjects& field);
 // Integrate chosen velocities, update jump/pose, then stop at joint tile alignment.
 // This does not choose a route, test collision or advance a host clock.
 void step_field_objects(FieldObjects& field, const FieldObjectViewAssets& assets,

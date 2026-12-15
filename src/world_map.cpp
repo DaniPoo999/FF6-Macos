@@ -72,7 +72,6 @@ WorldAssets load_world_assets(const ContentPack& pack, std::uint8_t map, const F
     const auto prefix = std::string("world_graphics_world_") + std::to_string(map + 1);
     const auto graphics = decompress_lzss(pack.get(prefix + "_gfx_4bpp_lz"));
     WorldAssets out;
-    out.dash = load_pixel_dash(pack);
     out.terrain = decompress_lzss(pack.get(prefix + "_tilemap_bin_lz"));
     require(out.terrain.size() == (map == 2 ? 16384U : 65536U) && graphics.size() == 0x2480,
             "Invalid world terrain/graphics extent");
@@ -256,9 +255,6 @@ bool advance_world_walk(const WorldAssets& a, WorldState& w, Buttons buttons) {
                 w.dx = static_cast<std::int8_t>(dx[*direction]);
                 w.dy = static_cast<std::int8_t>(dy[*direction]);
                 w.remaining = 16;
-                // The Switch party footwear predicate excludes world maps.
-                // Vehicle and scripted motion have separate owners.
-                if (a.dash) w.foot_stride = {a.dash.duration(held(buttons, Button::b), false), 0};
                 started = true;
                 // Entering forest remains opaque until the tile boundary;
                 // leaving it restores the lower body immediately.
@@ -268,18 +264,13 @@ bool advance_world_walk(const WorldAssets& a, WorldState& w, Buttons buttons) {
         }
     }
     if (w.remaining) {
-        const auto pixels = w.foot_stride.duration ? w.foot_stride.advance() : 1U;
-        require(pixels <= w.remaining, "World step exceeds a tile");
-        w.x = static_cast<std::uint16_t>(wrapped(int(w.x) + w.dx * int(pixels), 4095));
-        w.y = static_cast<std::uint16_t>(wrapped(int(w.y) + w.dy * int(pixels), 4095));
-        w.remaining = static_cast<std::uint8_t>(w.remaining - pixels);
-        if (!w.remaining) w.foot_stride = {};
-        for (unsigned i = 0; i < pixels; ++i) {
-            w.walk_clock = static_cast<std::uint8_t>(w.walk_clock + FF6_ROM_VALUE_WORLD_WALK_CLOCK_STEP_0);
-            if (w.walk_clock >= FF6_ROM_VALUE_WORLD_WALK_CLOCK_THRESHOLD_0) {
-                w.walk_clock = 0;
-                w.walk_phase = (w.walk_phase + 1U) & unsigned{FF6_ROM_VALUE_WORLD_WALK_PHASE_MASK_0};
-            }
+        w.x = static_cast<std::uint16_t>(wrapped(int(w.x) + w.dx, 4095));
+        w.y = static_cast<std::uint16_t>(wrapped(int(w.y) + w.dy, 4095));
+        --w.remaining;
+        w.walk_clock = static_cast<std::uint8_t>(w.walk_clock + FF6_ROM_VALUE_WORLD_WALK_CLOCK_STEP_0);
+        if (w.walk_clock >= FF6_ROM_VALUE_WORLD_WALK_CLOCK_THRESHOLD_0) {
+            w.walk_clock = 0;
+            w.walk_phase = (w.walk_phase + 1U) & unsigned{FF6_ROM_VALUE_WORLD_WALK_PHASE_MASK_0};
         }
     }
     ++w.clock;

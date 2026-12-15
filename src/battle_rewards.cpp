@@ -30,10 +30,10 @@ BattleRewardData load_battle_reward_data(const ContentPack& pack) {
     return data;
 }
 namespace {
-bool defeated_monster(const BattleState& battle, const BattlePreparation& preparation, unsigned slot) {
+bool has_defeat_status(const BattleState& battle, unsigned slot) {
     constexpr auto statuses = status_mask(BattleStatus::dead) | status_mask(BattleStatus::petrify) |
                               status_mask(BattleStatus::zombie);
-    return preparation.monsters.slots[slot] && (battle.status.targets[slot + 4].active & statuses);
+    return (battle.status.targets[slot + 4].active & statuses) != 0;
 }
 }
 
@@ -57,13 +57,14 @@ void credit_advance_battle(AdvanceProgress& progress, const AdvanceCredit& credi
     // 080F4B90 tests the status byte or a forced slot, then the monster ID.
     // Neither current sprite visibility nor Veldt enrollment is a kill.
     for (unsigned slot = 0; slot < preparation.monsters.slots.size(); ++slot) {
-        const auto& monster = preparation.monsters.slots[slot];
-        if (!monster) continue;
         const bool forced = rule != rules.end() && (rule->forced_slots & (0x20U >> slot));
-        if (!forced && !defeated_monster(battle, preparation, slot)) continue;
-        const auto id = slot == 0 && rule != rules.end() && rule->first_monster
-            ? *rule->first_monster : monster->identity;
-        progress.record_defeat(id);
+        if (!forced && !has_defeat_status(battle, slot)) continue;
+        // 080F4CEC restores the first ID even when a formation change
+        // emptied its slot. The retained status still decides eligibility.
+        if (slot == 0 && rule != rules.end() && rule->first_monster)
+            progress.record_defeat(*rule->first_monster);
+        else if (const auto& monster = preparation.monsters.slots[slot])
+            progress.record_defeat(monster->identity);
     }
 }
 
@@ -193,7 +194,9 @@ BattleRewards award_battle_victory(BattleState& battle, const BattleParty& party
     BattleRewards rewards;
     rewards.magic_points = formation < learning.magic_points.size() ? learning.magic_points[formation] : 0;
     bool learning_active = false;
-    const auto defeated = [&](unsigned slot) { return defeated_monster(battle, preparation, slot); };
+    const auto defeated = [&](unsigned slot) {
+        return preparation.monsters.slots[slot] && has_defeat_status(battle, slot);
+    };
     for (unsigned i = 0; i < 6; ++i)
         if (defeated(i)) {
             // C2/5DB0: Veldt battles still award gil and items, but no EXP.

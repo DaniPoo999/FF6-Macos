@@ -106,7 +106,6 @@ void FieldSession::reload_world(const ContentPack& pack) {
     world_brightness_ = 0;
     world.clock = 0;
     world.remaining = world.walk_phase = world.walk_clock = world.poison_flash = 0;
-    world.foot_stride = {};
     world.dx = world.dy = 0;
     boundary_ = FieldLoopBoundary::frame;
     stopped_ = pending_tick_ = loading_ = false;

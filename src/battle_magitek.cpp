@@ -216,8 +216,7 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
                                  unsigned multiplier = 0, const BattleMagicData* extended = nullptr,
                                  bool immediate_self = false, bool seize_drain = false) {
     validate_battle_state(state);
-    require(attacker < 10 && state.status.targets[attacker].present,
-            "Magic requires a present attacker");
+    require(state.can_resolve_attack(attacker), "Magic requires a valid attacker");
     require(!(command.parameters & 0xc0f0U), "Invalid magical target mask");
     require(immediate_self || !state.links[attacker].seize_attacker,
             "Magic linked-action context is not implemented yet");

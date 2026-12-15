@@ -484,15 +484,21 @@ void FieldLoop::run_actions(bool startup) {
     auto& field = owned_.state.field;
     auto& context = owned_.actions;
     auto& stride = context.player_stride;
-    if (stride.duration && stride.elapsed == stride.duration) {
-        stride = {};
-        // A dash can finish between visits to the first group of six.
-        // Settle just the returning leader, never the other five actors.
-        if ((field.event_visits & 3U) && field.update_order[0] == context.stride_actor &&
-            field.objects[context.stride_actor].movement.mode == 2 && !startup)
+    if (stride.finished()) {
+        // Only a continuous departure by the same leader can use the
+        // fractional tick from this arrival.
+        if (startup || field.update_order[0] != context.stride_actor ||
+            field.objects[context.stride_actor].movement.mode != 2) {
+            stride = {};
+        } else if (field.event_visits & 3U) {
+            // A dash can finish between visits to the first group of six.
+            // Settle just the returning leader, never the other five actors.
             run_action_pass(FieldActionPass::player_arrival(), false);
+        }
     }
     run_action_pass(FieldActionPass(field.event_visits), startup);
+    // An idle, blocked or interrupted arrival has no successor.
+    if (stride.finished()) stride = {};
     if (stride.duration) advance_player_stride();
 }
 void FieldLoop::advance_player_stride() {
@@ -545,8 +551,14 @@ void FieldLoop::run_action_pass(FieldActionPass pass, bool startup) {
                 !FieldFlagAccess(owned_.state).test(0x1c1)) {
                 const bool dash = held(owned_.input.held, Button::b);
                 const bool shoes = (field.equipment_effects & 32U) != 0;
-                owned_.actions.player_stride = {assets_.dash.duration(dash, shoes), 0};
-                owned_.actions.stride_actor = *result.object;
+                // Ordinary on-schedule walks use the native player path.
+                // A walk following a fractional dash can still need a
+                // leader-only arrival between regular object-group visits.
+                if (dash || shoes || (field.event_visits & 3U)) {
+                    auto& stride = owned_.actions.player_stride;
+                    stride = assets_.dash.begin_step(dash, shoes, stride.remainder);
+                    owned_.actions.stride_actor = *result.object;
+                }
             }
             if (effect.door) {
                 updates_.request(0, true);
@@ -783,18 +795,21 @@ bool FieldLoop::advance_external_timers() {
 void FieldLoop::check_timers() {
     if (event_running())
         return;
-    auto& actor = owned_.state.field.objects[*owned_.state.field.update_order[0]];
     // CheckTimer tests the integer pixel's low nibble, not subpixel precision
     // or player-control mode. A busy script postpones dispatch, not countdown.
-    if (!aligned(actor, false))
+    if (!aligned(selected(owned_.state.field), false))
         return;
     for (auto& timer : owned_.timers) {
         if (timer.remaining || !timer.event)
             continue;
+        // C0/BBF1 tests the leader ($0803), then uses the last object
+        // visited by DrawObjSprites ($DA) before this frame's sort.
+        // Leave the leader's normal movement and scroll decision intact.
+        auto& actor = owned_.state.field.objects[last_field_frame_object(drawn_)];
         owned_.events.begin_object_event(timer.event);
         timer.event = 0;
         actor.saved_movement = actor.movement;
-        actor.movement.mode = 4;
+        actor.movement = {4, 0};
         close_map_title();
         return; // Lowest timer slot wins; other expirations remain pending.
     }
@@ -1010,6 +1025,14 @@ FieldLoopResult FieldLoop::advance_impl(Buttons first, Buttons second, std::size
     move_objects();
     updates_.prepare(assets_.map, field_map_centers(owned_.actions.scroll));
     updates_.prepare_scroll(assets_.map, owned_.actions.scroll);
+    // A timer or contact can take the next player visit. Retire the last
+    // step's camera velocity after preparing its scroll edges, even if the
+    // normal stop command never runs. Scripted and background rates persist.
+    if (owned_.actions.player_stride.finished() && !owned_.actions.camera_locked) {
+        for (auto& layer : owned_.actions.scroll.layers)
+            for (auto& axis : layer)
+                axis.follow_rate = 0;
+    }
     latch_field_object_poses(owned_.state.field);
     retain_drawing();
     drawing_ready_ = true;

@@ -227,8 +227,7 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
                                       const BattleMagicEffect* technique = nullptr,
                                       const BattleUmaroAttack* umaro = nullptr) {
     validate_battle_state(battle);
-    require(attacker < 10 && battle.status.targets[attacker].present,
-            "Physical attack requires a present participant");
+    require(battle.can_resolve_attack(attacker), "Physical attack requires a valid attacker");
     const bool character = attacker < 4;
     const bool jumping = command.command == 22;
     const bool capture = command.command == 6;

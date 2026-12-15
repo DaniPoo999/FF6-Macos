@@ -4,18 +4,20 @@ A native C++20 port of the SNES game for **Apple Silicon and macOS 13 or later**
 using SDL3 for input, audio and display. It runs native game logic rather than a
 SNES emulator. This is an unofficial fan project, not affiliated with Square Enix.
 
-**Version 0.6.0 is a prerelease.** Bugs and audiovisual differences remain.
+**Version 0.6.1 is a prerelease.** Bugs and audiovisual differences remain.
 Keep backups of your saves.
 
-Builder 0.6.0 adds **Pixel Remaster dash & Sprint Shoes**. It also improves
-audio recovery, controller reconnection, and pause and resume when switching
-apps or waking your Mac. Rebuild your game to use these changes.
-Your existing app stays unchanged.
+Builder 0.6.1 restores normal walking speed with Pixel Remaster dash,
+keeps dashing in towns and dungeons, and fixes camera movement when
+a timer expires. It also fixes a crash during enemy counterattacks
+and missing Bestiary credit after a formation change.
+
+Rebuild your game to use these fixes. Your existing app stays unchanged.
 
 ## Build your game
 
-1. Download **FFVI-Builder-0.6.0-macOS-arm64.zip** from the
-   [0.6.0 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.0).
+1. Download **FFVI-Builder-0.6.1-macOS-arm64.zip** from the
+   [0.6.1 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.1).
 2. Unzip it and open **FFVI Builder.app**.
 3. Select your legally obtained **Final Fantasy III (USA) (Rev 1)** SNES ROM.
 4. For the original SNES experience, leave **Optional features** unchecked.
@@ -78,13 +80,12 @@ USA Rev 1 base ROM.
 Select any combination of Pixel Remaster options and choose your legally obtained
 base-game **NSP** and **prod.keys** file once.
 
-**Pixel Remaster dash & Sprint Shoes** lets you hold **B** (Cancel,
-**Backspace** by default) to move twice as fast on foot. In towns and
-dungeons, equipping Sprint Shoes on a party member doubles walking speed.
-Hold B with the shoes equipped to move at three times walking speed.
-On the world map, B still works and the shoes give no extra boost.
-Speed changes apply at the next tile. Scripted movement, vehicles and
-battles keep their original speeds. Leave this option off for SNES movement.
+**Pixel Remaster dash & Sprint Shoes** keeps the original SNES walking
+speed. In towns and dungeons, hold **B** (Cancel, **Backspace** by default)
+or equip Sprint Shoes on a party member for **2×** speed. Combine them for
+**3×** speed. Changes take effect on the next tile. World map travel,
+scripted movement, vehicles and battles keep their original speeds.
+Leave this option off for SNES movement.
 
 **Pixel Remaster English text · Preview** changes opening narration, dialogue,
 character and ability names, descriptions, menu labels and battle text. With

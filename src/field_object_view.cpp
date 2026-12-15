@@ -37,6 +37,9 @@ std::array<FieldSpriteObject, 49> pose_objects(const FieldObjects& field) {
                      field.objects[i].pose};
     return result;
 }
+unsigned frame_object_count(const FieldObjects& field) {
+    return std::min<unsigned>(24, field.update_count);
+}
 std::uint8_t ordered_object(const FieldObjects& field, std::size_t i) {
     require(field.update_count <= field.update_order.size() && field.update_order[i] &&
                 *field.update_order[i] < field.objects.size(),
@@ -433,11 +436,16 @@ void prepare_field_portrait(FieldObjectViewAssets& assets, std::uint8_t identity
     publish_special_atlas(assets, std::move(atlas));
     pending_colors[FF6_ROM_VALUE_FIELD_PORTRAIT_PALETTE_0] = assets.portrait_colors[identity];
 }
+std::uint8_t last_field_frame_object(const FieldObjects& field) {
+    const auto count = frame_object_count(field);
+    require(count != 0, "Timer requires a field object");
+    return ordered_object(field, count - 1);
+}
 void step_field_objects(FieldObjects& field, const FieldObjectViewAssets& assets,
                         FieldObjectClocks clocks) {
     require(field.update_count <= field.update_order.size(), "Invalid field update count");
     auto next = field;
-    for (std::size_t i = 0; i < std::min<unsigned>(24, field.update_count); ++i) {
+    for (std::size_t i = 0; i < frame_object_count(field); ++i) {
         const auto id = ordered_object(next, i);
         auto& object = next.objects[id];
         object.x = moved(object.x, object.velocity_x);
@@ -486,7 +494,7 @@ SpriteLayer make_field_object_layer(const FieldObjects& field, const FieldObject
                                     const FieldOverlaySprites* overlays) {
     require(field.update_count <= field.update_order.size(), "Invalid field update count");
     std::array<Pieces, 3> groups;
-    for (std::size_t i = 0; i < std::min<unsigned>(24, field.update_count); ++i) {
+    for (std::size_t i = 0; i < frame_object_count(field); ++i) {
         const auto& object = field.objects[ordered_object(field, i)];
         if (!object.membership.visible)
             continue;
