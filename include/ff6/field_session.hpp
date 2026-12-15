@@ -254,6 +254,7 @@ FieldSession make_development_field_session(const ContentPack& pack, std::uint16
 class FieldPacer {
   public:
     void update(std::uint64_t now_ns, bool active);
+    std::uint64_t time_until_tick(std::uint64_t now_ns) const;
     bool due() const {
         return fraction_ >= 1000000000U;
     }

@@ -1032,10 +1032,12 @@ void FieldDialogue::compose(RasterScene& scene, const FieldDialogueAssets& a, st
     constexpr std::array<unsigned, 4> scroll_starts{
 #include "rom-materials/field_dialogue_scroll_starts.inc"
     };
+    unsigned map_resume = top;
     for (unsigned strip = 0; strip < (title ? FF6_ROM_VALUE_FIELD_DIALOGUE_TITLE_BANDS_0 + 1U : unsigned{FF6_ROM_VALUE_FIELD_DIALOGUE_WINDOW_PHASES_0} * 2U - 1U); ++strip) {
         const unsigned phase = title ? unsigned{FF6_ROM_VALUE_FIELD_DIALOGUE_WINDOW_PHASES_0} : bands_[strip];
         if (!phase)
             continue;
+        map_resume = top + (strip + 1U) * 8U;
         const unsigned inset = unsigned{FF6_ROM_VALUE_FIELD_DIALOGUE_WINDOW_PHASES_0} - phase;
         for (unsigned row = 0; row < 8; ++row) {
             const unsigned y = top + strip * 8 + row;
@@ -1053,6 +1055,10 @@ void FieldDialogue::compose(RasterScene& scene, const FieldDialogueAssets& a, st
                     (i == (*underlay)[0] || i == (*underlay)[1])) {
                     line.enabled = true;
                     line.coverage = RasterCoverage{true, false};
+                    // DlgTextOpenBGLocTbl selects $81D3. These strips expose
+                    // the field at full resolution even during BattleMosaic.
+                    line.sample_width = 1;
+                    line.sample_row.reset();
                     // Text-only strips select color math off, including an
                     // active field fixed-color ramp below the dialogue.
                     line.blend = ColorBlend::none;
@@ -1100,6 +1106,16 @@ void FieldDialogue::compose(RasterScene& scene, const FieldDialogueAssets& a, st
                     static_cast<std::int32_t>(text_y - origin) - static_cast<std::int32_t>(y);
             }
         }
+    }
+    // Title and dialogue strips disable mosaic ($81B3/$81D3). When the
+    // contiguous window ends, the first map row ($8233) starts a new block.
+    // The top and side clipping masks alone never reset the sampling origin.
+    for (auto& layer : scene.layers) {
+        const auto width = layer.lines.at(map_resume).sample_width;
+        if (width <= 1)
+            continue;
+        for (unsigned y = map_resume; y < scene.height; ++y)
+            layer.lines[y].sample_row = static_cast<std::int32_t>(y - (y - map_resume) % width);
     }
     if (!state_.text_only)
         scene.layers.push_back(std::move(window));

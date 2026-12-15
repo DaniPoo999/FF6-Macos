@@ -88,6 +88,8 @@ int main(int argc, char** argv) {
         std::unique_ptr<ff6::MoviePlayer> movie;
         if (interactive) movie = ff6::open_movie(movies / ff6::opening_movie);
 #endif
+        ff6::FrameBuffer frame(256, 224, 0x000000ffU);
+        std::string current_title;
         bool running = true;
         while (running) {
             activity.begin_frame();
@@ -133,7 +135,8 @@ int main(int argc, char** argv) {
                 continue;
             }
             host->clock.update(SDL_GetTicksNS(), active);
-            for (unsigned work = 0, completed = 0;
+            unsigned completed = 0;
+            for (unsigned work = 0;
                  active && work < 64 && completed < 8 && host->clock.due(); ++work) {
                 if (host->tick(pack, activity.controls.buttons(0), activity.controls.buttons(1))) {
                     host->clock.consume();
@@ -146,24 +149,38 @@ int main(int argc, char** argv) {
             host->activate(active);
             if (!interactive && host->halted())
                 throw std::runtime_error(host->notice());
-            ff6::FrameBuffer frame(256, 224, 0x000000ffU);
-            if (const auto& visible = host->session.visible())
-                for (std::size_t i = 0; i < visible->colors.size(); ++i)
-                    frame.rgba[i] = ff6::rgba8(ff6::decode_color(ff6::quantize_intensity_rgb555(
-                        visible->colors[i], visible->intensity[i / visible->width])));
+            // Metal still receives the current picture while the game is
+            // paused. Only a completed game tick can publish a new image.
+            if (completed) {
+                if (const auto& visible = host->session.visible()) {
+                    std::size_t pixel = 0;
+                    for (auto intensity : visible->intensity)
+                        for (unsigned x = 0; x < visible->width; ++x, ++pixel)
+                            frame.rgba[pixel] = ff6::rgba8(ff6::decode_color(
+                                ff6::quantize_intensity_rgb555(visible->colors[pixel], intensity)));
+                } else {
+                    std::ranges::fill(frame.rgba, 0x000000ffU);
+                }
+            }
             if (cycle_crt)
                 presenter.select(static_cast<presentation::Mode>((host->session.ticks()/70U)%3U));
-            check(SDL_SetWindowTitle(window.get(), host->halted() ? "Final Fantasy VI — stopped"
+            const auto title = host->halted() ? "Final Fantasy VI — stopped"
                 : host->paused ? "Final Fantasy VI — paused"
-                : !host->output.device() ? "Final Fantasy VI — retrying audio" : "Final Fantasy VI"));
+                : !host->output.device() ? "Final Fantasy VI — retrying audio" : "Final Fantasy VI";
+            if (current_title != title) {
+                check(SDL_SetWindowTitle(window.get(), title));
+                current_title = title;
+            }
             std::string overlay = host->halted() ? "The game stopped.\n" + host->notice() : "";
             if (const auto logging = host->logging_notice(); !logging.empty())
                 overlay += (overlay.empty() ? "" : "\n") + logging;
             presenter.present(frame, overlay);
             if (!interactive && host->session.ticks() >= 420)
                 running = false;
-            else
-                SDL_Delay(interactive ? 8 : 1);
+            else if (!active || host->halted())
+                SDL_Delay(8);
+            else if (const auto wait = host->clock.time_until_tick(SDL_GetTicksNS()))
+                SDL_DelayPrecise(wait);
         }
         if (!interactive) {
             if (host->session.ticks() != 420)

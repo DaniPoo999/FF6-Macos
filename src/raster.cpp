@@ -199,45 +199,75 @@ CanonicalFrame render_scene(const RasterScene& scene) {
             const unsigned left = coverage.operand && !layer.clip_operand ? 0 : line.left;
             const unsigned right =
                 coverage.operand && !layer.clip_operand ? scene.width : line.right;
-            for (unsigned x = left; x < right; ++x) {
-                const auto sx = coordinate(std::int64_t{x - x % line.sample_width} + line.offset_x,
-                                           width, layer.wrap_x);
-                if (sx < 0)
+            if (left == right || (!coverage.visible && !coverage.operand))
+                continue;
+            const auto row = std::size_t{y} * scene.width;
+            const auto cells = static_cast<std::size_t>(sy / 8) * layer.columns;
+            const auto ty = static_cast<std::size_t>(sy % 8);
+            const auto blend = scene.color_effect_rows.empty() || !scene.color_effect_rows[y]
+                                   ? line.blend : ColorBlend::none;
+            // Normal rows advance to the next tile edge. Mosaic rows hold one
+            // texel to the next screen-aligned block edge, even if the clip
+            // starts partway through a block. Scroll follows sampling.
+            const unsigned block = line.sample_width;
+            unsigned sample = left - left % block;
+            std::int64_t sx = std::int64_t{sample} + line.offset_x;
+            if (layer.wrap_x)
+                sx = coordinate(sx, width, true);
+            for (unsigned x = left; x < right;) {
+                if (sx < 0 || sx >= width) {
+                    if (sx >= width)
+                        break;
+                    sx += block;
+                    sample += block;
+                    x = sample;
                     continue;
-                const auto target = std::size_t{y} * scene.width + x;
-                const auto cell_index = static_cast<std::size_t>(sy / 8) * layer.columns +
-                                        static_cast<std::size_t>(sx / 8);
-                const auto& cell = layer.cells[cell_index];
-                const bool visible = coverage.visible && x >= line.left && x < line.right &&
-                                     cell.depth > depths[target];
-                const bool operand = coverage.operand && cell.depth > operand_depths[target];
-                if (!visible && !operand)
-                    continue;
-                if (!cell.available)
-                    throw std::runtime_error("Raster sample needs an unowned retained tile at " +
-                                             std::to_string(sx) + "," + std::to_string(sy) +
-                                             " (output " + std::to_string(x) + "," +
-                                             std::to_string(y) + ")");
-                const auto tx = static_cast<std::size_t>(sx % 8);
-                const auto ty = static_cast<std::size_t>(sy % 8);
-                const auto index = layer.tiles[cell.tile][(cell.flip_y ? 7 - ty : ty) * 8 +
-                                                          (cell.flip_x ? 7 - tx : tx)];
-                if (index == 0)
-                    continue;
-                const bool blend = scene.blend_spans.empty() ||
-                    (x >= scene.blend_spans[y][0] && x < scene.blend_spans[y][1]);
-                const auto color = blend_color(layer.palettes[cell.palette][index], line.operand,
-                    blend && (scene.color_effect_rows.empty() || !scene.color_effect_rows[y])
-                        ? line.blend : ColorBlend::none);
-                if (visible) {
-                    output.colors[target] = color;
-                    depths[target] = cell.depth;
-                    mixes[target] = layer.mix;
                 }
-                if (operand) {
-                    operands[target] = color;
-                    operand_depths[target] = cell.depth;
+                const auto& cell = layer.cells[cells + static_cast<std::size_t>(sx / 8)];
+                const auto tx = static_cast<unsigned>(sx % 8);
+                const unsigned step = block == 1 ? 8 - tx : block;
+                const auto end = std::min(right, sample + step);
+                const auto* pixels = layer.tiles[cell.tile].data() + (cell.flip_y ? 7 - ty : ty) * 8;
+                const auto& palette = layer.palettes[cell.palette];
+                const auto held = pixels[cell.flip_x ? 7 - tx : tx];
+                if (cell.available && block != 1 && !held)
+                    x = end;
+                for (; x < end; ++x) {
+                    const auto target = row + x;
+                    const bool visible = coverage.visible && x >= line.left && x < line.right &&
+                                         cell.depth > depths[target];
+                    const bool operand = coverage.operand && cell.depth > operand_depths[target];
+                    if (!visible && !operand)
+                        continue;
+                    const unsigned offset = block == 1 ? x - sample : 0;
+                    if (!cell.available)
+                        throw std::runtime_error("Raster sample needs an unowned retained tile at " +
+                                                 std::to_string(sx + offset) + "," + std::to_string(sy) +
+                                                 " (output " + std::to_string(x) + "," +
+                                                 std::to_string(y) + ")");
+                    const auto column = tx + offset;
+                    const auto index = block == 1 ? pixels[cell.flip_x ? 7 - column : column] : held;
+                    if (index == 0)
+                        continue;
+                    auto color = palette[index];
+                    if (blend != ColorBlend::none && (scene.blend_spans.empty() ||
+                            (x >= scene.blend_spans[y][0] && x < scene.blend_spans[y][1])))
+                        color = blend_color(color, line.operand, blend);
+                    if (visible) {
+                        output.colors[target] = color;
+                        depths[target] = cell.depth;
+                        mixes[target] = layer.mix;
+                    }
+                    if (operand) {
+                        operands[target] = color;
+                        operand_depths[target] = cell.depth;
+                    }
                 }
+                sample += step;
+                sx += step;
+                // The narrowest surface is eight pixels, the largest step sixteen.
+                while (layer.wrap_x && sx >= width)
+                    sx -= width;
             }
         }
     }
@@ -329,25 +359,26 @@ CanonicalFrame render_scene(const RasterScene& scene) {
             }
         }
     }
-    for (std::size_t i = 0; i < count; ++i) {
-        if (!scene.blend_spans.empty()) {
-            const auto span = scene.blend_spans[i / scene.width];
-            if (i % scene.width < span[0] || i % scene.width >= span[1])
-                continue;
+    for (unsigned y = 0; y < scene.height; ++y) {
+        const auto row = std::size_t{y} * scene.width;
+        const auto first = row + (scene.blend_spans.empty() ? 0U : scene.blend_spans[y][0]);
+        const auto end = row + (scene.blend_spans.empty() ? scene.width : scene.blend_spans[y][1]);
+        if (!scene.color_effect_rows.empty() && scene.color_effect_rows[y]) {
+            const auto& effect = *scene.color_effect_rows[y];
+            for (auto i = first; i < end; ++i)
+                if (effect_allowed[i] && (depths[i] || effect.include_backdrop))
+                    output.colors[i] = blend_color(output.colors[i], effect.operand, effect.operation);
+            continue;
         }
-        if (!scene.color_effect_rows.empty()) {
-            if (const auto& effect = scene.color_effect_rows[i / scene.width]) {
-                if (effect_allowed[i] && (depths[i] || effect->include_backdrop))
-                    output.colors[i] = blend_color(output.colors[i], effect->operand,
-                                                    effect->operation);
-                continue;
-            }
+        const auto override_mix = scene.blend_rows.empty() ? std::nullopt : scene.blend_rows[y];
+        if (override_mix == CompositeBlend{})
+            continue;
+        for (auto i = first; i < end; ++i) {
+            const auto mix = override_mix.value_or(mixes[i]);
+            const auto operation = operand_depths[i] ? mix.covered : mix.uncovered;
+            if (operation != ColorBlend::none)
+                output.colors[i] = blend_color(output.colors[i], operands[i], operation);
         }
-        const auto mix = scene.blend_rows.empty()
-                             ? mixes[i]
-                             : scene.blend_rows[i / scene.width].value_or(mixes[i]);
-        output.colors[i] = blend_color(output.colors[i], operands[i],
-                                       operand_depths[i] ? mix.covered : mix.uncovered);
     }
     return output;
 }

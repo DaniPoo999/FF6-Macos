@@ -50,6 +50,7 @@ struct FieldLoopAssets {
     PixelDash dash{};
     std::vector<AdvanceEvents::Award> advance_awards;
     std::optional<AdvanceAuction> advance_auction;
+    FieldScrollWaves waves{};
 };
 FieldLoopAssets load_field_loop_assets(const ContentPack& pack, std::uint16_t map,
                                        const FieldMap* previous_display = nullptr);
@@ -187,7 +188,7 @@ class FieldLoop {
         return owned_.transition;
     }
     const std::optional<RasterScene>& visible() const {
-        return visible_;
+        return visible_ ? visible_ : dialogue_underlay_;
     }
     std::uint64_t frames() const {
         return frames_;
@@ -229,12 +230,15 @@ class FieldLoop {
     FieldOverlayState drawn_overlay_;
     FieldScroll drawn_scroll_;
     std::uint8_t drawn_vblank_ = 0;
+    // A separate composition is only needed for a window, bars or forced blank.
     std::optional<RasterScene> visible_;
     // Published field pixels are retained independently of the live dialogue
     // window. Opening/closing bands can change in the current field visit;
     // glyph transfers and actor drawing retain their existing publication.
     std::optional<RasterScene> dialogue_underlay_;
     std::array<FieldOrigin, 3> published_origins_{};
+    FieldRowScroll published_scroll_{};
+    std::uint8_t transition_clock_ = 0;
     FieldColorEffect published_flash_;
     FieldWindowMask published_window_;
     std::uint8_t published_mosaic_ = 1;
@@ -257,7 +261,8 @@ class FieldLoop {
     void move_objects();
     void finish_startup();
     void retain_drawing();
-    void publish_frame(bool advance_palette = true, std::uint8_t mosaic_size = 1);
+    void publish_frame(bool advance_palette = true,
+                       std::optional<std::uint8_t> battle_mosaic = std::nullopt);
     void compose_dialogue();
     void check_trigger();
     void close_map_title();

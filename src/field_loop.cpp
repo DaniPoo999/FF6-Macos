@@ -109,6 +109,7 @@ FieldLoopAssets load_field_loop_assets(const ContentPack& pack, std::uint16_t ma
     }
     result.random_encounters = (properties[5] & 128U) != 0;
     result.map_title = properties[0];
+    result.waves = load_field_scroll_waves(pack, properties[1]);
     result.menu_permissions = properties[1] & 3U;
     result.battle_background = properties[2];
     require(result.map_title < result.dialogue.titles.size(), "Map title outside table");
@@ -576,8 +577,11 @@ void FieldLoop::run_action_pass(FieldActionPass pass, bool startup) {
 }
 void FieldLoop::move_objects() {
     const auto tile = owned_.player.local.cells[7];
+    // UpdateObjFrame uses the continuous field clock ($45) for animated
+    // NPCs and $46 for stairs. Both advance at field VBlank. ExecEvent's
+    // separate $47 only schedules which six poses latch this visit.
     step_field_objects(owned_.state.field, assets_.objects,
-                       {owned_.state.field.event_visits, owned_.vblank, (tile.flags & 192U) != 0,
+                       {owned_.vblank, owned_.vblank, (tile.flags & 192U) != 0,
                         tile.directions != 255 && (tile.directions & 64U) != 0});
 }
 void FieldLoop::retain_drawing() {
@@ -640,7 +644,7 @@ void FieldLoop::finish_startup() {
         pose.x = wrap16(object.x >> 8U);
         pose.y = wrap16(object.y >> 8U);
         pose.vblank_count = owned_.vblank;
-        pose.logic_count = field.event_visits;
+        pose.logic_count = owned_.vblank;
         pose.diagonal_tile = (owned_.actions.player_tile.flags & 192U) != 0;
         pose.party_on_ladder = field.update_order[i] == field.update_order[0] &&
                                owned_.actions.player_tile.directions != 255 &&
@@ -656,9 +660,11 @@ void FieldLoop::finish_startup() {
     retain_drawing();
     phase_ = Phase::frame_begin;
 }
-void FieldLoop::publish_frame(bool advance_palette, std::uint8_t mosaic_size) {
+void FieldLoop::publish_frame(bool advance_palette, std::optional<std::uint8_t> battle_mosaic) {
+    // UpdateMosaic still advances the ambient pulse during WaitVblank.
+    // BattleMosaic writes the map strips afterward, including its clear frames.
     const auto pulse_size = advance_field_mosaic(owned_.player.effects);
-    if (mosaic_size == 1) mosaic_size = pulse_size;
+    const auto mosaic_size = battle_mosaic.value_or(pulse_size);
     if (display_.displaying())
         display_.finish();
     updates_.publish_frame();
@@ -666,12 +672,12 @@ void FieldLoop::publish_frame(bool advance_palette, std::uint8_t mosaic_size) {
     owned_.dialogue.publish();
     display_.commit(advance_field_fade(owned_.transition.fade), updates_.visible());
     const auto origins = field_scroll_origins(drawn_scroll_);
-    owned_.shake.advance((owned_.vblank & 1U) != 0, assets_.actions.random, owned_.actions.random_index);
-    auto shaken_origins = origins;
-    for (unsigned i = 0; i < 3; ++i) shaken_origins[i].y += owned_.shake.offsets[i];
+    // BattleMosaic resets the scroll clock, independently of object animation.
+    const auto phase = battle_mosaic ? transition_clock_++ : owned_.vblank;
+    published_scroll_ = assets_.waves.rows(origins, phase, owned_.shake);
     const bool text_only = owned_.dialogue.open() && owned_.dialogue.status().text_only;
     dialogue_backgrounds_ = text_only;
-    published_origins_ = shaken_origins;
+    published_origins_ = origins;
     published_flash_ = owned_.flash;
     published_mosaic_ = mosaic_size;
     if (owned_.flashlight.active) {
@@ -695,7 +701,8 @@ void FieldLoop::publish_frame(bool advance_palette, std::uint8_t mosaic_size) {
     const bool light = published_window_.active;
     // Text-only bands reveal both underlying backgrounds even when the map
     // normally hides them. Including both guarantees their first two indices.
-    auto scene = display_.scene(shaken_origins, {text_only || light, text_only || light, light});
+    auto scene = display_.scene(origins, {text_only || light, text_only || light, light},
+                                published_scroll_);
     // LoadMap clears the sprite list. Initial pose/graphics publication does
     // not draw actors; the first ordinary DrawObjSprites produces that list.
     if (drawing_ready_) {
@@ -732,12 +739,20 @@ void FieldLoop::publish_frame(bool advance_palette, std::uint8_t mosaic_size) {
 void FieldLoop::compose_dialogue() {
     if (!dialogue_underlay_)
         return;
+    if (!owned_.ending_bars && !owned_.dialogue.title_remaining() &&
+        std::ranges::none_of(owned_.dialogue.bands(), [](auto phase) { return phase != 0; })) {
+        // Both publication and the subsequent event visit can reach this
+        // point. Keep one map image until a window actually needs a copy.
+        visible_.reset();
+        return;
+    }
     const bool text_only = owned_.dialogue.open() && owned_.dialogue.status().text_only;
     if (text_only && !dialogue_backgrounds_) {
         // A text-only message may start after field publication. Materialize
         // hidden backgrounds only when this actual caller needs them, retaining
         // that frame's origins, effects and already published object plane.
-        auto backgrounds = display_.scene(published_origins_, {true, true, published_window_.active});
+        auto backgrounds = display_.scene(published_origins_, {true, true, published_window_.active},
+                                          published_scroll_);
         auto flash = published_flash_;
         flash.apply(backgrounds);
         published_window_.apply(backgrounds, assets_.map.definition.window_mode);
@@ -757,12 +772,8 @@ void FieldLoop::compose_dialogue() {
 void FieldLoop::publish_battle_transition(Buttons buttons, std::uint8_t mosaic_size, bool visible) {
     if (phase_ != Phase::stopped || stopped_ != FieldLoopBoundary::battle || !owned_.battle)
         throw std::logic_error("No suspended field battle transition");
-    // CheckBattleSub can admit a fight while the location title is visible.
-    // BattleMosaic updates the map profile ($8233), not OpenMapTitleWindow's
-    // four strips ($81B3). publish_frame already composes that clear title
-    // over the mosaic without advancing the field text timer.
-    if (std::ranges::any_of(owned_.dialogue.bands(), [](auto value) { return value != 0; }))
-        throw std::runtime_error("Battle mosaic with visible dialogue is not implemented yet");
+    // Keep the live window strips and staged glyph transfers while the
+    // main-loop dialogue timer is suspended for the transition.
     auto next = *this;
     next.publish_frame(false, mosaic_size);
     sample_input(next.owned_.input, next.owned_.settings, InputContext::field, buttons, 0);
@@ -957,6 +968,10 @@ FieldLoopResult FieldLoop::advance_impl(Buttons first, Buttons second, std::size
             return {stopped_};
         }
         publish_frame();
+        // UpdateShake runs once after the main field wait. Extra audio and
+        // battle-entry waits display the retained offsets without drawing RNG.
+        owned_.shake.advance((owned_.vblank & 1U) != 0, assets_.actions.random,
+                             owned_.actions.random_index);
         sample_input(owned_.input, owned_.settings, InputContext::field, first, second);
         const auto& actor = selected(owned_.state.field);
         owned_.actions.player_tile_position = {wrap8(actor.x >> 12U), wrap8(actor.y >> 12U)};

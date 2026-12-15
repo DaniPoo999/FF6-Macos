@@ -15,6 +15,8 @@
 #include "ff6/field_object_view.hpp"
 #include "ff6/field_overlay.hpp"
 #include <algorithm>
+#include <iterator>
+#include <utility>
 
 namespace ff6 {
 namespace {
@@ -226,8 +228,12 @@ Pieces chocobo(const FieldObject& object, const FieldSpriteTiles& rider_tiles,
         const auto lower_back = right ? word(4) : word(2);
         pieces.upper[2] = body(upper_front, x + 16, vertical(top.value));
         pieces.lower[2] = body(upper_back, x, vertical(top.value));
-        pieces.lower[0] = body(lower_front, x + 16, vertical(bottom.value));
-        pieces.lower[1] = body(lower_back, x, vertical(bottom.value));
+        // DrawChocoRight/Left add one piece height to the upper row. The
+        // earlier subtraction can borrow at the screen edge, so the separate
+        // front/back baseline would leave a one-pixel gap here.
+        const auto lower_y = vertical(unsigned{top.value} + 16U);
+        pieces.lower[0] = body(lower_front, x + 16, lower_y);
+        pieces.lower[1] = body(lower_back, x, lower_y);
         if (object.rider_visible) {
             const auto bob = read16(assets.chocobo[2], phase * 2);
             const int rx = x + FF6_ROM_VALUE_FIELD_OBJECT_CENTER_X_0 + (right ? -FF6_ROM_VALUE_FIELD_CHOCOBO_RIDER_OFFSET_0 : FF6_ROM_VALUE_FIELD_CHOCOBO_RIDER_OFFSET_0);
@@ -310,16 +316,18 @@ void relocate_party_piece(Piece& piece) {
         piece->width = piece->height = 16;
     }
 }
-void hide_relocated_piece(Piece& piece) {
+Piece take_party_piece(Piece& piece) {
     if (piece && piece->height == 32) {
         // The source hides with selected low coordinates, leaving size and high X intact.
         // This is fully outside for ordinary 16-pixel pieces, but a large piece
         // still wraps into the top edge. Keep that defined rare caller behavior.
+        auto relocated = piece;
         piece->x = piece->x < 0 ? FF6_ROM_VALUE_FIELD_RELOCATED_HIDDEN_COORDINATE_0 - 256
                                     : FF6_ROM_VALUE_FIELD_RELOCATED_HIDDEN_COORDINATE_0;
         piece->y = FF6_ROM_VALUE_FIELD_RELOCATED_HIDDEN_COORDINATE_0 - 256;
-    } else
-        piece.reset();
+        return relocated;
+    }
+    return std::exchange(piece, std::nullopt);
 }
 void publish_special_atlas(FieldObjectViewAssets& assets,
                            std::array<std::optional<Tile>, 256> atlas) {
@@ -542,8 +550,14 @@ SpriteLayer make_field_object_layer(const FieldObjects& field, const FieldObject
         const auto capacity = group == FieldObject::DrawGroup::normal ? 40U : 8U;
         require(target.upper.size() + pieces.upper.size() <= capacity,
                 "Field sprite ordering band overflow");
-        target.upper.insert(target.upper.begin(), pieces.upper.begin(), pieces.upper.end());
-        target.lower.insert(target.lower.begin(), pieces.lower.begin(), pieces.lower.end());
+        // The bands grow in reverse object order, but each object's pieces
+        // stay in drawing order. Transfer their pixel buffers exactly once.
+        const auto prepend = [](auto& band, auto& incoming) {
+            band.insert(band.begin(), std::make_move_iterator(incoming.begin()),
+                        std::make_move_iterator(incoming.end()));
+        };
+        prepend(target.upper, pieces.upper);
+        prepend(target.lower, pieces.lower);
     }
     Piece party_upper, party_lower;
     auto& normal = groups[0];
@@ -551,19 +565,21 @@ SpriteLayer make_field_object_layer(const FieldObjects& field, const FieldObject
         const auto& party = field.objects[ordered_object(field, 0)];
         if (party.membership.visible && party.ride == FieldRide::none && !normal.upper.empty()) {
             // The source relocates these reserved entries, not an identity search.
-            party_upper = normal.upper.back();
-            hide_relocated_piece(normal.upper.back());
-            party_lower = normal.lower.back();
-            hide_relocated_piece(normal.lower.back());
+            party_upper = take_party_piece(normal.upper.back());
+            party_lower = take_party_piece(normal.lower.back());
             relocate_party_piece(party_upper);
             relocate_party_piece(party_lower);
         }
     }
     std::vector<RasterSprite> result;
-    const auto append = [&](const std::vector<Piece>& pieces) {
-        for (const auto& piece : pieces)
+    std::size_t count = overlays ? overlays->bands[0].size() + overlays->bands[1].size() : 0;
+    for (const auto& group : groups)
+        count += group.upper.size() + group.lower.size();
+    result.reserve(count);
+    const auto append = [&](std::vector<Piece>& pieces) {
+        for (auto& piece : pieces)
             if (piece)
-                result.push_back(*piece);
+                result.push_back(std::move(*piece));
     };
     append(groups[1].upper);
     append(groups[1].lower);
@@ -571,14 +587,14 @@ SpriteLayer make_field_object_layer(const FieldObjects& field, const FieldObject
     if (overlays)
         result.insert(result.end(), overlays->bands[0].begin(), overlays->bands[0].end());
     if (!view.party_low_priority && party_upper)
-        result.push_back(*party_upper);
+        result.push_back(std::move(*party_upper));
     append(normal.lower);
     if (overlays)
         result.insert(result.end(), overlays->bands[1].begin(), overlays->bands[1].end());
     if (view.party_low_priority && party_upper)
-        result.push_back(*party_upper);
+        result.push_back(std::move(*party_upper));
     if (party_lower)
-        result.push_back(*party_lower);
+        result.push_back(std::move(*party_lower));
     append(groups[2].upper);
     append(groups[2].lower);
     return make_field_sprite_layer(std::move(result), view.style);

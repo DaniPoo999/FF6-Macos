@@ -13,12 +13,10 @@
 #include <algorithm>
 
 namespace ff6 {
-namespace {
 bool pending_battle_priority_work(const BattleState& battle, const BattleQueueContext& context) {
     return !battle.immediate_actions.empty() || context.continuing_retaliation ||
         std::ranges::any_of(battle.turns, [](const auto& turn) { return !turn.retaliation.empty(); });
 }
-} // namespace
 void publish_battle_loop_display(BattleState& battle, const BattleQueueContext& context) {
     if (!pending_battle_priority_work(battle, context))
         update_battle_display(battle);

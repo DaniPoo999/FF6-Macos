@@ -22,7 +22,7 @@ void mosaic(TileLayer& layer, const BattleEffectDisplay& context, unsigned ident
                 : std::nullopt;
     }
 }
-std::vector<BattleEffectPiece> pieces(const BattleEffectImage& image, std::uint8_t frame,
+std::span<const BattleEffectPiece> pieces(const BattleEffectImage& image, std::uint8_t frame,
                                       BattleEffectLayer layer) {
     if (frame == (layer == BattleEffectLayer::foreground ? 15
                   : layer == BattleEffectLayer::overlay  ? 9
@@ -71,6 +71,19 @@ void apply_battle_effect_display(const BattleEffectDisplay& context, RasterScene
         intensity = std::min(intensity, context.brightness);
     if (!scene.layers.empty())
         mosaic(scene.layers.front(), context, 1);
+}
+std::span<const BattleEffectPiece> BattleAttackAnimation::sprite_pieces(unsigned i) const {
+    // The actor passes scan only the admitted slots. Background tasks
+    // have no sprites and dedicated summon tasks have no back pass.
+    if (!images_[0] || (i >= 80 && i < 82) || (i < 80 && i % 8 >= sprite_task_count(i >= 32)))
+        return {};
+    const auto& task = tasks_[i];
+    if (!task || !task->script.active || !task->sprite_visible || !task->script.effect_frame ||
+        (i >= 82 && task->behind_actor))
+        return {};
+    const auto& image = task->selected_sprite.supplemental_image ? supplemental_image_ : images_[0];
+    require(image.has_value(), "Effect task lost its supplemental image");
+    return pieces(*image, *task->script.effect_frame, BattleEffectLayer::sprite);
 }
 void BattleAttackAnimation::compose(
     RasterScene& scene, std::span<const BattleActorSpriteGroup> actors,
@@ -295,8 +308,10 @@ void BattleAttackAnimation::compose(
                             cell.depth = layer_index == 1 || overlay_matches_foreground_
                                              ? depth(8)
                                              : overlay_high_priority_ ? 10 : 3;
-                            if (layer_index == 1 && *frame == 0 && row + by < foreground_low_rows_)
-                                cell.depth = depth(4);
+                            // C2/EF24 and EFE8 clear priority on 16-pixel BG1
+                            // entries. Both halves stay above low BG2 terrain.
+                            if (layer_index == 1 && *frame == 0 && row / 2 < foreground_low_rows_)
+                                cell.depth = depth(5);
                             layer.tiles.push_back(tile);
                         }
                 }
@@ -367,24 +382,14 @@ void BattleAttackAnimation::compose(
     std::array<std::array<std::vector<RasterSprite>, 2>, 10> effects;
     std::array<std::vector<RasterSprite>, 3> summons;
     for (unsigned i = 0; objects.images_[0] && i < objects.tasks_.size(); ++i) {
-        if ((i >= 80 && i < 82) || (i < 80 && i % 8 >= objects.sprite_task_count(i >= 32)))
-            continue;
-        if (!objects.tasks_[i] || !objects.tasks_[i]->script.active ||
-            !objects.tasks_[i]->sprite_visible || !objects.tasks_[i]->script.effect_frame)
+        const auto frame_pieces = objects.sprite_pieces(i);
+        if (frame_pieces.empty())
             continue;
         const auto& task = *objects.tasks_[i];
         const auto& selected = task.selected_sprite;
-        require(!selected.supplemental_image || objects.supplemental_image_.has_value(),
-                "Effect task lost its supplemental image");
         const auto& image =
             selected.supplemental_image ? *objects.supplemental_image_ : *objects.images_[0];
         const auto& s = task.script;
-        // Dedicated summon tasks have only a front-sprite drawing pass.
-        if (i >= 82 && task.behind_actor)
-            continue;
-        const auto frame_pieces = pieces(image, *s.effect_frame, BattleEffectLayer::sprite);
-        if (frame_pieces.empty())
-            continue;
         const auto geometry = image.frame_geometry.at(*s.effect_frame);
         for (auto piece : frame_pieces) {
             const int ox = selected.flipped ? -int(piece.x) - 16 + geometry.width * 8
@@ -452,9 +457,12 @@ void BattleAttackAnimation::compose(
                 for (const auto& piece : actor.sprites) {
                     auto sprite = piece.image;
                     sprite.depth = depth(sprite.depth);
-                    sprite.mix = (piece.color_math || (slot >= 4 && monster_palette_shift_))
-                                     ? mix(16)
-                                     : CompositeBlend{};
+                    // C1/3932 publishes the palette with the object. $80/$35
+                    // and $80/$36 can change the next selection before this
+                    // one reaches the screen. Only the blend mode is live.
+                    const bool shifted = slot >= 4 && !objects.complete_ &&
+                                         objects.monster_palette_shift_ != 0;
+                    sprite.mix = (piece.color_math || shifted) ? mix(16) : CompositeBlend{};
                     sprites.push_back(std::move(sprite));
                 }
             }

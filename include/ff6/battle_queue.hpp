@@ -30,6 +30,7 @@ struct BattleQueueContext {
     // One AI response per participant until the entire counter chain drains.
     std::bitset<10> retaliation_evaluated;
 };
+bool pending_battle_priority_work(const BattleState&, const BattleQueueContext&);
 // C2/0049..007D publishes escape rules only after immediate/counter work,
 // immediately before checking battle termination or selecting a normal turn.
 void publish_battle_loop_display(BattleState&, const BattleQueueContext&);

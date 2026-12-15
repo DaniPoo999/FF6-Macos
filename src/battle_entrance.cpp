@@ -1,3 +1,4 @@
+#include "ff6/battle_flashback.hpp"
 #include "ff6/battle_entrance.hpp"
 #include "rom-materials/battle_sprite_reset_priority.macros.inc"
 #include "ff6/advance.hpp"
@@ -72,6 +73,21 @@ BattleEntrance::BattleEntrance(BattleEntranceAssets assets, BattleEntranceSeed s
                 (assets_.effects && *assets_.monster_effect < assets_.effects->definitions.size()),
             "Monster entrance requires its complete native effect resources");
     require(!assets_.flashing_monsters || assets_.effects, "Flashing entrance requires its durations");
+    if (seed_.readout.flashback) {
+        for (auto& bank : assets_.background.colors)
+            filter_battle_flashback(bank);
+        for (auto& bank : assets_.actors.monsters.colors)
+            if (bank)
+                filter_battle_flashback(*bank);
+        // The rotating status update restores the character and armor colors
+        // from the already-filtered copy made at C1/135E.
+        for (auto& graphic : seed_.actors.characters.layout.graphics)
+            filter_battle_flashback(graphic.colors);
+        for (auto& bank : seed_.actors.characters.layout.visible_colors)
+            filter_battle_flashback(bank);
+        for (auto& bank : assets_.actors.status_colors)
+            filter_battle_flashback(bank);
+    }
     update_anchors(seed_.actors, assets_.actors);
     stage_battle_draw_order(seed_.actors.order, seed_.actors.anchors);
     seed_.actors.animation.visible.fill(false);
@@ -161,6 +177,7 @@ void BattleEntrance::start_stage() {
         phase_ = BattleEntrancePhase::next_stage;
     } else {
         BattleEffectContext context;
+        context.flashback = seed_.readout.flashback;
         context.battle_type = static_cast<std::uint8_t>(seed_.approach);
         context.anchors = actor.anchors;
         context.characters = actor.characters.layout.poses;
@@ -453,6 +470,10 @@ BattleEntrance make_battle_entrance(const ContentPack& pack, const BattleFormati
         make_battle_readout_view(party, battle, seed.hide_names, preparation.configuration.show_gauge);
     seed.readout.window = appearance.window;
     seed.readout.font_color = appearance.font_color;
+    // C1/1346 tests the retained native battle identity. All subsequent
+    // entrances, actions and messages inherit this battle's palette mode.
+    seed.readout.flashback = formation.selection.source == BattleFormationSource::native &&
+                             formation.selection.battle_identity == 0x01e5;
     return BattleEntrance(std::move(assets), std::move(seed));
 }
 } // namespace ff6

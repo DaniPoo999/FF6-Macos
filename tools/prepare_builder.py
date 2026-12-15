@@ -10,7 +10,7 @@ import sys
 from package_ffmpeg import package_ffmpeg
 from native_template import (check_artifact_probe_matches, check_extraction_group_matches,
                              check_restoration_format_matches,
-                             load_artifact_probe_reviews,
+                             load_artifact_probe_reviews, template_rebase_matches,
                              material_probes, normalize_link_identity, read_materials, strip_image, write_map)
 from native_fields import symbol_offsets
 from dependency_notices import checked_notices, NOTICE_NAME
@@ -66,6 +66,7 @@ subprocess.run(['/usr/bin/codesign', '--force', '--sign', '-', str(template)], c
 # Canonicalize platform build metadata only after the entire runtime prefix
 # matches the frozen native result. This does not accept changed code/data.
 executable.write_bytes(normalize_link_identity(executable.read_bytes(), link_identity['images'][binary]))
+rebases = template_rebase_matches(executable.read_bytes(), specs, materials)
 stripped = strip_image(executable, materials, representations, specs, profiles)
 subprocess.run(['/usr/bin/codesign', '--force', '--sign', '-', str(template)], check=True)
 map_path = resources / (binary + '.ff6restore')
@@ -75,11 +76,14 @@ for path in chain(resources.rglob('*'), (builder / 'Contents/Helpers').rglob('*'
     if path.is_file():
         content = path.read_bytes()
         name = path.relative_to(builder).as_posix()
+        if path == executable and template_rebase_matches(content, specs, materials) != rebases:
+            raise ValueError('Game template linker matches changed during stripping')
         matches = []
         for material, value in probes:
             cursor = 0
             while (at := content.find(value, cursor)) >= 0:
-                matches.append(dict(material=specs[material]['id'], offset=at, length=len(value)))
+                if path != executable or (material, at) not in rebases:
+                    matches.append(dict(material=specs[material]['id'], offset=at, length=len(value)))
                 cursor = at + 1
         if path == map_path:
             check_restoration_format_matches(content, matches, generated_map)

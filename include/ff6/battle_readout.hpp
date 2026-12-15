@@ -35,15 +35,18 @@ struct BattleReadoutView {
     bool show_gauges = true;
     // The list program has byte operands. Bind its two item references together.
     std::optional<ItemId> list_item{};
+    bool flashback = false;
 };
 // Closed-menu counter publication in compacted menu order. UpdateCharText
 // prepares one row; the display publishes phase-1 before the next preparation.
 struct BattleGaugePublication {
     std::array<BattleCounterReadout, 4> prepared{}, visible{};
     std::uint8_t phase = 0;
+    std::uint8_t readout_phase = 0;
 };
 void advance_battle_gauge_publication(BattleGaugePublication& gauges,
-                                      const std::array<BattleCounterReadout, 4>& counters);
+                                      const std::array<BattleCounterReadout, 4>& counters,
+                                      bool prepare = true, bool hold_hp = false);
 BattleReadoutView make_battle_readout_view(const BattleParty& party, const BattleState& battle,
                                            bool hide_names, bool show_gauges);
 struct BattleReadoutLayers {

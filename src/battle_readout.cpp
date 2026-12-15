@@ -1,3 +1,4 @@
+#include "ff6/battle_flashback.hpp"
 #include "ff6/advance_items.hpp"
 #include "ff6/battle_readout.hpp"
 #include "rom-materials/battle_window_color_arithmetic.macros.inc"
@@ -435,11 +436,17 @@ void draw_battle_window(const BattleReadoutAssets& assets, BattleReadoutRectangl
 }
 
 void advance_battle_gauge_publication(BattleGaugePublication& gauges,
-                                      const std::array<BattleCounterReadout, 4>& counters) {
+                                      const std::array<BattleCounterReadout, 4>& counters,
+                                      bool prepare, bool hold_hp) {
     require(gauges.phase < 4, "Invalid battle gauge publication phase");
     const auto row = (unsigned{gauges.phase} + 3U) & 3U;
     gauges.visible[row] = gauges.prepared[row];
+    if (!prepare)
+        return;
     gauges.phase = static_cast<std::uint8_t>((unsigned{gauges.phase} + 1U) & 3U);
+    // C1/44BB keeps the gauge moving while the opening window owns HP/MP text.
+    if (!hold_hp)
+        gauges.readout_phase = static_cast<std::uint8_t>((gauges.readout_phase + 1U) & 7U);
     gauges.prepared[gauges.phase] = counters[gauges.phase];
 }
 
@@ -566,6 +573,11 @@ BattleReadoutLayers make_battle_readout_layers(const BattleReadoutAssets& assets
         for (unsigned c = 0; c < 4; ++c)
             text.palettes[palette][c] = assets.font_colors[palette * 4 + c];
     text.palettes[0][3] = view.font_color;
+    if (view.flashback) {
+        filter_battle_flashback(window.palettes[0]);
+        for (auto& bank : text.palettes)
+            filter_battle_flashback(bank);
+    }
     for (unsigned i = 0; i < 4; ++i) {
         validate(assets.text_regions[i]);
         draw_battle_text(assets, view, assets.text_regions[i], assets.programs[i], text);

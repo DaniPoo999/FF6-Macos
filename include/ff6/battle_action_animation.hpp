@@ -69,8 +69,8 @@ const char* battle_action_animation_phase_name(BattleActionAnimationPhase phase)
 
 // A presentation action, not damage resolution or the battle graphics queue.
 // Includes character/monster magic, Reflect, Runic, items and physical attacks.
-// Explicit image/message-cleanup waits are retained; original conversion work
-// overruns, message display and independent damage numerals have separate owners.
+// Retain explicit image and message cleanup waits. Native image decoding
+// and layout construction complete before the next presentation boundary.
 class BattleActionAnimation {
   public:
     BattleActionAnimation(std::shared_ptr<const BattleEffectLibrary> library,
@@ -83,6 +83,12 @@ class BattleActionAnimation {
                               std::optional<BattleEffectRasterTiming> timing = {});
     void publish_suspended(const BattleActorSceneAssets& assets, BattleActorScene& actors,
                            BattleActorSceneRules& rules);
+    void update_menu_clock(std::uint8_t phase, std::uint8_t gauge, bool open, bool hold_hp) {
+        context_.effect_clock.readout = phase;
+        context_.effect_clock.gauge = gauge;
+        context_.effect_clock.menu_open = open;
+        context_.effect_clock.hold_hp = hold_hp;
+    }
     void update_graphics_random_index(std::uint8_t index) {
         context_.random_index = index;
         if (animation_) animation_->update_graphics_random_index(index);

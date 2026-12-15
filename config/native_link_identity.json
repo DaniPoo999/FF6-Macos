@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game with Pixel Remaster text layout and music mixing (2026-12-15). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game with field scroll waves, mosaic window boundaries, field animation clocks, vehicle and sprite composition, battle rendering, native image preparation and frame pacing (2026-12-16). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8117760,
-      "signed_prefix_size": 8101648,
-      "masked_prefix_sha256": "42811e6bcfd3da46be7f2b34da49a074178650df9dba78b80ffc28b3735c0188",
-      "restored_prefix_sha256": "93eee44dc15bda7884daf77a190947acef79a6f13ea44bc179dcc1c28ceaecac",
+      "image_size": 8152560,
+      "signed_prefix_size": 8136384,
+      "masked_prefix_sha256": "06d08c7fb941a4a2e60afd9005846b8bd35881e211cc42ea4604cc2f008d3692",
+      "restored_prefix_sha256": "80368180a6dd6ad07019767c3a5209ce133d0453266e751e6a5beabebf1e282f",
       "fields": {
-        "uuid": "67ddc6a4f2093d4782eda687c0f11f28",
+        "uuid": "66cf12a1b05c3ff2a686b62f14bfbfb4",
         "sdk": 1770240,
         "linker": 1776419072,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

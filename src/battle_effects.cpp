@@ -1,3 +1,4 @@
+#include "ff6/battle_flashback.hpp"
 #include "rom-materials/battle_row_movement_parameters.macros.inc"
 #include "rom-materials/effect_particle_start_last.macros.inc"
 #include "rom-materials/effect_particle_start_middle.macros.inc"
@@ -479,8 +480,6 @@ BattleAttackAnimation::BattleAttackAnimation(std::shared_ptr<const BattleEffectL
     for (unsigned i = 0; i < 3; ++i)
         if (definition_.layers[i] && !context_.repeated_hit)
             loading_waits_ += image_waits[i];
-    preparation_waits_ = physical ? 0 : battle_effect_preparation_waits(*library_, definition_,
-        context_.repeated_hit != 0, context_.message_window_uses != 0);
     // Shared foreground/overlay reset; the actor-background prefix also clears
     // a full target plane and waits around its actor-copy publication.
     loading_waits_ += (!definition_.advance_kind && (definition_.initialization & 128U)) ? 9U : 3U;
@@ -516,6 +515,13 @@ BattleAttackAnimation::BattleAttackAnimation(std::shared_ptr<const BattleEffectL
         }
     // LoadBG1AnimPal fills both sixteen-color banks from the same eight colors.
     secondary_colors_ = secondary_base_colors_ = effect_colors(BattleEffectLayer::foreground);
+    // LoadSpriteAnimPal, LoadBG1AnimPal and LoadBG3AnimPal filter only the
+    // working primary banks. The second foreground bank keeps the original copy.
+    if (context_.flashback)
+        for (unsigned layer = 0; layer < 3; ++layer) {
+            auto& colors = images_[layer] ? images_[layer]->colors : imageless_colors_[layer];
+            filter_battle_flashback(std::span{colors}.first(layer == 2 ? 4U : 16U));
+        }
     if (definition_.layers[0] && images_[0] && library_->shared_frames) {
         auto& image = *images_[0];
         // ClearSpriteAnimFrameBuf makes unused slots explicitly blank.
@@ -719,9 +725,6 @@ BattleAttackAnimation::BattleAttackAnimation(std::shared_ptr<const BattleEffectL
         set_blend(FF6_ROM_VALUE_BATTLE_ANIMATION_BLEND_PRESETS_33, FF6_ROM_VALUE_BATTLE_ANIMATION_BLEND_PRESETS_34, FF6_ROM_VALUE_BATTLE_ANIMATION_BLEND_PRESETS_35);
         // Blocking upload, weapon/hit images, and the published hit palette.
         loading_waits_ = 11;
-        // Fight has a separate 96-tile weapon/block loader. Do not charge the
-        // ordinary 128-tile spell-image path used by its preflight definition.
-        preparation_waits_ = 0;
     } else
         initialize(definition_.initialization);
     // Block admission follows initialization. Keep one authored reflection
@@ -1070,7 +1073,7 @@ void BattleAttackAnimation::initialize(std::uint8_t identity) {
         initialize_affine((FF6_ROM_VALUE_BATTLE_SUMMON_IMAGE_CHOICES_0 - 0x180), true);
         // The initializer also loads the first figure into the sprite image
         // before replacing it with the second. Invisible work still waits.
-        loading_waits_ += 5;
+        load_summon(15, BattleEffectLayer::sprite);
         load_summon((FF6_ROM_VALUE_BATTLE_SUMMON_IMAGE_CHOICES_1 - 0x180), BattleEffectLayer::sprite);
         multipart_summon();
         mask_.rows.fill({});
@@ -1868,6 +1871,15 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         sound_requests_.push_back(*pending_sound_);
     };
     const auto op = read();
+    if (wave_work_) {
+        const auto layer = execution_layer == BattleEffectLayer::foreground
+            ? BattleTaskLayer::foreground : execution_layer == BattleEffectLayer::overlay
+            ? BattleTaskLayer::overlay : BattleTaskLayer::sprite;
+        const auto token = op == 255 ? BattleTaskToken::finish : op >= 128
+            ? BattleTaskToken::command : op == 31 ? BattleTaskToken::blank_frame
+                                                  : BattleTaskToken::frame;
+        charge_wave_work(battle_task_dispatch_work({layer, false, token}).fast_rom_clocks);
+    }
     if (op >= 128 && op != 255) {
         const auto work = battle_task_command_entry_work(op == 128);
         accrue_update_work(work.cycles, (work.fast_rom_clocks - 6U * work.cycles) / 2U);
@@ -2143,6 +2155,8 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
             for (unsigned i = 0; i < (layer == 2 ? 4U : 16U); ++i)
                 image.colors[i] = image.base_colors[i] = colors[i & 7U];
             if (layer == 1) secondary_colors_ = secondary_base_colors_ = image.colors;
+            if (context_.flashback)
+                filter_battle_flashback(std::span{image.colors}.first(layer == 2 ? 4U : 16U));
         } else if (extension == 0x45 || extension == 0x57) {
             const auto value = read();
             const bool foreground = extension == 0x45;
@@ -2300,6 +2314,8 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
             // The foreground variant (C1/CD28) correctly negates both speeds
             // when facing left. The overlay's original EOR-with-zero typo
             // instead adds one. Share the sampling, preserving that quirk.
+            // Both paths read a random word and rewrite every projected row.
+            accrue_update_work(151U * 35U, 151U * 4U);
             auto& scroll = scrolling_[extension == 0x50 ? 2 : 0];
             for (unsigned row = 0; row < scroll.projection.size(); ++row) {
                 const unsigned sample =
@@ -2612,6 +2628,7 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
                 (extension == 0x61 ? s.offset.y : s.offset.x) = add(0, offset);
             task.bounce_phase = wrap8(unsigned{task.bounce_phase} + speed);
         } else if (extension == 0x31 || extension == 0x63) {
+            charge_wave_work(600); // Sine calculation and offset/phase stores.
             const auto speed = read();
             s.offset.y = add(0, scale_battle_effect_sine8(*library_, task.wave_phase,
                                                           extension == 0x31 ? FF6_ROM_VALUE_EFFECT_WIDE_WAVE_RADIUS_0 : FF6_ROM_VALUE_EFFECT_NARROW_WAVE_RADIUS_0));
@@ -2666,6 +2683,7 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
     case 0x87: {
         const auto [dx, dy] = displacement(read(), s.flipped);
         if (op == 0x83) {
+            charge_wave_work(600); // Direction dispatch and 16-bit movement.
             s.position.x = add(s.position.x, dx);
             s.position.y = add(s.position.y, dy);
         } else {
@@ -2767,6 +2785,7 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         break;
     case 0x8a:
     case 0x8c:
+        charge_wave_work(s.loop_count ? 240U : 150U); // Restore loop pointer or exit.
         if (s.loop_count) {
             require(s.loop_body.has_value(), "Animation loop has no start");
             --s.loop_count;
@@ -3011,6 +3030,7 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         break;
     case 0xa6:
     case 0xa9: {
+        charge_wave_work(820); // Read deltas and clamp the center and radius.
         auto x = read();
         const auto y = read();
         const auto radius = op == 0xa6 ? read() : std::uint8_t{0};
@@ -3024,7 +3044,7 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
     }
     case 0xa7:
         if (mask_crosses_picture())
-            mask_build_pending_ = true;
+            mask_build_pending_ = MaskBuild::circle;
         else
             update_mask();
         break;
@@ -3060,10 +3080,16 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
                     }
         // C1/EF65 copies 32 curve samples per axis; EF9B additionally adds
         // the overlay origin. Parameter setup and final loop exits are omitted.
-        if (update_crosses_picture(axes * 31U * 41U + overlay_axes * 31U * 6U,
-                                   axes * 31U * 6U))
+        const unsigned cycles = axes * 31U * 41U + overlay_axes * 31U * 6U;
+        const unsigned slow = axes * 31U * 6U;
+        const unsigned cost = axes * (wave_axis_setup + 32U * wave_sample) +
+                              overlay_axes * 32U * (overlay_sample - wave_sample);
+        charge_wave_work(cost - (6U * cycles + 2U * slow));
+        if (update_crosses_picture(cycles, slow)) {
+            if (wave_remaining_ && wave_remaining_ < cost)
+                update_scroll_wave(selection, cost - wave_remaining_);
             wave_build_pending_ = selection;
-        else
+        } else
             update_scroll_wave(selection);
         break;
     }
@@ -3437,6 +3463,10 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
     case 0xef: {
         require(!task.character_line, "Character-line to polar motion remains unowned");
         const auto radius = read(), angle = read();
+        // C1/DCF2 and DCEC both evaluate two scaled sines (C1/D865)
+        // and store a new offset, radius and angle for every particle.
+        // Overlapping groups can reach a following barrier a picture late.
+        accrue_update_work(280U + (op == 0xef ? 10U : 0U) + (s.flipped ? 10U : 0U), 48U);
         const auto polar_radius = wrap8(task.radius);
         auto x = scale_battle_effect_sine8(*library_, task.motion_phase, polar_radius);
         if (s.flipped)
@@ -3541,15 +3571,19 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
     }
     case 0xf7: {
         const auto scanline = read();
-        // C1/DB4D compares the supplied unsigned byte directly. There is no
-        // whitelist of lines; El Nino, for example, requests line 200.
-        if (presentation_timing_ && !picture_scrolling_)
-            picture_scrolling_ = scrolling_;
-        // Rev 1 first leaves vblank and crosses an hblank. The requested line
-        // is a lower bound, not a delay or proof of the actual write deadline.
-        // Keep ordered barriers even when a later request has a smaller value.
-        raster_floor_ = std::max(raster_floor_, std::uint16_t{scanline});
-        raster_event(BattleEffectRasterOperation::barrier);
+        // C1/DB4D first leaves vblank and crosses an hblank. If that
+        // reaches a new picture, wait there before executing later commands.
+        if (wave_work_) {
+            // The repeating overlay keeps transferring throughout the
+            // HBlank polling loop. A narrow poll can miss more than one
+            // window. Early arrivals absorb the delay at the line floor.
+            const bool busy = scrolling_[2].pattern == BattleScrollPattern::wave32;
+            charge_wave_work((busy ? 4U : 1U) * wave_line - (wave_work_ % wave_line));
+        }
+        if (interrupt_wave_work())
+            pending_barrier_ = scanline;
+        else
+            reach_barrier(scanline);
         break;
     }
     case 0xf8: {
@@ -3572,7 +3606,18 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
     default:
         throw std::invalid_argument("Unimplemented attack animation command " + std::to_string(op));
     }
+    if (wave_work_ && !wave_remaining_ && !pending_barrier_)
+        charge_wave_work(battle_task_command_completion_work(op == 128
+            ? BattleCommandCompletion::extended : BattleCommandCompletion::primary).fast_rom_clocks);
     return false;
+}
+void BattleAttackAnimation::reach_barrier(std::uint8_t scanline) {
+    // Keep ordered barriers even when the next request has a smaller value.
+    // The requested line is a lower bound, not an exact write deadline.
+    if (presentation_timing_ && !picture_scrolling_)
+        picture_scrolling_ = scrolling_;
+    raster_floor_ = std::max(raster_floor_, std::uint16_t{scanline});
+    raster_event(BattleEffectRasterOperation::barrier);
 }
 void BattleAttackAnimation::finish_supplemental_load() {
     load_supplemental_summon(FF6_ROM_VALUE_EFFECT_SUPPLEMENTAL_SUMMON_0);
@@ -3642,6 +3687,7 @@ BattleEffectFrame BattleAttackAnimation::step(std::size_t budget, bool presentat
     raster_events_.clear();
     raster_floor_ = 0; // A presentation wait enters a new active picture.
     update_work_floor_ = 0;
+    begin_wave_picture();
     if (presentation && !picture_work_)
         raster_picture_.begin_picture();
     picture_scrolling_.reset();
@@ -3659,9 +3705,25 @@ BattleEffectFrame BattleAttackAnimation::step(std::size_t budget, bool presentat
         publish_backgrounds();
         return {pending_sound_, false, sound_requests_, true};
     }
-    if (mask_build_pending_) {
-        update_mask();
-        mask_build_pending_ = false;
+    if (interrupt_wave_work()) {
+        publish_backgrounds();
+        return {pending_sound_, false, sound_requests_, false, true};
+    }
+    if (pending_barrier_) {
+        reach_barrier(*pending_barrier_);
+        pending_barrier_.reset();
+    }
+    if (palette_build_pending_) {
+        const auto command = *palette_build_pending_;
+        palette_build_pending_.reset();
+        palette_command(command[0], command[1], true);
+    }
+    if (mask_build_pending_ != MaskBuild::none) {
+        if (mask_build_pending_ == MaskBuild::circle)
+            update_mask();
+        else
+            update_triangle(mask_build_pending_ == MaskBuild::spatial, true);
+        mask_build_pending_ = MaskBuild::none;
     }
     if (wave_build_pending_) {
         update_scroll_wave(*wave_build_pending_);
@@ -3676,6 +3738,7 @@ BattleEffectFrame BattleAttackAnimation::step(std::size_t budget, bool presentat
         finish_supplemental_load();
         supplemental_pending_ = false;
     }
+    const bool traversing = next_task_ < tasks_.size();
     for (; next_task_ < tasks_.size(); ++next_task_) {
         auto& task = tasks_[next_task_];
         if (!resumed_layer_) {
@@ -3717,7 +3780,8 @@ BattleEffectFrame BattleAttackAnimation::step(std::size_t budget, bool presentat
             require(budget != 0, "Attack animation exceeded its per-frame work limit");
             --budget;
             yielded = command(next_task_, execution_layer);
-            if (mask_build_pending_ || gradient_build_pending_ || wave_build_pending_) {
+            if (mask_build_pending_ != MaskBuild::none || gradient_build_pending_ || wave_build_pending_ ||
+                palette_build_pending_ || pending_barrier_) {
                 resumed_layer_ = execution_layer;
                 publish_backgrounds();
                 return {pending_sound_, false, sound_requests_, false, true,
@@ -3744,6 +3808,18 @@ BattleEffectFrame BattleAttackAnimation::step(std::size_t budget, bool presentat
                 return {pending_sound_, false, sound_requests_, false, true,
                         appearance_changes_};
             }
+        }
+    }
+    // A late layer upload can put a distinct mask, gradient or image on
+    // screen before the next task pass. Preserve that publication, but do
+    // not repeat a settled picture for the empty slot scan or wait entry.
+    const bool staged = mask_pending_ || gradient_writes_ ||
+                        pending_backgrounds_[0] || pending_backgrounds_[1];
+    if (staged && traversing && wave_work_) {
+        charge_wave_work(battle_task_traversal_work(84).fast_rom_clocks);
+        if (interrupt_wave_work()) {
+            publish_backgrounds();
+            return {pending_sound_, false, sound_requests_, false, true, appearance_changes_};
         }
     }
     publish_backgrounds();
@@ -3790,6 +3866,10 @@ BattleAttackAnimation::advance_presentation(std::size_t budget,
                     next.mask_writes_ == next.raster_timing_->mask.size(),
                 "Unused battle raster deadlines");
     next.raster_timing_.reset();
+    // Resource transfers call WaitFrame. A raster interruption only
+    // publishes a picture, without executing UpdateCharText.
+    if (!complete_ && !frame.raster_wait)
+        next.context_.effect_clock.advance_readout();
     if (!complete_)
         next.context_.presentation_tick = wrap16(unsigned{context_.presentation_tick} + 1U);
     *this = std::move(next);
@@ -3824,6 +3904,8 @@ BattleEffectFrame BattleAttackAnimation::advance_scheduled(BattleEffectPictureWo
     if (!next.raster_timeline_->writer_pending())
         next.raster_timeline_->finish_picture();
     next.picture_work_.reset();
+    if (!complete_ && !frame.raster_wait)
+        next.context_.effect_clock.advance_readout();
     if (!complete_)
         next.context_.presentation_tick = wrap16(unsigned{context_.presentation_tick} + 1U);
     *this = std::move(next);
@@ -3844,22 +3926,39 @@ bool BattleAttackAnimation::resume_gradient() {
 void BattleAttackAnimation::begin_gradient(std::uint8_t operation, std::uint8_t parameter,
                                            bool resuming) {
     unsigned minimum_work = 0;
+    BattleGradientSourceWork writer;
     if (operation == 0x37) {
         // Clear's 151 stores: five-cycle store, four increments, comparison,
         // taken branch; omit setup and correct the final untaken branch.
         minimum_work = 151U * 19U - 1U;
     } else {
         require(library_->gradients.has_value(), "Battle gradient data is unowned");
-        if (operation == 0x33 || operation == 0x39 || operation == 0x4b) {
+        if (!resuming && (operation == 0x33 || operation == 0x39 || operation == 0x4b)) {
             const auto amount = operation == 0x39
                 ? wrap8(unsigned{gradient_.intensity} + parameter) : parameter;
-            minimum_work = battle_gradient_source_work(operation == 0x39, gradient_.phase,
-                                                       amount, library_->gradients->ramp).finish;
+            writer = battle_gradient_source_work(operation == 0x39, gradient_.phase,
+                                                  amount, library_->gradients->ramp);
+            minimum_work = writer.finish;
+            charge_wave_work(writer.fast_rom_finish - 6U * minimum_work);
         }
     }
-    // The lower bound does not say how much of an interrupted command remains.
-    // Do not charge its complete work again when resuming in the next picture.
+    // The script commits the phase once, after the last row. Unlike a
+    // buffered mask, a ramp is written directly in display order. On a
+    // crossing, publish its finished prefix and any later rows the resumed
+    // writer reaches ahead of the reader. Retain the old middle band.
     if (!resuming && update_crosses_picture(minimum_work)) {
+        if (wave_remaining_ && wave_remaining_ <= writer.fast_rom_finish && !raster_floor_) {
+            auto preview = gradient_;
+            preview.update(*library_->gradients, operation, parameter);
+            const auto spent = writer.fast_rom_finish - wave_remaining_;
+            const auto resume = wave_display_work(mask_pending_, true);
+            for (const auto& row : writer.rows) {
+                const unsigned line = row.fast_rom_clocks <= spent ? 0U :
+                    (resume + row.fast_rom_clocks - spent) / wave_line;
+                if (line <= row.row)
+                    raster_picture_.write_gradient({row.row, preview.colors[row.row]}, {});
+            }
+        }
         gradient_build_pending_ = std::array{operation, parameter};
         return;
     }
@@ -3916,6 +4015,7 @@ void BattleAttackAnimation::publish_gradient() {
 void BattleAttackAnimation::publish_mask() {
     if (!mask_pending_)
         return;
+    copied_mask_ = true;
     require(!picture_work_, "Scheduled mask publication needs its own elapsed work plan");
     if (presentation_timing_) {
         // UpdateScrollHDMA copies four groups of 38 rows. Scratch updates

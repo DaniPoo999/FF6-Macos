@@ -49,6 +49,185 @@ CircleOutline circle_outline(std::uint8_t radius) {
     }
     return result;
 }
+bool pulsing_mask(std::uint8_t shape) {
+    return shape == 2 || shape == 5 || shape == 8;
+}
+std::uint8_t outline_radius(const BattleEffectLibrary& library, const BattleEffectMask& mask) {
+    const auto radius = static_cast<std::uint8_t>(mask.radius & 127U);
+    if (!pulsing_mask(mask.shape))
+        return radius;
+    return wrap8(static_cast<unsigned>(int{radius} +
+        scale_battle_effect_sine8(library, mask.phase, radius)));
+}
+}
+unsigned BattleAttackAnimation::wave_display_work(bool copy_mask, bool pending) const {
+    // C1/0A16..0D40 includes scroll publication, transfers and preparing
+    // actors. A wave writer can resume only after that work. Rounded line
+    // equivalents from the Rev 1 display intervals (BATTLE_EFFECT_RASTER.md).
+    // C1/26A7 sets up each draw, then C1/26E5 visits every piece.
+    // Count the same selections as compose(), including the summon slots.
+    unsigned visits = 0;
+    for (unsigned i = 0; images_[0] && i < tasks_.size(); ++i) {
+        const auto cells = sprite_pieces(i);
+        if (!cells.empty())
+            visits += 1U + static_cast<unsigned>(cells.size());
+    }
+    const bool foreground = scrolling_[0].pattern == BattleScrollPattern::wave32;
+    const auto& clock = context_.effect_clock;
+    // C1/05A1 transfers a plane only if there is a new image and its
+    // upload is enabled. A gradient preview sees the next publication.
+    unsigned uploads = 0;
+    if (pending) {
+        for (unsigned i = 0; i < pending_backgrounds_.size(); ++i)
+            uploads += pending_backgrounds_[i].has_value() && !hold_image_[i + 1];
+    } else {
+        for (const auto& transfer : effect_image_transfers_)
+            uploads += transfer.bytes;
+        uploads /= 512U;
+    }
+    // C1/28F5 visits the four character groups and admitted monsters.
+    // Each group checks its configured slots twice (front and back),
+    // even for an empty slot. Round the paired scan to whole lines.
+    unsigned slots = 4U * sprite_task_count(false);
+    for (unsigned i = 0; i < context_.shown_monsters.size(); ++i)
+        if (context_.shown_monsters[i] && context_.control.monster_visible[i])
+            slots += sprite_task_count(true);
+    // Preparing a visible party and copying the foreground scroll table
+    // are independent. Overlay masks can still have a visible party.
+    const unsigned base = context_.hide_characters ? 47U : 65U;
+    unsigned work = wave_line * (base + (foreground ? 6U : 0U) +
+        (copy_mask ? 13U : 0U) + (foreground ? 8U : 7U) * uploads +
+        (slots + 1U) / 3U) + visits * (wave_line * 3U / 4U);
+    // C1/0CBC..0D03 services input and menu text even on a display
+    // interrupt inside a writer. C1/B53D can also draw the active marker.
+    if (clock.menu_open) {
+        const bool marker = !context_.hide_characters && !context_.hide_character_indicator;
+        work += wave_line * (marker ? 4U : 3U);
+    }
+    // C1/0A16 rotates the character upload. The separate armor strips
+    // come from the preceding preparation. C1/369F refreshes changed
+    // poses as well as a periodic slot, with fewer tiles in Magitek.
+    if (!context_.hide_characters) {
+        const auto slot = clock.transfer & 3U;
+        const bool armor = context_.actor_work.refreshed_slots ? context_.actor_work.armor_upload :
+            context_.magitek && context_.control.visible[slot];
+        work += wave_line * (armor ? 10U : 6U);
+        if (!context_.control.visible[(slot + 1U) & 3U])
+            work -= wave_line;
+        for (unsigned i = 0; i < context_.characters.size(); ++i) {
+            const bool refresh = context_.actor_work.refreshed_slots ?
+                (*context_.actor_work.refreshed_slots & (1U << i)) != 0 :
+                (context_.characters[i].counter & 7U) == 0;
+            if (context_.control.visible[i] && refresh)
+                work += wave_line * (context_.magitek ? 9U : 12U);
+        }
+    }
+    // C2/AD65 transfers the last formatted HP row once, even when the
+    // display arrives partway through a writer. Previewing is non-consuming.
+    if (hp_transfer_pending_)
+        work += wave_line * 5U / 4U;
+    return work;
+}
+void BattleAttackAnimation::begin_wave_picture() {
+    // Once a heavy writer joins the pass, keep sampling display work
+    // before rotating the upload and character counters. A new picture
+    // carries only interrupted work, never the previous picture's total.
+    const bool active = wave_work_ != 0;
+    wave_work_ = 0;
+    if (presentation_timing_ && !picture_work_ && !raster_timing_ &&
+        (active || wave_remaining_ || palette_build_pending_ || copied_mask_ ||
+         mask_build_pending_ != MaskBuild::none ||
+         (scrolling_[0].pattern == BattleScrollPattern::wave32 && mask_.configured) ||
+         scrolling_[2].pattern == BattleScrollPattern::wave32)) {
+        wave_work_ = wave_display_work(copied_mask_) + wave_remaining_;
+        hp_transfer_pending_ = false;
+        // Only a new task pass pays the post-WaitFrame work (C1/0232).
+        if (!pass_started_)
+            charge_post_wait_work();
+    } else {
+        hp_transfer_pending_ = false;
+    }
+    if (presentation_timing_ && (frames_ || pass_started_)) {
+        auto& clock = context_.effect_clock;
+        ++clock.transfer;
+        if (!context_.hide_characters)
+            for (unsigned i = 0; i < context_.characters.size(); ++i)
+                if (context_.control.visible[i])
+                    ++context_.characters[i].counter;
+    }
+    copied_mask_ = false;
+    wave_remaining_ = 0;
+}
+void BattleAttackAnimation::charge_post_wait_work() {
+    // C1/44BB samples the HP row before increment, but draws
+    // the next gauge. Empty rows do not format a number or gauge.
+    const auto phase = (context_.effect_clock.readout + 7U) & 7U;
+    const auto& visible = context_.control.visible;
+    // The readout retains temporarily hidden party members.
+    // Isolated presentations may supply only a visibility mask.
+    const auto& party = context_.character_identities;
+    const auto members = std::count_if(party.begin(), party.end(),
+        [](const auto& actor) { return actor.has_value(); });
+    const auto rows = static_cast<unsigned>(members ? members :
+        std::count(visible.begin(), visible.end(), true));
+    const bool gauge = context_.effect_clock.gauge < rows;
+    const bool menu = context_.effect_clock.menu_open;
+    unsigned lines = (menu ? 21U : 22U) + (gauge ? 1U : 0U);
+    // The branch before C1/C77B skips sorting for static draw order.
+    // Use the same ties, passes and exchanges as actor publication, but
+    // leave the live ordering and monster masks to the scene owner.
+    if (!context_.control.fixed_draw_order) {
+        BattleDrawOrder order;
+        stage_battle_draw_order(order, context_.anchors);
+        charge_wave_work(order.preparation_work.fast_rom_clocks);
+    }
+    // C2/BF53 clears or redraws a countdown on every fourth
+    // WaitFrame. Its pre-increment phase zero accompanies gauge 1.
+    if (context_.effect_clock.gauge == 1)
+        lines += 4U;
+    if (!context_.effect_clock.hold_hp) {
+        if (!(phase & 1U))
+            lines += phase / 2U < rows ? 10U : 7U;
+        else {
+            hp_transfer_pending_ = true;
+            if (phase == 7)
+                lines += 13U;
+        }
+    }
+    // The same or adjacent battle clock skips the expensive
+    // counter visit at C2/111B. A long pause admits only one visit.
+    // This estimate never advances the actual combat state.
+    auto& previous = context_.effect_clock.previous_time;
+    const auto now = wrap8(context_.presentation_tick);
+    if (wrap8(unsigned{now} - previous) <= 1U)
+        lines -= 4U;
+    else
+        previous = now;
+    charge_wave_work(lines * wave_line);
+}
+void BattleAttackAnimation::begin_display_work() {
+    if (wave_work_ || !presentation_timing_ || picture_work_ || raster_timing_)
+        return;
+    // A large bank or moving outline may be the first expensive writer
+    // on a previously static plane. Include work already done in this
+    // picture. A barrier is an absolute floor, not another delay.
+    wave_work_ = wave_display_work(false);
+    if (!raster_floor_) {
+        charge_post_wait_work();
+        charge_wave_work(update_work_floor_);
+    } else {
+        wave_work_ = std::max(wave_work_, update_work_floor_ / 1364U * wave_line);
+    }
+}
+void BattleAttackAnimation::charge_wave_work(unsigned clocks) {
+    if (wave_work_)
+        wave_work_ = std::max(wave_work_, unsigned{raster_floor_} * wave_line) + clocks;
+}
+bool BattleAttackAnimation::interrupt_wave_work() {
+    if (wave_work_ < wave_boundary)
+        return false;
+    wave_remaining_ = wave_work_ - wave_boundary;
+    return true;
 }
 void BattleAttackAnimation::accrue_update_work(unsigned cycles, unsigned slow_bytes) {
     if (!presentation_timing_ || picture_work_ || raster_timing_)
@@ -56,6 +235,7 @@ void BattleAttackAnimation::accrue_update_work(unsigned cycles, unsigned slow_by
     constexpr unsigned line_clocks = 1364, boundary = 225 * line_clocks;
     const unsigned start = std::max(update_work_floor_, unsigned{raster_floor_} * line_clocks);
     auto end = std::uint64_t{start} + 6U * std::uint64_t{cycles} + 2U * slow_bytes;
+    charge_wave_work(6U * cycles + 2U * slow_bytes);
     // Exclude display interruptions, transfers and sampling. Even this
     // optimistic bound can require a presentation boundary; a shorter bound
     // never proves that the original work actually fitted in one picture.
@@ -63,8 +243,8 @@ void BattleAttackAnimation::accrue_update_work(unsigned cycles, unsigned slow_by
 }
 bool BattleAttackAnimation::update_crosses_picture(unsigned cycles, unsigned slow_bytes) {
     accrue_update_work(cycles, slow_bytes);
-    return presentation_timing_ && !picture_work_ && !raster_timing_ &&
-           update_work_floor_ > 225U * 1364U;
+    return interrupt_wave_work() || (presentation_timing_ && !picture_work_ && !raster_timing_ &&
+                                    update_work_floor_ > 225U * 1364U);
 }
 bool BattleAttackAnimation::mask_crosses_picture() {
     if (!presentation_timing_ || picture_work_ || raster_timing_)
@@ -72,6 +252,10 @@ bool BattleAttackAnimation::mask_crosses_picture() {
     const auto radius = static_cast<std::uint8_t>(mask_.radius & 127U);
     if (!radius)
         return false;
+    // A standalone operation after a scanline barrier has a known start.
+    // Keep its minimum bound unless another writer shares this picture.
+    if (!raster_floor_)
+        begin_display_work();
     const unsigned copied = std::min(256U, 279U - unsigned{mask_.y});
     const unsigned padding = mask_.y > 128 ? unsigned{mask_.y} - 128U : 0U;
     unsigned cycles = 32U * 57U - 1U + (copied - 1U) * 35U +
@@ -81,17 +265,58 @@ bool BattleAttackAnimation::mask_crosses_picture() {
         // C2/D925 constructs the first octant; C2/D777/D7AD generate paired
         // edges; D879 completes the outline. Count semantic loop iterations,
         // using the shortest clipping/sine paths and omitting setup/tails.
-        // Other shapes retain the clear/projection bound until reviewed.
         const auto outline = circle_outline(radius);
         const auto count = static_cast<unsigned>(outline.octant.size());
         cycles += count * 53U + outline.contractions * 20U +
                   count * (mask_.shape == 1 ? 158U : 60U) +
                   (count - 1U) * 21U + outline.extensions * 49U;
         slow += count * (mask_.shape == 1 ? 30U : 10U) + outline.extensions * 8U;
+        // Include setup, clipping branches and the variable signed-sine
+        // path in the estimate only. They are omitted from the proof above.
+        charge_wave_work(3150U + count * (mask_.shape == 1 ? 36U : 12U));
+    } else if (mask_.shape == 6 || mask_.shape == 7) {
+        // C2/D6ED skips odd rows on both edges. C2/D559 skips only
+        // the lower odd rows. Both still construct the whole octant.
+        const auto outline = circle_outline(radius);
+        const auto count = static_cast<unsigned>(outline.octant.size());
+        const bool upper = mask_.shape == 7;
+        const auto extra = 53U * count + 20U * outline.contractions + 21U * (count - 1U) +
+            (upper ? 69U : 44U) * count + (upper ? 54U : 37U) * outline.extensions;
+        charge_wave_work(4U * wave_line + 6U * extra);
+    } else if (pulsing_mask(mask_.shape) || mask_.shape == 4) {
+        // Keep this estimate separate from the minimum clear and copy work.
+        // Resuming an interrupted build commits the geometry and phase once.
+        const auto outline = circle_outline(outline_radius(*library_, mask_));
+        const auto count = static_cast<unsigned>(outline.octant.size());
+        const auto extensions = outline.extensions;
+        unsigned extra = 53U * count + 20U * outline.contractions + 21U * (count - 1U);
+        unsigned buffers = 0;
+        if (mask_.shape == 4) {
+            // C2/D627 duplicates both edges of each vertical oval row.
+            extra += 104U * count + 88U * extensions;
+            buffers = 16U * count + 12U * extensions;
+            charge_wave_work(4U * wave_line);
+        } else {
+            // C2/D81E constructs widths before C2/DA2D visits all 256
+            // rows. Only rows with a width pay for the sine and clipping.
+            // The upper index wraps at 128 and only the first 128 lower
+            // rows reach the projection buffer, as in update_mask().
+            const auto rows = std::min<std::size_t>(128, outline.rows.size());
+            unsigned occupied = 0;
+            for (std::size_t i = 0; i < rows; ++i) {
+                const auto upper = i + 128 < outline.rows.size() ? i + 128 : i;
+                occupied += outline.rows[upper] != 0 ? 1U : 0U;
+                occupied += outline.rows[i] != 0 ? 1U : 0U;
+            }
+            extra += 45U * count + 35U * extensions + 28U * 256U + 104U * occupied;
+            buffers = 7U * count + 6U * extensions + 6U * 256U + 20U * occupied;
+            charge_wave_work(5U * wave_line);
+        }
+        charge_wave_work(6U * extra + 2U * buffers);
     }
     return update_crosses_picture(cycles, slow);
 }
-void BattleAttackAnimation::update_triangle(bool spatial) {
+void BattleAttackAnimation::update_triangle(bool spatial, bool resumed) {
     if (!triangle_.configured)
         throw std::invalid_argument("Triangle mask requires initialized geometry");
     // The spatial variant follows three unequal orbits, including an elliptical
@@ -132,10 +357,12 @@ void BattleAttackAnimation::update_triangle(bool spatial) {
         std::swap(left, right);
     std::array<BattleMaskSpan, 256> outline;
     outline.fill({255, 0}); // Encoded inclusive edges, initially closed.
+    unsigned rows = 0, increments = 0;
     const auto edge = [&](Vertex from, Vertex to, bool left_edge) {
         const unsigned height = unsigned{to.y} - from.y;
         if (!height)
             return;
+        rows += height;
         const int direction = to.x < from.x ? -1 : 1;
         const unsigned width = static_cast<unsigned>(std::abs(int{to.x} - from.x));
         auto x = from.x;
@@ -144,6 +371,7 @@ void BattleAttackAnimation::update_triangle(bool spatial) {
             // Sample after the first horizontal increment. The retained
             // remainder is a byte; widening its accumulation changes steep
             // clipped outlines at large sizes.
+            increments += remainder / height;
             x = wrap8(static_cast<unsigned>(int{x} + direction * int(remainder / height)));
             remainder = wrap8(remainder % height + width);
             const int translated = int{x} + triangle_.x - 128;
@@ -168,6 +396,17 @@ void BattleAttackAnimation::update_triangle(bool spatial) {
     else
         edge(left, right, true);
 
+    if (!resumed) {
+        // C2/DA71..DC19 uses the same clear and projection as a circle,
+        // plus three vertex transforms and a variable walk along each edge.
+        // Defer all visible changes until the entire outline is ready.
+        begin_display_work();
+        charge_wave_work(60U * wave_line + 450U * rows + 105U * increments);
+        if (interrupt_wave_work()) {
+            mask_build_pending_ = spatial ? MaskBuild::spatial : MaskBuild::flat;
+            return;
+        }
+    }
     raster_event(BattleEffectRasterOperation::mask);
     mask_.y = triangle_.y;
     mask_.published = true;
@@ -207,12 +446,11 @@ void BattleAttackAnimation::update_mask() {
     if (!radius)
         return;
     select_mask_shape(mask_.shape);
-    const bool blob = mask_.shape == 2 || mask_.shape == 5 || mask_.shape == 8;
+    const bool blob = pulsing_mask(mask_.shape);
     if (blob) {
         // Blob size pulses before outline construction; its horizontal wave
         // advances separately afterward and traverses even the empty rows.
-        radius = wrap8(static_cast<unsigned>(int{radius} +
-            scale_battle_effect_sine8(*library_, mask_.phase, radius)));
+        radius = outline_radius(*library_, mask_);
         mask_.phase = wrap8(unsigned{mask_.phase} + (mask_.shape == 5 ? FF6_ROM_VALUE_BATTLE_MASK_BLOB_PHASE_SMALL_0 : FF6_ROM_VALUE_BATTLE_MASK_BLOB_PHASE_OTHER_0));
     }
     // Keep geometry and its work bound on the same integer outline algorithm.

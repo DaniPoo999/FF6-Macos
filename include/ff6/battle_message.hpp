@@ -8,7 +8,7 @@ struct BattleMessageAssets {
     Bytes messages, pointers, item_names;
     std::vector<Glyph> glyphs;
     std::array<std::uint8_t, 256> widths{};
-    Bytes attack_names, magic_names, esper_names, bushido_names, command_names;
+    Bytes attack_names, magic_names, esper_names, summon_attack_names, bushido_names, command_names;
     std::shared_ptr<const BattleWordings> wordings{};
     std::array<Bytes, 3> advance_magic_names{};
     std::array<Bytes, 8> advance_summon_names{};
@@ -26,6 +26,8 @@ struct BattleMessage {
     std::vector<BattleMessageStep> steps{};
     bool attack_name = false;
 };
+std::optional<BattleMessage> battle_cast_name(const BattleMessageAssets& assets,
+                                             const BattleQueuedCommand& command, bool weapon_spell);
 // Spell, esper and other ability names use their original distinct strides.
 BattleMessage format_battle_ability_name(const BattleMessageAssets& assets, std::uint8_t attack);
 BattleMessage format_battle_ability_name(const BattleMessageAssets& assets, std::uint8_t attack,
@@ -43,8 +45,9 @@ class BattleMessagePresentation {
     BattleMessagePresentation(BattleMessage message, std::uint8_t speed);
     void advance(Buttons buttons);
     bool complete() const {
-        return remaining_ == 0 && at_ == steps_.size() && !wait_ && !key_wait_ && !scroll_;
+        return remaining_ == 0 && !closing_ && at_ == steps_.size() && !wait_ && !key_wait_ && !scroll_;
     }
+    bool visible() const { return visible_; }
     unsigned scroll() const {
         return scroll_;
     }
@@ -53,6 +56,8 @@ class BattleMessagePresentation {
     BattleMessage message_;
     unsigned remaining_;
     bool confirm_held_ = false, key_wait_ = false, confirmed_text_ = false;
+    bool visible_ = true;
+    std::uint8_t opening_ = 0, closing_ = 0;
     std::vector<BattleMessageStep> steps_;
     std::size_t at_ = 0;
     unsigned wait_ = 0, scroll_ = 0;

@@ -1,5 +1,4 @@
 #include "rom-materials/effect_character_image_scripts.macros.inc"
-#include "rom-materials/effect_common_frame_last.macros.inc"
 #include "rom-materials/effect_summon_sprite_bytes.macros.inc"
 #include "rom-materials/effect_summon_background_bytes.macros.inc"
 #include "rom-materials/effect_summon_wait_base.macros.inc"
@@ -327,46 +326,6 @@ void extend_battle_effects(BattleEffectLibrary& library, AdvanceAnimations data,
     library.definitions.insert(library.definitions.end(), definitions.begin(), definitions.end());
     library.advance = std::move(bank);
 }
-std::uint64_t battle_effect_image_preparation_work(const BattleEffectLibrary& library,
-    BattleEffectGraphics graphics, BattleEffectLayer layer) {
-    require(layer == BattleEffectLayer::sprite || layer == BattleEffectLayer::foreground ||
-                layer == BattleEffectLayer::overlay, "Invalid preparation image layer");
-    const bool two = graphics.two_bit || layer == BattleEffectLayer::overlay;
-    const auto& directory = two ? library.tiles_two : library.tiles_three;
-    const unsigned count = layer == BattleEffectLayer::foreground ? 160U : 128U;
-    const auto first = std::size_t{graphics.tile_group} * 32U;
-    // Some palette-only tasks nominate a transfer beyond the tile directory
-    // but never display it (Mind Blast's hidden overlay). Such bytes have no
-    // native image owner. Count the nominal load, and only inspect known tiles
-    // for this lower bound; image sampling still rejects any unowned tile.
-    // LoadAnimGfx3bpp/2bpp/BG3, through entry to WaitTfrVRAM. These are
-    // resource-size formulas for visible preparation, not instruction replay.
-    // Include pointer setup, tile traversal, final untaken branches and both
-    // row loops. A 3-bit source has two eight-row loops; 2-bit BG1/sprites
-    // have a conversion loop and a zero-padding loop. BG3 has no padding.
-    // See BATTLE_BUSHIDO.md for the source derivation and independent checks.
-    const bool overlay = layer == BattleEffectLayer::overlay;
-    const unsigned tile_cycles = !two ? 1283U : overlay ? 626U : 763U;
-    const unsigned setup_and_tail = !two ? 121U : overlay ? 124U : 126U;
-    const unsigned rows = two ? 8U : 16U;
-    std::uint64_t cycles = setup_and_tail + std::uint64_t{count} * tile_cycles;
-    for (unsigned i = 0; i < count && first + i < directory.size(); ++i) {
-        const auto entry = directory[first + i];
-        if (entry & 0x4000U)
-            // ApplyTileHFlip: 263 versus 22 source cycles for EACH row.
-            // Reversal visits all sixteen bits even for symmetric pixels.
-            cycles += rows * 241U;
-        if (two && (entry & 0x8000U)) {
-            // The reversed padded path increments its source pointer in each
-            // of eight zero rows. The unpadded BG3 path only omits a jump.
-            if (overlay) cycles -= 3U;
-            else cycles += 56U;
-        }
-    }
-    // The rare 3-bit source-bank carry adds work. Omitting it, display
-    // service and slow accesses keeps this a lower bound, not a load duration.
-    return cycles;
-}
 namespace {
 template<class FrameBank>
 std::vector<BattleEffectPiece> read_effect_frame(const FrameBank& library, std::size_t index) {
@@ -394,66 +353,6 @@ std::vector<BattleEffectPiece> effect_frame(const BattleEffectLibrary& library, 
         return read_effect_frame(library.advance->data, index - AdvanceAnimations::first_frame);
     return read_effect_frame(library, index);
 }
-std::uint64_t frame_preparation_cycles(const BattleEffectLibrary& library,
-                                       BattleEffectGraphics graphics, bool sprite) {
-    require(graphics.frames != 0, "Zero-frame attack graphics require a retained image owner");
-    std::uint64_t pieces = 0;
-    for (unsigned frame = 0; frame < graphics.frames; ++frame)
-        pieces += effect_frame(library, unsigned{graphics.first_frame} + frame).size();
-    // LoadSpriteAnimFrames builds both orientations; LoadBGAnimFrames builds
-    // one. Count their ordinary piece loops and shortest frame-end path.
-    // Explicit FF terminators and coordinate FF take longer, never shorter.
-    return sprite ? 40U + 117U * graphics.frames + 186U * pieces
-                  : 18U + 90U * graphics.frames + 160U * pieces;
-}
-unsigned whole_preparation_pictures(std::uint64_t cycles) {
-    // Fastest accesses and an otherwise empty NTSC picture give a conservative
-    // duration. Fractions can overlap the next explicit publication wait.
-    return static_cast<unsigned>(cycles * 6U / (262U * 1364U));
-}
-} // namespace
-unsigned battle_effect_image_preparation_waits(const BattleEffectLibrary& library,
-    BattleEffectGraphics graphics, BattleEffectLayer layer) {
-    return whole_preparation_pictures(battle_effect_image_preparation_work(library, graphics, layer));
-}
-unsigned battle_effect_preparation_waits(const BattleEffectLibrary& library,
-    const BattleEffectDefinition& definition, bool repeated, bool message_cleanup) {
-    // LoadAnimProp always clears 85 task records, even when a repeated hit
-    // retains its converted pixels. Keep fractional work together ONLY until
-    // the next explicit wait; work on either side cannot be rounded together.
-    std::uint64_t cycles = 38089; // ClearThreadData: 85 * 16 iterations.
-    unsigned pictures = 0;
-    const auto publish = [&] {
-        pictures += whole_preparation_pictures(cycles);
-        cycles = 0;
-    };
-    for (unsigned layer = 0; layer < 3; ++layer) {
-        if (layer == 1 && message_cleanup)
-            publish(); // Text cleanup sits between sprite and BG1 loading.
-        if (const auto selection = definition.layers[layer]) {
-            require(selection->script < library.graphics.size(), "Unowned preparation graphics identity");
-            const auto graphics = library.graphics[selection->script];
-            if (!repeated) {
-                cycles += battle_effect_image_preparation_work(library, graphics,
-                    static_cast<BattleEffectLayer>(layer));
-                publish(); // Converted image's explicit upload waits.
-            }
-            // Clearing and rebuilding layouts is outside the repeat guard.
-            // Sprite: 1,344 paired stores; BG1/BG3: 1,024/640 four-way stores.
-            constexpr std::array<std::uint64_t, 3> clear_cycles{29588, 34852, 21796};
-            cycles += clear_cycles[layer] + frame_preparation_cycles(library, graphics, layer == 0);
-        }
-    }
-    if (library.shared_frames)
-        for (const unsigned common : {0U, unsigned{FF6_ROM_VALUE_EFFECT_COMMON_FRAME_LAST_0}}) {
-            const auto script = library.shared_frames->at(common).script;
-            require(script < library.graphics.size(), "Unowned common preparation graphics identity");
-            cycles += frame_preparation_cycles(library, library.graphics[script], true);
-        }
-    publish(); // InitAnimThreads follows with its own explicit waits.
-    return pictures;
-}
-namespace {
 std::vector<Tile> effect_tiles(const BattleEffectLibrary& library, BattleEffectGraphics graphics,
                               BattleEffectLayer layer, std::vector<bool>* ownership) {
     const bool two = graphics.two_bit || layer == BattleEffectLayer::overlay;

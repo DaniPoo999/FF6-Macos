@@ -107,6 +107,7 @@ class BattleMenuSession {
     std::optional<std::uint8_t> active_character() const {
         return active_;
     }
+    bool opening_command_window() const;
     bool wait_for_menu() const {
         return wait_for_menu_;
     }
@@ -321,7 +322,8 @@ class BattleMenuPreview {
         return death_ ? &*death_ : nullptr;
     }
     bool animation_active() const {
-        return row_motion_.has_value() || (animation_ && !animation_->complete()) ||
+        return (death_ && !death_->complete()) || row_motion_.has_value() ||
+               (animation_ && !animation_->complete()) ||
                (numbers_ && !numbers_->complete());
     }
     bool leap_complete() const { return leap_complete_; }
@@ -416,6 +418,7 @@ class BattleMenuPreview {
     unsigned result_frames_ = 0;
     bool hide_character_indicator_ = false;
     RasterScene visible_;
+    bool begin_monster_death(const BattleState& battle);
     void advance_selected_action(BattleState& battle, const BattleParty& party);
     void finish_selected_action(BattleState& battle);
     void execute_selected_attack(BattleState&, const BattleParty&, std::uint8_t,
@@ -436,7 +439,7 @@ class BattleMenuPreview {
     };
     std::optional<SketchContinuation> sketch_;
     std::optional<BattleQueuedCommand> item_continuation_;
-    bool paused_ = false, flashback_ = false;
+    bool paused_ = false;
     std::uint8_t display_clock_ = 0, picture_clock_ = 0;
     unsigned picture_dance_age_ = 0;
     BattleBackgroundMotion background_motion_;

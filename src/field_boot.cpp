@@ -2,17 +2,21 @@
 #include "ff6/advance.hpp"
 
 namespace ff6 {
+void initialize_field_inventory(FieldLoopSeed& seed, const ContentPack& pack) {
+    seed.advance.reset();
+    if (advance_features(pack))
+        seed.advance.emplace().requires_adventures =
+            has_advance_feature(pack, AdvanceFeature::adventures);
+    seed.state.inventory.slots.assign(seed.advance && seed.advance->requires_adventures
+                                          ? advance_inventory_slots : native_inventory_slots, {});
+}
+
 FieldLoopSeed initialize_field_new_game(FieldLoopSeed retained, const ContentPack& pack,
                                         const PartyData& party) {
     const auto active_party = retained.state.roster.active_party;
-    retained.advance.reset();
-    if (advance_features(pack))
-        retained.advance.emplace().requires_adventures =
-            has_advance_feature(pack, AdvanceFeature::adventures);
+    initialize_field_inventory(retained, pack);
     retained.state.roster = new_roster(party);
     retained.state.roster.active_party = active_party;
-    retained.state.inventory.slots.assign(retained.advance && retained.advance->requires_adventures
-                                              ? advance_inventory_slots : native_inventory_slots, {});
     retained.battle_conditions.reset();
     retained.battle_command_rules = {};
     retained.saved_doom_gaze_hp = 0;

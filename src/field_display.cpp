@@ -4,6 +4,7 @@
 #include "rom-materials/field_shake_decay_denominator.macros.inc"
 #include "ff6/field_display.hpp"
 #include "rom-materials/field_viewport_bounds.macros.inc"
+#include <algorithm>
 #include <limits>
 
 namespace ff6 {
@@ -284,24 +285,79 @@ void apply_field_mosaic(RasterScene& scene, std::uint8_t block_size) {
             line.sample_row = static_cast<std::int32_t>(row - row % block_size);
         }
 }
+FieldScrollWaves load_field_scroll_waves(const ContentPack& pack, std::uint8_t flags) {
+    FieldScrollWaves result;
+    result.enabled = {(flags & 16U) != 0, (flags & 8U) != 0, (flags & 4U) != 0};
+    const auto decode = [](ByteView bytes, auto& period, int limit) {
+        if (bytes.size() != period.size() * 2)
+            throw std::invalid_argument("Invalid field scroll period");
+        for (std::size_t i = 0; i < period.size(); ++i) {
+            const auto displacement = signed16(read16(bytes, i * 2));
+            if (displacement < -limit || displacement > limit)
+                throw std::invalid_argument("Invalid field scroll displacement");
+            period[i] = static_cast<std::int16_t>(displacement);
+        }
+    };
+    if (result.enabled[0] || result.enabled[1])
+        decode(pack.get("field_wave_scroll"), result.primary, 2);
+    if (result.enabled[2])
+        decode(pack.get("field_wave_scroll_third"), result.third, 1);
+    return result;
+}
+FieldRowScroll FieldScrollWaves::rows(const std::array<FieldOrigin, 3>& origins,
+                                      std::uint8_t frame, const FieldShake& shake) const {
+    FieldRowScroll result;
+    for (unsigned i = 0; i < 3; ++i) {
+        auto& rows = result.offsets[i];
+        if (!enabled[i]) {
+            rows.fill(shake.offsets[i]);
+            continue;
+        }
+        // C0/42B6 uses the pre-increment field clock and unshaken camera.
+        // BG2 is half a period ahead. Only BG3 adds the shake to its wave.
+        const auto y = static_cast<std::uint32_t>(origins[i].y);
+        for (unsigned row = 0; row < rows.size(); ++row) {
+            if (i == 2)
+                rows[row] = static_cast<std::int16_t>(
+                    shake.offsets[i] + third[(y + frame / 8U + row) & 7U]);
+            else
+                rows[row] = primary[(y + frame / 2U + 8U * i + row) & 15U];
+        }
+    }
+    return result;
+}
 RasterScene make_field_display_scene(const FieldMap& map,
                                      const std::array<FieldOrigin, 3>& logical_origins,
                                      std::uint8_t intensity, const FieldMapView* view,
-                                     std::array<bool, 3> include_inactive) {
+                                     std::array<bool, 3> include_inactive,
+                                     const FieldRowScroll& scroll) {
     if (intensity > 15)
         throw std::invalid_argument("Invalid field display intensity");
     auto origins = logical_origins;
-    for (auto& origin : origins) {
-        if (origin.x < std::numeric_limits<std::int32_t>::min() + FF6_ROM_VALUE_FIELD_VIEWPORT_BOUNDS_0 ||
-            origin.y == std::numeric_limits<std::int32_t>::max())
+    // Start the retained viewport at the smallest source row, including a
+    // mosaic block sampling row zero. The bottom blank band covers the spread.
+    std::array<int, 3> first{};
+    for (unsigned i = 0; i < origins.size(); ++i) {
+        auto& origin = origins[i];
+        const auto [low, high] = std::minmax_element(scroll.offsets[i].begin(), scroll.offsets[i].end());
+        first[i] = *low;
+        const auto top = std::int64_t{origin.y} + 1 + first[i];
+        if (*high - *low > 9 || origin.x < std::numeric_limits<std::int32_t>::min() + FF6_ROM_VALUE_FIELD_VIEWPORT_BOUNDS_0 ||
+            top > std::numeric_limits<std::int32_t>::max() ||
+            top < std::numeric_limits<std::int32_t>::min())
             throw std::invalid_argument("Field display origin exceeds coordinate range");
         origin.x -= FF6_ROM_VALUE_FIELD_VIEWPORT_BOUNDS_0;
-        origin.y += 1;
+        origin.y = static_cast<std::int32_t>(top);
     }
     auto scene = make_field_background_scene(map, origins, 256, 224, view, include_inactive);
     for (std::size_t row = 0; row < scene.height; ++row)
         scene.intensity[row] = row < FF6_ROM_VALUE_FIELD_VIEWPORT_BOUNDS_2 ? intensity : 0;
-    for (auto& layer : scene.layers) {
+    std::size_t next = 0;
+    for (unsigned i = 0; i < origins.size(); ++i) {
+        const auto& style = map.composition.backgrounds[i];
+        if (!style.visible && !style.operand && !include_inactive[i])
+            continue;
+        auto& layer = scene.layers.at(next++);
         layer.clip_operand = false;
         for (std::size_t row = 0; row < layer.lines.size(); ++row) {
             auto& line = layer.lines[row];
@@ -310,6 +366,8 @@ RasterScene make_field_display_scene(const FieldMap& map,
             // The initial seven-row mask removes layers from both planes. The
             // lower band is blanked after the original visible-field transfer.
             line.enabled = row >= FF6_ROM_VALUE_FIELD_VIEWPORT_BOUNDS_3 && row < FF6_ROM_VALUE_FIELD_VIEWPORT_BOUNDS_2;
+            if (line.enabled)
+                line.offset_y += scroll.offsets[i][(row - FF6_ROM_VALUE_FIELD_VIEWPORT_BOUNDS_3) % 16] - first[i];
         }
     }
     return scene;
@@ -360,11 +418,11 @@ void FieldDisplay::commit(std::uint8_t intensity) {
     displaying_ = true;
 }
 RasterScene FieldDisplay::scene(const std::array<FieldOrigin, 3>& logical_origins,
-                                std::array<bool, 3> include_inactive) const {
+                                std::array<bool, 3> include_inactive, const FieldRowScroll& scroll) const {
     if (!displaying_)
         throw std::invalid_argument("Field display has no committed frame");
     return make_field_display_scene(map_, logical_origins, intensity_, view_ ? &*view_ : nullptr,
-                                    include_inactive);
+                                    include_inactive, scroll);
 }
 void FieldDisplay::commit(std::uint8_t intensity, const FieldMapView& view) {
     commit(intensity);

@@ -1278,9 +1278,7 @@ FieldSession make_development_field_session(const ContentPack& pack, std::uint16
     auto assets = load_field_map_entry_assets(pack, map, FieldMap{});
     FieldLoopSeed seed(
         FieldEventRunner::parked(field_program(pack), assets.scene.player.idle_event));
-    if (advance_features(pack))
-        seed.advance.emplace().requires_adventures =
-            has_advance_feature(pack, AdvanceFeature::adventures);
+    initialize_field_inventory(seed, pack);
     seed.state.roster = new_roster(assets.scene.party);
     initialize_field_flags(seed.state, pack);
     initialize_field_treasure_flags(seed.state.flags);
@@ -1320,6 +1318,15 @@ void FieldPacer::update(std::uint64_t now, bool active) {
         fraction_ += elapsed * field_session_rate;
     }
     previous_ = active ? std::optional{now} : std::nullopt;
+}
+std::uint64_t FieldPacer::time_until_tick(std::uint64_t now) const {
+    if (!previous_ || now < *previous_ || due())
+        return 0;
+    // Round the remaining fraction up, never the period. Rendering and
+    // presentation since update() already used part of this interval.
+    const auto remaining = (1000000000U - fraction_ + field_session_rate - 1U) / field_session_rate;
+    const auto elapsed = now - *previous_;
+    return elapsed >= remaining ? 0 : remaining - elapsed;
 }
 void FieldPacer::consume() {
     if (!due())

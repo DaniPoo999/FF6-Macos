@@ -127,7 +127,8 @@ void BattleAttackAnimation::initialize_authored_affine(unsigned graphics_offset,
     affine_image_ = std::make_shared<AffineLayer>(std::move(image));
     foreground_frames_cleared_ = true;
     visible_layers_ &= FF6_ROM_VALUE_BATTLE_AFFINE_LAYER_MASKS_0;
-    loading_waits_ += 4;
+    // C2/EC61 publishes eight blocks after expanding the image.
+    loading_waits_ += 8192U / 1024U;
 }
 void BattleAttackAnimation::initialize_affine(std::size_t identity, bool folded) {
     if (identity >= library_->summons.size())

@@ -39,7 +39,8 @@ Rgb555 BattleEffectColorOffset::apply(Rgb555 color) const {
     }
     return static_cast<Rgb555>(out);
 }
-bool BattleAttackAnimation::palette_command(std::uint8_t command, std::uint8_t parameter) {
+bool BattleAttackAnimation::palette_command(std::uint8_t command, std::uint8_t parameter,
+                                            bool resuming) {
     unsigned owner = 0;
     bool relative = false, subtract = false;
     switch (command) {
@@ -123,13 +124,58 @@ bool BattleAttackAnimation::palette_command(std::uint8_t command, std::uint8_t p
     // IncPal/DecPal both visit every selected color, even when its resulting
     // components stay unchanged. Keep this preceding work for a later mask,
     // gradient or wave; do not turn a palette command into a fitted delay.
-    // C1/EB53/EB71 + FCAC/FD13, shortest per-component clamp paths only.
+    // C1/EB48/EB66 + FCAC/FD13, shortest per-component clamp paths only.
     // BG1 also updates eight colors in the following background bank. Those
     // writes still cost work even when no current image uses that second bank.
     constexpr std::array<unsigned, 6> color_counts{16, 24, 4, 48, 64, 48};
     const unsigned colors = owner == 4 && subtract ? 48U : color_counts[owner];
     const unsigned batches = owner == 1 ? 2U : owner == 4 ? 4U : 1U;
-    accrue_update_work(colors * 142U - batches, colors * 34U);
+    if (!resuming) {
+        if (colors >= 48)
+            begin_display_work();
+        accrue_update_work(colors * 142U - batches, colors * 34U);
+        if (wave_work_) {
+            // C1/FCAC and FD13 take a shorter path when a channel
+            // saturates. Evaluate the requested offset against the same
+            // base banks as rendering, without committing it on a wait.
+            auto next = offset;
+            next.update(parameter, relative, subtract);
+            unsigned clipped = 0;
+            const auto count_clips = [&](const auto& bank, unsigned count) {
+                for (unsigned i = 0; i < count; ++i)
+                    for (unsigned c = 0; c < 3; ++c) {
+                        const unsigned value = (bank[i] >> (5U * c)) & 31U;
+                        clipped += subtract ? value < next.channels[c] : value + next.channels[c] > 31;
+                    }
+            };
+            if (owner < 3) {
+                const auto& base = effect_colors(static_cast<BattleEffectLayer>(owner), true);
+                count_clips(base, owner == 1 ? 16U : colors);
+                if (owner == 1)
+                    count_clips(secondary_base_colors_, 8);
+            } else if (owner == 3) {
+                // A blank scene can omit banks. Keep the full cost for unknown colors.
+                for (unsigned i = 0; i < 3 && i < base_battlefield_colors_.size(); ++i)
+                    count_clips(base_battlefield_colors_[i], 16);
+            } else if (owner == 4) {
+                for (unsigned i = 0; i < 4; ++i)
+                    count_clips(base_character_colors_[i], colors / 4);
+            } else {
+                for (unsigned i = 0; i < 3; ++i)
+                    count_clips(base_monster_colors_[i], 16);
+            }
+            // Relative commands find the first selected channel, clamp
+            // and merge the offset once before any bank visits (C1/EABB).
+            const unsigned setup = (relative ? 1200U : 0U) + 660U * batches;
+            charge_wave_work(126U * colors - 42U * clipped + setup);
+        }
+        // A bank can still be in preparation at the
+        // next display. Do not apply a relative adjustment twice on resume.
+        if (interrupt_wave_work()) {
+            palette_build_pending_ = std::array{command, parameter};
+            return true;
+        }
+    }
     offset.update(parameter, relative, subtract);
     if (owner == 1 && copied_background_base_)
         for (unsigned i = 0; i < 16; ++i)

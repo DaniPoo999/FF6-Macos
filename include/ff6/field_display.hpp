@@ -54,6 +54,19 @@ struct FieldPyramid {
     void advance(std::uint8_t center_x, std::uint8_t center_y,
                  const std::array<std::uint8_t, 256>& sine);
 };
+// Retain the published displacement when a dialogue window needs hidden layers
+// later in the same frame. A constant shift is the non-rippling special case.
+struct FieldRowScroll {
+    std::array<std::array<std::int16_t, 16>, 3> offsets{};
+};
+struct FieldScrollWaves {
+    std::array<bool, 3> enabled{};
+    std::array<std::int16_t, 16> primary{};
+    std::array<std::int16_t, 8> third{};
+    FieldRowScroll rows(const std::array<FieldOrigin, 3>& origins, std::uint8_t frame,
+                         const FieldShake& shake) const;
+};
+FieldScrollWaves load_field_scroll_waves(const ContentPack& pack, std::uint8_t flags);
 struct FieldPaletteState {
     std::array<Rgb555, 128> base, pending;
 };
@@ -72,7 +85,8 @@ Rgb555 filter_field_color(Rgb555 original, std::uint8_t channels);
 RasterScene make_field_display_scene(const FieldMap& map,
                                      const std::array<FieldOrigin, 3>& logical_origins,
                                      std::uint8_t intensity, const FieldMapView* view = nullptr,
-                                     std::array<bool, 3> include_inactive = {});
+                                     std::array<bool, 3> include_inactive = {},
+                                     const FieldRowScroll& scroll = {});
 class FieldDisplay {
   public:
     // Phase is retained across map loads in the original. Startup must supply it;
@@ -109,7 +123,7 @@ class FieldDisplay {
     void commit(std::uint8_t intensity);
     void commit(std::uint8_t intensity, const FieldMapView& view);
     RasterScene scene(const std::array<FieldOrigin, 3>& logical_origins,
-                      std::array<bool, 3> include_inactive = {}) const;
+                      std::array<bool, 3> include_inactive = {}, const FieldRowScroll& scroll = {}) const;
     // Caller has consumed the visible frame before this updates graphics for the
     // following frame. Palette updates may occur on either side of this boundary.
     void finish();

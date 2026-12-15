@@ -1,3 +1,4 @@
+#include "ff6/battle_flashback.hpp"
 #include "ff6/battle_message.hpp"
 #include "rom-materials/battle_attack_name_center.macros.inc"
 #include "rom-materials/battle_attack_name_capacity.macros.inc"
@@ -25,6 +26,7 @@
 namespace ff6 {
 struct BattleWordings {
     std::array<Bytes, 256> attacks, items, messages;
+    std::array<Bytes, 27> summon_attacks;
     std::array<Bytes, 8> bushido;
     std::array<Bytes, 32> commands;
 };
@@ -66,6 +68,7 @@ std::shared_ptr<const BattleWordings> wordings(const ContentPack& pack) {
         out->items[id] = battle_label(pack, "item", id);
         out->attacks[id] = id >= 54 && id < 81 ? battle_label(pack, "esper", id - 54)
                                               : battle_label(pack, "attack", id);
+        if (id >= 54 && id < 81) out->summon_attacks[id - 54] = battle_label(pack, "attack", id);
         if (id < 8) out->bushido[id] = battle_label(pack, "bushido", id);
         if (id < 32) out->commands[id] = battle_label(pack, "command", id);
         const auto wording = battle_ascii(pixel_text(pack, "battle_message", id));
@@ -96,13 +99,15 @@ BattleMessageAssets load_battle_message_assets(const ContentPack& pack) {
     out.attack_names = own("text_attack_name_bin");
     out.magic_names = own("text_magic_name_bin");
     out.esper_names = own("text_genju_name_bin");
+    out.summon_attack_names = own("text_genju_attack_name_bin");
     out.bushido_names = own("text_bushido_name_bin");
     out.command_names = own("text_battle_cmd_name_bin");
     out.glyphs = decode_glyphs(pack.get("large_font_large_font_rows_1bpp"));
     const auto widths = pack.get("font_tables_widths");
     require(widths.size() == 256 && out.pointers.size() == 512 && out.item_names.size() == 256 * 13 &&
                 out.attack_names.size() == 175 * 10 && out.magic_names.size() == 54 * 7 &&
-                out.esper_names.size() == 27 * 8 && out.bushido_names.size() == 8 * 12 && out.command_names.size() == 32 * 7,
+                out.esper_names.size() == 27 * 8 && out.summon_attack_names.size() == 27 * 10 &&
+                out.bushido_names.size() == 8 * 12 && out.command_names.size() == 32 * 7,
             "Invalid battle message resources");
     std::ranges::copy(widths, out.widths.begin());
     if (out.wordings) proportional_widths(out.glyphs, out.widths);
@@ -141,6 +146,39 @@ BattleMessage format_battle_ability_name(const BattleMessageAssets& assets, std:
         return added(assets.advance_magic_names, AdvanceMagic::first_spell);
     require(bank == BattleAttackBank::advance_summon, "Invalid battle ability bank");
     return added(assets.advance_summon_names, AdvanceMagic::first_esper);
+}
+std::optional<BattleMessage> battle_cast_name(const BattleMessageAssets& assets,
+                                             const BattleQueuedCommand& command, bool weapon_spell) {
+    // C2/1741–1768 sets the display type for Magic, X-Magic, Lore, Magitek
+    // and summons. Weapon follow-ups enter through the hit continuation.
+    if (weapon_spell) return std::nullopt;
+    switch (command.command) {
+    case 2:
+    case 23:
+    case 12:
+    case 29:
+        return format_battle_ability_name(assets, command.attack, command.bank);
+    case 25:
+        break;
+    default:
+        return std::nullopt;
+    }
+    if (command.bank != BattleAttackBank::native)
+        return format_battle_ability_name(assets, command.attack, command.bank);
+    // ShowAttackName_02 (C2/368E) selects the attack record at C2/BB46.
+    // Generic references to the same ID still use the Esper's own name.
+    require(command.attack >= 54 && command.attack < 81, "Invalid native summon command");
+    const unsigned index = command.attack - 54U;
+    if (assets.wordings && !assets.wordings->summon_attacks[index].empty())
+        return BattleMessage{assets.wordings->summon_attacks[index], false, {}, true};
+    BattleMessage message;
+    message.attack_name = true;
+    for (auto glyph : slice(assets.summon_attack_names, index * 10, 10)) {
+        if (glyph == 255) break;
+        require(glyph >= 128, "Invalid summon attack name glyph");
+        message.glyphs.push_back(glyph);
+    }
+    return message;
 }
 BattleMessage format_battle_command_name(const BattleMessageAssets& assets, std::uint8_t command) {
     // C1/5F16: seven-byte command names, stopping at their padding sentinel.
@@ -263,8 +301,27 @@ BattleMessagePresentation::BattleMessagePresentation(BattleMessage message, std:
     : message_(std::move(message)), remaining_(FF6_ROM_VALUE_BATTLE_MESSAGE_FIRST_WAIT_0 +
           (speed & 7U) * FF6_ROM_VALUE_BATTLE_MESSAGE_WAIT_STEPS_0) {
     steps_ = std::move(message_.steps);
+    if (message_.attack_name) {
+        // Rev 1 C1/97A4: the narrow window and text take eleven WaitFrame
+        // visits before mess_wait. C1/9914 and the final wait take six more.
+        // Only mess_wait depends on message speed. LoadAnimProp separately
+        // tests the retained window count when loading the next image.
+        opening_ = 11;
+        closing_ = 6;
+        visible_ = false;
+    }
 }
 void BattleMessagePresentation::advance(Buttons buttons) {
+    if (opening_) {
+        --opening_;
+        return;
+    }
+    if (!remaining_ && closing_) {
+        visible_ = false;
+        --closing_;
+        return;
+    }
+    visible_ = true;
     const bool confirm = held(buttons, Button::a), pressed = confirm && !confirm_held_;
     confirm_held_ = confirm;
     if (key_wait_) {
@@ -356,7 +413,8 @@ void compose_battle_message(RasterScene& scene, const BattleReadoutAssets& asset
     text.height = dialogue ? (FF6_ROM_VALUE_BATTLE_MESSAGE_WINDOW_SIZES_3 - 2) * 8 - 16 + 13 : 13;
     text.depth = 21;
     text.pixels.resize(text.width * text.height);
-    text.colors[1] = readout.font_color;
+    text.colors[1] = readout.flashback ? battle_flashback_color(readout.font_color)
+                                      : readout.font_color;
     text.colors[2] = 0;
     unsigned cursor = 0, row = 0;
     for (const auto c : message.glyphs) {

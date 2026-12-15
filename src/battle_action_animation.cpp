@@ -312,7 +312,7 @@ void BattleActionAnimation::create_body(std::uint16_t definition) {
 void BattleActionAnimation::start(std::uint16_t definition) {
     create_body(definition);
     pending_definition_ = definition;
-    waits_ = animation_->loading_waits() + animation_->preparation_waits();
+    waits_ = animation_->loading_waits();
     phase_ = phase_ == BattleActionAnimationPhase::pre_cast
                  ? BattleActionAnimationPhase::loading_pre_cast
                  : BattleActionAnimationPhase::loading_attack;
@@ -636,8 +636,13 @@ BattleEffectFrame BattleActionAnimation::step(const BattleActorSceneAssets& asse
     require(!timing || !work, "Cannot mix row deadlines and elapsed picture work");
     if (complete())
         return {{}, true, {}};
+    // Publication consumes the pending armor image and preparation increments
+    // the palette phase. Capture the work of this display, not the next one.
+    context_.effect_clock.transfer = actors.characters.layout.palette_phase;
+    context_.actor_work.armor_upload = actors.publication.pending_armor.has_value();
     publish_picture(assets, actors, rules, false);
     prepare_battle_actor_scene(assets, rules, actors);
+    context_.actor_work.refreshed_slots = actors.image_preparation_work.refreshed_slots;
     prepared_sprites_ = animation_;
     update_battle_character_status(assets.graphics, rules.appearance, actors.characters);
     if (!actors.animation.fixed_draw_order)
@@ -668,6 +673,7 @@ BattleEffectFrame BattleActionAnimation::step(const BattleActorSceneAssets& asse
         animation_->update_draw_order(context_.draw_order);
         animation_->update_anchors(context_.anchors);
         animation_->update_presentation_tick(context_.presentation_tick);
+        animation_->update_effect_clock(context_.effect_clock, context_.actor_work, actors.characters.layout);
         result = work ? animation_->advance_scheduled(std::move(*work))
                       : animation_->advance_presentation(16384, std::move(timing));
         // Isolated effect callers advance their own clock. The continuous
@@ -676,7 +682,8 @@ BattleEffectFrame BattleActionAnimation::step(const BattleActorSceneAssets& asse
         resource_wait_ = result.resource_wait;
         raster_events_ = animation_->raster_events();
         context_ = animation_->context();
-    }
+    } else
+        context_.effect_clock.advance_readout();
     apply_battle_effect_actor_state(context_, actors, rules);
     apply_battle_actor_appearance_changes(assets, rules, result.appearance_changes, actors);
     if (phase_ == BattleActionAnimationPhase::returning) {

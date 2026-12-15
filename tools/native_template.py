@@ -443,16 +443,19 @@ def compressed_unwind_function_entries(data, symbols):
     return intervals
 
 
-def chained_fixup_segment_metadata(data):
+def chained_fixup_segment_metadata(data, *, rebase_tails=None):
     """Validate pointer-format/segment-offset fields against Mach-O segments.
 
     Apple's mach-o/fixup-chains.h defines these linker-owned fields. Only their
     ten bytes qualify; page starts, imports, pointer payloads and adjacent bytes
     never do. This bounded 64-bit offset profile rejects other chain formats.
+    The optional output separately identifies unaligned rebase tails in the
+    game template. It does not extend the Builder metadata intervals.
     """
     signature, _ = layout(data)
     commands, command_bytes = struct.unpack_from('<II', data, 16)
     cursor, segments, fixups = 32, [], None
+    image_info = set()
     for _ in range(commands):
         command, length = struct.unpack_from('<II', data, cursor)
         if command == 0x19:
@@ -462,6 +465,13 @@ def chained_fixup_segment_metadata(data):
             if file_size and (file > limit or file_size > limit-file):
                 raise ValueError('Fixup owner segment exceeds signed image')
             segments.append((name,vm,vm_size,file,file_size))
+            if rebase_tails is not None and name == b'__DATA_CONST':
+                for index in range(struct.unpack_from('<I', data, cursor+64)[0]):
+                    section = cursor + 72 + 80*index
+                    if data[section:section+16].rstrip(b'\0') == b'__objc_imageinfo':
+                        size, pos = struct.unpack_from('<QI', data, section+40)
+                        if size == 8 and file <= pos <= file+file_size-8:
+                            image_info.add(pos)
         elif command == 0x80000034:
             if fixups is not None or length != 16:
                 raise ValueError('Invalid chained-fixups command')
@@ -508,6 +518,32 @@ def chained_fixup_segment_metadata(data):
                 continue
             if first%4 or first>=page or j*page+first+8 > file_size:
                 raise ValueError('Chained-fixup first pointer lies outside its page')
+            if rebase_tails is None or name not in (b'__DATA', b'__DATA_CONST'):
+                continue
+            # DYLD_CHAINED_PTR_64_OFFSET. Follow the actual page chain, not
+            # pointer-shaped bytes elsewhere. A 16-byte stride can put six
+            # bytes of linker metadata next to the first two zero bytes of
+            # a null field or the version of the ObjC image-info section.
+            slot = file + j*page + first
+            stop = min(file + file_size, file + (j+1)*page)
+            while True:
+                if slot + 8 > stop:
+                    raise ValueError('Chained pointer crosses its page')
+                word = struct.unpack_from('<Q', data, slot)[0]
+                step = ((word >> 51) & 0xfff) * 4
+                if not step:
+                    break
+                if step < 8:
+                    raise ValueError('Overlapping chained pointers')
+                target = word & ((1 << 36) - 1)
+                if (slot % 8 == 0 and step == 16 and slot + 16 <= stop and
+                        (word >> 36) == (4 << 15) and target % 4 == 0 and
+                        any(segment == b'__DATA' and base <= texts[0][1]+target < base+length
+                            for segment, base, _, _, length in segments) and
+                        (data[slot+8:slot+16] == bytes(8) or
+                         (slot+8 in image_info and data[slot+8:slot+12] == bytes(4)))):
+                    rebase_tails.add(slot+2)
+                slot += step
         records.append((at,at+size))
         intervals.append((at+6,at+16))
     return intervals
@@ -802,6 +838,23 @@ def coalesce_material_ranges(ranges, materials):
     return result
 
 
+def template_rebase_matches(data, specs, materials):
+    """Classify only exact matches crossing a linker rebase and a zero field.
+
+    Only pairs already stripped through the authenticated scalar plan can
+    qualify. The actual scalar consumers still need complete field coverage.
+    Aligned data, constant arrays and arbitrary unaligned copies never qualify.
+    """
+    tails = set()
+    chained_fixup_segment_metadata(data, rebase_tails=tails)
+    pairs = {}
+    for i, spec in enumerate(specs):
+        if (spec['native_representation'] == 'reviewed_fields' and
+                spec['native_width'] == 4 and spec['count'] == 2):
+            pairs.setdefault(materials[i], []).append(i)
+    return {(i, pos) for pos in tails for i in pairs.get(data[pos:pos+8], ())}
+
+
 def strip_image(path, materials, representations=None, specs=None, profiles=None):
     if representations is None:
         representations = ['constant_array'] * len(materials)
@@ -833,6 +886,7 @@ def strip_image(path, materials, representations=None, specs=None, profiles=None
             cursor = found + 1
     probes = material_probes(materials, representations, specs)
     signature_hashes = code_signature_hash_intervals(original)
+    rebases = template_rebase_matches(original, specs, materials) if profiles and specs else set()
     for material, value in probes:
         # Count globally, then require each occurrence to be inside reviewed
         # constant sections. An optimizer moving it elsewhere must fail closed.
@@ -848,6 +902,8 @@ def strip_image(path, materials, representations=None, specs=None, profiles=None
                 continue
             raise ValueError('Native material no longer has a reviewed contiguous representation')
         for at in positions:
+            if (material, at) in rebases:
+                continue
             if any(start <= at and at + len(value) <= stop for start, stop in signature_hashes):
                 continue
             if not any(start <= at and at + len(value) <= stop for start, stop in sections):
@@ -877,9 +933,12 @@ def strip_image(path, materials, representations=None, specs=None, profiles=None
     # Adjacent array and scalar removals can create transient byte matches.
     # Check the complete output: this also catches new matches introduced by
     # scalar clearing, which checking only the intermediate array pass misses.
-    for _, value in probes:
+    for material, value in probes:
         cursor = 0
         while (at := result.find(value, cursor)) >= 0:
+            if (material, at) in rebases and result[at-2:at+14] == original[at-2:at+14]:
+                cursor = at+1
+                continue
             # The old signature is replaced immediately after stripping. Only
             # digests authenticated against the ORIGINAL image qualify here;
             # an equal occurrence anywhere in the stripped runtime still fails.

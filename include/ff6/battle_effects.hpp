@@ -144,20 +144,6 @@ BattleEffectGraphics decode_battle_effect_graphics(ByteView record);
 std::vector<BattleEffectPiece> decode_battle_effect_frame(ByteView record);
 std::vector<Tile> load_battle_effect_tiles(const BattleEffectLibrary& library,
                                            BattleEffectGraphics graphics, BattleEffectLayer layer);
-// Source-loop work before the upload wait, in processor cycles;
-// useful for validating the preparation bound without conflating display time.
-std::uint64_t battle_effect_image_preparation_work(const BattleEffectLibrary& library,
-    BattleEffectGraphics graphics, BattleEffectLayer layer);
-// Whole presentation intervals necessarily consumed by image conversion,
-// before its explicit publication waits. This conservative source-loop bound
-// excludes display service and layout construction; it is not a complete load
-// duration. Already-decoded native images still need this visible preparation.
-unsigned battle_effect_image_preparation_waits(const BattleEffectLibrary& library,
-    BattleEffectGraphics graphics, BattleEffectLayer layer);
-// Shared loader bound also includes task clearing and frame construction.
-// Repeated hits skip conversion only; explicit waits split preparation stages.
-unsigned battle_effect_preparation_waits(const BattleEffectLibrary& library,
-    const BattleEffectDefinition& definition, bool repeated, bool message_cleanup);
 struct BattleEffectImage {
     BattleEffectGraphics geometry;
     std::vector<Tile> tiles;
@@ -203,6 +189,24 @@ struct BattleEffectDisplay {
     std::uint8_t brightness = 15, mosaic_size = 1;
     std::bitset<3> mosaic_layers; // Foreground effect, terrain, overlay.
 };
+// Display transfers and periodic character text have separate clocks. A
+// display interrupt inside an animation command advances only the former.
+struct BattleEffectClock {
+    std::uint8_t readout = 0, transfer = 0, previous_time = 0;
+    std::uint8_t gauge = 0;
+    bool menu_open = false, hold_hp = false;
+    void advance_readout() {
+        if (!hold_hp)
+            readout = static_cast<std::uint8_t>((readout + 1U) & 7U);
+        gauge = static_cast<std::uint8_t>((gauge + 1U) & 3U);
+    }
+};
+struct BattleEffectActorWork {
+    // The scene knows which images actually changed this picture. Standalone
+    // bodies have only the rotating slot and the periodic pose counters.
+    std::optional<std::uint8_t> refreshed_slots;
+    bool armor_upload = false;
+};
 struct BattleEffectContext {
     std::uint8_t attacker = 0;
     std::optional<std::uint16_t> sketch_monster; // Absent for a failed Sketch.
@@ -227,6 +231,7 @@ struct BattleEffectContext {
     // Volley tasks share mapped recipients with rebounds, but every projectile
     // originates at the caster rather than at its logical thread owner.
     bool projectile_volley = false;
+    bool hide_characters = false, hide_character_indicator = false, menus_disabled = false;
     BattleEffectDisplay display;
     // InitMsgWindow counts uses for the lifetime of the battle. A nonzero
     // count makes LoadAnimProp clear its retained foreground/text surface.
@@ -266,11 +271,13 @@ struct BattleEffectContext {
         static_cast<std::uint8_t>(FF6_ROM_VALUE_BATTLE_EFFECT_INITIAL_SCROLL_0 & 0xffU),
         static_cast<std::uint8_t>((FF6_ROM_VALUE_BATTLE_EFFECT_INITIAL_SCROLL_0 >> 8U) & 0xffU),
         static_cast<std::uint8_t>((FF6_ROM_VALUE_BATTLE_EFFECT_INITIAL_SCROLL_0 >> 16U) & 0xffU)};
+    BattleEffectActorWork actor_work{};
     // Independent original visibility gates; entering monsters are not an
     // additional filter for an explicit target copy.
     std::bitset<6> shown_monsters, visible_monsters{63}, background_monsters;
-    bool freeze_character_palettes = false, hide_characters = false;
-    bool hide_character_indicator = false, menus_disabled = false;
+    bool freeze_character_palettes = false;
+    bool flashback = false;
+    BattleEffectClock effect_clock{};
 };
 // Shared by ordinary attacks and standalone battle-event threads. Alignment
 // is the upper three bits of the script header; event geometry is one by one.
@@ -456,7 +463,6 @@ class BattleAttackAnimation {
     unsigned loading_waits() const {
         return loading_waits_;
     }
-    unsigned preparation_waits() const { return preparation_waits_; }
     // Diagnostic lower bound only; excludes unmodeled owners/interruptions.
     unsigned minimum_update_work() const { return update_work_floor_; }
     const auto& raster_events() const {
@@ -489,6 +495,13 @@ class BattleAttackAnimation {
     }
     void update_presentation_tick(std::uint16_t tick) {
         context_.presentation_tick = tick;
+    }
+    void update_effect_clock(BattleEffectClock clock, BattleEffectActorWork work,
+                             const BattleCharacterLayout& layout) {
+        context_.effect_clock = clock;
+        context_.actor_work = work;
+        for (unsigned i = 0; i < context_.characters.size(); ++i)
+            context_.characters[i].counter = layout.poses[i].counter;
     }
     void update_character_frames(const BattlePublishedCharacterFrames& frames) {
         context_.published_character_frames = frames;
@@ -637,7 +650,6 @@ class BattleAttackAnimation {
     std::optional<GameSoundEffect> pending_sound_;
     std::vector<GameSoundEffect> sound_requests_;
     unsigned loading_waits_ = 0;
-    unsigned preparation_waits_ = 0;
     bool initializing_ = true;
     bool presentation_timing_ = false, pass_started_ = false, pass_active_ = false;
     std::size_t next_task_ = 0;
@@ -661,9 +673,25 @@ class BattleAttackAnimation {
     bool mask_pending_ = false;
     // A late mask rebuild can cross a display boundary before its result is
     // ready. Resume the command without revisiting earlier tasks or cues.
-    bool mask_build_pending_ = false;
+    enum class MaskBuild : std::uint8_t { none, circle, flat, spatial };
+    MaskBuild mask_build_pending_ = MaskBuild::none;
     std::optional<std::array<std::uint8_t, 2>> gradient_build_pending_;
     std::optional<std::uint8_t> wave_build_pending_;
+    std::optional<std::array<std::uint8_t, 2>> palette_build_pending_;
+    std::optional<std::uint8_t> pending_barrier_;
+    // Estimated work for concurrent mask, scroll and palette writers. Keep separate from
+    // the proven minimum and from explicitly supplied row schedules.
+    static constexpr unsigned wave_line = 1100, wave_boundary = 225 * wave_line;
+    unsigned wave_work_ = 0, wave_remaining_ = 0;
+    bool copied_mask_ = false, hp_transfer_pending_ = false;
+    void begin_wave_picture();
+    void begin_display_work();
+    void charge_post_wait_work();
+    std::span<const BattleEffectPiece> sprite_pieces(unsigned index) const;
+    unsigned wave_display_work(bool copy_mask, bool pending = false) const;
+    void charge_wave_work(unsigned clocks);
+    bool interrupt_wave_work();
+    void reach_barrier(std::uint8_t scanline);
     unsigned update_work_floor_ = 0;
     void accrue_update_work(unsigned minimum_source_cycles, unsigned slow_bytes = 0);
     bool update_crosses_picture(unsigned minimum_source_cycles, unsigned slow_bytes = 0);
@@ -677,7 +705,7 @@ class BattleAttackAnimation {
     bool resume_gradient();
     void publish_mask();
     bool command(std::size_t task, BattleEffectLayer execution_layer);
-    bool palette_command(std::uint8_t command, std::uint8_t parameter);
+    bool palette_command(std::uint8_t command, std::uint8_t parameter, bool resuming = false);
     void set_blend(std::uint8_t operation, std::uint8_t affected, std::uint8_t operand);
     void initialize(std::uint8_t identity);
     enum class TargetBackgroundCopy { monster_only, general, death, attacker };
@@ -697,7 +725,9 @@ class BattleAttackAnimation {
     bool move_character_jump(BattleEffectTask& task, std::uint8_t speed, bool backwards);
     BattleAnimationPoint background_origin(unsigned layer) const;
     void init_scroll_wave(std::uint8_t selection, std::uint8_t axes);
-    void update_scroll_wave(std::uint8_t selection);
+    // C1/EF47 and C1/EF7D. The overlay also adds its absolute origin.
+    static constexpr unsigned wave_axis_setup = 960, wave_sample = 266, overlay_sample = 306;
+    void update_scroll_wave(std::uint8_t selection, std::optional<unsigned> available = {});
     void select_scroll(std::uint8_t selection);
     void update_entrance_scroll(std::uint8_t operation);
     void update_unfolding_scroll(std::uint8_t operation);
@@ -709,7 +739,7 @@ class BattleAttackAnimation {
     void update_mask();
     void move_mask(std::uint8_t x, std::uint8_t y, std::uint8_t radius);
     void select_mask_shape(std::uint8_t shape);
-    void update_triangle(bool spatial);
+    void update_triangle(bool spatial, bool resumed = false);
     void open_mask(std::uint8_t inset);
 };
 } // namespace ff6

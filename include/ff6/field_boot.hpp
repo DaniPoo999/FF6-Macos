@@ -2,6 +2,9 @@
 #include "ff6/field_session.hpp"
 
 namespace ff6 {
+// Both entry paths start with the same optional progression and slot capacity.
+// Reset the slots without changing the amount of gil carried over by InitNewGame.
+void initialize_field_inventory(FieldLoopSeed& seed, const ContentPack& pack);
 // InitNewGame's represented effects, separate from Reset and the later load
 // menu's InitSaveSlot. Preserve fields this routine does not initialize, notably
 // active party, gil, steps, RNG, saved positions and the last 128 treasure flags.

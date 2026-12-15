@@ -1,4 +1,6 @@
+#include "ff6/battle_flashback.hpp"
 #include "ff6/battle_monster_death.hpp"
+#include "rom-materials/monster_death_palette_steps.macros.inc"
 #include "rom-materials/monster_death_color_step.macros.inc"
 #include "rom-materials/monster_death_composite.macros.inc"
 #include <algorithm>
@@ -28,15 +30,22 @@ BattleMonsterDeathPalette load_battle_monster_death_palette(const ContentPack& p
     return colors;
 }
 BattleMonsterDeath::BattleMonsterDeath(BattleMonsterDeathPalette colors, std::bitset<6> targets,
-                                       const std::array<BattleMonsterPosition, 6>& positions)
+                                       const std::array<BattleMonsterPosition, 6>& positions,
+                                       bool flashback)
     : colors_(colors), targets_(targets) {
     if (std::ranges::any_of(colors, [](auto c) { return c > 32767; }))
         throw std::invalid_argument("Invalid monster death color");
+    if (flashback)
+        filter_battle_flashback(colors_);
     // MonsterDeathAnim visits ascending slots; the last dying monster supplies
     // the sound's horizontal position, not its center or the first target.
     for (unsigned i = 0; i < 6; ++i)
         if (targets[i])
             pan_ = wrap8(positions[i].x);
+}
+bool BattleMonsterDeath::complete() const {
+    // One duration for both action-owned and deferred deaths.
+    return targets_.none() || ticks_ >= FF6_ROM_VALUE_MONSTER_DEATH_PALETTE_STEPS_0 + 4;
 }
 std::optional<GameSoundEffect> BattleMonsterDeath::advance() {
     if (complete())

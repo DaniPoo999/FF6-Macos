@@ -35,13 +35,22 @@ void BattleAttackAnimation::init_scroll_wave(std::uint8_t selection, std::uint8_
                     // survive until AE explicitly recalculates the curve.
                 }
 }
-void BattleAttackAnimation::update_scroll_wave(std::uint8_t selection) {
+void BattleAttackAnimation::update_scroll_wave(std::uint8_t selection,
+                                              std::optional<unsigned> available) {
+    // AE builds vertical, then horizontal, for each selected layer. A
+    // display interruption can expose a prefix of either axis. Rebuilding
+    // that prefix on continuation is idempotent while phase is uncommitted.
+    unsigned work = 0;
     for (unsigned layer = 0; layer < 3; ++layer)
         if (selection & (4U >> layer)) {
-            for (unsigned axis = 0; axis < 2; ++axis)
+            for (const unsigned axis : {1U, 0U})
                 if (selection & (64U << axis)) {
+                    work += wave_axis_setup;
                     auto& wave = scrolling_[layer].axes[axis];
                     for (unsigned row = 0; row < 32; ++row) {
+                        work += layer == 2 ? overlay_sample : wave_sample;
+                        if (available && work > *available)
+                            return;
                         // _c10d7d leaves A=64 after setting its byte extent;
                         // _0d91 uses that as the initial phase (a cosine crest).
                         // It samples every eight phases with amplitudes
@@ -63,7 +72,8 @@ void BattleAttackAnimation::update_scroll_wave(std::uint8_t selection) {
                         }
                     }
                     wave.byte_displacement = false;
-                    wave.phase = wrap8(unsigned{wave.phase} + wave.speed);
+                    if (!available)
+                        wave.phase = wrap8(unsigned{wave.phase} + wave.speed);
                 }
         }
 }

@@ -173,6 +173,24 @@
       "sha256": "dd395982cddc39d87effae157895989818602969ce7dc115f8f21bc7af509a41"
     },
     {
+      "id": "field_wave_scroll",
+      "family": "field_scene",
+      "offset": 17767,
+      "size": 32,
+      "encoding": "original-data",
+      "reference_owner": "ca65_assembly:field/hdma.asm:WavyScrollTbl",
+      "sha256": "0b86551a706f27a3d087fe77c6bfe4b70f3903f24ec7ad63da2bae3280c37ec6"
+    },
+    {
+      "id": "field_wave_scroll_third",
+      "family": "field_scene",
+      "offset": 17895,
+      "size": 16,
+      "encoding": "original-data",
+      "reference_owner": "ca65_assembly:field/hdma.asm:BG3WavyScrollTbl",
+      "sha256": "b829d92687b7ab07e3d91ebe5db905b2fb5fbc0360d02ca59bb629435d71d3c0"
+    },
+    {
       "id": "field_treasure_tile",
       "family": "field_scene",
       "offset": 19724,
@@ -7997,7 +8015,19 @@
     {
       "id": "data_C03DBC_field_code_and_tables_before_portrait_order_before_doors_before_treasure",
       "offset": 17078,
-      "size": 2646,
+      "size": 689,
+      "classification": "code_and_data"
+    },
+    {
+      "id": "field_unused_wave_repetition_and_padding",
+      "offset": 17799,
+      "size": 96,
+      "classification": "code_and_data"
+    },
+    {
+      "id": "field_code_and_data_after_wave_scroll",
+      "offset": 17911,
+      "size": 1813,
       "classification": "code_and_data"
     },
     {
