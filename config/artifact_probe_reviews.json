@@ -46,11 +46,12 @@
         }
       ],
       "producers": {
-        "tools/build_ffmpeg.py": "45d7e538bb954f305a5a2e7e0c4fce251026bad64f5ff2f6c7a7d23f93881d7a"
+        "tools/build_ffmpeg.py": "acc3dcbaa7a8b3d9571666707d9eae0c25ffd8a835299d1f1dfae83e21b11a1d"
       },
       "evidence": "Unmodified FFmpeg 9.0.2 upstream source archive, SHA-256 authenticated by config/ffmpeg.json. Four incidental three-byte matches are in XZ-compressed data. Complete corresponding source is distributed for LGPL compliance. The archive is downloaded directly from ffmpeg.org; no project or game data is added."
     },
     "Contents/Helpers/ffmpeg": {
+      "alternate_sha256": "32308834dd8841c6a3387415f8147857a5810b808283db944476f9bfcd705222",
       "sha256": "96756a1afcabe4afd4e27a2ba99433ea7ff6815056f8308f929aceb13392d9c8",
       "matches": [
         {
@@ -425,9 +426,9 @@
         }
       ],
       "producers": {
-        "tools/build_ffmpeg.py": "45d7e538bb954f305a5a2e7e0c4fce251026bad64f5ff2f6c7a7d23f93881d7a"
+        "tools/build_ffmpeg.py": "acc3dcbaa7a8b3d9571666707d9eae0c25ffd8a835299d1f1dfae83e21b11a1d"
       },
-      "evidence": "The main and public builds independently produced the same standalone LGPL FFmpeg 9.0.2 executable from the pinned unmodified upstream archive, without game inputs. With the STR/MDEC/XA and MOV conversion recipe, 70 eight-byte matches and one four-byte match are in __const, and three eight-byte matches are in __eh_frame. All matches, offsets, the full binary digest and the producer digest are pinned. Changed recipes or binary layouts require fresh review."
+      "evidence": "The main and public builds independently produced the same standalone LGPL FFmpeg 9.0.2 executable from the pinned unmodified upstream archive, without game inputs. With the STR/MDEC/XA and MOV conversion recipe, 70 eight-byte matches and one four-byte match are in __const, and three eight-byte matches are in __eh_frame. The Xcode 27.2 and 27.3 builds differ only in load commands, compiler version text and signature. Both exact digests require the same 74 matches and offsets. Changes require fresh review."
     }
   }
 }

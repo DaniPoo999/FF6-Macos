@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "scope": "Expected signed game from Builder 0.6.5 (2026-12-16). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game from Builder 0.6.6 (2026-12-16). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "bundles": {
     "Final Fantasy VI.app": {
       "Contents/Helpers/Final Fantasy VI.app/Contents/Info.plist": "7ff1abf67186f9184c73a035a85a87570dde94656bb96cefdfb58120289f2347",

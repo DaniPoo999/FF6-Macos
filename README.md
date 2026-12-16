@@ -4,33 +4,61 @@ A native C++20 port of the SNES game for **Apple Silicon and macOS 13 or later**
 using SDL3 for input, audio and display. It runs native game logic rather than a
 SNES emulator. This is an unofficial fan project, not affiliated with Square Enix.
 
-**Version 0.6.5 is a prerelease.** Bugs and audiovisual differences remain.
+**Version 0.6.6 is a prerelease.** Bugs and audiovisual differences remain.
 Keep backups of your saves.
 
-Builder 0.6.5 reduces hitches when spells start and when Pixel Remaster music
-loads for the first time. It also improves frame pacing after a missed frame
-and checks Low Power Mode at launch to avoid a drop to 30 FPS on battery.
-Brief stutters can still occur during airship flight.
-
-Rebuild your game to use these improvements. Your existing app stays unchanged.
+Builder 0.6.6 remembers your setup, checks your files and shows build
+progress. Choose a preset for a new game or [rebuild an existing
+installation](#presets-and-rebuilding) with a backup of the previous app.
+If you already use a game built with 0.6.5, you can keep playing it.
+This update changes only the Builder.
 
 ## Build your game
 
-1. Download **FFVI-Builder-0.6.5-macOS-arm64.zip** from the
-   [0.6.5 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.5).
+1. Download **FFVI-Builder-0.6.6-macOS-arm64.zip** from the
+   [0.6.6 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.6).
 2. Unzip it and open **FFVI Builder.app**.
 3. Select your legally obtained **Final Fantasy III (USA) (Rev 1)** SNES ROM.
-4. For the original SNES experience, leave **Optional features** unchecked.
-   To use a feature, select it and supply the files described below.
-5. Choose an empty output folder and click **Build game**.
+4. Choose **Original SNES**, **All Features** or **Custom**. Supply the
+   additional files required for your selection.
+5. Click **New folder…**, choose an empty folder and click **Build game**.
 6. Open **Final Fantasy VI.app** to play.
 
 The Builder works offline, with no Xcode, compiler, Python or Homebrew required.
 It builds **Final Fantasy VI.app** and writes **FFVI Dependency Notices.txt**
 alongside it. Older Content Inspector apps are left untouched.
 
-The Builder leaves existing files untouched. Saves and preferences live
-separately in Application Support.
+### Presets and rebuilding
+
+Choose **Original SNES** to turn off all options, or **All Features** to
+select all ten. Changing a checkbox switches to **Custom**. You can switch
+back to **Custom** to restore your last manual selection. All three presets
+keep your file locations.
+
+The Builder checks the files needed for your selection in the background.
+Hover over a flagged file for details. Once the files and destination pass,
+you can start the build. Progress follows each stage and soundtrack track.
+The percentage can stay steady while a movie converts.
+
+To update an installation, follow these steps.
+
+1. Quit the game. Click **Existing game…** and select **Final Fantasy VI.app**.
+   The Builder reads the installed options, including each PlayStation movie.
+2. Select your source files the first time, or reconnect any missing files.
+   The game contains no record of where you keep those inputs.
+3. Review the options and click **Rebuild game…**. Confirm the destination
+   and any changes. The Builder verifies the new app before exchanging it
+   with the installed copy. It keeps the old app in a dated **Previous FFVI Build**
+   folder alongside the game. Each backup uses disk space.
+
+**Remember setup** keeps the active preset, custom selection and file locations on this Mac.
+These include the path to your Switch key file. The Builder saves no keys
+or game data in preferences. Uncheck it to forget the saved setup, or use
+**FFVI Builder → Reset Setup…** to clear the current selections too.
+
+Saves and game settings stay in Application Support. Changing Advance options
+can change which saves appear or load. See [Game Boy Advance](#game-boy-advance).
+If your disk cannot exchange apps atomically, build into a new folder.
 
 The prerelease is ad-hoc signed, **not Developer ID signed or notarized**. macOS
 may block a downloaded app. After verifying the download's checksum, use the
@@ -151,6 +179,9 @@ enabled, you’ll need Adventures to load that slot again. Keep a backup.
 ### Command line
 
 Start with `--build US_ROM OUTPUT` and add the flags for the features you want.
+It refuses to overwrite an existing game. To update an installation, use
+`--rebuild US_ROM OUTPUT` with the same options as the installed game.
+Use the GUI to change options during a rebuild. The CLI ignores saved setups.
 
 - Japanese artwork uses `--japanese-title-rom JP_ROM`, `--japanese-restoration-rom JP_ROM` or both.
 - Switch text uses `--switch-text-nsp BASE_NSP` and music uses `--switch-music-nsp BASE_NSP`.
@@ -162,7 +193,7 @@ Start with `--build US_ROM OUTPUT` and add the flags for the features you want.
 
 ### Controls
 
-Games built with Builder 0.6.5 check Low Power Mode when you open
+Games built with Builder 0.6.5 or later check Low Power Mode when you open
 **Final Fantasy VI.app**. On Apple silicon with macOS Sonoma 14 or later,
 [Game Mode](https://support.apple.com/en-us/105118) activates automatically
 in full screen unless Low Power Mode is on or you previously disabled
@@ -202,10 +233,11 @@ transitions retain their restrictions.
 ## Compile the Builder yourself
 
 Developer builds require an Apple Silicon Mac, Git, **CMake 3.25+**, **Python
-3.9+**, full **Xcode 27.2 (27B52)** with Apple Clang **21.0.0
-(clang-2100.4.1.1)**, and Apple Metal **32023.922 (metalfe-32023.922.4)**.
-These pins preserve the expected game executable and shader output. Other
-compiler versions may be rejected; do not disable the identity checks.
+3.9+**, full Xcode and Apple Metal **32023.922 (metalfe-32023.922.4)**.
+We verified this release with **Xcode 27.3 (27C47)** and Apple Clang
+**21.0.0 (clang-2100.5.3.3)**. The converter check also recognizes the
+previous Xcode 27.2 build. Other toolchains may produce different hashes.
+Keep the identity checks enabled.
 
 ```sh
 git clone https://github.com/DaniPoo999/FF6-Macos.git

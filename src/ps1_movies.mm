@@ -34,22 +34,25 @@ NSURL* url(const fs::path& path) {
 }
 } // namespace
 
-void build_disc_movies(const DiscMovies& selection, const fs::path& staging,
+Bytes read_movie_disc(const fs::path& file) {
+    constexpr auto invalid = "Choose the US Final Fantasy Anthology FFVI v1.1 disc (.bin, MODE2/2352).";
+    if (!fs::is_regular_file(file) || fs::file_size(file) != disc_size)
+        throw std::runtime_error(invalid);
+    auto bytes = read_file(file, disc_size);
+    if (bytes.size() != disc_size || media_digest(bytes) != parse_digest(disc_digest))
+        throw std::runtime_error(invalid);
+    return bytes;
+}
+
+void build_disc_movies(const DiscMovies& selection, Bytes disc, const fs::path& staging,
                        const fs::path& converter, const std::function<bool()>& cancelled,
-                       const std::function<void(const std::string&)>& progress) {
+                       const std::function<void(bool opening)>& converting) {
     if (!selection.enabled()) return;
     auto checkpoint = [&] {
         if (cancelled && cancelled()) throw std::runtime_error("Movie conversion cancelled.");
     };
     checkpoint();
-    progress("Checking the PlayStation disc image…");
-    constexpr auto invalid = "Choose the US Final Fantasy Anthology FFVI v1.1 disc (.bin, MODE2/2352).";
-    if (!fs::is_regular_file(selection.disc) || fs::file_size(selection.disc) != disc_size)
-        throw std::runtime_error(invalid);
     {
-        const auto disc = read_file(selection.disc, disc_size);
-        if (disc.size() != disc_size || media_digest(disc) != parse_digest(disc_digest))
-            throw std::runtime_error(invalid);
         // Extract from the authenticated buffer, never reopen the user's path.
         auto extract = [&](const Movie& clip) {
             checkpoint();
@@ -59,6 +62,7 @@ void build_disc_movies(const DiscMovies& selection, const fs::path& staging,
         if (selection.opening) extract(opening);
         if (selection.ending) extract(ending);
     }
+    disc = Bytes{};
     const auto folder = staging / movie_directory;
     if (!fs::create_directory(folder)) throw std::runtime_error("Movie staging directory exists.");
     auto convert = [&](const Movie& clip) {
@@ -82,11 +86,11 @@ void build_disc_movies(const DiscMovies& selection, const fs::path& staging,
         }
     };
     if (selection.opening) {
-        progress("Converting the PlayStation opening…");
+        converting(true);
         convert(opening);
     }
     if (selection.ending) {
-        progress("Converting the PlayStation ending…");
+        converting(false);
         convert(ending);
     }
     checkpoint();

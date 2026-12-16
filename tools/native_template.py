@@ -269,9 +269,15 @@ def load_artifact_probe_reviews(path, root, specs):
         if (source and row['sha256'] != converter['sha256']) or ((helper or source) and
                 set(row['producers']) != {'tools/build_ffmpeg.py'}):
             raise ValueError('Converter artifact review does not match pinned source/recipe')
+        fields = {'sha256', 'producers', 'matches', 'evidence'}
+        if helper and 'alternate_sha256' in row:
+            # The two reviewed SDK builds must match the same probe offsets.
+            fields.add('alternate_sha256')
+            if not re.fullmatch('[0-9a-f]{64}', row['alternate_sha256']):
+                raise ValueError('Invalid alternate converter digest')
         if (target.is_absolute() or '..' in target.parts or
                 not (icon or helper or source) or
-                set(row) != {'sha256', 'producers', 'matches', 'evidence'} or
+                set(row) != fields or
                 not re.fullmatch('[0-9a-f]{64}', row['sha256']) or
                 not row['producers'] or not row['matches'] or
                 not isinstance(row['evidence'], str) or not row['evidence'].strip()):
@@ -298,7 +304,7 @@ def check_artifact_probe_matches(name, data, matches, reviews):
         m['offset']+m['length'] <= b for a,b in hashes)]
     review = reviews.get(name)
     if review is not None:
-        if sha(data).hex() != review['sha256'] or matches != review['matches']:
+        if sha(data).hex() not in (review['sha256'], review.get('alternate_sha256')) or matches != review['matches']:
             raise ValueError('Artifact match review is stale: ' + name)
     elif matches:
         raise ValueError('Unreviewed original-material byte match: ' + name)

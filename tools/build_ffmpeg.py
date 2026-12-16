@@ -32,6 +32,15 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def build_environment(parent):
+    # FFmpeg's makefiles use V, Q and M for verbosity and command prefixes.
+    # Keep macOS tool selection and basic process paths, without importing
+    # the caller's make variables, compiler flags or library search paths.
+    allowed = {'PATH', 'HOME', 'USER', 'LOGNAME', 'TMPDIR', 'TMP', 'TEMP',
+               'DEVELOPER_DIR', 'SDKROOT', 'TOOLCHAINS', 'LANG', 'LC_ALL'}
+    return {key: value for key, value in parent.items() if key in allowed}
+
+
 def checked_archive(path, spec):
     if path.is_symlink() or not path.is_file() or path.stat().st_size > 32 * 1024 * 1024:
         raise ValueError('Missing or oversized FFmpeg source archive')
@@ -70,7 +79,10 @@ def check_helper(helper):
     license_text = subprocess.check_output([str(helper), '-L'], stderr=subprocess.STDOUT).decode()
     if 'GNU Lesser General Public' not in license_text or 'version 2.1' not in license_text:
         raise ValueError('FFmpeg helper is not the expected LGPL build')
-    dependencies = subprocess.check_output(['/usr/bin/otool', '-L', str(helper)]).decode()
+    # otool echoes its input in the redistributed metadata. Keep it relative
+    # so the builder's temporary directory and account name stay private.
+    dependencies = subprocess.check_output(['/usr/bin/otool', '-L', helper.name],
+                                           cwd=helper.parent).decode()
     for line in dependencies.splitlines()[1:]:
         name = line.strip().split(' (', 1)[0]
         if not name.startswith(('/usr/lib/', '/System/Library/')):
@@ -131,10 +143,7 @@ def main():
         source = unpack(archive, work, spec['version'])
         build = work / 'objects'
         build.mkdir()
-        # Do not inherit optional codec/library search paths or compiler flags.
-        environment = {k: v for k, v in os.environ.items() if k not in
-                       {'CFLAGS', 'CXXFLAGS', 'CPPFLAGS', 'LDFLAGS', 'LIBRARY_PATH',
-                        'CPATH', 'C_INCLUDE_PATH', 'CPLUS_INCLUDE_PATH', 'PKG_CONFIG_PATH'}}
+        environment = build_environment(os.environ)
         with (output / 'build.log').open('w') as log:
             try:
                 subprocess.run([str(source / 'configure')] + options, cwd=build,

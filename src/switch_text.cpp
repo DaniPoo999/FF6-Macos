@@ -158,11 +158,9 @@ Bytes serialize(const Tables& tables) {
 }
 } // namespace
 
-void add_switch_text(ContentPack& pack, const std::filesystem::path& nsp,
-                     const std::filesystem::path& keys,
+void add_switch_text(ContentPack& pack, SwitchMusicPackage& package,
                      const std::function<void()>& checkpoint) {
     require(!has_pixel_text(pack), "Duplicate English translation");
-    SwitchMusicPackage package(nsp, keys, checkpoint);
     const auto assets = extract_unity_text_assets(package.read_message_bundle());
     Dictionary messages, speakers;
     std::vector<View> story;

@@ -7,7 +7,6 @@
 #include <stdexcept>
 
 namespace ff6 {
-Bytes extract_switch_opera(SwitchMusicPackage& package);
 namespace {
 // Independently matched cross-version identities, not either game's table.
 // The Opera false starts (44) play crowd noise, a sound effect in the
@@ -99,21 +98,15 @@ void SwitchMusicBuildOptions::validate() const {
     if (enabled() && (nsp.empty() || keys.empty()))
         throw std::runtime_error("Pixel Remaster music requires your base NSP and prod.keys");
 }
-Bytes build_switch_music(const SwitchMusicBuildOptions& options,
+void build_switch_music(SwitchMusicPackage& package,
                         const std::filesystem::path& destination,
                         const std::filesystem::path& converter,
                         const std::function<bool()>& cancelled,
-                        const std::function<void(const std::string&)>& progress) {
-    options.validate();
-    if (!options.enabled()) return {};
+                        const std::function<void(std::size_t, std::size_t)>& track) {
     const auto checkpoint = [&] {
         if (cancelled && cancelled()) throw std::runtime_error("Build cancelled");
     };
     checkpoint();
-    progress("Verifying Switch music package…");
-    SwitchMusicPackage package(options.nsp, options.keys, checkpoint);
-    progress("Reading English Opera lyrics and performance timing…");
-    auto opera = extract_switch_opera(package);
     const auto entries = catalog(package.read_music_catalog_bundle());
     // Infer this bank's non-secret obfuscation bytes from its own frame markers;
     // CRC validation rejects a wrong inference. Never embed the game's table.
@@ -123,8 +116,7 @@ Bytes build_switch_music(const SwitchMusicBuildOptions& options,
     std::vector<PixelMusicEntry> index;
     for (const auto identity : identities) {
         checkpoint();
-        progress("Converting arranged music " + std::to_string(index.size() + 1) + "/" +
-                 std::to_string(std::size(identities)) + "…");
+        track(index.size(), std::size(identities));
         const auto bank = music_bank(package, entries.at(identity.catalog_id));
         const auto output = destination / pixel_music_filename(identity.recording, false);
         const auto file = convert_pixel_music_track(bank, converter, output, cancelled, wrapper);
@@ -132,6 +124,5 @@ Bytes build_switch_music(const SwitchMusicBuildOptions& options,
     }
     checkpoint();
     write_pixel_music_index(destination, index);
-    return opera;
 }
 } // namespace ff6

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "scope": "Expected signed game from Builder 0.6.5 (2026-12-16). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game from Builder 0.6.6 (2026-12-16). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
       "image_size": 8196496,

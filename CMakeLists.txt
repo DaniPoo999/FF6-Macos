@@ -4,8 +4,8 @@ if(APPLE)
 endif()
 project(ff6_native VERSION 0.1.0 LANGUAGES CXX)
 # Builder releases are independent of the frozen extractor/game format version.
-set(FF6_BUILDER_VERSION "0.6.5")
-set(FF6_BUILDER_BUILD "20")
+set(FF6_BUILDER_VERSION "0.6.6")
+set(FF6_BUILDER_BUILD "21")
 if(APPLE)
   enable_language(OBJC OBJCXX)
   set(CMAKE_OBJCXX_STANDARD 20)
@@ -53,8 +53,10 @@ add_custom_command(OUTPUT "${material_metadata}"
           config/rom_materials.json config/rom_inventory.json VERBATIM)
 add_library(ff6_rom_material src/rom_material.cpp src/native_fill.cpp "${material_metadata}")
 target_include_directories(ff6_rom_material PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
-target_link_libraries(ff6_rom_material PUBLIC ff6_content)
-add_executable(ff6-rom-inputs tools/rom_inputs_main.cpp)
+# Bootstrap the generator without ff6_content. Its Advance sources include
+# battle headers that need the generated ROM inputs even on a fresh build.
+target_link_libraries(ff6_rom_material PUBLIC ff6_foundation)
+add_executable(ff6-rom-inputs tools/rom_inputs_main.cpp src/codecs.cpp)
 target_link_libraries(ff6-rom-inputs PRIVATE ff6_rom_material)
 set(material_directory "${CMAKE_CURRENT_BINARY_DIR}/generated/rom-materials")
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/config/rom_materials.json" material_document)
@@ -70,7 +72,8 @@ foreach(material_index RANGE ${material_last})
   string(JSON material_transform ERROR_VARIABLE material_transform_error
     GET "${material_document}" materials ${material_index} transform)
   if(material_transform STREQUAL "attribute_rectangle_words" OR
-     material_transform STREQUAL "unit_acceleration_motion")
+     material_transform STREQUAL "unit_acceleration_motion" OR
+     material_transform STREQUAL "pairwise_unsigned_differences")
     list(APPEND material_outputs "${material_directory}/${material_id}.source.macros.inc")
   endif()
 endforeach()
@@ -78,6 +81,7 @@ add_custom_command(OUTPUT ${material_outputs}
   COMMAND ff6-rom-inputs "${FF6_ROM_FILE}" "${material_directory}"
   DEPENDS ff6-rom-inputs "${FF6_ROM_FILE}" config/rom_materials.json VERBATIM)
 add_custom_target(ff6-private-rom-inputs DEPENDS ${material_outputs})
+add_dependencies(ff6_content ff6-private-rom-inputs)
 
 add_library(ff6_video src/video.cpp src/raster.cpp src/perspective.cpp)
 target_link_libraries(ff6_video PUBLIC ff6_content)
@@ -334,7 +338,7 @@ if(FF6_BUILD_BUILDER)
     COMMAND ff6-builder-icon-generator ${builder_icon_arguments}
     DEPENDS ${builder_icon_dependencies} "${CMAKE_CURRENT_BINARY_DIR}/generated/builder-icon-input.txt" VERBATIM)
   add_custom_target(ff6-builder-icon DEPENDS "${builder_icon}")
-  add_executable(ff6-builder MACOSX_BUNDLE src/builder_main.mm src/builder_theme.mm src/ps1_movies.mm)
+  add_executable(ff6-builder MACOSX_BUNDLE src/builder_main.mm src/builder_install.mm src/builder_checks.mm src/builder_theme.mm src/ps1_movies.mm)
   target_link_libraries(ff6-builder PRIVATE ff6_builder_icon ff6_rom_material ff6_switch_music_build "-framework AppKit" "-framework Foundation")
   target_compile_options(ff6-builder PRIVATE -fobjc-arc)
   set_target_properties(ff6-builder PROPERTIES OUTPUT_NAME "FFVI Builder"

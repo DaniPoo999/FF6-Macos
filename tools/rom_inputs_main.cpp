@@ -19,7 +19,14 @@ void generated_file(const std::filesystem::path& file, ff6::ByteView bytes) {
 int main(int argc, char** argv) {
     try {
         if (argc != 3) throw std::runtime_error("Usage: ff6-rom-inputs ROM PRIVATE_OUTPUT_DIRECTORY");
-        const auto rom = ff6::validate_rom(ff6::read_file(argv[1], ff6::rom_size + 512));
+        // The material extractor checks the normalized size and SHA-256
+        // before reading any fields. Keep this tool independent of the
+        // full content library, which consumes these generated headers.
+        ff6::RomImage rom{ff6::read_file(argv[1], ff6::rom_size + 512), false};
+        if (rom.bytes.size() == ff6::rom_size + 512) {
+            rom.bytes.erase(rom.bytes.begin(), rom.bytes.begin() + 512);
+            rom.removed_copier_header = true;
+        }
         const auto values = ff6::extract_rom_materials(rom);
         const std::filesystem::path folder(argv[2]);
         std::filesystem::create_directories(folder);
