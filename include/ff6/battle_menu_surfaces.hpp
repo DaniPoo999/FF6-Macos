@@ -63,6 +63,12 @@ void prepare_battle_equipment_surface(BattleMenuSurfaces&, const BattleMenuSurfa
                                        const std::array<BattleItemStack, 2>&);
 void prepare_battle_item_row(BattleMenuSurfaces& surfaces, const BattleMenuSurfaceAssets& assets,
                              std::uint8_t row, const BattleItemStack& stack);
+// The translated right-hand label fills all five text cells. Extend the
+// frame to the left so its right border never shares a cell with the text.
+constexpr unsigned battle_stance_padding(bool translated, bool defend) {
+    return translated && defend ? 1U : 0U;
+}
+void draw_battle_overlay_window(const BattleReadoutAssets&, BattleReadoutRectangle, TileLayer&);
 void prepare_battle_stance_surface(BattleMenuSurfaces& surfaces,
                                    const BattleMenuSurfaceAssets& assets, std::uint8_t row,
                                    bool short_form, bool defend);

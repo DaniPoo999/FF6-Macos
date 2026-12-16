@@ -354,6 +354,12 @@ void BattleMenuSession::window_step(const BattleState& battle, const BattleMenuC
         auto window = assets_.transitions.windows.at(short_form ? 23 : 10 + row);
         if (defend_choice_)
             window.binding.offset_x -= short_form ? FF6_ROM_VALUE_BATTLE_DEF_SHORT_OFFSET_0 : FF6_ROM_VALUE_BATTLE_DEF_WINDOW_OFFSET_0;
+        if (assets_.surfaces.readout.pixel_text_enabled()) {
+            const auto panel = index(BattleWindowCanvas::row_def);
+            published_.windows[panel]->cells = work_.windows[panel]->cells;
+            window.binding.offset_x += static_cast<std::int16_t>(
+                8U * battle_stance_padding(true, defend_choice_));
+        }
         begin_battle_menu_transition(transition_, window,
                                      assets_.transitions.text.at(5 + (short_form ? 0 : row)),
                                      BattleWindowMotion::opening);
@@ -966,9 +972,11 @@ void BattleMenuSession::input_step(BattleState& battle, const BattleMenuContext&
                         : assets_.cursors
                               .commands[index(BattleCommandLayout::window)][commands_[*active_]]
                               .y;
-                hand_ = BattleHandCursor{static_cast<std::uint8_t>(short_form
-                                                                       ? (defend_choice_ ? FF6_ROM_VALUE_BATTLE_DEF_SHORT_CURSOR_X_0 : FF6_ROM_VALUE_BATTLE_ROW_SHORT_CURSOR_X_0)
-                                                                       : (defend_choice_ ? FF6_ROM_VALUE_BATTLE_DEF_WINDOW_CURSOR_X_0 : FF6_ROM_VALUE_BATTLE_ROW_WINDOW_CURSOR_X_0)),
+                const unsigned x = short_form ? (defend_choice_ ? FF6_ROM_VALUE_BATTLE_DEF_SHORT_CURSOR_X_0 : FF6_ROM_VALUE_BATTLE_ROW_SHORT_CURSOR_X_0)
+                                              : (defend_choice_ ? FF6_ROM_VALUE_BATTLE_DEF_WINDOW_CURSOR_X_0 : FF6_ROM_VALUE_BATTLE_ROW_WINDOW_CURSOR_X_0);
+                const auto padding = battle_stance_padding(
+                    assets_.surfaces.readout.pixel_text_enabled(), defend_choice_);
+                hand_ = BattleHandCursor{static_cast<std::uint8_t>(x - 8U * padding),
                                          static_cast<std::uint8_t>(y), false};
             }
         }

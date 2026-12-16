@@ -302,7 +302,7 @@ Bytes derive_rom_material(ByteView source, unsigned source_width, unsigned nativ
                 transform == "arm64_tagged_byte_constant" || transform == "arm64_boolean_argument" || transform == "arm64_short_fill" || transform == "arm64_vector_fill" || transform == "arm64_vector_rows" ||
                 transform == "banked_word_copy_value" || transform == "arm64_banked_word_copy" ||
                 transform == "label_region_extent" || transform == "coalesced_text_region" || transform == "arm64_text_region_copy" ||
-                transform == "arm64_text_region_clear" || transform == "arm64_label_region_clear" ||
+                transform == "arm64_text_region_clear" ||
                 transform == "particle_pair_value" || transform == "arm64_particle_pairs" ||
                 transform == "paired_tile_copy_layout" || transform == "arm64_paired_tile_copy" ||
                 transform == "arm64_split_index_branch" ||
@@ -1875,12 +1875,10 @@ Bytes derive_rom_material(ByteView source, unsigned source_width, unsigned nativ
         require(source_width==2 && native_width==4 && output_count==3,
                 "Invalid text region representation");
         for (auto value : native_text_region_layout(source,groups)) append32(wide,value);
-    } else if (transform == "arm64_text_region_copy" || transform == "arm64_text_region_clear" ||
-               transform == "arm64_label_region_clear") {
+    } else if (transform == "arm64_text_region_copy" || transform == "arm64_text_region_clear") {
         require(source_width==2 && native_width==1,"Invalid native text region representation");
         wide = transform == "arm64_text_region_copy" ? make_native_text_region_copy(source,groups) :
-               transform == "arm64_text_region_clear" ? make_native_text_region_clear(source,groups) :
-                                                        make_native_label_region_clear(source,groups);
+                                                       make_native_text_region_clear(source,groups);
         require(wide.size()==output_count,"Text region changed its reviewed extent");
         return wide;
     } else if (transform == "particle_pair_value" || transform == "arm64_particle_pairs") {

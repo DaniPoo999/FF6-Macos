@@ -264,7 +264,7 @@ def load_profiles(path, specs):
         for binary, material in block['material'].items():
             spec = by_id.get(material)
             if (spec is None or spec['native_representation'] != 'generated_native_block' or
-                    spec['transform'] not in ('arm64_coordinate_pair', 'arm64_text_column_fragment', 'arm64_bit_number_prefix', 'arm64_palette_initialization', 'arm64_banked_word_copy', 'arm64_paired_tile_copy', 'arm64_particle_pairs', 'arm64_text_region_copy', 'arm64_text_region_clear', 'arm64_label_region_clear', 'arm64_split_index_branch', 'arm64_selection_branch', 'arm64_strided_row_fragment', 'arm64_byte_choice', 'arm64_clamped_phase', 'arm64_particle_strip', 'arm64_palette_cycle', 'arm64_row_band_fill', 'arm64_flag_caption', 'arm64_number_choice', 'arm64_condition_choice', 'arm64_cell_condition', 'arm64_palette_boolean_value', 'arm64_palette_boolean_result', 'arm64_palette_optional_search', 'arm64_dimension_choice', 'arm64_caption_choice', 'arm64_tagged_byte_constant', 'arm64_boolean_argument', 'arm64_inline_byte_append', 'arm64_stack_byte_argument', 'arm64_short_fill', 'arm64_vector_fill', 'arm64_vector_rows', 'arm64_gray_fill', 'arm64_inline_gray_fill', 'arm64_tile_runs',
+                    spec['transform'] not in ('arm64_coordinate_pair', 'arm64_text_column_fragment', 'arm64_bit_number_prefix', 'arm64_palette_initialization', 'arm64_banked_word_copy', 'arm64_paired_tile_copy', 'arm64_particle_pairs', 'arm64_text_region_copy', 'arm64_text_region_clear', 'arm64_split_index_branch', 'arm64_selection_branch', 'arm64_strided_row_fragment', 'arm64_byte_choice', 'arm64_clamped_phase', 'arm64_particle_strip', 'arm64_palette_cycle', 'arm64_row_band_fill', 'arm64_flag_caption', 'arm64_number_choice', 'arm64_condition_choice', 'arm64_cell_condition', 'arm64_palette_boolean_value', 'arm64_palette_boolean_result', 'arm64_palette_optional_search', 'arm64_dimension_choice', 'arm64_caption_choice', 'arm64_tagged_byte_constant', 'arm64_boolean_argument', 'arm64_inline_byte_append', 'arm64_stack_byte_argument', 'arm64_short_fill', 'arm64_vector_fill', 'arm64_vector_rows', 'arm64_gray_fill', 'arm64_inline_gray_fill', 'arm64_tile_runs',
                                               'arm64_trail_update', 'arm64_trail_draw',
                                               'arm64_cell_apertures', 'arm64_affine_copy') or spec['native_width'] != 1 or
                     spec['count'] != block['size'] or spec['native_sha256'] != block['sha256'][binary]):
@@ -278,7 +278,6 @@ def load_profiles(path, specs):
                                                      else ('coalesced_text_region',) if spec['transform'] in ('arm64_text_region_copy','arm64_text_region_clear')
                                                      else ('unsigned_values',) if spec['transform']=='arm64_coordinate_pair'
                                                      else ('text_field_metric',) if spec['transform']=='arm64_text_column_fragment'
-                                                     else ('label_region_extent',) if spec['transform']=='arm64_label_region_clear'
                                                      else ('particle_pair_value',) if spec['transform'] == 'arm64_particle_pairs'
                                                      else ('paired_tile_copy_layout',) if spec['transform'] == 'arm64_paired_tile_copy'
                                                      else ('equal_unsigned',) if spec['transform'] == 'arm64_split_index_branch'
@@ -332,10 +331,6 @@ def load_profiles(path, specs):
                         len(block['inputs'])!=1 or source['native_width']!=4 or source['count']!=3 or
                         source['groups']!=spec['groups'][:5]):
                     raise ValueError('Text region differs from its declared rectangles')
-                if spec['transform']=='arm64_label_region_clear' and (
-                        len(block['inputs'])!=1 or source['native_width']!=4 or source['count']!=2 or
-                        source['groups']!=spec['groups']):
-                    raise ValueError('Label region differs from its declared aliases')
                 if spec['transform'] == 'arm64_paired_tile_copy' and (
                         len(block['inputs'])!=1 or source['native_width']!=4 or source['count']!=5 or
                         source['groups']!=spec['groups'][:2]):
@@ -507,11 +502,7 @@ def material_field_coverage(specs, profiles, binary=None):
                 field['first'] + i * field.get('source_stride', 1) for i in range(field['count']))
     by_id = {row['id']: row for row in specs}
     for block in profiles.get('blocks', []):
-        if all(by_id[identity]['transform']=='arm64_label_region_clear' for identity in block['material'].values()):
-            for identity in block['inputs']:
-                coverage[identity].add(0)
-            continue
-        if all(by_id[identity]['transform'] in ('arm64_coordinate_pair', 'arm64_text_column_fragment', 'arm64_tagged_byte_constant', 'arm64_inline_byte_append', 'arm64_stack_byte_argument', 'arm64_boolean_argument', 'arm64_condition_choice', 'arm64_cell_condition', 'arm64_palette_boolean_value', 'arm64_palette_boolean_result', 'arm64_palette_optional_search', 'arm64_dimension_choice', 'arm64_caption_choice', 'arm64_flag_caption', 'arm64_bit_number_prefix', 'arm64_palette_initialization', 'arm64_banked_word_copy', 'arm64_paired_tile_copy', 'arm64_particle_pairs', 'arm64_text_region_copy', 'arm64_text_region_clear', 'arm64_label_region_clear', 'arm64_split_index_branch', 'arm64_selection_branch', 'arm64_byte_choice', 'arm64_clamped_phase', 'arm64_palette_cycle', 'arm64_row_band_fill')
+        if all(by_id[identity]['transform'] in ('arm64_coordinate_pair', 'arm64_text_column_fragment', 'arm64_tagged_byte_constant', 'arm64_inline_byte_append', 'arm64_stack_byte_argument', 'arm64_boolean_argument', 'arm64_condition_choice', 'arm64_cell_condition', 'arm64_palette_boolean_value', 'arm64_palette_boolean_result', 'arm64_palette_optional_search', 'arm64_dimension_choice', 'arm64_caption_choice', 'arm64_flag_caption', 'arm64_bit_number_prefix', 'arm64_palette_initialization', 'arm64_banked_word_copy', 'arm64_paired_tile_copy', 'arm64_particle_pairs', 'arm64_text_region_copy', 'arm64_text_region_clear', 'arm64_split_index_branch', 'arm64_selection_branch', 'arm64_byte_choice', 'arm64_clamped_phase', 'arm64_palette_cycle', 'arm64_row_band_fill')
                for identity in block['material'].values()):
             for identity in block['inputs']:
                 coverage[identity].update(range(by_id[identity]['count']))

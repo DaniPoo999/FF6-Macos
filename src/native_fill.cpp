@@ -294,33 +294,6 @@ std::array<std::uint32_t, 2> native_label_region_layout(ByteView operands,
     return {width_bytes/format[2],height};
 }
 
-Bytes make_native_label_region_clear(ByteView operands, std::span<const std::uint32_t> format) {
-    const auto region=native_label_region_layout(operands,format);
-    const auto width=region[0];
-    // x10 owns cells; x8/x9 bound the rows. w11 holds the linear cell index.
-    // Row start/end are supplied by the caller's separately restored fields.
-    Bytes code;const auto word=[&](std::uint32_t v){append32(code,v);};
-    word(0x1100016bU|((width-1)<<10U));
-    word(0x2f00e420U); // native blank tile/palette
-    word(0x5280014cU); word(0x5280002dU); // native priority and enabled flag
-    const auto body=code.size();
-    for (unsigned i=0;i<width;++i) {
-        const auto remaining=width-1-i;
-        if (remaining!=0) word(0x5100016eU|(remaining<<10U));
-        word(0x8b20514eU|((remaining!=0?14U:11U)<<16U));
-        word(0xfd0001c0U); word(0xb90009ccU);
-        if (remaining==0) {
-            word(0x91000508U);
-            word(0x1100016bU|(format[3]<<10U));
-        }
-        word(0x390031cdU);
-    }
-    word(0xeb09011fU);
-    const auto displacement=(static_cast<std::int64_t>(body)-static_cast<std::int64_t>(code.size()))/4;
-    word(0x54000003U|((static_cast<std::uint32_t>(displacement)&0x7ffffU)<<5U));
-    return code;
-}
-
 std::array<std::uint32_t, 5> native_paired_tile_copy_layout(
     ByteView operands, unsigned destination_origin, unsigned destination_tiles) {
     require(operands.size()==14 && destination_origin<65536 && destination_origin%16==0 &&

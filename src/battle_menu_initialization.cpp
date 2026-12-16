@@ -9,6 +9,17 @@
 #include <stdexcept>
 
 namespace ff6 {
+void draw_battle_overlay_window(const BattleReadoutAssets& assets, BattleReadoutRectangle rectangle,
+                                TileLayer& layer) {
+    layer.cells.assign(256, RasterCell{28, 1, 5});
+    draw_battle_window(assets, rectangle, layer);
+    for (auto& cell : layer.cells) {
+        if (cell.tile == 28) continue;
+        cell.palette = 0;
+        cell.depth = 5 + 3 * FF6_ROM_VALUE_BATTLE_WINDOW_PRIORITY_0;
+    }
+}
+
 BattleWindowInitialization make_battle_window_initialization(
     const BattleMenuSurfaceAssets& a, const BattleReadoutView& view,
     const std::array<Rgb555, 8>& retained_slot_colors) {
@@ -68,8 +79,7 @@ BattleWindowInitialization make_battle_window_initialization(
     draw(a.windows[4]); out.panels[5] = work;
     draw(a.windows[6]); out.panels[6] = work;
     for (unsigned panel = 7; panel < 9; ++panel) {
-        reset(); draw(a.windows[panel], 5 + 3 * FF6_ROM_VALUE_BATTLE_WINDOW_PRIORITY_0);
-        for (auto& cell : work.cells) if (cell.tile == 28) cell.depth = 5;
+        draw_battle_overlay_window(a.readout, a.windows[panel], work);
         out.panels[panel] = work;
     }
     return out;

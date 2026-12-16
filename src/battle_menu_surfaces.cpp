@@ -395,16 +395,26 @@ void prepare_battle_stance_surface(BattleMenuSurfaces& s, const BattleMenuSurfac
     for (unsigned y = 0; y < FF6_ROM_VALUE_BATTLE_READOUT_COPY_REGION_2; ++y)
         for (unsigned x = FF6_ROM_VALUE_BATTLE_READOUT_COPY_REGION_0; x < FF6_ROM_VALUE_BATTLE_READOUT_COPY_REGION_1; ++x)
             text.cells[y * 32 + x] = readout.cells[y * 32 + x];
-    const unsigned x = short_form
+    const unsigned origin = short_form
                            ? (defend ? FF6_ROM_VALUE_BATTLE_STANCE_COLUMNS_3
                                      : FF6_ROM_VALUE_BATTLE_STANCE_COLUMNS_2)
                            : (defend ? FF6_ROM_VALUE_BATTLE_STANCE_COLUMNS_1
                                      : FF6_ROM_VALUE_BATTLE_STANCE_COLUMNS_0);
+    const auto padding = battle_stance_padding(a.readout.pixel_text_enabled(), defend);
+    const unsigned x = origin - padding;
+    if (a.readout.pixel_text_enabled()) {
+        // Row and Defend share this canvas. Reset it on both paths so a
+        // previous wider frame cannot leave its right edge behind.
+        auto rectangle = a.windows[7];
+        rectangle.width = static_cast<std::uint8_t>(rectangle.width + padding);
+        draw_battle_overlay_window(a.readout, rectangle,
+                                   s.windows[index(BattleWindowCanvas::row_def)].value());
+    }
     const unsigned y = short_form ? 0U : unsigned{row} * 2U;
     // The five-row label buffer includes a blank row BEFORE the text pair.
     // Omitting it leaves the preceding command's glyphs over the popup border.
     for (unsigned line = y ? y - 1 : 0; line < std::min(y + (FF6_ROM_VALUE_BATTLE_STANCE_CLEAR_REGION_1 - 1), 8U); ++line)
-        for (unsigned column = x; column < x + FF6_ROM_VALUE_BATTLE_STANCE_CLEAR_REGION_0; ++column)
+        for (unsigned column = x; column < origin + FF6_ROM_VALUE_BATTLE_STANCE_CLEAR_REGION_0; ++column)
             text.cells[line * 32 + column] = {255, 0, 10};
     // Command names are ROM-owned content; no game text is embedded in source.
     Bytes label{4, FF6_ROM_VALUE_BATTLE_TEXT_INITIAL_FLAGS_0, 255, 255};

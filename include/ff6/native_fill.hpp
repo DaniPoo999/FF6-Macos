@@ -35,7 +35,6 @@ Bytes make_native_text_region_clear(ByteView operands, std::span<const std::uint
 // bytes per cell, canvas columns/rows. The caller owns vertical clipping.
 std::array<std::uint32_t, 2> native_label_region_layout(
     ByteView operands, std::span<const std::uint32_t> format);
-Bytes make_native_label_region_clear(ByteView operands, std::span<const std::uint32_t> format);
 
 // Selected little-endian words: common source origin, two begin/end pairs,
 // and two destination word addresses. The intervals must agree and contain
