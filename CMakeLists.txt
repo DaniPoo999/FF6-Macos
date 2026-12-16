@@ -4,8 +4,8 @@ if(APPLE)
 endif()
 project(ff6_native VERSION 0.1.0 LANGUAGES CXX)
 # Builder releases are independent of the frozen extractor/game format version.
-set(FF6_BUILDER_VERSION "0.6.7")
-set(FF6_BUILDER_BUILD "22")
+set(FF6_BUILDER_VERSION "0.6.8")
+set(FF6_BUILDER_BUILD "23")
 if(APPLE)
   enable_language(OBJC OBJCXX)
   set(CMAKE_OBJCXX_STANDARD 20)
@@ -358,14 +358,13 @@ if(FF6_BUILD_BUILDER)
   endif()
   file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/ffmpeg-build-input.txt"
     CONTENT "${ffmpeg_arch}\n${CMAKE_OSX_DEPLOYMENT_TARGET}\n${FF6_FFMPEG_SOURCE_ARCHIVE}\n")
-  add_custom_command(OUTPUT "${ffmpeg_directory}/ffmpeg"
+  add_custom_command(OUTPUT "${ffmpeg_directory}/ffmpeg" "${ffmpeg_directory}/ff6-hca.dylib"
     COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tools/build_ffmpeg.py"
       --output "${ffmpeg_directory}" --arch "${ffmpeg_arch}"
       --deployment-target "${CMAKE_OSX_DEPLOYMENT_TARGET}" ${ffmpeg_source_args}
-    DEPENDS tools/build_ffmpeg.py config/ffmpeg.json
+    DEPENDS tools/build_ffmpeg.py config/ffmpeg.json src/hca_decoder.cpp include/ff6/hca_decoder.hpp
       "${CMAKE_CURRENT_BINARY_DIR}/generated/ffmpeg-build-input.txt" VERBATIM)
-  add_custom_target(ff6-builder-converter DEPENDS "${ffmpeg_directory}/ffmpeg")
-  # Re-seal the game template and Builder after either host changes.
+  add_custom_target(ff6-builder-converter DEPENDS "${ffmpeg_directory}/ffmpeg" "${ffmpeg_directory}/ff6-hca.dylib")
   add_custom_target(ff6-builder-package ALL
     COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_builder.py"
       "$<TARGET_BUNDLE_DIR:ff6-builder>" "$<TARGET_FILE:ff6-game>" "${sdl3_SOURCE_DIR}/LICENSE.txt" "${crt_library}" "${builder_icon}" "${material_directory}" "${ffmpeg_directory}"

@@ -97,6 +97,9 @@ class NativeUpsampler {
 // original sequencing/cue owner. A small seekable cache bounds resident PCM.
 class RecordedSong {
     static constexpr unsigned taps = 32, phases = 256;
+    const StreamedMusicSource& source_;
+    const std::uint8_t key_;
+    const bool alternate_;
     std::unique_ptr<StreamedMusicStream> stream_;
     StreamedMusicInfo info_;
     struct Cache {
@@ -115,6 +118,7 @@ class RecordedSong {
     bool looped_ = false;
 
     StereoFrame sample(std::int64_t index) {
+        if (!stream_) return {};
         if (info_.loop) {
             const auto begin = static_cast<std::int64_t>((*info_.loop)[0]);
             const auto end = static_cast<std::int64_t>((*info_.loop)[1]);
@@ -135,21 +139,33 @@ class RecordedSong {
         cache.at = at / cache.pcm.size() * cache.pcm.size();
         const auto count = static_cast<std::size_t>(
             std::min<std::uint64_t>(cache.pcm.size(), info_.frame_count - cache.at));
-        cache.count = stream_->read(cache.at, std::span(cache.pcm).first(count));
-        if (cache.count != count)
-            throw std::runtime_error("Replacement music decoder returned truncated PCM");
+        cache.count = 0;
+        try {
+            if (stream_->read(cache.at, std::span(cache.pcm).first(count)) != count)
+                throw std::runtime_error("Replacement music decoder returned truncated PCM");
+        } catch (const std::runtime_error& error) {
+            if (!source_.recover(key_, alternate_, error.what())) throw;
+            // Discard the whole read, including any partial PCM. Keep
+            // advancing the same clock for event cues, pause and resume.
+            stream_.reset();
+            return {};
+        }
+        cache.count = count;
         return cache.pcm[static_cast<std::size_t>(at - cache.at)];
     }
 
   public:
-    RecordedSong(std::unique_ptr<StreamedMusicStream> stream, unsigned rate)
-        : stream_(std::move(stream)), info_(stream_->info()), rate_(rate) {
+    RecordedSong(const StreamedMusicSource& source, std::uint8_t key, bool alternate, unsigned rate,
+                 std::unique_ptr<StreamedMusicStream> stream, StreamedMusicInfo info)
+        : source_(source), key_(key), alternate_(alternate), stream_(std::move(stream)),
+          info_(info), rate_(rate) {
         if (info_.sample_rate < 8000 || info_.sample_rate > 192000 ||
             info_.frame_count == 0 || info_.frame_count > (std::uint64_t{1} << 48) ||
             (info_.loop && ((*info_.loop)[0] >= (*info_.loop)[1] ||
                             (*info_.loop)[1] > info_.frame_count)))
             throw std::invalid_argument("Invalid replacement music stream metadata");
     }
+    bool available() const { return bool(stream_); }
     bool finished() const { return position_ >= info_.frame_count; }
     std::uint64_t elapsed_ms() const { return position_ * 1000 / info_.sample_rate; }
     StereoFrame render(unsigned speed) {
@@ -160,9 +176,9 @@ class RecordedSong {
         const auto step = info_.sample_rate * speed;
         const auto denominator = rate_ * 256U;
         StereoFrame out{};
-        if (step == denominator && !fraction_) {
+        if (stream_ && step == denominator && !fraction_) {
             out = sample(static_cast<std::int64_t>(position_));
-        } else {
+        } else if (stream_) {
             if (filter_speed_ != speed) {
                 filter_ = std::make_unique<Filter>(0.94 * std::min(1.0, double(denominator) / step));
                 filter_speed_ = speed;
@@ -258,6 +274,22 @@ class ReplacementMusic {
     using Cues = std::array<std::uint32_t, 5>;
     std::optional<std::array<Cues, 2>> opera_;
 
+    std::unique_ptr<RecordedSong> open_recording(std::uint8_t key, bool alternate) const {
+        std::unique_ptr<StreamedMusicStream> stream;
+        StreamedMusicInfo info;
+        try {
+            stream = source_->open(key, alternate);
+            if (!stream) return {};
+            info = stream->info();
+        } catch (const std::runtime_error& error) {
+            const auto timing = source_->recover(key, alternate, error.what());
+            if (!timing) throw;
+            stream.reset();
+            info = *timing;
+        }
+        return std::make_unique<RecordedSong>(*source_, key, alternate, rate_, std::move(stream), info);
+    }
+
   public:
     ReplacementMusic(std::shared_ptr<const StreamedMusicSource> source, unsigned rate)
         : source_(std::move(source)), rate_(rate) {}
@@ -315,11 +347,11 @@ class ReplacementMusic {
             } else {
                 const auto key = preview_movement ? tower_continuations.at(preview_movement - 1U)
                                                   : command.identity;
-                auto stream = source_->open(key, command.alternate);
+                auto recording = open_recording(key, command.alternate);
                 current_.emplace();
                 current_->identity = command.identity;
                 current_->section = preview_movement;
-                if (stream) current_->recording = std::make_unique<RecordedSong>(std::move(stream), rate_);
+                current_->recording = std::move(recording);
             }
         }
         if (!saved_identity)
@@ -336,8 +368,7 @@ class ReplacementMusic {
         }
         if (current_->identity != 59 ||
             current_->section >= tower_continuations.size()) return;
-        auto stream = source_->open(tower_continuations[current_->section], false);
-        if (stream) current_->next = std::make_unique<RecordedSong>(std::move(stream), rate_);
+        current_->next = open_recording(tower_continuations[current_->section], false);
         current_->armed = true;
     }
     void pause(bool paused) { paused_ = paused; }
@@ -366,6 +397,7 @@ class ReplacementMusic {
     }
     bool selected(const PlaybackControls& control, bool linked_rate) const {
         if (!selected_ || !current_) return selected_;
+        if (!current_->recording->available()) return false;
         // Independent channel mutes or unequal pitch and tempo require
         // stems. Keep the stream advancing during these diagnostic controls.
         return (!control.muted || control.muted == 255) &&
@@ -393,7 +425,8 @@ class ReplacementMusic {
             ++song.section;
             song.previous = std::move(song.recording);
             song.recording = std::move(song.next);
-            song.blend = overlap;
+            song.blend = song.recording->available() && song.previous->available() ? overlap : 0;
+            if (!song.blend) song.previous.reset();
         }
         // Same signed adjustment as prepare_pitch. Apply the paired changes
         // once to the music cursor, never to the native effect clock.
@@ -402,15 +435,16 @@ class ReplacementMusic {
         auto out = song.recording->render(speed);
         if (song.blend) {
             const auto tail = song.previous->render(speed);
+            if (!song.previous->available() || !song.recording->available()) song.blend = 0;
             for (unsigned c = 0; c < out.size(); ++c)
                 out[c] = static_cast<std::int16_t>(
                     (std::int64_t{tail[c]} * song.blend +
                      std::int64_t{out[c]} * (overlap - song.blend)) / overlap);
-            if (--song.blend == 0) song.previous.reset();
+            if (!song.blend || --song.blend == 0) song.previous.reset();
         }
         if (song.identity == 83 || song.identity == 84) song.advance_ending(native_cue);
         const unsigned volume = volume_q8(control.music_volume, countdown);
-        if (control.muted == 255 || volume == 0) {
+        if (!song.recording->available() || control.muted == 255 || volume == 0) {
             last_ = {};
             join_ = 0;
             return {};

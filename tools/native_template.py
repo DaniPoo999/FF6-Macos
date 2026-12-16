@@ -247,13 +247,13 @@ def code_signature_hash_intervals(data):
 
 
 def load_artifact_probe_reviews(path, root, specs):
-    """Admit hash-bound incidental matches in icons and the licensed converter.
+    """Admit hash-bound incidental matches in icons and licensed FFmpeg artifacts.
 
     Game executables and material recipes remain subject to stripping. The
-    separately built FFmpeg helper and its exact upstream source archive can
+    separately built FFmpeg artifacts and their upstream source archive can
     share short/repetitive values with game tables. Review pins the complete
-    artifact, build recipe and every match, never a path alone. The helper is
-    independently built from unmodified source without any game input.
+    artifact, build recipe and every match, never a path alone. Both binaries
+    are built from pinned FFmpeg sources without any game input.
     """
     doc = json.loads(Path(path).read_text())
     if set(doc) != {'schema', 'artifacts'} or doc['schema'] != 1:
@@ -264,11 +264,15 @@ def load_artifact_probe_reviews(path, root, specs):
     for name, row in doc['artifacts'].items():
         target = Path(name)
         helper = name == 'Contents/Helpers/ffmpeg'
+        decoder = name == 'Contents/Frameworks/ff6-hca.dylib'
         source = name == archive
         icon = target.parts[:2] == ('Contents', 'Resources') and target.suffix == '.icns'
         if (source and row['sha256'] != converter['sha256']) or ((helper or source) and
                 set(row['producers']) != {'tools/build_ffmpeg.py'}):
             raise ValueError('Converter artifact review does not match pinned source/recipe')
+        if decoder and set(row['producers']) != {
+                'tools/build_ffmpeg.py', 'src/hca_decoder.cpp', 'include/ff6/hca_decoder.hpp'}:
+            raise ValueError('HCA decoder review does not match the bridge and recipe')
         fields = {'sha256', 'producers', 'matches', 'evidence'}
         if helper and 'alternate_sha256' in row:
             # The two reviewed SDK builds must match the same probe offsets.
@@ -276,7 +280,7 @@ def load_artifact_probe_reviews(path, root, specs):
             if not re.fullmatch('[0-9a-f]{64}', row['alternate_sha256']):
                 raise ValueError('Invalid alternate converter digest')
         if (target.is_absolute() or '..' in target.parts or
-                not (icon or helper or source) or
+                not (icon or helper or source or decoder) or
                 set(row) != fields or
                 not re.fullmatch('[0-9a-f]{64}', row['sha256']) or
                 not row['producers'] or not row['matches'] or
@@ -285,7 +289,7 @@ def load_artifact_probe_reviews(path, root, specs):
         for producer, expected in row['producers'].items():
             source = Path(producer)
             if (source.is_absolute() or '..' in source.parts or
-                    source.suffix not in ('.cpp', '.mm', '.py') or
+                    (source.suffix not in ('.cpp', '.mm', '.py') and producer != 'include/ff6/hca_decoder.hpp') or
                     not re.fullmatch('[0-9a-f]{64}', expected) or
                     sha((Path(root) / source).read_bytes()).hex() != expected):
                 raise ValueError('Artifact producer review is stale')
@@ -293,7 +297,7 @@ def load_artifact_probe_reviews(path, root, specs):
             if (set(match) != {'material', 'offset', 'length'} or
                     match['material'] not in identities or type(match['offset']) is not int or
                     match['offset'] < 0 or type(match['length']) is not int or
-                    not 1 <= match['length'] <= (8 if helper else 4)):
+                    not 1 <= match['length'] <= (8 if helper or decoder else 4)):
                 raise ValueError('Invalid incidental artifact match review')
     return doc['artifacts']
 
@@ -658,7 +662,7 @@ def coreaudio_pcm_format_intervals(data, symbols, sections):
     """
     symbol = '__ZN3ff612_GLOBAL__N_19CafStreamC1ERKNSt3__14__fs10filesystem4pathERKNS_17StreamedMusicInfoEPKNS_14PixelMusicFileE'
     # First page load in the indexed CAF constructor for this pinned build.
-    pcm = 0x30c
+    pcm = 0x2cc
     base = symbols.get(symbol)
     if base is None or base < 0 or base + pcm + 24 > len(data):
         return []

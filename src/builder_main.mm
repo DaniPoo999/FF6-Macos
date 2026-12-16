@@ -100,6 +100,13 @@ void install_low_power_host(const fs::path& staged) {
     signing_task(@[ @"--force", @"--sign", @"-", app ]);
 }
 
+fs::path check_music_decoder() {
+    const auto path = fs::path(NSBundle.mainBundle.bundlePath.UTF8String) / "Contents/Frameworks/ff6-hca.dylib";
+    if (!fs::is_regular_file(fs::symlink_status(path)))
+        throw std::runtime_error("Bundled music decoder is missing. Rebuild or reinstall FFVI Builder.");
+    return path;
+}
+
 fs::path check_converter() {
     const auto converter = fs::path(NSBundle.mainBundle.bundlePath.UTF8String) / "Contents/Helpers/ffmpeg";
     if (!fs::is_regular_file(converter) || access(converter.c_str(), X_OK) != 0)
@@ -133,7 +140,8 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
         (!translation_nsp.empty() && translation_nsp != base) ||
         (!dash_nsp.empty() && dash_nsp != base))
         throw std::invalid_argument("Choose one Switch base NSP and key file for the selected features.");
-    const auto converter = (music || movies.enabled()) ? check_converter() : fs::path{};
+    const auto decoder = music ? check_music_decoder() : fs::path{};
+    const auto converter = movies.enabled() ? check_converter() : fs::path{};
     if (!fs::is_directory(folder) || access(folder.c_str(), W_OK | X_OK) != 0)
         throw std::runtime_error("Choose a writable output folder.");
     const auto destination = folder / builder::game_name;
@@ -207,7 +215,7 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     checkpoint();
 
     // Preserve canonical resource order while checking selected content
-    // before starting either of the long-running media conversions.
+    // before processing movies or music.
     if (music) {
         checkpoint();
         progress(Phase::extract, "Preparing Opera lyrics and timings…");
@@ -252,7 +260,7 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     });
     if (music) {
         progress(Phase::soundtrack, "Reading the Pixel Remaster music catalog…");
-        ff6::build_switch_music(*package, staging / "PixelMusic", converter, cancelled,
+        ff6::build_switch_music(*package, staging / "PixelMusic", cancelled,
             [&](std::size_t done, std::size_t count) {
                 progress(Phase::soundtrack, "Pixel Remaster track " + std::to_string(done + 1) +
                          " of " + std::to_string(count), done, count);
@@ -281,8 +289,13 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     ff6::write_new_file(content / "content.ff6pack", bytes);
     ff6::write_new_file(content / "content-manifest.json",
                         ff6::Bytes(manifest.begin(), manifest.end()));
-    if (music)
+    if (music) {
         fs::rename(staging / "PixelMusic", content / "PixelMusic");
+        const auto frameworks = staged / "Contents/Frameworks";
+        fs::create_directory(frameworks);
+        fs::copy_file(decoder, frameworks / decoder.filename());
+        fs::copy_file(resources / "FFmpeg/COPYING.LGPLv2.1", content / "COPYING.LGPLv2.1");
+    }
     checkpoint();
     progress(Phase::assemble, "Creating the game icon and launch helper…");
     ff6::install_game_icon(pack, staged);
@@ -456,7 +469,7 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     self.switchMusicCheck.font = [NSFont systemFontOfSize:15 weight:NSFontWeightSemibold];
     self.switchMusicCheck.contentTintColor = FFBuilderInk();
     self.switchMusicCheck.state = NSControlStateValueOff;
-    self.switchMusicCheck.toolTip = @"74 recordings including the opening, English Opera with synchronized lyrics, Dancing Mad and the ending. Sound effects stay on SNES audio. Requires the base NSP and your own keys. Audio conversion is included.";
+    self.switchMusicCheck.toolTip = @"74 recordings including the opening, English Opera with synchronized lyrics, Dancing Mad and the ending. Sound effects stay on SNES audio. Requires the base NSP and your own keys. Plays the original HCA recordings directly.";
     [mods addSubview:self.switchMusicCheck];
     FFBuilderLabel(mods, @"Includes English Opera vocals and original SNES effects.", NSMakeRect(42,359,388,19),
                    12, NSFontWeightRegular, FFBuilderMuted());
@@ -919,7 +932,10 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     input(@"disc", self.discField, @"No PlayStation disc selected", @"Choose your PlayStation disc image.", [self usesDisc]);
     input(@"advance", self.advanceRomField, @"No US Advance ROM selected", @"Choose your US Advance ROM.", [self advanceFlags] != 0);
     if (!issue && ([self usesDisc] || self.switchMusicCheck.state == NSControlStateValueOn)) {
-        try { check_converter(); }
+        try {
+            if ([self usesDisc]) check_converter();
+            if (self.switchMusicCheck.state == NSControlStateValueOn) check_music_decoder();
+        }
         catch (const std::exception& error) { issue = @(error.what()); }
     }
     self.destinationHint.stringValue = existing ? @"Rebuild the game in this folder." : @"Save Final Fantasy VI.app here.";

@@ -91,24 +91,14 @@ Material material(ByteView mab) {
     Material result;
     result.hca = slice(mab, extra_offset + 16,
                        std::size_t{extra_length} - 16 + stream_length);
-    if (!tag(result.hca, 0, std::string_view("HCA\0", 4)) ||
-        !tag(result.hca, 8, std::string_view("fmt\0", 4)) ||
-        !tag(result.hca, 24, "comp") || result.hca[12] != 2)
-        invalid("unsupported HCA header");
-    result.header_size = be16(result.hca, 6);
-    result.blocks = be32(result.hca, 16);
-    result.block_size = be16(result.hca, 28);
-    result.sample_rate = (std::uint32_t{result.hca[13]} << 16U) |
-                         (std::uint32_t{result.hca[14]} << 8U) | result.hca[15];
-    if (be16(result.hca, 4) != 0x0200 || result.header_size < 42 ||
-        result.block_size < 8 || result.blocks == 0 ||
-        std::uint64_t{result.header_size} +
-            std::uint64_t{result.blocks} * result.block_size != result.hca.size() ||
-        result.header_size + 16U != extra_length ||
-        result.header_size != read16(extra, 2) || result.block_size != read16(extra, 4) ||
-        result.sample_rate != read32(m, 8) ||
-        !valid_crc(slice(result.hca, 0, result.header_size)))
-        invalid("invalid HCA framing or checksum");
+    const auto parsed = inspect_pixel_music_hca(result.hca, result.hca.size());
+    result.header_size = parsed.header_size;
+    result.block_size = parsed.block_size;
+    result.blocks = static_cast<std::uint32_t>(parsed.encoded_frame_count / 1024U);
+    result.sample_rate = parsed.info.sample_rate;
+    if (result.header_size + 16U != extra_length || result.header_size != read16(extra, 2) ||
+        result.block_size != read16(extra, 4) || result.sample_rate != read32(m, 8))
+        invalid("MAB and HCA formats differ");
     result.wrapped = extra[13] != 0;
     result.key_start = static_cast<std::uint8_t>(read16(m, 28));
     return result;
@@ -150,53 +140,16 @@ PixelMusicHca extract(const Material& m, ByteView wrapper_key) {
         if (frame[0] != 0xff || frame[1] != 0xff || !valid_crc(frame))
             invalid("HCA frame checksum failed");
     }
-    result.encoder_delay = be16(result.bytes, 20);
-    result.encoder_padding = be16(result.bytes, 22);
-    result.encoded_frame_count = std::uint64_t{m.blocks} * 1024U;
-    if (result.encoder_delay + result.encoder_padding >= result.encoded_frame_count)
-        invalid("invalid HCA encoder padding");
-    result.info.sample_rate = m.sample_rate;
-    result.info.frame_count = result.encoded_frame_count - result.encoder_delay - result.encoder_padding;
-    bool cipher = false;
-    bool loop = false;
-    for (std::size_t at = 40; at < m.header_size - 2U;) {
-        if (at + 4 > m.header_size - 2U) invalid("truncated HCA metadata chunk");
-        const auto id = slice(result.bytes, at, 4);
-        if (tag(id, 0, std::string_view("pad\0", 4))) break;
-        if (tag(id, 0, "loop")) {
-            if (loop) invalid("duplicate HCA loop");
-            loop = true;
-            const auto start = std::uint64_t{be32(result.bytes, at + 4)} * 1024U +
-                               be16(result.bytes, at + 12);
-            const auto end_block = be32(result.bytes, at + 8);
-            const auto end_pad = be16(result.bytes, at + 14);
-            const auto end = (std::uint64_t{end_block} + 1U) * 1024U;
-            if (start < result.encoder_delay || end < end_pad + result.encoder_delay ||
-                end_block >= m.blocks) invalid("invalid HCA loop framing");
-            result.info.loop = std::array<std::uint64_t, 2>{
-                start - result.encoder_delay, end - end_pad - result.encoder_delay};
-            at += 16;
-        } else if (tag(id, 0, "ciph")) {
-            if (cipher || be16(result.bytes, at + 4) != 0)
-                invalid("unsupported inner HCA encryption");
-            cipher = true;
-            at += 6;
-        } else if (tag(id, 0, std::string_view("ath\0", 4))) {
-            (void)slice(result.bytes, at, 6);
-            at += 6;
-        } else if (tag(id, 0, std::string_view("rva\0", 4))) {
-            (void)slice(result.bytes, at, 8);
-            at += 8;
-        } else {
-            invalid("unsupported HCA metadata chunk");
-        }
-        if (at > m.header_size - 2U) invalid("HCA chunk exceeds header");
-    }
-    if (!cipher) invalid("missing HCA encryption declaration");
-    validate_info(result.info);
+    static_cast<PixelMusicHcaHeader&>(result) = inspect_pixel_music_hca(result.bytes, result.bytes.size());
     return result;
 }
+void validate_hca_rate(std::uint32_t rate) {
+    // The v1 HCA decoder only accepts the source soundtrack's native rate.
+    if (rate != 44100) invalid("unsupported HCA sample rate");
+}
 void validate_entry(const PixelMusicEntry& e) {
+    if (e.file.format == PixelMusicFormat::hca) validate_hca_rate(e.file.info.sample_rate);
+    else if (e.file.format != PixelMusicFormat::caf) invalid("unknown recording format");
     validate_info(e.file.info);
     if (!e.file.byte_size || e.file.byte_size > pixel_music_file_limit)
         invalid("invalid indexed audio size");
@@ -205,6 +158,72 @@ std::size_t block_count(const PixelMusicFile& file) {
     return (static_cast<std::size_t>(file.byte_size) + pixel_music_block_size - 1) / pixel_music_block_size;
 }
 } // namespace
+
+PixelMusicHcaHeader inspect_pixel_music_hca(ByteView header, std::uint64_t size) {
+    PixelMusicHcaHeader result;
+    if (header.size() < 42) invalid("truncated HCA header");
+    if (!tag(header, 0, std::string_view("HCA\0", 4)) ||
+        !tag(header, 8, std::string_view("fmt\0", 4)) ||
+        !tag(header, 24, "comp") || header[12] != 2)
+        invalid("unsupported HCA header");
+    result.header_size = be16(header, 6);
+    const auto blocks = be32(header, 16);
+    result.block_size = be16(header, 28);
+    result.info.sample_rate = (std::uint32_t{header[13]} << 16U) |
+                         (std::uint32_t{header[14]} << 8U) | header[15];
+    validate_hca_rate(result.info.sample_rate);
+    if (be16(header, 4) != 0x0200 || result.header_size < 42 ||
+        result.block_size < 8 || blocks == 0 ||
+        std::uint64_t{result.header_size} +
+            std::uint64_t{blocks} * result.block_size != size ||
+        !valid_crc(slice(header, 0, result.header_size)))
+        invalid("invalid HCA framing or checksum");
+    header = header.first(result.header_size);
+    result.encoder_delay = be16(header, 20);
+    result.encoder_padding = be16(header, 22);
+    result.encoded_frame_count = std::uint64_t{blocks} * 1024U;
+    if (result.encoder_delay + result.encoder_padding >= result.encoded_frame_count)
+        invalid("invalid HCA encoder padding");
+    result.info.frame_count = result.encoded_frame_count - result.encoder_delay - result.encoder_padding;
+    bool cipher = false;
+    bool loop = false;
+    for (std::size_t at = 40; at < result.header_size - 2U;) {
+        if (at + 4 > result.header_size - 2U) invalid("truncated HCA metadata chunk");
+        const auto id = slice(header, at, 4);
+        if (tag(id, 0, std::string_view("pad\0", 4))) break;
+        if (tag(id, 0, "loop")) {
+            if (loop) invalid("duplicate HCA loop");
+            loop = true;
+            const auto start = std::uint64_t{be32(header, at + 4)} * 1024U +
+                               be16(header, at + 12);
+            const auto end_block = be32(header, at + 8);
+            const auto end_pad = be16(header, at + 14);
+            const auto end = (std::uint64_t{end_block} + 1U) * 1024U;
+            if (start < result.encoder_delay || end < end_pad + result.encoder_delay ||
+                end_block >= blocks) invalid("invalid HCA loop framing");
+            result.info.loop = std::array<std::uint64_t, 2>{
+                start - result.encoder_delay, end - end_pad - result.encoder_delay};
+            at += 16;
+        } else if (tag(id, 0, "ciph")) {
+            if (cipher || be16(header, at + 4) != 0)
+                invalid("unsupported inner HCA encryption");
+            cipher = true;
+            at += 6;
+        } else if (tag(id, 0, std::string_view("ath\0", 4))) {
+            (void)slice(header, at, 6);
+            at += 6;
+        } else if (tag(id, 0, std::string_view("rva\0", 4))) {
+            (void)slice(header, at, 8);
+            at += 8;
+        } else {
+            invalid("unsupported HCA metadata chunk");
+        }
+        if (at > result.header_size - 2U) invalid("HCA chunk exceeds header");
+    }
+    if (!cipher) invalid("missing HCA encryption declaration");
+    validate_info(result.info);
+    return result;
+}
 
 PixelMusicXorKey derive_pixel_music_xor_key(ByteView mab) {
     const auto m = material(mab);
@@ -215,8 +234,9 @@ PixelMusicXorKey derive_pixel_music_xor_key(ByteView mab) {
 PixelMusicHca extract_pixel_music_hca(ByteView mab, ByteView wrapper_key) {
     return extract(material(mab), wrapper_key);
 }
-std::string pixel_music_filename(std::uint8_t song, bool alternate) {
-    return std::to_string(song) + (alternate ? "-1.caf" : "-0.caf");
+std::string pixel_music_filename(std::uint8_t song, bool alternate, PixelMusicFormat format) {
+    return std::to_string(song) + (alternate ? "-1" : "-0") +
+           (format == PixelMusicFormat::hca ? ".hca" : ".caf");
 }
 Bytes encode_pixel_music_index(std::span<const PixelMusicEntry> entries) {
     if (entries.empty() || entries.size() > 512) invalid("invalid index entry count");
@@ -225,12 +245,15 @@ Bytes encode_pixel_music_index(std::span<const PixelMusicEntry> entries) {
     std::sort(ordered.begin(), ordered.end(), [&](const auto& a, const auto& b) { return key(a) < key(b); });
     Bytes out{'F','F','6','P','M','U','S','1'};
     const bool blocked = !ordered.front().file.blocks.empty();
-    if (blocked) out[7] = '2';
+    const auto format = ordered.front().file.format;
+    if (format == PixelMusicFormat::hca && !blocked) invalid("HCA requires block hashes");
+    if (blocked) out[7] = format == PixelMusicFormat::hca ? '3' : '2';
     append32(out, static_cast<std::uint32_t>(ordered.size()));
     append32(out, 72);
     std::set<unsigned> seen;
     for (const auto& e : ordered) {
         validate_entry(e);
+        if (e.file.format != format) invalid("mixed recording formats");
         if (e.file.blocks.size() != (blocked ? block_count(e.file) : 0))
             invalid("invalid indexed block count");
         if (!seen.insert(key(e)).second) invalid("duplicate indexed song");
@@ -244,7 +267,7 @@ Bytes encode_pixel_music_index(std::span<const PixelMusicEntry> entries) {
         append64(out, e.file.byte_size);
         append(out, e.file.digest);
     }
-    // V2 keeps the 72-byte records, followed by their compressed-block
+    // V2 (CAF) and V3 (HCA) keep the 72-byte records, followed by their compressed-block
     // hashes in record order. Cover both the mapping and hashes together.
     if (blocked) {
         for (const auto& e : ordered)
@@ -255,10 +278,10 @@ Bytes encode_pixel_music_index(std::span<const PixelMusicEntry> entries) {
 }
 std::vector<PixelMusicEntry> decode_pixel_music_index(ByteView bytes) {
     if (bytes.size() < 16 || bytes.size() > pixel_music_index_limit ||
-        !tag(bytes, 0, "FF6PMUS") || (bytes[7] != '1' && bytes[7] != '2') || read32(bytes, 12) != 72)
+        !tag(bytes, 0, "FF6PMUS") || (bytes[7] != '1' && bytes[7] != '2' && bytes[7] != '3') || read32(bytes, 12) != 72)
         invalid("unsupported music index");
     const auto count = read32(bytes, 8);
-    const bool blocked = bytes[7] == '2';
+    const bool blocked = bytes[7] != '1';
     std::size_t cursor = 16 + std::size_t{count} * 72;
     if (!count || count > 512 || bytes.size() < cursor)
         invalid("invalid music index length");
@@ -275,6 +298,7 @@ std::vector<PixelMusicEntry> decode_pixel_music_index(ByteView bytes) {
         const auto b = slice(bytes, 16 + i * 72U, 72);
         if ((b[1] & ~3U) || read16(b, 2)) invalid("unsupported music index flags");
         PixelMusicEntry e;
+        if (bytes[7] == '3') e.file.format = PixelMusicFormat::hca;
         e.song = b[0];
         e.alternate = (b[1] & 1U) != 0;
         e.file.info = {read32(b, 4), read64(b, 8), std::nullopt};
@@ -305,7 +329,7 @@ void write_pixel_music_index(const std::filesystem::path& directory,
     std::vector<PixelMusicEntry> indexed(entries.begin(), entries.end());
     for (auto& e : indexed) {
         validate_entry(e);
-        const auto path = directory / pixel_music_filename(e.song, e.alternate);
+        const auto path = directory / pixel_music_filename(e.song, e.alternate, e.file.format);
         if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(path)))
             invalid("indexed audio is not a regular file");
         const auto audio = read_file(path, pixel_music_file_limit);

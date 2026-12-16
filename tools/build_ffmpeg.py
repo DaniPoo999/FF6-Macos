@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the standalone, LGPL FFmpeg helper and its complete redistribution inputs.
+"""Build the LGPL FFmpeg helper, replaceable HCA decoder and its complete redistribution inputs.
 
 Developer tool only. The shipped Builder requires no compiler, network or Python.
 No FFmpeg source modifications, third-party codecs, game files or keys are used.
@@ -153,6 +153,23 @@ def main():
                     shutil.copyfile(build / 'ffbuild/config.log', output / 'configure.log')
             subprocess.run(['/usr/bin/make', '-j4', 'ffmpeg'], cwd=build,
                            env=environment, stdout=log, stderr=subprocess.STDOUT, check=True)
+        # Ship the same pinned, unmodified codec implementation separately
+        # from the host. Export only the bridge, with no external codec deps.
+        library = output / 'ff6-hca.dylib'
+        bridge = Path(__file__).resolve().parent
+        for name, local in [('hca_decoder.cpp', ROOT / 'src/hca_decoder.cpp'),
+                            ('hca_decoder.hpp', ROOT / 'include/ff6/hca_decoder.hpp')]:
+            src = bridge / name if (bridge / name).is_file() else local
+            if src.resolve() != (output / name).resolve():
+                shutil.copyfile(src, output / name)
+        subprocess.run(['/usr/bin/clang++', *flags.split(), '-O2', '-std=c++20', '-dynamiclib',
+                        '-I', str(build), '-I', str(source), str(output / 'hca_decoder.cpp'),
+                        'libavcodec/libavcodec.a', 'libswresample/libswresample.a', 'libavutil/libavutil.a',
+                        '-Wl,-dead_strip', '-Wl,-exported_symbol,_ff6_hca_v1',
+                        '-Wl,-install_name,@rpath/ff6-hca.dylib',
+                        '-framework', 'CoreFoundation', '-framework', 'CoreMedia',
+                        '-framework', 'CoreVideo', '-o', str(library)], cwd=build, env=environment, check=True)
+        subprocess.run(['/usr/bin/codesign', '--force', '--sign', '-', str(library)], check=True)
         dependencies = check_helper(build / 'ffmpeg')
         shutil.copyfile(build / 'ffmpeg', helper)
         helper.chmod(0o755)
@@ -162,6 +179,8 @@ def main():
     shutil.copyfile(__file__, output / 'build_ffmpeg.py')
     shutil.copyfile(args.spec, output / 'ffmpeg.json')
     info = dict(schema=1, version=spec['version'], source_sha256=spec['sha256'],
+                decoder_sha256=sha(library),
+                bridge={name: sha(output / name) for name in ('hca_decoder.cpp', 'hca_decoder.hpp')},
                 helper_sha256=sha(helper), script_sha256=sha(Path(__file__)),
                 spec_sha256=sha(args.spec), arch=args.arch, deployment_target=args.deployment_target,
                 configure=options, source_changes=[], dependencies=dependencies,
@@ -170,8 +189,11 @@ def main():
     (output / 'README.txt').write_text(
         'FFmpeg ' + spec['version'] + ' — LGPL version 2.1 or later\n\n'
         'Copyright the FFmpeg developers and contributors. https://ffmpeg.org/\n'
-        'This standalone helper converts optional music and movies during local building.\n'
+        'The standalone helper converts optional movies during local building.\n'
         'It is not linked into the Builder or copied into the generated games.\n'
+        'Pixel Remaster music uses ff6-hca.dylib, a separate replaceable library.\n'
+        'The Builder and music-enabled games load it from Contents/Frameworks.\n'
+        'The bridge sources hca_decoder.cpp and hca_decoder.hpp are under LGPL 2.1 or later.\n'
         'No game media or keys are included. FFmpeg is distributed WITHOUT WARRANTY.\n\n'
         'The complete, unmodified corresponding sources are included in ' + archive.name + '.\n'
         'Individual notices and licenses are retained in that archive. See COPYING.LGPLv2.1.\n'
@@ -183,7 +205,7 @@ def main():
         ' --output /absolute/path/to/empty-output\n\n'
         'You may modify and rebuild FFmpeg under its license. To use your modified\n'
         'helper, replace FFVI Builder.app/Contents/Helpers/ffmpeg and ad-hoc re-sign\n'
-        'the helper and Builder. No application-level helper signature restriction is imposed.\n')
+        'the helper and Builder. Replace and re-sign the library and app the same way.\n')
     print('Built standalone LGPL FFmpeg with complete corresponding source:', helper)
 
 

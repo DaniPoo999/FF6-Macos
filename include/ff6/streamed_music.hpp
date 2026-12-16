@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <memory>
 #include <optional>
+#include <string_view>
 
 namespace ff6 {
 // Recording keys outside the native song namespace. Only the decoder sees
@@ -57,6 +58,12 @@ class StreamedMusicSource {
     // A speculative, ordinary cue. Never schedule sound or change playback
     // state here. Only open() can commit a stream or report a bad recording.
     virtual void prepare(std::uint8_t /*song*/) const {}
+    // Called only for a committed open/read failure. A gameplay source can
+    // report the error and keep the verified timeline while the sequencer
+    // supplies the audio. Other callers propagate the original exception.
+    virtual std::optional<StreamedMusicInfo> recover(std::uint8_t, bool, std::string_view) const {
+        return std::nullopt;
+    }
     // An absent mapping deliberately retains the original synthesized song.
     // Alternate entries must be explicit; do not silently substitute a normal
     // opening when the supplied source cannot represent that event segment.

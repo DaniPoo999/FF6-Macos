@@ -100,7 +100,6 @@ void SwitchMusicBuildOptions::validate() const {
 }
 void build_switch_music(SwitchMusicPackage& package,
                         const std::filesystem::path& destination,
-                        const std::filesystem::path& converter,
                         const std::function<bool()>& cancelled,
                         const std::function<void(std::size_t, std::size_t)>& track) {
     const auto checkpoint = [&] {
@@ -118,8 +117,8 @@ void build_switch_music(SwitchMusicPackage& package,
         checkpoint();
         track(index.size(), std::size(identities));
         const auto bank = music_bank(package, entries.at(identity.catalog_id));
-        const auto output = destination / pixel_music_filename(identity.recording, false);
-        const auto file = convert_pixel_music_track(bank, converter, output, cancelled, wrapper);
+        const auto output = destination / pixel_music_filename(identity.recording, false, PixelMusicFormat::hca);
+        const auto file = store_pixel_music_track(bank, output, cancelled, wrapper);
         index.push_back({identity.recording, false, file});
     }
     checkpoint();

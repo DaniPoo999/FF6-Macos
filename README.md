@@ -4,23 +4,22 @@ A native C++20 port of the SNES game for **Apple Silicon and macOS 13 or later**
 using SDL3 for input, audio and display. It runs native game logic rather than a
 SNES emulator. This is an unofficial fan project, not affiliated with Square Enix.
 
-**Version 0.6.7 is a prerelease.** Bugs and audiovisual differences remain.
+**Version 0.6.8 is a prerelease.** Bugs and audiovisual differences remain.
 Keep backups of your saves.
 
-Builder 0.6.7 fixes skipped footsteps when you hold **B** while wearing
-Sprint Shoes with **Pixel Remaster dash & Sprint Shoes** enabled.
-The character now alternates feet once per tile at 3× speed.
-Walking, single boosts and travel times are unchanged.
+**Pixel Remaster music now uses 259 MB instead of 918 MB.** The game plays
+all 74 original Switch HCA recordings directly, with no second lossy encode.
+This saves about 659 MB in a game built with that option.
 
-To get the fix, quit the game, open the new Builder and choose
-**Existing game…**. Select your game, keep the same options and choose
-**Rebuild game…**. Your saves stay in place. If you play without the dash
-option, you can skip this update.
+To update, quit the game, open Builder and choose **Existing game…**.
+Select your game, keep the same options and choose **Rebuild game…**.
+Your saves stay in place. Builder keeps the previous app in a dated folder,
+so both copies take up disk space until you remove the backup.
 
 ## Build your game
 
-1. Download **FFVI-Builder-0.6.7-macOS-arm64.zip** from the
-   [0.6.7 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.7).
+1. Download **FFVI-Builder-0.6.8-macOS-arm64.zip** from the
+   [0.6.8 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.8).
 2. Unzip it and open **FFVI Builder.app**.
 3. Select your legally obtained **Final Fantasy III (USA) (Rev 1)** SNES ROM.
 4. Choose **Original SNES**, **All Features** or **Custom**. Supply the
@@ -129,10 +128,13 @@ credits and text in artwork. The title and signs follow your Japanese SNES
 artwork choices. Longer labels can look condensed. Custom names are preserved.
 A name matching the original six saved bytes displays as the default name.
 
-**Pixel Remaster music · Preview** includes audio conversion. No separate
-FFmpeg installation or executable selection is needed.
-It converts 74 recordings, including the opening, rest jingle, English Opera,
-Dancing Mad and the ending credits. The Opera score, lyric choices and timed
+**Pixel Remaster music · Preview** plays 74 recordings, including the opening,
+rest jingle, English Opera, Dancing Mad and the ending credits. No separate
+FFmpeg installation is needed. If a recording is missing or damaged, the
+game warns you and uses the original SNES music for that track. Rebuild
+the app from your source files to restore the soundtrack.
+
+The Opera score, lyric choices and timed
 captions follow the remaster. During the final battle, the music changes at
 musical breaks. A quick victory can skip part of a movement.
 The inn waits for the full rest jingle. The Phantom Train melody follows the
@@ -251,8 +253,8 @@ open "build/FFVI Builder.app"
 ```
 
 The first build downloads hash-pinned **SDL 3.4.16** and **FFmpeg 9.0.2** source.
-A standalone LGPL FFmpeg helper converts optional audio and movies locally.
-Its runtime dependencies are provided by macOS.
+This builds a standalone movie converter and a replaceable HCA decoder.
+Only games built with Pixel Remaster music include the decoder.
 The ROM is needed to generate
 private compilation inputs. Packaging strips these from the game template
 and includes validated restoration recipes. The downloaded Builder restores them
@@ -307,12 +309,11 @@ Original graphics, text, names, scripts, music, samples and gameplay data are
 derived from the supplied ROM. The repository contains native implementations,
 extraction algorithms and functional metadata such as offsets and hashes.
 
-The Builder's separate FFmpeg helper is LGPL-2.1-or-later. Its complete,
-unmodified matching source archive, license and rebuild instructions are included
-inside the Builder, available through **FFmpeg Source and License…** in the app
-menu. FFmpeg is not included in the generated games. The build disables GPL,
-nonfree and external codec components. License obligations apply regardless of
-whether the project is sold.
+The movie converter and HCA decoder use FFmpeg under LGPL-2.1-or-later.
+The Builder includes the matching FFmpeg source archive, decoder bridge
+source, license and rebuild instructions. Choose **FFmpeg Source and License…**
+in the app menu to find them. The build disables GPL, nonfree and external
+codec components.
 
 Keep [LICENSE](LICENSE), [THIRD_PARTY.md](THIRD_PARTY.md) and
 [DEPENDENCY_NOTICES.txt](DEPENDENCY_NOTICES.txt). Source is provided under

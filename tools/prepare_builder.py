@@ -73,7 +73,8 @@ subprocess.run(['/usr/bin/codesign', '--force', '--sign', '-', str(template)], c
 map_path = resources / (binary + '.ff6restore')
 generated_map = write_map(map_path, executable, recipe, stripped)
 seen = set()
-for path in chain(resources.rglob('*'), (builder / 'Contents/Helpers').rglob('*')):
+for path in chain(resources.rglob('*'), (builder / 'Contents/Helpers').rglob('*'),
+                  (builder / 'Contents/Frameworks').rglob('*')):
     if path.is_file():
         content = path.read_bytes()
         name = path.relative_to(builder).as_posix()

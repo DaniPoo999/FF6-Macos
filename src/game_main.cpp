@@ -8,6 +8,7 @@
 #include "movie_player.hpp"
 #include "ps1_movies.hpp"
 #include "ff6/pixel_music.hpp"
+#include "ff6/optional_mods.hpp"
 #endif
 #include <algorithm>
 #include <filesystem>
@@ -67,9 +68,23 @@ int main(int argc, char** argv) {
         const auto pack = ff6::decode_pack(ff6::read_file(
             base / "content.ff6pack"));
         ff6::verify_canonical(pack);
+        bool music_warning_pending = false;
+        Uint64 music_notice_until = 0;
         std::shared_ptr<const ff6::StreamedMusicSource> soundtrack;
 #ifdef __APPLE__
-        soundtrack = ff6::load_pixel_music_source(base / "PixelMusic");
+        const auto music_warning = [&](std::string_view reason) {
+            std::cerr << "Using SNES music: " << reason << '\n';
+            if (!music_notice_until) music_warning_pending = true;
+        };
+        try {
+            soundtrack = ff6::load_pixel_music_source(base / "PixelMusic", music_warning);
+            if (!soundtrack && !ff6::pixel_opera(pack).empty())
+                music_warning("Missing Pixel Remaster music index");
+        } catch (const std::runtime_error& error) {
+            // Without a verified index use the original sequencer for both
+            // music and event timing. Never try unverified recordings.
+            music_warning(error.what());
+        }
 #endif
         if (!save_folder.empty() && preferences_folder.empty())
             preferences_folder = save_folder.string() + ".preferences";
@@ -194,6 +209,12 @@ int main(int argc, char** argv) {
                 current_title = title;
             }
             std::string overlay = host->halted() ? "The game stopped.\n" + host->notice() : "";
+            if (music_warning_pending) {
+                music_notice_until = SDL_GetTicks() + 7000;
+                music_warning_pending = false;
+            }
+            if (!host->halted() && music_notice_until && SDL_GetTicks() < music_notice_until)
+                overlay = "Some tracks need SNES music.\nRebuild the app to restore them.";
             if (const auto logging = host->logging_notice(); !logging.empty())
                 overlay += (overlay.empty() ? "" : "\n") + logging;
             const auto now_ns = SDL_GetTicksNS();

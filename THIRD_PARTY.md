@@ -1,13 +1,15 @@
 # Source provenance
 
-The Builder includes a separate FFmpeg 9.0.2 audio-conversion executable under
+The Builder includes a standalone FFmpeg 9.0.2 movie converter and a replaceable HCA decoder under
 LGPL-2.1-or-later (https://ffmpeg.org/). Copyright the FFmpeg developers and
 contributors. The complete, unmodified corresponding source archive, original
 notices, license and rebuild instructions are included in the Builder at
 `Contents/Resources/FFmpeg`, accessible through its application menu. Its build
-disables GPL/nonfree components and external codec libraries. FFmpeg is used
-only during building and is not included in the generated games. No game audio
-or key material is supplied with it.
+disables GPL/nonfree components and external codec libraries. Games built with Pixel Remaster music
+include the LGPL decoder at `Contents/Frameworks/ff6-hca.dylib`. See
+`COPYING.LGPLv2.1` in the game's Resources and the Builder's FFmpeg folder
+for the library source, bridge, build and replacement instructions.
+No game audio or keys are bundled in the Builder.
 
 The optional CRT presentation is independently implemented from the fixed-preset
 beam/scanline/aperture-grille equations studied in **Sony Megatron Colour Video

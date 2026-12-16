@@ -28,7 +28,7 @@ public:
                     std::size_t count = 1) const {
         if (done >= count) throw std::invalid_argument("Invalid build step");
         constexpr const char* names[] = {"Checking inputs", "Extracting game data",
-            "Converting movies", "Converting movies", "Converting music",
+            "Converting movies", "Converting movies", "Verifying music",
             "Assembling game", "Verifying game", "Installing game", "Complete"};
         const auto step = static_cast<std::size_t>(phase);
         std::size_t total = 0, finished = 0;
