@@ -22,9 +22,9 @@ class FieldSessionHost {
                      std::shared_ptr<const ff6::StreamedMusicSource> soundtrack = {})
         : session(map ? ff6::make_development_field_session(pack, *map)
                       : ff6::make_initial_field_session(pack)),
-          music(pack, 0, std::move(soundtrack), ff6::MusicOutput::playback),
+          music(pack, 0, soundtrack, ff6::MusicOutput::playback),
           output(music.output_rate()), initial_start(!map),
-          block_(music.output_rate() / ff6::field_session_rate) {
+          soundtrack_(std::move(soundtrack)), block_(music.output_rate() / ff6::field_session_rate) {
         static_assert(ff6::recorded_music_rate % ff6::field_session_rate == 0);
     }
     bool halted() const {
@@ -82,6 +82,7 @@ class FieldSessionHost {
             // Keep the mixer and event clock advancing even without a sink.
             output.submit(block_);
             audio_frames += block_.size();
+            if (soundtrack_) prepare_destination(pack);
             return true;
         } catch (const std::exception& error) {
             session_error_ = error.what();
@@ -96,6 +97,65 @@ class FieldSessionHost {
     void toggle_mute() { output.set_muted(!output.muted()); }
 
   private:
+    std::shared_ptr<const ff6::StreamedMusicSource> soundtrack_;
+    std::optional<std::uint16_t> preparing_map_;
+    std::optional<std::uint8_t> preparing_song_;
+    // Ordinary doors and walking exits announce their destination before
+    // fading out. Do not start a song here or anticipate script overrides.
+    void prepare_destination(const ff6::ContentPack& pack) {
+        const auto& plan = session.pending_map();
+        if (!plan) {
+            preparing_map_.reset();
+            // Warm the selected decoder during the animation. The session
+            // still issues the song command at the actual handoff.
+            std::optional<std::uint8_t> song;
+            // The silent title load is followed by a forced restart. Its
+            // decoder must begin at zero even though the song ID is unchanged.
+            const bool restart = session.title() &&
+                session.title()->phase() == ff6::TitlePresentationPhase::loading;
+            if (restart)
+                song = music.playing_song();
+            else if (const auto& menus = session.battle_menus())
+                song = menus->pending_victory_song();
+            else if (const auto& entrance = session.battle_entrance();
+                     entrance && entrance->phase() == ff6::BattleEntrancePhase::start)
+                song = entrance->scene_seed().song;
+            else if (session.world())
+                song = session.pending_airship_song();
+            if (song == preparing_song_) return;
+            preparing_song_ = song;
+            try {
+                if (song && *song && (restart || *song != music.playing_song()))
+                    soundtrack_->prepare(*song);
+            } catch (const std::exception&) {
+                // A failed hint must leave the real song command in charge.
+            }
+            return;
+        }
+        preparing_song_.reset();
+        if (preparing_map_ == plan->map) return;
+        preparing_map_ = plan->map;
+        const auto& flags = session.scene().state().state.flags.story;
+        if (plan->advance_scene || plan->reload_same_map || flags[0x1cc]) return;
+        try {
+            std::uint8_t song = 0;
+            if (plan->dispatch_world) {
+                const auto* arrival = std::get_if<ff6::WorldMapArrival>(&plan->arrival);
+                if (!arrival || arrival->vehicle || plan->map >= 2 || flags[0x1bb]) return;
+                const auto songs = pack.get("world_foot_songs");
+                if (songs.size() != 4) return;
+                song = songs[2U * plan->map + unsigned{flags[0x1b8]}];
+            } else if (plan->map >= 3 && plan->map < 415) {
+                const auto records = pack.get("field_structure_map_prop_bin");
+                song = ff6::decode_field_map_definition(
+                    ff6::slice(records, std::size_t{plan->map} * 33, 33)).song;
+            }
+            if (song && song != music.playing_song()) soundtrack_->prepare(song);
+        } catch (const std::exception&) {
+            // Speculation is optional. The actual entry and song request
+            // still validate their resources at the normal point in time.
+        }
+    }
     std::vector<ff6::StereoFrame> block_;
     std::string session_error_;
     std::optional<ff6::FailureLog> failure_log_;

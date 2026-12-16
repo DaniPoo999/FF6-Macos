@@ -440,6 +440,8 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
             tick.complete = tick.input_sampled = true;
             if (next.complete())
                 enter_battle(pack);
+            else
+                preparing_battle_.prepare_next(pack);
             return tick;
         }
         if (!pending_tick_ && !scene_.state().startup) {
@@ -1241,7 +1243,8 @@ void FieldSession::enter_battle(const ContentPack& pack) {
     battle_entrance_ =
         make_battle_entrance(pack, *battle_formation_, *battle_party_, *battle_preparation_,
                              *battle_state_, appearance, battle_entry_->request.continue_music,
-                             std::span{scene_.map().characters}.subspan(256, 256));
+                             std::span{scene_.map().characters}.subspan(256, 256), preparing_battle_);
+    preparing_battle_ = {};
     // The formation layout owns side membership. Targeting and escape checks
     // must use those same groups; BattleState's ungrouped defaults place every
     // monster on both sides and would erase all retarget candidates in a pincer.

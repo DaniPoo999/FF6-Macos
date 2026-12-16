@@ -14,7 +14,7 @@ struct RenderSettings {
     Settings profile;
     Mode requested{}, effective{};
     float current{1}, gain{1};
-    bool active{}, edr{};
+    bool active{}, edr{}, paced{};
     int width{}, height{};
     unsigned source_width{}, source_height{};
     bool operator==(const RenderSettings&) const = default;
@@ -23,6 +23,7 @@ struct Packet {
     std::shared_ptr<const std::vector<std::uint32_t>> pixels;
     std::uint64_t generation{};
     RenderSettings settings;
+    double present_at{};
 };
 struct Shared {
     std::mutex mutex;
@@ -116,7 +117,11 @@ class MetalBackend final : public Backend {
                         id<MTLCommandBuffer> commands = [pipeline_.queue commandBuffer];
                         if (!commands) throw std::runtime_error("Cannot create presentation commands");
                         pipeline_.encode(commands,frame,drawable.texture,parameters);
-                        [commands presentDrawable:drawable];
+                        // A drawable wait can outlive the requested presentation time.
+                        if (packet.present_at > CACurrentMediaTime())
+                            [commands presentDrawable:drawable atTime:packet.present_at];
+                        else
+                            [commands presentDrawable:drawable];
                         auto shared = shared_;
                         [commands addCompletedHandler:^(id<MTLCommandBuffer> completed) {
                             std::lock_guard lock(shared->mutex);
@@ -201,7 +206,7 @@ class MetalBackend final : public Backend {
             if (view_) SDL_Metal_DestroyView(view_);
         }
     }
-    void present(const ff6::FrameBuffer& frame, Settings profile) override {
+    void present(const ff6::FrameBuffer& frame, Settings profile, std::uint64_t next_tick_ns) override {
         const auto requested = profile.mode();
         @autoreleasepool {
             auto* view = (__bridge NSView*)view_;
@@ -225,10 +230,17 @@ class MetalBackend final : public Backend {
             const auto flags = SDL_GetWindowFlags(window_);
             RenderSettings settings{profile,requested,status_.effective,status_.current,gain_,
                               width > 0 && height > 0 && !(flags & (SDL_WINDOW_MINIMIZED|SDL_WINDOW_HIDDEN)),
-                              requested == Mode::hdr && status_.potential > 1,width,height,
+                              requested == Mode::hdr && status_.potential > 1,
+                              frame.width == 256 && paced_display(screen.minimumRefreshInterval,
+                                                                  screen.maximumRefreshInterval),
+                              width,height,
                               static_cast<unsigned>(frame.width),static_cast<unsigned>(frame.height)};
             // Request EDR even before current headroom rises above one.
             if (settings.edr != previous_.edr) layer_.wantsExtendedDynamicRangeContent = settings.edr;
+            // A timed drawable can still be queued when the next frame needs
+            // a surface. Leave room for that frame and the one on screen.
+            // Keep two GPU slots and just one replaceable pending packet.
+            if (settings.paced != previous_.paced) layer_.maximumDrawableCount = settings.paced ? 3 : 2;
             bool changed = !pixels_ || *pixels_ != frame.rgba;
             if (changed) {
                 pixels_ = std::make_shared<const std::vector<std::uint32_t>>(frame.rgba);
@@ -241,9 +253,13 @@ class MetalBackend final : public Backend {
             // EDR screen (including warmup); hidden/minimized windows stay idle.
             const bool refresh_hdr = settings.active && settings.edr;
             if (changed || settings != previous_ || refresh_hdr) {
+                // Anchor each packet to the game clock, independent of CPU/GPU
+                // completion jitter. A newer packet replaces its target too.
+                const double delay = settings.paced ? presentation_delay(next_tick_ns, SDL_GetTicksNS()) : 0;
+                const double present_at = delay > 0 ? CACurrentMediaTime() + delay : 0;
                 std::lock_guard lock(shared_->mutex);
                 if (shared_->ready) ++shared_->coalesced;
-                shared_->pending = {pixels_,generation_,settings};
+                shared_->pending = {pixels_,generation_,settings,present_at};
                 shared_->ready = true;
                 shared_->wake.notify_one();
             }

@@ -54,6 +54,10 @@ BattleVictory::BattleVictory(std::shared_ptr<const BattleVictoryAssets> assets,
     for (const auto item : rewards.items) add(item.quantity > 1 ? 33 : 32, item.item, item.quantity);
     if (rewards.gil) add(38, 0, rewards.gil);
 }
+std::optional<std::uint8_t> BattleVictory::pending_song() const {
+    if (!started_ && music_.fanfare) return FF6_ROM_VALUE_BATTLE_VICTORY_CHOICES_0;
+    return {};
+}
 std::vector<MusicPlayerCommand> BattleVictory::advance(const BattleActorSceneAssets& assets,
                                                        BattleActorScene& actors,
                                                        BattleActorSceneRules& rules, Buttons buttons) {
@@ -64,8 +68,8 @@ std::vector<MusicPlayerCommand> BattleVictory::advance(const BattleActorSceneAss
     if (finished_) return audio;
     if (waits_) --waits_;
     else if (!started_) {
+        if (const auto song = pending_song()) audio.push_back(GameSong{*song, 255, false});
         started_ = true;
-        if (music_.fanfare) audio.push_back(GameSong{FF6_ROM_VALUE_BATTLE_VICTORY_CHOICES_0, 255, false});
     } else if (animate_ && characters_.boundary != BattleAnimationBoundary::complete) {
         characters_.control = actors.animation;
         const auto boundary = advance_battle_character_animation(assets_->characters.programs,

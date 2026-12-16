@@ -1,4 +1,4 @@
-#include "ff6/world_map.hpp"
+#include "world_airship.hpp"
 #include <algorithm>
 #include "rom-materials/world_vehicle_camera_scale.macros.inc"
 #include "rom-materials/world_vehicle_angular_motion.macros.inc"
@@ -18,7 +18,14 @@ void prepare_world_vehicle_picture(WorldState& world) {
     v.picture = WorldVehiclePicture{world.x, world.y,
         static_cast<std::int16_t>(world_vehicle_camera_lean(v)),
         static_cast<std::uint8_t>(world_vehicle_ground_rows(v)), v.arrow_clock,
-        v.arrows, v.left, v.heading, v.altitude, v.sprite_frame, world.clock};
+        v.arrows, v.left, v.lift_speed != 0, v.heading, v.altitude, v.sprite_frame,
+        v.lift_offset, world.clock};
+    // The panorama, terrain split and gradient sprites share the displayed
+    // ground height ($87). The two camera moves override free-flight pitch.
+    using Phase = WorldAirshipTransition::Phase;
+    const auto& t = world.airship_transition;
+    if (t && (t->phase == Phase::lift_camera || t->phase == Phase::land_camera))
+        v.picture->ground_rows = static_cast<std::uint8_t>(std::min<unsigned>(224, t->ground_rows));
 }
 int world_vehicle_lean(std::int16_t turn, std::uint16_t speed) {
     const int magnitude = turn < 0 ? -int(turn) - 1 : int(turn);
@@ -36,6 +43,25 @@ int world_vehicle_ground_rows(const WorldVehicle& v) {
 int world_vehicle_camera_lean(const WorldVehicle& v) {
     return v.movement_flags & 8U ? v.camera_lean : world_vehicle_lean(v.turn, v.speed);
 }
+void advance_airship_sprite(const WorldAssets& a, WorldVehicle& v) {
+    if (v.lift_offset) {
+        settle_airship(v);
+        return;
+    }
+    // The centered picture still belongs to the lift. The following
+    // update starts the independent speed-driven rotor (EE/440F).
+    v.lift_speed = 0;
+    v.sprite_wait = wrap8(unsigned{v.sprite_wait} - 1U);
+    if (!v.sprite_wait) {
+        v.sprite_phase = wrap8(unsigned{v.sprite_phase} - 1U);
+        v.sprite_wait = static_cast<std::uint8_t>((wrap8(FF6_ROM_VALUE_WORLD_VEHICLE_AIRSHIP_FRAME_WAIT_0 + 0U - v.speed / 256U) >> 1U) + 1U);
+    }
+    const unsigned turn_group = v.turn >= FF6_ROM_VALUE_WORLD_VEHICLE_SPRITE_THRESHOLD_0 ? 8U : v.turn < -FF6_ROM_VALUE_WORLD_VEHICLE_SPRITE_THRESHOLD_0 ? 4U : 0U;
+    const unsigned pitch = v.climb >= FF6_ROM_VALUE_WORLD_VEHICLE_SPRITE_THRESHOLD_0 ? 1U : v.climb < -FF6_ROM_VALUE_WORLD_VEHICLE_SPRITE_THRESHOLD_0 ? 2U : 0U;
+    v.sprite_frame = static_cast<std::uint8_t>(a.airship_direction_frames[turn_group + pitch + 1] +
+                                              (v.sprite_phase & 1U));
+}
+
 void advance_world_vehicle(const WorldAssets& a, WorldState& world, Buttons input, FieldFlags& flags, bool player_control) {
     auto& v = world.vehicle.value();
     auto controls = v.controls;
@@ -113,17 +139,7 @@ void advance_world_vehicle(const WorldAssets& a, WorldState& world, Buttons inpu
     if (!(v.movement_flags & 64U) && altitude >= 0 && altitude < FF6_ROM_VALUE_WORLD_VEHICLE_ALTITUDE_BOUND_0)
         v.altitude = static_cast<std::uint16_t>(altitude);
     if (v.arrows) v.arrow_clock = (v.arrow_clock + 1) & (FF6_ROM_VALUE_WORLD_VEHICLE_ARROW_CYCLE_0 - 1U);
-    if (world.map != 2 && !v.esper) {
-        v.sprite_wait = wrap8(unsigned{v.sprite_wait} - 1U);
-        if (!v.sprite_wait) {
-            v.sprite_phase = wrap8(unsigned{v.sprite_phase} - 1U);
-            v.sprite_wait = static_cast<std::uint8_t>((wrap8(FF6_ROM_VALUE_WORLD_VEHICLE_AIRSHIP_FRAME_WAIT_0 + 0U - v.speed / 256U) >> 1U) + 1U);
-        }
-        const unsigned turn_group = v.turn >= FF6_ROM_VALUE_WORLD_VEHICLE_SPRITE_THRESHOLD_0 ? 8U : v.turn < -FF6_ROM_VALUE_WORLD_VEHICLE_SPRITE_THRESHOLD_0 ? 4U : 0U;
-        const unsigned pitch = v.climb >= FF6_ROM_VALUE_WORLD_VEHICLE_SPRITE_THRESHOLD_0 ? 1U : v.climb < -FF6_ROM_VALUE_WORLD_VEHICLE_SPRITE_THRESHOLD_0 ? 2U : 0U;
-        v.sprite_frame = static_cast<std::uint8_t>(a.airship_direction_frames[turn_group + pitch + 1] +
-                                                  (v.sprite_phase & 1U));
-    }
+    if (world.map != 2 && !v.esper) advance_airship_sprite(a, v);
     if (v.esper) {
         // EE/4AD4: turning selects a pair of frames; forward speed controls
         // their cadence. Keep the byte countdown, including zero wrapping.

@@ -17,7 +17,7 @@ class SDLBackend final : public Backend {
     }
     void overlay(const std::string& text) override { overlay_ = text; }
     Status status() const override { return status_; }
-    void present(const ff6::FrameBuffer& frame, Settings settings) override {
+    void present(const ff6::FrameBuffer& frame, Settings settings, std::uint64_t) override {
         status_.requested = settings.mode();
         if (!texture_ || texture_->w != frame.width || texture_->h != frame.height) {
             texture_.reset(SDL_CreateTexture(renderer_.get(),SDL_PIXELFORMAT_RGBA8888,
@@ -97,15 +97,15 @@ Status GamePresenter::status() const {
     if (result.error.empty()) result.error = failure_;
     return result;
 }
-void GamePresenter::render(const ff6::FrameBuffer& frame, Settings profile) {
+void GamePresenter::render(const ff6::FrameBuffer& frame, Settings profile, std::uint64_t next_tick_ns) {
     const auto state = backend_->status();
     if (state.metal && !state.error.empty()) fallback(state.error);
     // Backend display queries and rendering never receive a game-state reference.
-    try { backend_->present(frame,profile); }
+    try { backend_->present(frame,profile,next_tick_ns); }
     catch (const std::exception& e) {
         if (!backend_->status().metal) throw;
         fallback(e.what());
-        backend_->present(frame,profile);
+        backend_->present(frame,profile,next_tick_ns);
     }
 }
 void GamePresenter::present_movie(const ff6::FrameBuffer& frame) {
@@ -117,10 +117,11 @@ void GamePresenter::present_movie(const ff6::FrameBuffer& frame) {
     backend_->overlay({});
     render(frame,profile);
 }
-void GamePresenter::present(const ff6::FrameBuffer& frame, const std::string& notice) {
+void GamePresenter::present(const ff6::FrameBuffer& frame, const std::string& notice,
+                            std::uint64_t next_tick_ns) {
     if (frame.width != 256 || frame.height != 224 || frame.rgba.size() != 256U*224U)
         throw std::invalid_argument("Expected a complete 256x224 presentation frame");
-    render(frame,settings_);
+    render(frame,settings_,next_tick_ns);
     const auto state = backend_->status();
     if (state.effective != effective_) {
         effective_ = state.effective;

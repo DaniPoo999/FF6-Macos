@@ -2783,18 +2783,8 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
         // use in the candidate, then commit it only after validation succeeds.
         if (name) context.message_window_uses = wrap8(unsigned{message_window_uses_} + 1U);
         BattleActionAnimation candidate(effects_, presentation, context);
-        auto validation = candidate;
-        auto validation_actors = seed_.actors;
-        auto validation_rules = seed_.rules;
-        for (unsigned frame = 0; !validation.complete(); ++frame) {
-            require(frame < 2048, "Attack animation exceeded its validation frame limit");
-            validation.advance(assets_.actors, validation_actors, validation_rules);
-            if (validation.phase() == BattleActionAnimationPhase::outcomes)
-                validation.resume_return();
-            auto scene =
-                compose_battle_scene(assets_.background, assets_.readouts, seed_.readout, {});
-            validation.compose(scene);
-        }
+        candidate.preflight(assets_.actors, seed_.actors, seed_.rules,
+                            compose_battle_scene(assets_.background, assets_.readouts, seed_.readout, {}));
         animation_ = std::move(candidate);
         if (change_background)
             dance_transition_ = DanceTransition{0, next.selections.dances[slot]};

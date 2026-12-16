@@ -54,6 +54,9 @@ class StreamedMusicSource {
     // Recording-mastering balance, applied only to the replacement bed, before
     // adding untouched native effects. 256 = unity; independent of game fades.
     virtual std::uint16_t mix_gain_q8(std::uint8_t /*song*/) const { return 256; }
+    // A speculative, ordinary cue. Never schedule sound or change playback
+    // state here. Only open() can commit a stream or report a bad recording.
+    virtual void prepare(std::uint8_t /*song*/) const {}
     // An absent mapping deliberately retains the original synthesized song.
     // Alternate entries must be explicit; do not silently substitute a normal
     // opening when the supplied source cannot represent that event segment.

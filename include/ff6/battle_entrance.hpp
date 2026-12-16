@@ -17,6 +17,16 @@ std::optional<std::uint8_t> select_battle_song(const BattleEntranceData& data,
                                                const BattleFormation& formation,
                                                bool continue_field_music,
                                                std::optional<std::uint8_t> scripted_song = {});
+// Pack-only inputs can be decoded during the existing field transition.
+// No formation, palette override, party state or random choice is staged.
+struct BattleEntranceResources {
+    std::shared_ptr<const BattleMonsterGraphicsData> monsters;
+    std::shared_ptr<const BattleEffectLibrary> effects;
+    std::shared_ptr<const BattleReadoutAssets> readouts;
+    void prepare_next(const ContentPack&);
+  private:
+    bool unavailable_ = false;
+};
 struct BattleEntranceAssets {
     BattleActorSceneAssets actors;
     BattleBackground background;
@@ -124,5 +134,6 @@ BattleEntrance make_battle_entrance(const ContentPack& pack, const BattleFormati
                                     const BattleState& battle,
                                     const BattleSceneAppearance& appearance,
                                     bool continue_field_music,
-                                    std::span<const std::optional<Tile>> retained_terrain = {});
+                                    std::span<const std::optional<Tile>> retained_terrain = {},
+                                    const BattleEntranceResources& prepared = {});
 } // namespace ff6

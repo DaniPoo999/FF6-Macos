@@ -52,6 +52,7 @@ plist = dict(CFBundleExecutable=binary, CFBundleIdentifier='org.ff6native.game',
              CFBundleName='Final Fantasy VI', CFBundleDisplayName='Final Fantasy VI',
              CFBundlePackageType='APPL', CFBundleShortVersionString='0.1.0', CFBundleVersion='1',
              LSMinimumSystemVersion='13.0', NSHighResolutionCapable=True,
+             LSApplicationCategoryType='public.app-category.games', LSSupportsGameMode=True,
              NSPrincipalClass='NSApplication', SDL_FILESYSTEM_BASE_DIR_TYPE='resource')
 (template / 'Contents/Info.plist').write_bytes(plistlib.dumps(plist, sort_keys=True))
 for dest in (resources, contents):

@@ -494,7 +494,7 @@ Bytes make_native_particle_strip(std::span<const std::uint32_t> layout,
     const auto valid=[](bool ok) {
         if (!ok) throw std::invalid_argument("Invalid native particle strip ABI");
     };
-    // Native register contract: assets=x27, presentation=x21, scene=x23,
+    // Native register contract: assets=x27, presentation=x21, scene=x25,
     // age=w20. Only the caller-clobbered integer temporaries are scratch.
     // Format: record, stride, region kind, code origin, finished continuation,
     // split draw continuation, bounds error, throwing helper, exception landing,
@@ -546,7 +546,7 @@ Bytes make_native_particle_strip(std::span<const std::uint32_t> layout,
         byte(11,9,p);byte(4,9,p+1);
         word(0x11000000U|(layout[3]<<10U)|(8U<<5U)|2U);
         word(0x0b000000U|(11U<<16U)|(10U<<5U)|3U);
-        move(0,27);move(1,23);bl(format[9]);
+        move(0,27);move(1,25);bl(format[9]);
     };
     if (kind==2) {draw();return out;}
     const bool split=kind==1, owns_error=kind==0;
@@ -665,8 +665,8 @@ Bytes make_native_palette_cycle(ByteView operands, std::span<const std::uint32_t
         word(0x790003e0U|(((destination/2)+first+i)<<10U)|reg);
     };
     const auto view=[&](){
-        word(0xb94003e0U|((flag/4)<<10U)|20U);
-        word(0x72001c1fU|(20U<<5U)); // TST low byte; caller consumes its flags.
+        word(0xb94003e0U|((flag/4)<<10U)|11U);
+        word(0x72001c1fU|(11U<<5U)); // TST low byte; caller consumes its flags.
     };
     word(0xb94003e0U|((clock/4)<<10U)|8U);
     word(0x53007c00U|(static_cast<unsigned>(std::countr_zero(period))<<16U)|(8U<<5U)|8U);

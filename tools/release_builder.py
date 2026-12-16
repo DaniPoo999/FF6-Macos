@@ -14,8 +14,8 @@ from audit_builder_payload import inspect, private_pack
 from check_repository import ROOT
 from package_ffmpeg import packaged_files, check_packaged_ffmpeg
 
-VERSION = '0.6.3'
-BUILD = '18'
+VERSION = '0.6.4'
+BUILD = '19'
 NOTICES = 'FFVI Dependency Notices.txt'
 
 def sha(path):
@@ -53,6 +53,10 @@ def check_builder(builder):
     info = plistlib.loads(actual['Contents/Info.plist'].read_bytes())
     if info['CFBundleShortVersionString'] != VERSION or info['CFBundleVersion'] != BUILD:
         raise ValueError('Builder version mismatch')
+    game = plistlib.loads(actual['Contents/Resources/GameTemplate.app/Contents/Info.plist'].read_bytes())
+    if ('LSSupportsGameMode' in info or game.get('LSSupportsGameMode') is not True or
+            game.get('LSApplicationCategoryType') != 'public.app-category.games'):
+        raise ValueError('Native Game Mode must be enabled only for the game template')
     review = json.loads((ROOT / 'config/artifact_probe_reviews.json').read_text())
     icon = 'Contents/Resources/BuilderIcon.icns'
     if sha(actual[icon]) != review['artifacts'][icon]['sha256']:

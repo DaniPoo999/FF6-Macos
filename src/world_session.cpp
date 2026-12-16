@@ -123,6 +123,22 @@ RasterScene FieldSession::world_scene() const {
         seed.state.field.objects[*leader].upper.palette, world_brightness_, FF6_ROM_VALUE_WORLD_ONFOOT_CAMERA_SCALE_0,
         presentation);
 }
+std::optional<std::uint8_t> FieldSession::pending_airship_song() const {
+    const auto& seed = scene_.state();
+    const auto& flags = seed.state.flags.story;
+    if (!world_assets_ || !seed.world || !seed.world->airship_transition || flags[0x1cc])
+        return std::nullopt;
+    // The camera switches travel modes only once. The second half of the
+    // animation already owns the new cue. Liftoff always leaves the Veldt.
+    using Phase = WorldAirshipTransition::Phase;
+    const auto phase = seed.world->airship_transition->phase;
+    const bool lifting = phase == Phase::lift_ground;
+    if (!lifting && phase != Phase::descend && phase != Phase::land_camera)
+        return std::nullopt;
+    if (!lifting && flags[0x1bb]) return std::uint8_t{FF6_ROM_VALUE_WORLD_VELDT_SONG_0};
+    const auto& songs = lifting ? world_assets_->airship_songs : world_assets_->songs;
+    return songs[seed.world->map * 2 + unsigned{flags[0x1b8]}];
+}
 FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons buttons) {
     if (!world_assets_)
         reload_world(pack);
@@ -185,6 +201,7 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
     }
     if (world.airship_transition) {
         const bool was_flying = world.vehicle.has_value();
+        const auto song = pending_airship_song();
         const bool finished = advance_airship_transition(*world_assets_, world);
         world_brightness_ = world.airship_transition->brightness;
         if (was_flying != world.vehicle.has_value()) {
@@ -193,12 +210,9 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
                 doom_gaze_locations_ = initialize_doom_gaze_locations(
                     seed.actions.random_index, world_assets_->battles.random);
             }
-            if (!seed.state.flags.story[0x1cc]) {
-                const auto song = !world.vehicle && seed.state.flags.story[0x1bb] ? std::uint8_t{FF6_ROM_VALUE_WORLD_VELDT_SONG_0}
-                    : (world.vehicle ? world_assets_->airship_songs : world_assets_->songs)
-                        [world.map * 2 + unsigned{seed.state.flags.story[0x1b8]}];
-                seed.map_song = song;
-                tick.audio.push_back(GameSong{song, 255});
+            if (song) {
+                seed.map_song = *song;
+                tick.audio.push_back(GameSong{*song, 255});
             }
         }
         if (finished) world.airship_transition.reset();

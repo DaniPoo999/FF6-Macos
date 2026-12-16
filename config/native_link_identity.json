@@ -1,16 +1,16 @@
 {
   "schema": 1,
-  "scope": "Expected signed game with field scroll waves, mosaic window boundaries, field animation clocks, vehicle and sprite composition, battle rendering, native image preparation and frame pacing (2026-12-16). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game with Builder 0.6.4 Game Mode and music preparation (2026-12-16). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8152560,
-      "signed_prefix_size": 8136384,
-      "masked_prefix_sha256": "06d08c7fb941a4a2e60afd9005846b8bd35881e211cc42ea4604cc2f008d3692",
-      "restored_prefix_sha256": "80368180a6dd6ad07019767c3a5209ce133d0453266e751e6a5beabebf1e282f",
+      "image_size": 8177248,
+      "signed_prefix_size": 8161008,
+      "masked_prefix_sha256": "0ed518d13d9b91eabd3355112cfeca17dc88077206e9c61b135c0ced49100abd",
+      "restored_prefix_sha256": "d74e23fd1f84451a34dabc22b8e1c964cb0eb9afaade9aeda920eb236ff93611",
       "fields": {
-        "uuid": "66cf12a1b05c3ff2a686b62f14bfbfb4",
+        "uuid": "b78f16ad5923333799850beabb37c14c",
         "sdk": 1770240,
-        "linker": 1776419072,
+        "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,
         "dependency:/System/Library/Frameworks/AVFoundation.framework/Versions/A/AVFoundation": 131072,
         "dependency:/System/Library/Frameworks/CoreMedia.framework/Versions/A/CoreMedia": 222496769,

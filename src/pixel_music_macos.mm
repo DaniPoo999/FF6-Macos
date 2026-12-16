@@ -4,7 +4,12 @@
 #import <Foundation/Foundation.h>
 #include <algorithm>
 #include "media_converter.hpp"
+#include <chrono>
+#include <fcntl.h>
+#include <future>
+#include <mutex>
 #include <limits>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace ff6 {
@@ -95,7 +100,33 @@ class CafStream final : public StreamedMusicStream {
 class CafSource final : public StreamedMusicSource {
   public:
     CafSource(std::filesystem::path directory, std::vector<PixelMusicEntry> entries)
-        : directory_(std::move(directory)), entries_(std::move(entries)) {}
+        : directory_(std::move(directory)), entries_(std::move(entries)) {
+        // The title is the first native cue. Let its verified decoder open
+        // while the window, renderer and audio device are being set up.
+        // Keep the later story and march hints limited to disk read-ahead.
+        for (const auto& entry : entries_) {
+            if (entry.alternate || entry.song < 2 || entry.song > 4) continue;
+            if (entry.song == 2) {
+                try {
+                    prepare(entry.song);
+                } catch (const std::exception&) {
+                    // A worker may be unavailable. open() still verifies on demand.
+                }
+                continue;
+            }
+            const auto path = directory_ / pixel_music_filename(entry.song, false);
+            const int fd = ::open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
+            if (fd < 0) continue;
+            struct stat status{};
+            if (::fstat(fd, &status) == 0 && S_ISREG(status.st_mode) && status.st_size > 0 &&
+                static_cast<std::uint64_t>(status.st_size) == entry.file.byte_size) {
+                constexpr int limit = 16 * 1024 * 1024;
+                radvisory range{0, static_cast<int>(std::min<off_t>(status.st_size, limit))};
+                (void)::fcntl(fd, F_RDADVISE, &range);
+            }
+            ::close(fd);
+        }
+    }
     // Port mix calibration (Q8), independent of the source volume envelopes.
     // Matched excerpts with sustained excess level get a further 1–2 dB cut.
     // Never boost quiet introductions or ride the gain within a performance.
@@ -118,18 +149,77 @@ class CafSource final : public StreamedMusicSource {
             return nullptr;
         }
         const auto path = directory_ / pixel_music_filename(song, alternate);
+        if (!alternate) {
+            std::lock_guard lock(mutex_);
+            if (prepared_song_ == song) {
+                prepared_song_.reset();
+                // Never wait on a disk read from the playback path. Only one
+                // request can consume this exact, already verified decoder.
+                if (ready()) {
+                    auto prepared = pending_.get();
+                    if (prepared.stream && unchanged(path, prepared.identity))
+                        return std::move(prepared.stream);
+                }
+            }
+        }
+        return verified_stream(path, found->file);
+    }
+    void prepare(std::uint8_t song) const override {
+        const auto found = std::find_if(entries_.begin(), entries_.end(), [song](const auto& entry) {
+            return entry.song == song && !entry.alternate;
+        });
+        if (found == entries_.end()) return;
+        std::lock_guard lock(mutex_);
+        if (pending_.valid() && !ready()) return; // At most one speculative read.
+        const auto path = directory_ / pixel_music_filename(song, false);
+        pending_ = std::async(std::launch::async, [path, file = found->file] {
+            Prepared result;
+            try {
+                if (::lstat(path.c_str(), &result.identity) == 0 && S_ISREG(result.identity.st_mode)) {
+                    auto stream = verified_stream(path, file);
+                    if (unchanged(path, result.identity)) result.stream = std::move(stream);
+                }
+            } catch (const std::exception&) {
+                // A failed prediction cannot stop the currently playing cue.
+                // A real request will retry through the ordinary checked path.
+            }
+            return result;
+        });
+        prepared_song_ = song;
+    }
+  private:
+    struct Prepared {
+        struct stat identity{};
+        std::unique_ptr<StreamedMusicStream> stream;
+    };
+    mutable std::mutex mutex_;
+    mutable std::optional<std::uint8_t> prepared_song_;
+    mutable std::future<Prepared> pending_;
+    bool ready() const {
+        return pending_.valid() && pending_.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+    }
+    static bool unchanged(const std::filesystem::path& path, const struct stat& old) {
+        struct stat now{};
+        return ::lstat(path.c_str(), &now) == 0 && S_ISREG(now.st_mode) &&
+               old.st_dev == now.st_dev && old.st_ino == now.st_ino && old.st_size == now.st_size &&
+               old.st_mtimespec.tv_sec == now.st_mtimespec.tv_sec &&
+               old.st_mtimespec.tv_nsec == now.st_mtimespec.tv_nsec &&
+               old.st_ctimespec.tv_sec == now.st_ctimespec.tv_sec &&
+               old.st_ctimespec.tv_nsec == now.st_ctimespec.tv_nsec;
+    }
+    static std::unique_ptr<StreamedMusicStream> verified_stream(const std::filesystem::path& path,
+                                                              const PixelMusicFile& file) {
         if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(path)))
             fail("indexed audio is missing or is not a regular file");
         // Verify one bounded compressed file, then discard it before decoding.
         // A whole soundtrack and its decoded PCM are never held in memory.
         {
             const auto compressed = read_file(path, pixel_music_file_limit);
-            if (compressed.size() != found->file.byte_size || sha256(compressed) != found->file.digest)
+            if (compressed.size() != file.byte_size || sha256(compressed) != file.digest)
                 fail("indexed audio size or SHA-256 does not match");
         }
-        return std::make_unique<CafStream>(path, found->file.info);
+        return std::make_unique<CafStream>(path, file.info);
     }
-  private:
     std::filesystem::path directory_;
     std::vector<PixelMusicEntry> entries_;
 };

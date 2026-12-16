@@ -67,6 +67,10 @@ class FieldSession {
                              bool music_finished = false,
                              std::optional<std::uint8_t> music_position = std::nullopt);
     const std::optional<WorldState>& world() const { return scene_.state().world; }
+    std::optional<std::uint8_t> pending_airship_song() const;
+    const std::optional<FieldMapLoadPlan>& pending_map() const {
+        return world_exit_ ? world_exit_ : scene_.transition().pending;
+    }
     bool world_transition_pending() const { return world_exit_.has_value() || world_script_.has_value(); }
     const WorldAssets* world_assets() const { return world_assets_ ? &*world_assets_ : nullptr; }
     const FieldLoop& scene() const {
@@ -244,6 +248,7 @@ class FieldSession {
     void enter_field_menu(const ContentPack& pack, Buttons buttons);
     void return_from_field_menu(const ContentPack& pack);
     bool rewards_applied_ = false, single_action_study_ = false;
+    BattleEntranceResources preparing_battle_;
 };
 // Explicit one-character test entry; all content comes from this project's
 // extracted package. This is not original new-game initialization or a save.

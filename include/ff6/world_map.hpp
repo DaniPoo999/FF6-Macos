@@ -40,10 +40,10 @@ struct WorldVehiclePicture {
     std::uint16_t x = 0, y = 0;
     std::int16_t lean = 0;
     std::uint8_t ground_rows = FF6_ROM_VALUE_WORLD_VEHICLE_GROUND_ORIGIN_0, arrow_clock = 0;
-    bool arrows = false, left = false;
+    bool arrows = false, left = false, settling = false;
     std::uint32_t sky_heading = 0;
     std::uint16_t altitude = 0;
-    std::uint8_t sprite_frame = 0;
+    std::uint8_t sprite_frame = 0, lift_offset = 0;
     std::uint32_t clock = 0;
     bool operator==(const WorldVehiclePicture&) const = default;
 };
@@ -53,12 +53,17 @@ struct WorldVehicle {
     std::int16_t turn = 0, climb = 0;
     std::uint8_t fraction_x = 0, fraction_y = 0, controls = 0;
     std::uint8_t arrow_clock = 0, movement_flags = 0;
+    // The camera rotor pauses during normal flight and resumes on descent.
+    std::uint8_t lift_wait = 1;
     std::int16_t camera_lean = 0;
     std::uint16_t camera_ground_rows = FF6_ROM_VALUE_WORLD_VEHICLE_GROUND_ORIGIN_0;
     std::uint8_t center_x = FF6_ROM_VALUE_WORLD_PROJECTION_CENTER_0, center_y = FF6_ROM_VALUE_WORLD_PROJECTION_CENTER_1;
     bool arrows = false, choose_direction = false, left = false;
     bool esper = false;
     std::uint8_t sprite_phase = 0, sprite_wait = 1, sprite_frame = 0;
+    // The lift sprite finishes settling after steering becomes available.
+    std::uint8_t lift_offset = 0;
+    std::uint8_t lift_speed = 0, lift_phase = 0; // Speed in eighths of a pixel per step.
     std::optional<WorldVehiclePicture> picture = std::nullopt;
     bool operator==(const WorldVehicle&) const = default;
 };

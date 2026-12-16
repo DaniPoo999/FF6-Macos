@@ -723,6 +723,23 @@ BattleEffectFrame BattleActionAnimation::step(const BattleActorSceneAssets& asse
     result.complete = complete();
     return result;
 }
+void BattleActionAnimation::preflight(const BattleActorSceneAssets& assets, BattleActorScene actors,
+                                      BattleActorSceneRules rules, RasterScene battlefield) const {
+    // A failure discards the whole trial. Only live advance() needs a rollback
+    // copy of the action and actors at each individual picture boundary.
+    auto trial = *this;
+    // Effects read and modify terrain, never the menu planes. Start every
+    // picture with the same clean terrain, object window and brightness.
+    if (battlefield.layers.size() > 1) battlefield.layers.resize(1);
+    for (unsigned frame = 0; !trial.complete(); ++frame) {
+        require(frame < 2048, "Attack animation exceeded its validation frame limit");
+        trial.step(assets, actors, rules, {});
+        if (trial.phase() == BattleActionAnimationPhase::outcomes)
+            trial.resume_return();
+        auto scene = battlefield;
+        trial.compose(scene);
+    }
+}
 BattleEffectFrame BattleActionAnimation::advance(const BattleActorSceneAssets& assets,
                                                  BattleActorScene& actors,
                                                  BattleActorSceneRules& rules,

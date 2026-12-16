@@ -28,6 +28,7 @@ class BattleVictory {
     void compose(RasterScene& scene, const BattleReadoutAssets& assets,
                  const BattleReadoutView& readout) const;
     bool complete() const { return finished_; }
+    std::optional<std::uint8_t> pending_song() const;
   private:
     std::shared_ptr<const BattleVictoryAssets> assets_;
     BattleCharacterAnimation characters_;

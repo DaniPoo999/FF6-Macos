@@ -355,12 +355,28 @@ BattleEntranceTick BattleEntrance::advance(bool audio_ready, std::size_t command
     }
     throw std::logic_error("Unbounded battle entrance caller transitions");
 }
+void BattleEntranceResources::prepare_next(const ContentPack& pack) {
+    if (unavailable_) return;
+    try {
+        if (!monsters)
+            monsters = std::make_shared<BattleMonsterGraphicsData>(load_battle_monster_graphics_data(pack));
+        else if (!effects)
+            effects = std::make_shared<BattleEffectLibrary>(load_battle_effects(pack));
+        else if (!readouts)
+            readouts = std::make_shared<BattleReadoutAssets>(load_battle_readout_assets(pack));
+    } catch (const std::exception&) {
+        // A partial pack must still finish the field transition. Let the
+        // actual consumer load and report any required missing resource.
+        unavailable_ = true;
+    }
+}
 BattleEntrance make_battle_entrance(const ContentPack& pack, const BattleFormationEntry& formation,
                                     const BattleParty& party, const BattlePreparation& preparation,
                                     const BattleState& battle,
                                     const BattleSceneAppearance& appearance,
                                     bool continue_field_music,
-                                    std::span<const std::optional<Tile>> retained_terrain) {
+                                    std::span<const std::optional<Tile>> retained_terrain,
+                                    const BattleEntranceResources& prepared) {
     formation.selection.validate_source();
     require(preparation.source == formation.selection.source &&
                 battle.formation_source == formation.selection.source,
@@ -379,7 +395,8 @@ BattleEntrance make_battle_entrance(const ContentPack& pack, const BattleFormati
     assets.character_programs = load_battle_character_animation_content(pack);
     assets.monster_effect = data.monster_properties[type];
     assets.flashing_monsters = type == 13;
-    if (assets.monster_effect || assets.flashing_monsters)
+    assets.effects = prepared.effects;
+    if (!assets.effects && (assets.monster_effect || assets.flashing_monsters))
         assets.effects = std::make_shared<BattleEffectLibrary>(load_battle_effects(pack));
     for (const auto& character : battle.character_display)
         seed.rules.magitek |= (character.status & status_mask(BattleStatus::magitek)) != 0;
@@ -388,7 +405,8 @@ BattleEntrance make_battle_entrance(const ContentPack& pack, const BattleFormati
     seed.rules.appearance.green_soldier_disguise = appearance.green_soldier_disguise;
     assets.background = load_battle_background(pack, background, retained_terrain);
     initialize_battle_background_motion(pack, assets.background);
-    const auto monster_data = load_battle_monster_graphics_data(pack);
+    assets.actors.monster_graphics_data = prepared.monsters ? prepared.monsters
+        : std::make_shared<BattleMonsterGraphicsData>(load_battle_monster_graphics_data(pack));
     const auto monster_view = load_battle_monster_view_data(pack);
     BattleMonsterGraphicsRequest monster_request;
     if (formation.selection.source == BattleFormationSource::advance) {
@@ -408,9 +426,8 @@ BattleEntrance make_battle_entrance(const ContentPack& pack, const BattleFormati
         seed.rules.invisible_monsters[i] =
             (battle.status.targets[i + 4].active & status_mask(BattleStatus::vanish)) != 0;
     }
-    assets.actors.monsters = initialize_battle_monster_graphics(monster_data, monster_request);
-    assets.actors.monster_graphics_data =
-        std::make_shared<BattleMonsterGraphicsData>(monster_data);
+    assets.actors.monsters =
+        initialize_battle_monster_graphics(*assets.actors.monster_graphics_data, monster_request);
     assets.actors.monster_graphics_selection = monster_request;
     assets.actors.monster_pieces = make_monster_sprite_variants(
         monster_view, monster_request.layout, assets.actors.monsters.dimensions);
@@ -465,7 +482,7 @@ BattleEntrance make_battle_entrance(const ContentPack& pack, const BattleFormati
     for (unsigned i = 0; i < 4; ++i)
         for (unsigned c = 0; c < 4; ++c)
             assets.actors.status_colors[i][c] = read16(status, i * 8 + c * 2) & 32767U;
-    assets.readouts = load_battle_readout_assets(pack);
+    assets.readouts = prepared.readouts ? *prepared.readouts : load_battle_readout_assets(pack);
     seed.readout =
         make_battle_readout_view(party, battle, seed.hide_names, preparation.configuration.show_gauge);
     seed.readout.window = appearance.window;

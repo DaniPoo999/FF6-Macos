@@ -99,6 +99,9 @@ class BattleActionAnimation {
                                         BattleActorScene& actors, BattleActorSceneRules& rules,
                                         BattleEffectPictureWork work);
     void compose(RasterScene& scene, std::span<const BattleActorSpriteGroup> actors = {}) const;
+    // Validate the entire sequence without publishing any actor, picture or sound.
+    void preflight(const BattleActorSceneAssets&, BattleActorScene actors,
+                   BattleActorSceneRules rules, RasterScene battlefield) const;
     // Resume after the native action-result presenter dispatches its commands.
     // Numerals may continue independently while the caster steps back.
     void resume_return(std::bitset<6> hidden_monsters = {});

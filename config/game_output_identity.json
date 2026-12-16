@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "scope": "Expected signed game with field scroll waves, mosaic window boundaries, field animation clocks, vehicle and sprite composition, battle rendering, native image preparation and frame pacing (2026-12-16). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game with Builder 0.6.4 Game Mode and music preparation (2026-12-16). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "bundles": {
     "Final Fantasy VI.app": {
-      "Contents/Info.plist": "6082e80a29dc6645d57ef0cbe2082db7ccff23af1308cd5fd161725a154ebc51",
-      "Contents/MacOS/ff6-game": "f30424f74f1ae06b02a15c568dd7b849fff1d11566bb1ab20755c266d7a7cf9e",
+      "Contents/Info.plist": "a1a3448a78a9a1596d399b818d089d31bde641adc0c00b3ed5754ed611e366a8",
+      "Contents/MacOS/ff6-game": "d44801d0fc7e1e47d794589025868987b8f04c6416b6dbf86d6f3aa9c1d1d85e",
       "Contents/Resources/GameIcon.icns": "4b29a99f34cc56b05eacd1511d905a72db87d12446673f52b43f294bb160bb9a",
       "Contents/Resources/LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
       "Contents/Resources/SDL-LICENSE.txt": "1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd",

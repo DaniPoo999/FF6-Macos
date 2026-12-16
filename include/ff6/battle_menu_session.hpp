@@ -278,6 +278,9 @@ class BattleMenuPreview {
     bool victory_complete() const {
         return victory_ && victory_->complete();
     }
+    std::optional<std::uint8_t> pending_victory_song() const {
+        return victory_ ? victory_->pending_song() : std::nullopt;
+    }
     BattleTierPicture final_tier_picture() const { return ff6::final_tier_picture(assets_, seed_); }
     unsigned completed_actions() const {
         return completed_actions_;

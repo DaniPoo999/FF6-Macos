@@ -646,13 +646,13 @@ def objc_instance_extent_metadata(data, symbols):
 def coreaudio_pcm_format_intervals(data, symbols, sections):
     """Authenticate the CAF reader's standard stereo signed-16-bit PCM format.
 
-    This is Apple's AudioStreamBasicDescription ABI, not game material. Admit
-    only its six complete format words, referenced by the reviewed two literal
-    loads in CafStream's constructor; never adjacent constants or instructions.
+    Check the six AudioStreamBasicDescription fields against both loads and
+    their destination stores in CafStream. The linker can pool these literals
+    separately. Keep every intervening byte outside the two verified ranges.
     """
     symbol = '__ZN3ff612_GLOBAL__N_19CafStreamC1ERKNSt3__14__fs10filesystem4pathERKNS_17StreamedMusicInfoE'
     base = symbols.get(symbol)
-    if base is None or base + 0x158 > len(data):
+    if base is None or base < 0 or base + 0x15c > len(data):
         return []
     def load(offset, opcode, scale):
         at = base + offset
@@ -667,11 +667,18 @@ def coreaudio_pcm_format_intervals(data, symbols, sections):
     # kAudioFormatLinearPCM, signed+packed flags, bytes/packet, frames/packet,
     # bytes/frame and stereo channels. Rate and bit depth are outside this pool.
     expected = struct.pack('<6I', int.from_bytes(b'lpcm', 'big'), 12, 4, 1, 4, 2)
-    if (begin < 0 or tail != begin + 16 or
-            not any(a <= begin and begin + 24 <= b for a, b in sections) or
-            data[begin:begin + 24] != expected):
+    # STUR Q0,[SP,#16] and STR D0,[SP,#32] write adjacent fields
+    # regardless of the relative positions of their literal sources.
+    if (begin < 0 or tail < 0 or not (begin + 16 <= tail or tail + 8 <= begin) or
+            struct.unpack_from('<I', data, base + 0x14c)[0] != 0x3c8103e0 or
+            struct.unpack_from('<I', data, base + 0x158)[0] != 0xfd0013e0):
         return []
-    return [(begin, begin + 24)]
+    parts = [(begin, expected[:16]), (tail, expected[16:])]
+    for start, value in parts:
+        end = start + len(value)
+        if not any(a <= start and end <= b for a, b in sections) or data[start:end] != value:
+            return []
+    return [(start, start + len(value)) for start, value in parts]
 
 
 def check_extraction_group_matches(data, matches, specs, symbols):

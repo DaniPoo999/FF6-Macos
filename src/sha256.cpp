@@ -1,6 +1,9 @@
 #include "ff6/sha256.hpp"
 #include <bit>
 #include <limits>
+#ifdef __APPLE__
+#include <CommonCrypto/CommonDigest.h>
+#endif
 
 namespace ff6 {
 namespace {
@@ -23,6 +26,18 @@ std::uint8_t nibble(char c) {
 }
 } // namespace
 Digest sha256(ByteView input) {
+#ifdef __APPLE__
+    // Recording verification runs on the tick that starts the song. Use
+    // the platform digest directly on the bounded input, without a padded
+    // copy. Never truncate a larger span to the one-shot API's length.
+    if (input.size() <= std::numeric_limits<CC_LONG>::max()) {
+        Digest digest{};
+        static_assert(CC_SHA256_DIGEST_LENGTH == digest.size());
+        if (!CC_SHA256(input.data(), static_cast<CC_LONG>(input.size()), digest.data()))
+            throw std::runtime_error("SHA-256 failed");
+        return digest;
+    }
+#endif
     if (input.size() > std::numeric_limits<std::uint64_t>::max() / 8U ||
         input.size() > std::numeric_limits<std::size_t>::max() - 72U) {
         throw std::runtime_error("SHA-256 input too large");

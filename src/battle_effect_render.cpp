@@ -41,27 +41,27 @@ std::span<const BattleEffectPiece> pieces(const BattleEffectImage& image, std::u
             std::to_string(static_cast<unsigned>(layer)));
     return image.frames[frame];
 }
-std::uint8_t pixel(const BattleEffectImage& image, BattleEffectPiece piece, unsigned x, unsigned y,
-                   const std::optional<BattlePublishedCharacterFrames>& characters,
-                   const std::optional<BattlePublishedStatusTiles>& statuses,
-                   bool character_tiles = false) {
-    if (piece.flip_x)
-        x = 15 - x;
-    if (piece.flip_y)
-        y = 15 - y;
-    const auto tile = unsigned{piece.tile} + x / 8 + (y / 8) * 16;
+// Each 16x16 piece addresses four 8x8 tiles. Resolve ownership once per
+// sampled quadrant. The caller handles the flip within the selected tile.
+const Tile& piece_tile(const BattleEffectImage& image, BattleEffectPiece piece,
+                       unsigned bx, unsigned by, const BattleEffectContext& context,
+                       bool character_tiles = false) {
+    const auto tile = unsigned{piece.tile} + (bx ^ unsigned{piece.flip_x}) +
+                      (by ^ unsigned{piece.flip_y}) * 16;
     if (image.character_frames || character_tiles) {
+        const auto& characters = context.published_character_frames;
         require(characters.has_value(), "Character effect needs published actor images");
         if (image.adjacent_status_frames) {
+            const auto& statuses = context.published_status_tiles;
             require(statuses.has_value(), "Actor effect needs published status images");
-            return battle_actor_background_tile(*characters, *statuses, tile)[(y & 7U) * 8 + (x & 7U)];
+            return battle_actor_background_tile(*characters, *statuses, tile);
         }
-        return battle_character_background_tile(*characters, tile)[(y & 7U) * 8 + (x & 7U)];
+        return battle_character_background_tile(*characters, tile);
     }
     require(tile < image.tiles.size() && (image.owned_tiles.empty() ||
                 (tile < image.owned_tiles.size() && image.owned_tiles[tile])),
             "Attack piece references shared/retained tiles");
-    return image.tiles[tile][(y & 7U) * 8 + (x & 7U)];
+    return image.tiles[tile];
 }
 } // namespace
 void apply_battle_effect_display(const BattleEffectDisplay& context, RasterScene& scene) {
@@ -287,24 +287,21 @@ void BattleAttackAnimation::compose(
                     : background_images_[layer_index - 1][quadrant];
                 if (!frame)
                     continue;
-                for (const auto piece : pieces(image, *frame, layer_kind)) {
+                for (auto piece : pieces(image, *frame, layer_kind)) {
                     const auto column =
                         horizontal ? 30U - unsigned{piece.x} / 8 : unsigned{piece.x} / 8;
                     const auto row = unsigned{piece.y} / 8;
+                    piece.flip_x = piece.flip_x != horizontal;
                     for (unsigned by = 0; by < 2; ++by)
                         for (unsigned bx = 0; bx < 2; ++bx) {
-                            Tile tile{};
-                            for (unsigned y = 0; y < 8; ++y)
-                                for (unsigned x = 0; x < 8; ++x)
-                                    tile[y * 8 + x] = pixel(
-                                        image, piece, horizontal ? 15 - (bx * 8 + x) : bx * 8 + x,
-                                        by * 8 + y, context_.published_character_frames,
-                                        context_.published_status_tiles);
+                            const auto& tile = piece_tile(image, piece, bx, by, context_);
                             auto& cell = layer.cells[(row + by + (quadrant / across) * 32) * layer.columns +
                                                      column + bx + (quadrant % across) * 32];
                             if (layer_index == 1 && *frame < image.secondary_palette_cells.size())
                                 cell.palette = image.secondary_palette_cells[*frame][(row / 2) * 16 + column / 2] ? 1 : 0;
                             cell.tile = static_cast<std::uint32_t>(layer.tiles.size());
+                            cell.flip_x = piece.flip_x;
+                            cell.flip_y = piece.flip_y;
                             cell.depth = layer_index == 1 || overlay_matches_foreground_
                                              ? depth(8)
                                              : overlay_high_priority_ ? 10 : 3;
@@ -418,16 +415,29 @@ void BattleAttackAnimation::compose(
             sprite.mix = selected.palette >= 4 ? mix(16) : CompositeBlend{};
             sprite.pixels.resize(256);
             piece.flip_x = piece.flip_x != selected.flipped;
-            for (unsigned y = 0; y < 16; ++y)
-                for (unsigned x = 0; x < 16; ++x) {
-                    const auto dx = sprite.x + int(x), dy = sprite.y + int(y);
-                    sprite.pixels[y * 16 + x] =
-                        dx >= FF6_ROM_VALUE_BATTLEFIELD_HORIZONTAL_WINDOW_0 && dx < (FF6_ROM_VALUE_BATTLEFIELD_HORIZONTAL_WINDOW_1 + 1) && dy >= FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_0 && dy < (FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_0 + FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_1)
-                            ? pixel(image, piece, x, y, context_.published_character_frames,
-                                    context_.published_status_tiles,
-                                    selected.character_image)
-                            : 0;
+            // Clip once per sprite. An entirely hidden quadrant can reference
+            // an unowned tile, so visit only the intersecting tile rows/columns.
+            const int left = std::max(0, FF6_ROM_VALUE_BATTLEFIELD_HORIZONTAL_WINDOW_0 - sprite.x), right = std::min(16, (FF6_ROM_VALUE_BATTLEFIELD_HORIZONTAL_WINDOW_1 + 1) - sprite.x);
+            const int top = std::max(0, FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_0 - sprite.y), bottom = std::min(16, (FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_0 + FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_1) - sprite.y);
+            for (int y = top; y < bottom; ) {
+                const int next_y = std::min(bottom, (y / 8 + 1) * 8);
+                for (int x = left; x < right; ) {
+                    const int next_x = std::min(right, (x / 8 + 1) * 8);
+                    const auto& tile = piece_tile(image, piece, unsigned(x / 8), unsigned(y / 8),
+                                                  context_, selected.character_image);
+                    const int begin = x % 8, end = begin + next_x - x;
+                    for (int line = y; line < next_y; ++line) {
+                        const auto row = tile.begin() + (piece.flip_y ? 7 - line % 8 : line % 8) * 8;
+                        auto out = sprite.pixels.begin() + line * 16 + x;
+                        if (piece.flip_x)
+                            std::reverse_copy(row + 8 - end, row + 8 - begin, out);
+                        else
+                            std::copy(row + begin, row + end, out);
+                    }
+                    x = next_x;
                 }
+                y = next_y;
+            }
             if (i < 80)
                 effects[objects.context_.reflection_targets[i / 8].value_or(
                     static_cast<std::uint8_t>(i / 8))][task.behind_actor ? 1 : 0]

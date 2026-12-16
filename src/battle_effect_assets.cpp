@@ -314,9 +314,10 @@ void extend_battle_effects(BattleEffectLibrary& library, AdvanceAnimations data,
     }
     auto bank = std::make_shared<BattleAdvanceEffectBank>();
     bank->data = std::move(data);
-    // US Advance 080EA09C indexes the full initializer byte for the added
-    // summon variants. Their images use the monster layout and palette path.
-    bank->foreground = {std::move(graphics.other_summons[0]), std::move(graphics.summons[1]),
+    // US Advance 080EA09C. Initializer 80 reuses monster 76, including
+    // its silhouette. Use the same SNES image and palette as in battle.
+    // The last initializer uses a new image unrelated to SNES slot 415.
+    bank->foreground = {library.sketch_monsters.at(76), std::move(graphics.summons[1]),
                         std::move(graphics.summons[2]), std::move(graphics.summons[3]),
                         std::move(graphics.summons[0]), std::move(graphics.other_summons[1])};
     for (auto& monster : graphics.monsters)

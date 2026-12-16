@@ -1,5 +1,5 @@
 #include "rom-materials/world_castle_particle_strip.macros.inc"
-#include "ff6/world_map.hpp"
+#include "world_airship.hpp"
 #include "rom-materials/world_onfoot_camera_x_bias.macros.inc"
 #include "rom-materials/world_onfoot_camera_y_bias.macros.inc"
 #include "rom-materials/world_airship_primary_palette.macros.inc"
@@ -136,7 +136,7 @@ RasterSprite tile_sprite(const Tile& tile, const std::array<Rgb555, 16>& colors,
     return s;
 }
 void draw_vehicle_frame(const WorldAssets& a, const WorldPresentation& presentation,
-                        unsigned image, int px, int py, RasterScene& scene) {
+                        unsigned image, int px, int py, RasterScene& scene, bool grounded = false) {
     const auto* falcon = presentation.falcon ? &*presentation.falcon : nullptr;
     if (!image) return;
     const unsigned at = 216U + read16(a.frames, image * 2);
@@ -154,11 +154,12 @@ void draw_vehicle_frame(const WorldAssets& a, const WorldPresentation& presentat
                            : tile < minimap_tile_origin ? ship_tiles.at(tile - airship_tile_origin)
                            : tile < misc_tile_origin ? a.minimap.at(tile - minimap_tile_origin)
                            : a.misc.at(tile - misc_tile_origin);
-        // UpdateSpriteAnim_10 copies the ship's palette to the smoke
-        // palette slot. The source frame's palette identity is retained.
+        // InitWorld (EE/8BF4) copies the hull palette to the grounded
+        // ship's slot before the field character takes the first palette.
+        // UpdateSpriteAnim_10 also redirects the smoke palette.
         const unsigned palette_id = (flags >> 1) & 7U;
         auto colors = (presentation.smoke || falcon) && palette_id == FF6_ROM_VALUE_WORLD_AUXILIARY_OBJECT_PALETTE_0 ? a.object_colors[FF6_ROM_VALUE_WORLD_SMOKE_SOURCE_PALETTE_0]
-                           : falcon && palette_id == FF6_ROM_VALUE_WORLD_AIRSHIP_OVERLAY_PALETTE_0 ? a.object_colors[FF6_ROM_VALUE_WORLD_AIRSHIP_PRIMARY_PALETTE_0]
+                           : (grounded || falcon) && palette_id == FF6_ROM_VALUE_WORLD_AIRSHIP_OVERLAY_PALETTE_0 ? a.object_colors[FF6_ROM_VALUE_WORLD_AIRSHIP_PRIMARY_PALETTE_0]
                            : presentation.falcon_graphics && palette_id == FF6_ROM_VALUE_WORLD_FALCON_PRIMARY_PALETTE_0 ? a.falcon_colors
                            : a.object_colors[palette_id];
         if (presentation.judgment && palette_id == FF6_ROM_VALUE_WORLD_AUXILIARY_OBJECT_PALETTE_0)
@@ -328,7 +329,11 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
             sky.lines.resize(224);
             sky.depth = 2;
             sky.mix = {static_cast<ColorBlend>(FF6_ROM_VALUE_WORLD_SCENE_VEHICLE_ARITHMETIC_0), ColorBlend::none};
-            const int sky_x = 511 - int(((sky_angle + (sky_angle * FF6_ROM_VALUE_WORLD_PANORAMA_ANGLE_RATE_0 / 256)) * 2) & 511U);
+            // The rise transfers the initial panorama. MoveVehicle only sets
+            // its heading-derived origin once flight begins (EE/1A93, 95A3).
+            const bool rising = transition ? transition->phase == AirshipPhase::lift_camera
+                                           : w.vehicle && !picture && w.vehicle->lift_offset;
+            const int sky_x = rising ? 0 : 511 - int(((sky_angle + (sky_angle * FF6_ROM_VALUE_WORLD_PANORAMA_ANGLE_RATE_0 / 256)) * 2) & 511U);
             for (unsigned y = 0; y < 224; ++y) {
                 sky.lines[y].enabled = y < horizon;
                 sky.lines[y].left = FF6_ROM_VALUE_WORLD_VIEWPORT_EDGES_0;
@@ -372,11 +377,10 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
         for (unsigned y = 0; y < 224; ++y) {
             auto& line = layer.lines[y];
             line.enabled = y >= horizon;
-            // The authored perspective has two spans (EE/0569, EE/3A80).
-            // Its first 124 rows retain the prepared vertical origin; the
-            // lower span uses the new origin. Both use the new scale curve.
-            // Express that visible seam directly, without a transfer scheduler.
-            const unsigned curve_start = y < FF6_ROM_VALUE_WORLD_PROJECTION_FIRST_SPAN_0 ? horizon : 224 - rows;
+            // Free flight retains the prepared origin in its upper span
+            // (EE/0569, EE/3A80). Both spans of a camera move use the new
+            // scale origin while the horizon still follows the published height.
+            const unsigned curve_start = transition_camera || y >= FF6_ROM_VALUE_WORLD_PROJECTION_FIRST_SPAN_0 ? 224 - rows : horizon;
             const unsigned row = y >= curve_start ? y - curve_start : 0;
             const int scale = int((falcon ? (FF6_ROM_VALUE_WORLD_FALCON_PROJECTION_CURVE_0 + 0U) : crash ? crash->scale : transition_camera ? transition->numerator : (FF6_ROM_VALUE_WORLD_VEHICLE_PROJECTION_NUMERATOR_0 + 0U) + (presentation.approach ? 0U : altitude)) / ((denominator + row * denominator_step) >> 8U));
             const int ax = scale * cosine / 256, ay = scale * sine / 256;
@@ -652,7 +656,12 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
                 : transition->sprite_y;
         } else if (flying) {
             frame = vehicle_picture ? vehicle_picture->sprite_frame : w.vehicle->sprite_frame;
-            y -= static_cast<int>((w.vehicle->altitude / 256U) * (FF6_ROM_VALUE_WORLD_TRAVEL_ALTITUDE_GAIN_0 + 0U) / 256U);
+            const auto& v = *w.vehicle;
+            const bool settling = vehicle_picture ? vehicle_picture->settling : v.lift_speed != 0;
+            const unsigned altitude = vehicle_picture ? vehicle_picture->altitude : v.altitude;
+            y -= settling ? (vehicle_picture ? vehicle_picture->lift_offset : v.lift_offset)
+                          : static_cast<int>((altitude / 256U) * (FF6_ROM_VALUE_WORLD_TRAVEL_ALTITUDE_GAIN_0 + 0U) / 256U);
+            if (frame) draw_flight_shadow(a, w, presentation, scene);
             if (presentation.smoke) {
                 const auto& smoke = *presentation.smoke;
                 frame = smoke.rotor + 1U;
@@ -685,9 +694,12 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
         if (presentation.smoke)
             for (const auto& particle : presentation.smoke->picture)
                 draw(particle.frame, particle.x / 256, particle.y);
-        draw(frame, x, y);
+        draw_vehicle_frame(a, presentation, frame, x, y, scene, !flying);
     }
-    if (w.minimap && w.map != 2 && !transition) {
+    // Liftoff keeps the on-foot overlay until the screen goes dark. Landing
+    // explicitly hides it at the start of the camera sweep (EE/9653).
+    if (w.minimap && w.map != 2 && (!transition || transition->phase == AirshipPhase::lift_ground ||
+                                    transition->phase == AirshipPhase::descend)) {
         require(a.minimap.size() >= 64 && a.misc.size() > FF6_ROM_VALUE_WORLD_MINIMAP_POSITION_LOCAL_TILE_0, "Missing minimap graphics");
         const auto& marker_tile = w.chocobo ? a.chocobo_tiles.at(FF6_ROM_VALUE_WORLD_MINIMAP_MARKER_TILES_0) : a.misc[FF6_ROM_VALUE_WORLD_MINIMAP_POSITION_LOCAL_TILE_0];
         const int marker_x = vehicle_picture ? vehicle_picture->x : w.x;
@@ -762,6 +774,8 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
         }
     }
     if (presentation.approach) compose_world_approach(a, *presentation.approach, scene);
+    if (transition && transition->phase == AirshipPhase::lift_camera)
+        apply_lift_haze(a, w, scene.affine_layers.back());
     return scene;
 }
 } // namespace ff6

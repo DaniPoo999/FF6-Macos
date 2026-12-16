@@ -86,6 +86,7 @@ int main(int argc, char** argv) {
 #ifdef __APPLE__
         const auto movies = std::filesystem::path(base) / ff6::movie_directory;
         std::unique_ptr<ff6::MoviePlayer> movie;
+        ff6::FieldPacer movie_refresh;
         if (interactive) movie = ff6::open_movie(movies / ff6::opening_movie);
 #endif
         ff6::FrameBuffer frame(256, 224, 0x000000ffU);
@@ -114,7 +115,13 @@ int main(int argc, char** argv) {
                                   ff6::play_after_credits(end->phase(), action);
             if (starting) movie = ff6::open_movie(movies / ff6::ending_movie);
             if (movie) {
-                host->clock.update(SDL_GetTicksNS(), false);
+                // AVPlayer owns the media clock. Refresh HDR at the normal
+                // host cadence, dropping expired refreshes without advancing
+                // gameplay or replaying stale movie frames.
+                const auto now = SDL_GetTicksNS();
+                host->clock.update(now, false);
+                movie_refresh.update(now, active);
+                while (movie_refresh.due()) movie_refresh.consume();
                 host->activate(false);
                 activity.controls.consumed();
                 if ((!starting && active && ff6::skip_movie(action)) ||
@@ -126,7 +133,12 @@ int main(int argc, char** argv) {
                 } else if (!power_change.sleeping) {
                     presenter.present_movie(movie->frame());
                 }
-                SDL_Delay(8);
+                if (!active)
+                    SDL_Delay(8);
+                else if (movie) {
+                    if (const auto wait = movie_refresh.time_until_tick(SDL_GetTicksNS()))
+                        SDL_DelayPrecise(wait);
+                }
                 continue;
             }
 #endif
@@ -174,7 +186,9 @@ int main(int argc, char** argv) {
             std::string overlay = host->halted() ? "The game stopped.\n" + host->notice() : "";
             if (const auto logging = host->logging_notice(); !logging.empty())
                 overlay += (overlay.empty() ? "" : "\n") + logging;
-            presenter.present(frame, overlay);
+            const auto now_ns = SDL_GetTicksNS();
+            const auto remaining = completed ? host->clock.time_until_tick(now_ns) : 0;
+            presenter.present(frame, overlay, remaining ? now_ns + remaining : 0);
             if (!interactive && host->session.ticks() >= 420)
                 running = false;
             else if (!active || host->halted())
