@@ -170,7 +170,7 @@ class FieldSession {
     std::optional<WorldScriptState> world_script_;
     void enter_world(const ContentPack& pack, const FieldMapLoadPlan& plan);
     FieldSessionTick advance_world(const ContentPack& pack, Buttons buttons);
-    void reload_world(const ContentPack& pack, const WorldMapArrival* arrival = nullptr);
+    void reload_world(const ContentPack& pack);
     void begin_world_event(const ContentPack& pack, FieldEventRunner& events, std::uint32_t entry);
     RasterScene world_scene() const;
     void clear_battle();

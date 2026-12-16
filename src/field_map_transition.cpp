@@ -31,6 +31,13 @@ std::uint8_t advance_field_fade(FieldFade& fade) {
     }
     return fade.brightness >> 4U;
 }
+std::uint8_t restore_field_parent(FieldDestination& parent) {
+    const auto direction = (parent.facing & 3U) ^ 2U;
+    constexpr std::array<unsigned, 4> dx{0, 1, 0, 255}, dy{255, 0, 1, 0};
+    parent.x = wrap8(unsigned{parent.x} + dx[direction]);
+    parent.y = wrap8(unsigned{parent.y} + dy[direction]);
+    return static_cast<std::uint8_t>(direction | 128U);
+}
 FieldMapLoadPlan resolve_field_map_load(const FieldObjects& field, const EventMapLoad& command,
                                         std::uint32_t event_resume) {
     require(command.destination < 512 && command.facing < 4 && command.world_vehicle < 4 &&
@@ -52,13 +59,9 @@ FieldMapLoadPlan resolve_field_map_load(const FieldObjects& field, const EventMa
                       (unsigned{command.show_name} << 11U) | (unsigned{command.facing} << 12U);
     FieldTilePosition position{command.x, command.y};
     if (command.destination >= 510) {
-        if (command.destination == 511) {
-            const auto direction = (result.parent.facing & 3U) ^ 2U;
-            constexpr std::array<unsigned, 4> dx{0, 1, 0, 255}, dy{255, 0, 1, 0};
-            result.parent.x = wrap8(unsigned{result.parent.x} + dx[direction]);
-            result.parent.y = wrap8(unsigned{result.parent.y} + dy[direction]);
-            result.return_facing = static_cast<std::uint8_t>(direction | 128U);
-        } else
+        if (command.destination == 511)
+            result.return_facing = restore_field_parent(result.parent);
+        else
             result.return_facing = result.parent.facing;
         header = (header & 0xfe00U) | result.parent.map;
         position = {result.parent.x, result.parent.y};

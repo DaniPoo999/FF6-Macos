@@ -91,7 +91,6 @@ FieldEntranceResult check_field_entrances(FieldObjects& field, FieldMapTransitio
     auto parent = field.parent_map;
     unsigned header = 0;
     FieldTilePosition world_position{};
-    std::optional<WorldExitEdge> edge;
     bool requested = false;
     std::optional<std::uint8_t> return_facing;
     const auto apply = [&](const FieldEntrance& entry, bool long_form) {
@@ -104,19 +103,10 @@ FieldEntranceResult check_field_entrances(FieldObjects& field, FieldMapTransitio
         header = entry.map | (unsigned{entry.set_parent} << 9U) |
                  (unsigned{entry.lower_level} << 10U) | (unsigned{entry.show_name} << 11U) |
                  (unsigned{entry.facing} << 12U);
-        // A later short match replaces the long destination. Only exterior
-        // parent edges may use a directional return on the walking map.
-        edge.reset();
-        if (long_form && entry.map == 511 && parent.map < 2 && !next.world_vehicle)
-            edge = WorldExitEdge{{parent.x, parent.y}, entry.destination};
         bool save_characters = true;
         if (entry.map == 511) {
             require(parent.map < 512, "Parent entrance lookup outside owned pointer data");
-            const unsigned facing = (parent.facing & 3U) ^ 2U;
-            constexpr std::array<unsigned, 4> dx{0, 1, 0, 255}, dy{255, 0, 1, 0};
-            parent.x = wrap8(unsigned{parent.x} + dx[facing]);
-            parent.y = wrap8(unsigned{parent.y} + dy[facing]);
-            next.return_facing = static_cast<std::uint8_t>(facing | 128U);
+            next.return_facing = restore_field_parent(parent);
             return_facing = next.return_facing;
             header = (header & 0xfe00U) | parent.map;
             if (parent.map < 3) {
@@ -124,7 +114,7 @@ FieldEntranceResult check_field_entrances(FieldObjects& field, FieldMapTransitio
                 requested = true;
                 save_characters = long_form;
             } else {
-                next.placement.facing = static_cast<FieldFacing>(facing);
+                next.placement.facing = static_cast<FieldFacing>(next.return_facing & 3U);
                 next.placement.preserve_facing = true;
                 next.placement.show_name = long_form ? entrances.long_parent_names[parent.map]
                                                      : entrances.short_parent_names[parent.map];
@@ -180,7 +170,7 @@ FieldEntranceResult check_field_entrances(FieldObjects& field, FieldMapTransitio
         if (plan.map < 3)
             plan.arrival =
                 WorldMapArrival{world_position, static_cast<FieldFacing>((header >> 12U) & 3U),
-                                next.world_vehicle, inputs.idle_event, edge};
+                                next.world_vehicle, inputs.idle_event};
         else
             plan.arrival = next.placement;
         plan.characters = next.characters;

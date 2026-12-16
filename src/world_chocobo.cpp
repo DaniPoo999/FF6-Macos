@@ -8,11 +8,11 @@
 #include <algorithm>
 
 namespace ff6 {
-void enter_world_chocobo(WorldState& world) {
+void enter_world_chocobo(WorldState& world, FieldFacing header_facing) {
     world.chocobo.emplace();
     // InitChoco selects north/south from the map header's upper facing bit.
     // The source masks $6000 and multiplies the result by 90 degrees.
-    world.chocobo->heading = std::uint32_t{world.facing & 2U} * 90U * 256U;
+    world.chocobo->heading = (static_cast<std::uint32_t>(header_facing) & 2U) * 90U * 256U;
     world.x = static_cast<std::uint16_t>((world.x & 4080U) + 8);
     world.y = static_cast<std::uint16_t>((world.y & 4080U) + 8);
 }

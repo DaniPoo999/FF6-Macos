@@ -35,7 +35,7 @@ void FieldSession::enter_world(const ContentPack& pack, const FieldMapLoadPlan& 
     const auto facing = plan.return_facing.value_or(scene_.owned_.travel.return_facing);
     world.facing = (facing & 128U) ? facing & 3U : static_cast<std::uint8_t>(arrival.header_facing);
     if (arrival.vehicle == 2)
-        enter_world_chocobo(world);
+        enter_world_chocobo(world, arrival.header_facing);
     if (plan.map == 2 || arrival.vehicle == 1) {
         world.vehicle.emplace();
         world.minimap = plan.map != 2 && scene_.owned_.world_minimap;
@@ -57,7 +57,7 @@ void FieldSession::enter_world(const ContentPack& pack, const FieldMapLoadPlan& 
     scene_.owned_.transition.pending.reset();
     if (!world_script_)
         scene_.owned_.events = FieldEventRunner::parked(script, scene_.assets_.player.idle_event);
-    reload_world(pack, &arrival);
+    reload_world(pack);
 }
 void FieldSession::begin_world_event(const ContentPack& pack, FieldEventRunner& events,
                                     std::uint32_t entry) {
@@ -92,22 +92,15 @@ void FieldSession::begin_advance_scene(const AdvanceSceneEntry& encounter) {
     world_script_.reset();
     seed.world->dx = seed.world->dy = 0;
 }
-void FieldSession::reload_world(const ContentPack& pack, const WorldMapArrival* arrival) {
+void FieldSession::reload_world(const ContentPack& pack) {
     auto& seed = scene_.owned_;
     auto& world = *seed.world;
     world_assets_ = load_world_assets(pack, world.map, seed.state.flags);
-    if (arrival && arrival->edge && !world_script_ && !world.vehicle && !world.chocobo) {
-        auto& field = seed.state.field;
-        if (const auto tile = world_edge_landing(*world_assets_, field_event_script(pack),
-                seed.state.flags, field.current_map, *arrival->edge, arrival->header_facing)) {
-            field.parent_map.x = tile->x;
-            field.parent_map.y = tile->y;
-            world.x = static_cast<std::uint16_t>(tile->x * 16U);
-            world.y = static_cast<std::uint16_t>(tile->y * 16U);
-            world.facing = static_cast<std::uint8_t>(arrival->header_facing);
-            seed.travel.return_facing = world.facing;
-        }
-    }
+    // EE/83D7 consumes the parent override once. Reloading a world save
+    // also has a resolved direction, including saves made with a stale flag.
+    // The Serpent Trench takes a separate path before this write.
+    if (world.map != 2)
+        seed.travel.return_facing = world.facing;
     if (seed.advance && seed.advance->requires_adventures && !advance_events_)
         advance_events_ = decode_advance_events(pack.get(advance_events_resource));
     if (world.vehicle)

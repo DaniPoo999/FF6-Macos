@@ -21,18 +21,13 @@ struct FieldMapArrival {
     bool preserve_facing = false;
     bool operator==(const FieldMapArrival&) const = default;
 };
-// A walking exit across a field boundary can have a preferred landing in
-// addition to the normal parent return. This only lives during a map load.
-struct WorldExitEdge {
-    FieldTilePosition entrance, preferred;
-    bool operator==(const WorldExitEdge&) const = default;
-};
+// C0/1A46 moves the saved parent itself and marks the reverse facing for world entry.
+std::uint8_t restore_field_parent(FieldDestination& parent);
 struct WorldMapArrival {
     FieldTilePosition position;
     FieldFacing header_facing = FieldFacing::up;
     std::uint8_t vehicle = 0;
     std::uint32_t event_resume = 0;
-    std::optional<WorldExitEdge> edge = std::nullopt;
     bool operator==(const WorldMapArrival&) const = default;
 };
 struct FieldMapLoadPlan {

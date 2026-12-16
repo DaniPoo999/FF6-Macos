@@ -271,12 +271,10 @@ struct WorldEntranceLookup {
 };
 WorldEntranceLookup world_entrance_at(const WorldAssets&, ByteView script, const FieldFlags&,
                                       FieldTilePosition tile);
-std::optional<FieldTilePosition> world_edge_landing(const WorldAssets&, ByteView script,
-    const FieldFlags&, std::uint16_t field_map, WorldExitEdge edge, FieldFacing direction);
 WorldAssets load_world_assets(const ContentPack& pack, std::uint8_t map, const FieldFlags& flags);
 std::uint16_t world_tile_properties(const WorldAssets& assets, const WorldState& state, int dx = 0,
                                     int dy = 0);
-void enter_world_chocobo(WorldState& world);
+void enter_world_chocobo(WorldState& world, FieldFacing header_facing);
 void advance_world_vehicle(const WorldAssets& assets, WorldState& world, Buttons buttons,
                            FieldFlags& flags, bool player_control = false);
 void begin_airship_liftoff(WorldState& world);
