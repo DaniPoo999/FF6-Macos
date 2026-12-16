@@ -118,8 +118,13 @@ struct MenuTextRun {
     // Exclusive clip after each input glyph, including its shadow.
     std::vector<unsigned> ends;
 };
+// A frame can occupy just part of an edge tile. Keep its pixels clear
+// without throwing away the rest of that tile or moving the next column.
+struct MenuTextInsets {
+    unsigned left = 0, right = 0;
+};
 inline MenuTextRun layout_menu_text(std::span<const Tile> font, ByteView glyphs, std::size_t cells,
-                                    bool center = false) {
+                                    bool center = false, MenuTextInsets inset = {}) {
     if (font.size() < 256 || cells > 64 || glyphs.size() > 256)
         throw std::invalid_argument("Invalid label dimensions");
     MenuTextRun result{std::vector<Tile>(cells), {}};
@@ -133,8 +138,11 @@ inline MenuTextRun layout_menu_text(std::span<const Tile> font, ByteView glyphs,
         glyphs = glyphs.subspan(1);
     }
     if (glyphs.empty() || (icon && cells == 1)) return result;
-    const unsigned start = icon ? 8U : 0U;
-    const unsigned available = static_cast<unsigned>(8 * cells) - start;
+    const unsigned extent = static_cast<unsigned>(8 * cells) - (icon ? 8U : 0U);
+    if (inset.left >= extent || inset.right >= extent - inset.left)
+        throw std::invalid_argument("Label insets leave no text area");
+    const unsigned start = (icon ? 8U : 0U) + inset.left;
+    const unsigned available = extent - inset.left - inset.right;
     std::vector<SmallLetter> letters;
     std::array<unsigned, 256> index{}, count{};
     unsigned length = 0;
@@ -146,7 +154,7 @@ inline MenuTextRun layout_menu_text(std::span<const Tile> font, ByteView glyphs,
         length += letters[index[code]].width + 1;
     }
     // A solid full-width tile needs no trailing space at the outer edge.
-    if (glyphs.size() == 1 && letters.front().width == 8 && available == 8) {
+    if (glyphs.size() == 1 && letters.front().width == 8 && available == 8 && start % 8 == 0) {
         result.tiles[start / 8] = font[glyphs.front()];
         result.ends.push_back(start + 8);
         return result;
@@ -179,7 +187,7 @@ inline MenuTextRun layout_menu_text(std::span<const Tile> font, ByteView glyphs,
     }
     const auto plot = [&](unsigned x, unsigned y, std::uint8_t color) {
         if (y < 8 && x < available)
-            result.tiles[(start + x) / 8][y * 8 + x % 8] = color;
+            result.tiles[(start + x) / 8][y * 8 + (start + x) % 8] = color;
     };
     unsigned cursor = center && length < available ? (available - length + 1) / 2 : 0;
     const auto position = [&] { return cursor * available / std::max(length, available); };

@@ -87,6 +87,7 @@
 #include "ff6/battle_entry.hpp"
 #include "ff6/battle_schedule.hpp"
 #include "ff6/battle_time.hpp"
+#include "battle_translation.hpp"
 #include <algorithm>
 #include <stdexcept>
 
@@ -159,6 +160,9 @@ BattleMenuSessionAssets load_battle_menu_session_assets(const ContentPack& pack)
     BattleMenuSessionAssets out{
         load_battle_menu_surface_assets(pack), load_battle_menu_transition_assets(pack),
         load_battle_cursor_assets(pack), load_battle_submission_data(pack).random};
+    if (out.surfaces.readout.pixel_text_enabled())
+        for (auto& cursor : out.cursors.commands[index(BattleCommandLayout::control)])
+            cursor.x = translated_control.cursor(0);
     out.blitz = load_battle_blitz_codes(pack);
     out.slot = load_battle_slot(pack);
     const auto party = load_party_data(pack);
@@ -460,6 +464,10 @@ void BattleMenuSession::stage_choices(const BattleState& battle) {
         // DrawDanceListText keeps all eight fixed positions, including unknowns.
         Bytes label{5, (FF6_ROM_VALUE_BATTLE_DANCE_NAME_LEADING_FIELDS_0 & 255), 4, ((FF6_ROM_VALUE_BATTLE_DANCE_NAME_LEADING_FIELDS_0 >> 16) & 255), name, identity(first * 2), 5, (FF6_ROM_VALUE_BATTLE_DANCE_NAME_MIDDLE_FIELDS_0 & 255),
                     4, ((FF6_ROM_VALUE_BATTLE_DANCE_NAME_MIDDLE_FIELDS_0 >> 16) & 255), name, identity(first * 2 + 1), 0};
+        if (assets_.surfaces.readout.pixel_text_enabled()) {
+            label[1] = translated_skills.first;
+            label[7] = BattleListColumns::hand;
+        }
         draw_battle_text(assets_.surfaces.readout, {}, {0, static_cast<std::uint8_t>(list_row_ * 2), 32, 2},
                         label, canvas, &assets_.surfaces.names, BattleTextLanguage::list);
     } else if (choice_kind_ == 9) {
@@ -682,7 +690,10 @@ void BattleMenuSession::choice_input(BattleState& battle, const BattleMenuContex
                        : choice_kind_ == 9   ? static_cast<std::uint8_t>(FF6_ROM_VALUE_BATTLE_TOOLS_CURSOR_COLUMNS_0 + cursor.column * (FF6_ROM_VALUE_BATTLE_TOOLS_CURSOR_COLUMNS_1 - FF6_ROM_VALUE_BATTLE_TOOLS_CURSOR_COLUMNS_0))
                        : choice_kind_ == 2 ? assets_.surfaces.magic_columns[cursor.column]
                                            : assets_.surfaces.item_column;
-        hand_ = BattleHandCursor{x, assets_.cursors.list_rows[cursor.row], false};
+        const bool wide = (choice_kind_ == 16 || choice_kind_ == 19) &&
+                          assets_.surfaces.readout.pixel_text_enabled();
+        hand_ = BattleHandCursor{wide ? translated_skills.cursor(cursor.column) : x,
+                                 assets_.cursors.list_rows[cursor.row], false};
     }
 }
 void BattleMenuSession::refresh_equipment_text(const BattleState& battle) {
@@ -879,7 +890,11 @@ void BattleMenuSession::input_step(BattleState& battle, const BattleMenuContext&
                 ++sounds_.select;
                 begin_target(esper->targeting, context);
             }
-        } else hand_ = BattleHandCursor{FF6_ROM_VALUE_BATTLE_ESPER_CURSOR_0 & 255, (FF6_ROM_VALUE_BATTLE_ESPER_CURSOR_0 >> 8) & 255, false};
+        } else {
+            hand_ = BattleHandCursor{FF6_ROM_VALUE_BATTLE_ESPER_CURSOR_0 & 255, (FF6_ROM_VALUE_BATTLE_ESPER_CURSOR_0 >> 8) & 255, false};
+            if (assets_.surfaces.readout.pixel_text_enabled())
+                hand_->x = translated_summon.cursor(0);
+        }
         break;
     }
     case BattleMenuPhase::slot:
@@ -1009,7 +1024,9 @@ void BattleMenuSession::input_step(BattleState& battle, const BattleMenuContext&
             attack_ = result.attack->attack;
             begin_target(result.targeting, context);
         } else {
-            const auto p = battle_magitek_cursor_position(assets_.cursors, lists_[*active_]);
+            auto p = battle_magitek_cursor_position(assets_.cursors, lists_[*active_]);
+            if (assets_.surfaces.readout.pixel_text_enabled())
+                p.x = translated_skills.cursor(lists_[*active_].column);
             hand_ = BattleHandCursor{static_cast<std::uint8_t>(p.x), static_cast<std::uint8_t>(p.y),
                                      false};
         }
@@ -1170,6 +1187,10 @@ BattleCursorSprites BattleMenuSession::cursor_sprites() const {
         auto extra = cursors_;
         extra.visible = {};
         extra.visible.menu = BattleHandCursor{static_cast<std::uint8_t>(FF6_ROM_VALUE_BATTLE_EQUIPMENT_CURSOR_COLUMNS_0 + *selected_hand_ * (FF6_ROM_VALUE_BATTLE_EQUIPMENT_CURSOR_COLUMNS_1 - FF6_ROM_VALUE_BATTLE_EQUIPMENT_CURSOR_COLUMNS_0) + FF6_ROM_VALUE_BATTLE_SELECTED_CURSOR_OFFSET_0), FF6_ROM_VALUE_BATTLE_EQUIPMENT_CURSOR_Y_0, false};
+        // Point to the selected header while the moving hand stays on the
+        // item row. Neither cursor can obscure the name or its icon.
+        if (assets_.surfaces.readout.pixel_text_enabled())
+            extra.visible.menu = BattleHandCursor{translated_skills.cursor(*selected_hand_), FF6_ROM_VALUE_BATTLE_EQUIPMENT_CURSOR_Y_0 - 12U, false};
         const auto cursor = make_battle_cursor_sprites(extra, assets_.cursors);
         result.after_actors.insert(result.after_actors.begin(), cursor.after_actors.begin(), cursor.after_actors.end());
     }

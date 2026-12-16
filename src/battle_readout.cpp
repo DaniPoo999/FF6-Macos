@@ -30,7 +30,14 @@ struct BattleLabelTiles {
     std::vector<Tile> extra;
     std::array<Run, 384> monsters;
     std::array<Run, 256> attacks;
-    std::array<Run, item_count> items;
+    // A single identity can be drawn in different-sized fields. Cache each
+    // presentation, keeping the narrow one for the original panels.
+    std::array<Run, item_count> items, inventory, held;
+    std::array<Run, 174> control_attacks;
+    std::array<Run, 256> rages;
+    std::array<Run, 8> magitek;
+    std::array<Run, 24> lores;
+    std::array<Run, 27> summons;
     std::array<Run, 32> commands;
     std::array<Run, 8> dances;
     std::array<Run, 2> stance;
@@ -53,57 +60,97 @@ std::shared_ptr<const BattleLabelTiles> make_labels(const ContentPack& pack, con
     for (unsigned i = 0; i < a.font.size(); ++i)
         atlas.emplace(a.font[i], i);
     const auto fit = [&](BattleLabelTiles::Run& dest, std::string_view text, unsigned width,
-                         std::uint8_t icon = 255) {
-        if (text.empty()) return;
-        auto glyphs = small_menu_text(battle_ascii(text));
+                         std::uint8_t icon = 255, MenuTextInsets inset = {}, ByteView fallback = {}) {
+        // Where the translation has no entry, keep the extracted label in
+        // the same layout. Some ROM slots intentionally contain only blanks.
+        const auto translated = small_menu_text(battle_ascii(text));
+        const ByteView glyphs = translated.empty() ? fallback : ByteView{translated};
+        if (glyphs.empty() || std::ranges::all_of(glyphs, [](auto c) { return c == 255; })) return;
         if (icon != 255) {
             dest.push_back(icon);
             --width;
         }
-        for (const auto& tile : fit_text(a.font, glyphs, width)) {
+        for (const auto& tile : layout_menu_text(a.font, glyphs, width, false, inset).tiles) {
             const auto [it, inserted] = atlas.emplace(tile,
                 static_cast<std::uint32_t>(a.font.size() + out->extra.size()));
             if (inserted) out->extra.push_back(tile);
             dest.push_back(it->second);
         }
     };
+    const auto item_label = [&](std::size_t id, std::string_view text, std::uint8_t icon) {
+        fit(out->items.at(id), text, 13, icon);
+        if (!pixel) return;
+        fit(out->inventory[id], text, translated_item_width, icon);
+        // Keep the icon in the header and give the item the whole lower row.
+        auto& held = out->held[id];
+        if (!text.empty()) held.push_back(icon);
+        fit(held, text, translated_skills.width);
+    };
+    const auto enemy_label = [&](BattleLabelTiles::Run& dest, std::string_view text,
+                                 ByteView fallback = {}) {
+        if (pixel)
+            fit(dest, text, translated_enemy_width, 255, enemy_insets, fallback);
+        else
+            fit(dest, text, 10);
+    };
     const auto items = pack.get("text_item_name_bin"), magic = pack.get("text_magic_name_bin");
     if (adventures) {
         const auto rows = decode_advance_items(pack.get(advance_items_resource));
         for (std::size_t n = 0; n < rows.size(); ++n) {
             const auto& row = rows[n];
-            fit(out->items[native_item_count + n], row.name, 13, slice(items, row.icon_item * 13, 1)[0]);
+            const auto icon = slice(items, row.icon_item * 13, 1)[0];
+            item_label(native_item_count + n, row.name, icon);
         }
         const auto catalog = decode_advance_catalog(pack.get(advance_labels_resource),
                                                     AdvanceFeature::adventures, true);
         constexpr std::array<unsigned, 3> starts{0, 24, 45};
         for (std::size_t i = 0; i < out->advance_magic.size(); ++i) {
             const auto group = catalog.at(i).category.value();
-            fit(out->advance_magic[i], catalog[i].text, 7, slice(magic, starts.at(group) * 7, 1)[0]);
+            fit(out->advance_magic[i], catalog[i].text, pixel ? translated_spells.width : 7,
+                slice(magic, starts.at(group) * 7, 1)[0]);
         }
         for (std::size_t i = 0; i < out->advance_espers.size(); ++i)
-            fit(out->advance_espers[i], catalog.at(3 + i).text, 8);
+            fit(out->advance_espers[i], catalog.at(3 + i).text,
+                pixel ? translated_summon.width : 8);
         const auto monsters = decode_advance_monsters(pack.get(advance_monsters_resource));
         for (std::size_t i = 0; i < out->advance_monsters.size(); ++i)
-            fit(out->advance_monsters[i], monsters.names.at(i), 10);
+            enemy_label(out->advance_monsters[i], monsters.names.at(i));
     }
     if (!pixel) return out;
-    for (unsigned i = 0; i < out->monsters.size(); ++i)
-        fit(out->monsters[i], target_list_name(a.font, battle_ascii(pixel_text(pack, "monster", i)), 10), 10);
+    for (unsigned i = 0; i < out->monsters.size(); ++i) {
+        const auto text = battle_ascii(pixel_text(pack, "monster", i));
+        enemy_label(out->monsters[i], target_list_name(a.font, text, 10), a.monster_names[i]);
+        if (i < out->rages.size())
+            fit(out->rages[i], target_list_name(a.font, text, translated_skills.width),
+                translated_skills.width);
+    }
     for (unsigned i = 0; i < out->commands.size(); ++i)
         fit(out->commands[i], pixel_text(pack, "command", i), 7);
     for (unsigned i = 0; i < out->stance.size(); ++i)
         fit(out->stance[i], pixel_text(pack, "command", 20 + i), 5);
     for (unsigned i = 0; i < out->dances.size(); ++i)
-        fit(out->dances[i], pixel_text(pack, "dance", i), 12);
+        fit(out->dances[i], pixel_text(pack, "dance", i), translated_skills.width);
+    const auto attacks = pack.get("text_attack_name_bin");
     for (unsigned i = 0; i < native_item_count; ++i) {
-        fit(out->items[i], pixel_text(pack, "item", i), 13, slice(items, i * 13, 1)[0]);
-        if (i < 54)
-            fit(out->attacks[i], pixel_text(pack, "attack", i), 7, slice(magic, i * 7, 1)[0]);
-        else if (i < 81)
-            fit(out->attacks[i], pixel_text(pack, "esper", i - 54), 8);
-        else
-            fit(out->attacks[i], pixel_text(pack, "attack", i), 10);
+        const auto icon = slice(items, i * 13, 1)[0];
+        const auto item = pixel_text(pack, "item", i);
+        item_label(i, item, icon);
+        if (i < 54) {
+            fit(out->attacks[i], pixel_text(pack, "attack", i), translated_spells.width,
+                slice(magic, i * 7, 1)[0]);
+        } else if (i < 81) {
+            const auto name = pixel_text(pack, "esper", i - 54);
+            fit(out->attacks[i], name, 8);
+            fit(out->summons[i - 54], name, translated_summon.width);
+        } else {
+            const auto name = pixel_text(pack, "attack", i);
+            fit(out->attacks[i], name, 10);
+            if (i < 255)
+                fit(out->control_attacks[i - 81], name, translated_control.width, 255, control_insets,
+                    slice(attacks, (i - 81) * 10, 10));
+            if (i >= 131 && i < 139) fit(out->magitek[i - 131], name, translated_skills.width);
+            if (i >= 139 && i < 163) fit(out->lores[i - 139], name, translated_lore_width);
+        }
     }
     return out;
 }
@@ -165,11 +212,15 @@ class ReadoutText {
                 const auto operand = next();
                 const auto identity = view_.list_item.value_or(operand);
                 require(names_ != nullptr && identity < item_count, "Missing item names");
+                // Item and Throw use full rows. Tools and hand equipment
+                // address a single narrow column of the same canvas.
+                const bool inventory = wide_list() && region_.width == 32;
+                const auto field = inventory ? &BattleLabelTiles::inventory : &BattleLabelTiles::items;
                 if (identity >= native_item_count) {
                     require(assets_.labels && !assets_.labels->items[identity].empty(),
                             "Missing Advance item name");
                     if (command == 14) {
-                        translated(&BattleLabelTiles::items, identity);
+                        require(translated(field, identity), "Missing Advance item field");
                     } else {
                         const auto symbol = assets_.labels->items[identity].front();
                         name(names_->item_symbols.at(symbol - 216U));
@@ -178,9 +229,9 @@ class ReadoutText {
                 }
                 if (command == 14) {
                     if (identity == 255)
-                        spaces(13);
+                        spaces(inventory ? translated_item_width : 13);
                     else
-                        name(names_->items[identity], &BattleLabelTiles::items, identity);
+                        name(names_->items[identity], field, identity, inventory ? translated_item_width : 13);
                 } else if (identity == 255 || names_->items[identity][0] == 255) {
                     spaces(7); // The English ListTextCmd_12 blank-width quirk.
                 } else {
@@ -192,10 +243,11 @@ class ReadoutText {
             } else if (language_ == BattleTextLanguage::list && command == 6) {
                 const auto identity = next();
                 if (identity == 255)
-                    spaces(10);
+                    spaces(wide_list() ? translated_skills.width : 10);
                 else {
                     require(names_ && identity < 8, "Invalid Magitek name identity");
-                    name(names_->attacks[50U + identity], &BattleLabelTiles::attacks, 131U + identity);
+                    name(names_->attacks[50U + identity], &BattleLabelTiles::magitek, identity,
+                         wide_list() ? translated_skills.width : 10);
                 }
             } else if (language_ == BattleTextLanguage::menu && command == 22) {
                 // English command layouts use the original unused-command
@@ -218,6 +270,7 @@ class ReadoutText {
                         (language_ == BattleTextLanguage::menu && command == 17))) {
                 const auto identity = next();
                 const auto bank = next_bank();
+                const unsigned spell_width = assets_.pixel_text_enabled() ? translated_spells.width : 7;
                 if (bank == BattleAttackBank::advance_magic) {
                     require(language_ == BattleTextLanguage::list &&
                                 identity >= AdvanceMagic::first_spell && identity < 57 &&
@@ -226,18 +279,29 @@ class ReadoutText {
                 } else if (bank != BattleAttackBank::native)
                     throw std::invalid_argument("Invalid battle attack label bank");
                 else if (identity == 255)
-                    spaces(7);
+                    spaces(spell_width);
                 else {
                     require(names_ != nullptr, "Missing battle attack names");
                     if (identity < 54)
-                        name(names_->magic[identity], &BattleLabelTiles::attacks, identity);
+                        name(names_->magic[identity], &BattleLabelTiles::attacks, identity, spell_width);
                     else if (identity < 81)
                         name(names_->esper[identity - 54U], &BattleLabelTiles::attacks, identity);
+                    else if (command == 17 && assets_.pixel_text_enabled())
+                        name(names_->attacks[identity - 81U], &BattleLabelTiles::control_attacks,
+                             identity - 81U, translated_control.width);
+                    else if (wide_list() && identity >= 139 && identity < 163)
+                        name(names_->attacks[identity - 81U], &BattleLabelTiles::lores,
+                             identity - 139U, translated_lore_width);
                     else
                         name(names_->attacks[identity - 81U], &BattleLabelTiles::attacks, identity);
                 }
-                if (command == 17 && (identity == 255 || identity < 54))
-                    spaces(3);
+                if (command == 17) {
+                    if (assets_.pixel_text_enabled()) {
+                        require(column_ <= translated_control.width, "Control label exceeds its row");
+                        spaces(translated_control.width - column_);
+                    } else if (identity == 255 || identity < 54)
+                        spaces(10 - spell_width);
+                }
             } else if (language_ == BattleTextLanguage::list && command == 26) {
                 const auto identity = next();
                 const auto bank = next_bank();
@@ -247,10 +311,11 @@ class ReadoutText {
                             "Invalid Advance summon label");
                 } else if (bank != BattleAttackBank::native)
                     throw std::invalid_argument("Invalid battle summon label bank");
-                else if (identity == 255) spaces(8);
+                else if (identity == 255) spaces(wide_list() ? translated_summon.width : 8);
                 else {
                     require(names_ && identity < 27, "Invalid summon menu identity");
-                    name(names_->summon_names[identity], &BattleLabelTiles::attacks, 54U + identity);
+                    name(names_->summon_names[identity], &BattleLabelTiles::summons, identity,
+                         wide_list() ? translated_summon.width : 8);
                 }
             } else if (language_ == BattleTextLanguage::list && command == 22) {
                 const auto value = next();
@@ -259,31 +324,34 @@ class ReadoutText {
                 glyph(static_cast<std::uint8_t>(180 + value % 10));
             } else if (language_ == BattleTextLanguage::list && command == 23) {
                 const auto identity = next();
-                if (identity == 255) spaces(12);
+                const unsigned width = wide_list() ? translated_skills.width : 12;
+                if (identity == 255) spaces(width);
                 else {
                     require(names_ && identity < 8, "Invalid Dance menu identity");
-                    name(names_->dances[identity], &BattleLabelTiles::dances, identity);
+                    name(names_->dances[identity], &BattleLabelTiles::dances, identity, width);
                 }
             } else if (language_ == BattleTextLanguage::list && command == 24) {
                 const auto identity = next();
-                if (identity == 255) spaces(10);
-                else name(assets_.monster_names[identity], &BattleLabelTiles::monsters, identity);
-                glyph(255); // English ListTextCmd_18 publishes an eleventh blank.
+                const unsigned width = wide_list() ? translated_skills.width : 10;
+                if (identity == 255) spaces(width);
+                else name(assets_.monster_names[identity], &BattleLabelTiles::rages, identity, width);
+                if (!wide_list()) glyph(255); // English ListTextCmd_18 adds a blank.
             } else if (language_ == BattleTextLanguage::menu && command >= 7 && command <= 10) {
                 character(command - 7U, next());
             } else if (language_ == BattleTextLanguage::menu && command == 11) {
                 const auto slot = next();
+                const auto width = assets_.pixel_text_enabled() ? translated_enemy_width : 10U;
                 require(slot < 4, "Invalid battle monster name row");
                 if (const auto identity = view_.monsters[slot]) {
                     if (*identity < assets_.monster_names.size())
-                        name(assets_.monster_names[*identity], &BattleLabelTiles::monsters, *identity);
+                        name(assets_.monster_names[*identity], &BattleLabelTiles::monsters, *identity, width);
                     else
                         require(*identity < 423 &&
                                     translated(&BattleLabelTiles::advance_monsters, *identity - 384U),
                                 "Invalid monster name identity");
                 } else
-                    spaces(10);
-                glyph(255);
+                    spaces(width);
+                if (!assets_.pixel_text_enabled()) glyph(255);
             } else
                 throw std::invalid_argument("Unsupported battle readout command");
         }
@@ -301,8 +369,14 @@ class ReadoutText {
         for (auto tile : run) glyph(tile);
         return !run.empty();
     }
-    void name(const auto& original, auto member, unsigned identity) {
-        if (!translated(member, identity)) name(original);
+    bool wide_list() const {
+        return language_ == BattleTextLanguage::list && assets_.pixel_text_enabled();
+    }
+    void name(const auto& original, auto member, unsigned identity, unsigned width = 0) {
+        if (translated(member, identity)) return;
+        name(original);
+        // Keep the following column aligned even if an optional label is absent.
+        if (width > original.size()) spaces(width - static_cast<unsigned>(original.size()));
     }
     void glyph(std::uint32_t value) {
         require(column_ < region_.width && row_ + 1 < region_.height,
@@ -398,6 +472,20 @@ class ReadoutText {
 };
 } // namespace
 
+bool draw_translated_hand(const BattleReadoutAssets& assets, unsigned hand,
+                          unsigned identity, TileLayer& layer) {
+    if (!assets.pixel_text_enabled()) return false;
+    const auto& run = assets.labels->held.at(identity);
+    if (run.empty()) return false;
+    require(hand < 2 && run.size() == translated_skills.width + 1U,
+            "Invalid translated hand label");
+    const auto first = translated_skills.end(hand) - translated_skills.width;
+    layer.cells.at(32 + first) = {run.front(), 0, 10};
+    for (unsigned i = 0; i < translated_skills.width; ++i)
+        layer.cells.at(96 + first + i) = {run[i + 1], 0, 10};
+    return true;
+}
+
 void draw_battle_text(const BattleReadoutAssets& assets, const BattleReadoutView& view,
                       BattleReadoutRectangle region, ByteView program, TileLayer& canvas,
                       const BattleTextNames* names, BattleTextLanguage language,
@@ -465,11 +553,11 @@ BattleReadoutAssets load_battle_readout_assets(const ContentPack& pack) {
                 programs.size() == 56,
             "Invalid battle readout resource extent");
     std::ranges::copy(font, a.font.begin());
-    a.labels = make_labels(pack, a);
     for (unsigned i = 0; i < 32; ++i)
         a.font_colors[i] = read16(palette, i * 2) & 32767U;
     for (unsigned i = 0; i < 384; ++i)
         std::copy_n(names.begin() + i * 10, 10, a.monster_names[i].begin());
+    a.labels = make_labels(pack, a);
     for (unsigned i = 0; i < 36; ++i) {
         require(pattern[i] >= 32 && pattern[i] < 60, "Invalid battle window pattern tile");
         a.window_pattern[i] = static_cast<std::uint8_t>(pattern[i] - 32U);
@@ -498,6 +586,14 @@ BattleReadoutAssets load_battle_readout_assets(const ContentPack& pack) {
             static_cast<std::uint8_t>(width / 2), static_cast<std::uint8_t>(height)};
         validate(a.text_regions[i]);
         a.programs[i].assign(programs.begin() + starts[i], programs.begin() + starts[i + 1]);
+    }
+    if (a.pixel_text_enabled()) {
+        // The extracted program adds one blank after each enemy name.
+        auto& enemies = a.text_regions[0];
+        enemies.x = a.windows[0].x;
+        enemies.width = translated_enemy_width + 1;
+        require(enemies.x + enemies.width <= a.text_regions[1].x,
+                "Enemy names reach the party readout");
     }
     return a;
 }

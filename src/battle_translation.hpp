@@ -3,6 +3,37 @@
 #include "ff6/pixel_text.hpp"
 
 namespace ff6 {
+// Translated battle lists keep a two-tile lane for the hand before each
+// label. Width includes any leading icon. Use the same geometry to build
+// the label atlas, lay out the text programs and position the cursor.
+struct BattleListColumns {
+    std::uint8_t first, width;
+    static constexpr unsigned hand = 2;
+    constexpr unsigned end(unsigned column) const {
+        return first + column * (width + hand) + width;
+    }
+    constexpr std::uint8_t cursor(unsigned column) const {
+        return static_cast<std::uint8_t>((end(column) - width - hand) * 8);
+    }
+};
+inline constexpr BattleListColumns translated_spells{3, 8};  // stops before the MP panel
+inline constexpr BattleListColumns translated_skills{2, 13}; // full-width two-column lists
+inline constexpr BattleListColumns translated_summon{11, 11};
+inline constexpr unsigned translated_item_width = 15; // includes icon, excludes quantity
+inline constexpr unsigned translated_lore_width = 18;
+
+// The closed readout and Control each have twelve cells. The former
+// starts at the frame, the latter after the hand. Both end before party text.
+inline constexpr BattleListColumns translated_control{2, 12};
+inline constexpr unsigned translated_enemy_width = 12;
+inline constexpr MenuTextInsets control_insets{0, 5};
+inline constexpr MenuTextInsets enemy_insets{4, 4};
+
+struct BattleReadoutAssets;
+struct TileLayer;
+bool draw_translated_hand(const BattleReadoutAssets& assets, unsigned hand,
+                          unsigned identity, TileLayer& layer);
+
 // Translators occasionally use typographic punctuation that has no glyph
 // in the SNES font. Fold it before measuring, preserving control tags.
 inline std::string battle_ascii(std::string_view input) {

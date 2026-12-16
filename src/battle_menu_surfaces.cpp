@@ -137,13 +137,17 @@ BattleMenuSurfaceAssets load_battle_menu_surface_assets(const ContentPack& pack)
     require(equipment.size() == 19, "Invalid equipment header extent");
     a.equipment_program.assign(equipment.begin(), equipment.end());
     if (has_pixel_text(pack)) {
-        // Keep the command operands and MP cost in place. The remaster's
-        // six-cell heading also occupies one of the two trailing spaces.
+        // Keep the selector and cost operands at their original offsets.
+        // The translated heading also occupies one of the trailing spaces.
         const auto title = battle_label(pack, "skillsgenjutext", 0);
         if (!title.empty() && title.size() <= 6) {
             std::fill_n(a.summon_program.begin() + 2, 6, 255);
             std::ranges::copy(title, a.summon_program.begin() + 2);
         }
+        // The original literal operands select two blank tiles in the
+        // USA font. Reuse the spell panel's extracted MP unit in this view.
+        for (unsigned i = 0; i < 2; ++i)
+            a.summon_program[16 + i * 2] = a.mp_glyphs.at(a.mp_layout[11 + i] - 8U);
         // Both seven-cell hand labels consume one more blank in their column.
         // Expand from right to left so the original offsets remain valid.
         for (const auto offset : {10, 2}) {
@@ -192,6 +196,29 @@ BattleMenuSurfaceAssets load_battle_menu_surface_assets(const ContentPack& pack)
                                      programs.begin() + offsets[i] + lengths[i]);
     }
     a.magitek_program.assign(magitek.begin(), magitek.end());
+    if (a.readout.pixel_text_enabled()) {
+        // Keep the extracted commands and the two blanks between spells.
+        // Transfer the extra cells from the padding behind the second one.
+        a.magic_program[1] = translated_spells.first;
+        a.magic_program[13] = 32 - translated_spells.end(1);
+        a.magic_columns = {translated_spells.cursor(0), translated_spells.cursor(1)};
+        a.magitek_program[1] = translated_skills.first;
+        a.magitek_program[7] = BattleListColumns::hand;
+        // A single separator before the type leaves a full cell of inset
+        // on the right, with fixed positions for both quantity digits.
+        a.item_program.erase(a.item_program.begin() + 10);
+        // The Control rows have a leading and trailing blank around each
+        // attack. Replace those margins before inserting the actual IDs.
+        const auto control = index(BattleCommandLayout::control);
+        auto& program = a.command_programs[control];
+        require(std::erase(program, 255) == 8, "Unexpected Control row padding");
+        auto& region = a.command_regions[control];
+        region.x = translated_control.first;
+        region.width = translated_control.width;
+        auto& frame = a.windows[12];
+        frame.x = a.readout.windows[0].x;
+        frame.width = static_cast<std::uint8_t>(translated_control.end(0) - frame.x);
+    }
     return a;
 }
 BattleMenuSurfaces make_battle_menu_surfaces(const BattleMenuSurfaceAssets& a,
@@ -231,21 +258,18 @@ void prepare_battle_command_surface(BattleMenuSurfaces& s, const BattleMenuSurfa
     auto text = s.command_work;
     require(text.columns == 32 && text.rows == 8 && text.cells.size() == 256,
             "Invalid retained battle command canvas");
+    if (a.readout.pixel_text_enabled()) {
+        // The closed list and Control both reach into the frame's edge
+        // tiles. Switching to a narrower command must retire the entire row.
+        const auto first = a.readout.text_regions[0].x;
+        const auto end = a.readout.text_regions[1].x;
+        require(first < end && end <= 32, "Invalid command name area");
+        for (unsigned y = 1; y < 8; y += 2)
+            std::fill_n(text.cells.begin() + y * 32 + first, end - first, RasterCell{255, 0, 10});
+    }
     if (layout != BattleCommandLayout::short_form) {
         name_colors(readout, a.readout.text_regions[1], selected);
         const auto region = a.readout.text_regions[1];
-        // Control names can fill ten cells. The narrower window program at
-        // C1/4830 leaves their last cell untouched when cycling actors. Clear
-        // the translated name slots only, preserving the original ROM behavior
-        // and the adjacent status frame.
-        if (a.readout.pixel_text_enabled()) {
-            const auto control = a.windows[12];
-            require(control.width >= 2 && control.x + control.width <= region.x,
-                    "Invalid Control name area");
-            for (unsigned y = 1; y < 8; y += 2)
-                std::fill_n(text.cells.begin() + y * 32 + control.x + 1, control.width - 2,
-                            RasterCell{255, 0, 10});
-        }
         for (unsigned y = 0; y < 8; ++y)
             for (unsigned x = 0; x < 7; ++x)
                 text.cells[y * 32 + region.x + x] = readout.cells[y * 32 + region.x + x];
@@ -335,7 +359,8 @@ void prepare_battle_lore_row(BattleMenuSurfaces& s, const BattleMenuSurfaceAsset
         const Bytes label{4, static_cast<std::uint8_t>(spell->disabled ? (FF6_ROM_VALUE_BATTLE_LORE_TEXT_FLAGS_0 | 4U)
                                                                : FF6_ROM_VALUE_BATTLE_LORE_TEXT_FLAGS_0),
                           15, static_cast<std::uint8_t>(139U + spell->identity), 0};
-        draw_battle_text(a.readout, {}, {FF6_ROM_VALUE_BATTLE_LORE_NAME_START_0, static_cast<std::uint8_t>(row * 2), 10, 2},
+        const std::uint8_t width = a.readout.pixel_text_enabled() ? translated_lore_width : 10;
+        draw_battle_text(a.readout, {}, {FF6_ROM_VALUE_BATTLE_LORE_NAME_START_0, static_cast<std::uint8_t>(row * 2), width, 2},
                         label, canvas, &a.names, BattleTextLanguage::list);
     }
 }
@@ -346,6 +371,12 @@ void prepare_battle_summon_surface(BattleMenuSurfaces& s, const BattleMenuSurfac
     program[12] = spell.identity;
     program[21] = spell.mp_cost;
     if (spell.disabled) program[10] |= 4;
+    if (a.readout.pixel_text_enabled()) {
+        // Move the hand past the longer heading. The cost follows a single
+        // blank after the widened name and retains all three digits.
+        program[14] = 1;
+        program.insert(program.begin() + 9, translated_summon.first - 9U, 255);
+    }
     auto layer = *s.text[index(BattleTextCanvas::list)];
     layer.cells.assign(256, RasterCell{255, 0, 10});
     draw_battle_text(a.readout, {}, {0, 0, 32, 2}, program, layer, &a.names,
@@ -361,6 +392,9 @@ void prepare_battle_equipment_surface(BattleMenuSurfaces& s, const BattleMenuSur
     // Only layout/control values are native; all labels stay in extracted data.
     draw_battle_text(a.readout, {}, {0, 0, 32, 2}, a.equipment_program, layer);
     for (unsigned hand = 0; hand < 2; ++hand) {
+        if (hands[hand].item &&
+            draw_translated_hand(a.readout, hand, hands[hand].item->identity, layer))
+            continue;
         const Bytes label{4, FF6_ROM_VALUE_BATTLE_EQUIPMENT_TEXT_FLAGS_0, 14, 255, 0};
         BattleReadoutView view{};
         if (hands[hand].item) view.list_item = hands[hand].item->identity;
@@ -371,7 +405,8 @@ void prepare_battle_equipment_surface(BattleMenuSurfaces& s, const BattleMenuSur
 }
 void prepare_battle_item_row(BattleMenuSurfaces& s, const BattleMenuSurfaceAssets& a,
                              std::uint8_t row, const BattleItemStack& stack) {
-    require(row < 4 && a.item_program.size() == 15, "Invalid item list text program");
+    require(row < 4 && a.item_program.size() == (a.readout.pixel_text_enabled() ? 14U : 15U),
+            "Invalid item list text program");
     auto program = a.item_program;
     BattleReadoutView view{};
     view.list_item = stack.item ? stack.item->identity : ItemId{255};
