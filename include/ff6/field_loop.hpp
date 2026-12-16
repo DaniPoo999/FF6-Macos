@@ -230,6 +230,7 @@ class FieldLoop {
     FieldOverlayState drawn_overlay_;
     FieldScroll drawn_scroll_;
     std::uint8_t drawn_vblank_ = 0;
+    std::optional<std::uint8_t> drawn_stride_pose_;
     // A separate composition is only needed for a window, bars or forced blank.
     std::optional<RasterScene> visible_;
     // Published field pixels are retained independently of the live dialogue

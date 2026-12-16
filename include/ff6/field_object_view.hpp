@@ -55,6 +55,8 @@ struct FieldObjectView {
     // Clock at DrawObjSprites, retained with the prepared object list. Later
     // display/audio-only publications must not animate that list again.
     std::uint8_t vblank_count = 0;
+    // A fast manual stride belongs to this drawing, outside the rotating NPC slots.
+    std::optional<std::uint8_t> stride_pose{};
 };
 struct FieldOverlaySprites;
 // Produces character, vehicle and special pieces in the game's draw order. Unsupported visible

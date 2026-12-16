@@ -519,11 +519,14 @@ SpriteLayer make_field_object_layer(const FieldObjects& field, const FieldObject
             // InitObjGfx clears sprite pixels. A newly created/shown object
             // can precede its six-slot publication visit; its unused slot is
             // transparent until then, while reused slots retain their pixels.
-            const auto tiles = publication.visible()[*object.animation_slot].value_or(FieldSpriteTiles{});
+            const bool stride = i == 0 && view.stride_pose.has_value();
+            const auto pose = stride ? *view.stride_pose : object.pose;
+            const auto tiles = stride ? assets.sprites.pose(object.graphics, pose)
+                                      : publication.visible()[*object.animation_slot].value_or(FieldSpriteTiles{});
             if (object.special_pose || object.ride == FieldRide::none) {
                 const auto origin = view.origins[object.scroll_with_background2 ? 1 : 0];
                 auto ordinary = make_field_character(
-                    assets.sprites, tiles, object.pose,
+                    assets.sprites, tiles, pose,
                     {pixel(object.x), pixel(object.y), wrap16(static_cast<std::uint32_t>(origin.x)),
                      wrap16(static_cast<std::uint32_t>(origin.y)), view.shake_y, object.jump_y},
                     appearance(object.upper), appearance(object.lower), view.colors,

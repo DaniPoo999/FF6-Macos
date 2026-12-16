@@ -4,19 +4,23 @@ A native C++20 port of the SNES game for **Apple Silicon and macOS 13 or later**
 using SDL3 for input, audio and display. It runs native game logic rather than a
 SNES emulator. This is an unofficial fan project, not affiliated with Square Enix.
 
-**Version 0.6.6 is a prerelease.** Bugs and audiovisual differences remain.
+**Version 0.6.7 is a prerelease.** Bugs and audiovisual differences remain.
 Keep backups of your saves.
 
-Builder 0.6.6 remembers your setup, checks your files and shows build
-progress. Choose a preset for a new game or [rebuild an existing
-installation](#presets-and-rebuilding) with a backup of the previous app.
-If you already use a game built with 0.6.5, you can keep playing it.
-This update changes only the Builder.
+Builder 0.6.7 fixes skipped footsteps when you hold **B** while wearing
+Sprint Shoes with **Pixel Remaster dash & Sprint Shoes** enabled.
+The character now alternates feet once per tile at 3× speed.
+Walking, single boosts and travel times are unchanged.
+
+To get the fix, quit the game, open the new Builder and choose
+**Existing game…**. Select your game, keep the same options and choose
+**Rebuild game…**. Your saves stay in place. If you play without the dash
+option, you can skip this update.
 
 ## Build your game
 
-1. Download **FFVI-Builder-0.6.6-macOS-arm64.zip** from the
-   [0.6.6 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.6).
+1. Download **FFVI-Builder-0.6.7-macOS-arm64.zip** from the
+   [0.6.7 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.7).
 2. Unzip it and open **FFVI Builder.app**.
 3. Select your legally obtained **Final Fantasy III (USA) (Rev 1)** SNES ROM.
 4. Choose **Original SNES**, **All Features** or **Custom**. Supply the

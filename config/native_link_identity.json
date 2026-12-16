@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game from Builder 0.6.6 (2026-12-16). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game from Builder 0.6.7 (2026-12-16). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8196496,
-      "signed_prefix_size": 8180224,
-      "masked_prefix_sha256": "0efe0b8e37ab2f18fdbf4a317604d277c6131c2c115befe6b7b3bbae7126fc7c",
-      "restored_prefix_sha256": "8a2994c73ece6d7e864a523a24a3f3a0b3cfd25bf3a4069bed28397185e6519d",
+      "image_size": 8196576,
+      "signed_prefix_size": 8180304,
+      "masked_prefix_sha256": "9356fb5494dda91ffffba63848a749898cd45d49981c686ce103c62d4427a458",
+      "restored_prefix_sha256": "b1ad3510352d087b5f4747515abed59e7f7e704d4f70ab93f89ce8fabfb79dfc",
       "fields": {
-        "uuid": "2adde3ce120f3f7783385f81eb69a789",
+        "uuid": "5c861f6882e83811b1c25f6920a89055",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

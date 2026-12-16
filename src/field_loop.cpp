@@ -577,12 +577,38 @@ void FieldLoop::run_action_pass(FieldActionPass pass, bool startup) {
 }
 void FieldLoop::move_objects() {
     const auto tile = owned_.player.local.cells[7];
+    const bool ladder = tile.directions != 255 && (tile.directions & 64U) != 0;
+    auto& field = owned_.state.field;
+    const auto& stride = owned_.actions.player_stride;
+    drawn_stride_pose_.reset();
+    // Above 2x, an eight-pixel walk phase can pass between two visits
+    // to the same sprite slot. Advance uses only the two extended poses
+    // at its fastest speed. Use the SNES feet and our actual tile timing.
+    if (stride.duration && stride.duration < TileStride::tile_pixels / 2 &&
+        field.update_order[0] == owned_.actions.stride_actor) {
+        const auto& actor = selected(field);
+        if (actor.walking_animation && actor.ride == FieldRide::none && !actor.special_pose &&
+            !actor.special_graphics && (actor.velocity_x || actor.velocity_y)) {
+            // Use the tile being crossed for the entire stride, including
+            // its arrival tick. Negative travel enters it on the first pixel.
+            const auto position = actor.velocity_x ? actor.x : actor.y;
+            const auto velocity = actor.velocity_x ? actor.velocity_x : actor.velocity_y;
+            const auto parity = ((position - (velocity < 0 ? 1U : 0U)) >> 12U) & 1U;
+            const unsigned facing = ladder ? 0U : actor.facing;
+            drawn_stride_pose_ = assets_.objects.sprites.selection.walking.at(
+                facing * 4U + parity * 2U + 1U);
+        }
+    }
     // UpdateObjFrame uses the continuous field clock ($45) for animated
     // NPCs and $46 for stairs. Both advance at field VBlank. ExecEvent's
     // separate $47 only schedules which six poses latch this visit.
-    step_field_objects(owned_.state.field, assets_.objects,
-                       {owned_.vblank, owned_.vblank, (tile.flags & 192U) != 0,
-                        tile.directions != 255 && (tile.directions & 64U) != 0});
+    step_field_objects(field, assets_.objects,
+                       {owned_.vblank, owned_.vblank, (tile.flags & 192U) != 0, ladder});
+    if (drawn_stride_pose_) {
+        // Keep the normal slot ready for a stop, even between scheduled visits.
+        auto& actor = field.objects[owned_.actions.stride_actor];
+        actor.pending_pose = assets_.objects.sprites.selection.standing[ladder ? 0U : actor.facing];
+    }
 }
 void FieldLoop::retain_drawing() {
     drawn_ = owned_.state.field;
@@ -718,7 +744,7 @@ void FieldLoop::publish_frame(bool advance_palette, std::optional<std::uint8_t> 
                                                  drawn_terrain_.low_priority,
                                                  owned_.object_colors,
                                                  assets_.map.composition.objects,
-                                                 drawn_vblank_},
+                                                 drawn_vblank_, drawn_stride_pose_},
                                                 &masks);
     }
     if (owned_.timers[0].visible_field)
