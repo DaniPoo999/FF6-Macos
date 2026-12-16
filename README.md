@@ -4,21 +4,20 @@ A native C++20 port of the SNES game for **Apple Silicon and macOS 13 or later**
 using SDL3 for input, audio and display. It runs native game logic rather than a
 SNES emulator. This is an unofficial fan project, not affiliated with Square Enix.
 
-**Version 0.6.4 is a prerelease.** Bugs and audiovisual differences remain.
+**Version 0.6.5 is a prerelease.** Bugs and audiovisual differences remain.
 Keep backups of your saves.
 
-Builder 0.6.4 improves frame pacing during the opening, field movement, battles
-and world travel. It corrects the horizon, water, shadows and airship animation
-during takeoff and landing in both worlds. The game supports automatic macOS
-Game Mode in full screen on supported Macs. The optional Pixel Remaster
-soundtrack also prepares the title music ahead of playback.
+Builder 0.6.5 reduces hitches when spells start and when Pixel Remaster music
+loads for the first time. It also improves frame pacing after a missed frame
+and checks Low Power Mode at launch to avoid a drop to 30 FPS on battery.
+Brief stutters can still occur during airship flight.
 
 Rebuild your game to use these improvements. Your existing app stays unchanged.
 
 ## Build your game
 
-1. Download **FFVI-Builder-0.6.4-macOS-arm64.zip** from the
-   [0.6.4 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.4).
+1. Download **FFVI-Builder-0.6.5-macOS-arm64.zip** from the
+   [0.6.5 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.5).
 2. Unzip it and open **FFVI Builder.app**.
 3. Select your legally obtained **Final Fantasy III (USA) (Rev 1)** SNES ROM.
 4. For the original SNES experience, leave **Optional features** unchecked.
@@ -163,10 +162,14 @@ Start with `--build US_ROM OUTPUT` and add the flags for the features you want.
 
 ### Controls
 
-On Apple silicon with macOS Sonoma 14 or later, games built from the
-current source support [Game Mode](https://support.apple.com/en-us/105118).
-Enter full screen with the green window button to activate it automatically.
-If you previously disabled Game Mode for this game, macOS remembers that choice.
+Games built with Builder 0.6.5 check Low Power Mode when you open
+**Final Fantasy VI.app**. On Apple silicon with macOS Sonoma 14 or later,
+[Game Mode](https://support.apple.com/en-us/105118) activates automatically
+in full screen unless Low Power Mode is on or you previously disabled
+Game Mode. This avoids a brief drop to 30 fps observed on battery.
+
+If you change Low Power Mode during play, save and reopen the game to
+apply the change. Both launch modes use the same game data and saves.
 
 Open **Final Fantasy VI → Settings…** (**⌘,**) to enable **CRT SDR** or
 **CRT HDR** and optionally a screen curved on both axes. **Advanced** offers 8:7 / 4:3 aspect

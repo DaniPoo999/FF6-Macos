@@ -50,16 +50,26 @@ int main(int argc, char** argv) {
             throw std::invalid_argument("Smoke tests require an isolated --save-folder");
         if (cycle_crt && interactive)
             throw std::invalid_argument("--smoke-cycle-crt requires --smoke-test");
+#ifdef __APPLE__
+        // Explicit command-line launches (including isolated smoke tests)
+        // keep their arguments, output streams and process lifetime.
+        if (argc == 1 && presentation::launch_power_host()) return 0;
+#endif
         check(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD));
         struct Quit { ~Quit() { SDL_Quit(); } } quit;
-        const auto* base = SDL_GetBasePath();
-        check(base != nullptr);
+        const auto* local = SDL_GetBasePath();
+        check(local != nullptr);
+#ifdef __APPLE__
+        const auto base = presentation::game_resources(local);
+#else
+        const std::filesystem::path base(local);
+#endif
         const auto pack = ff6::decode_pack(ff6::read_file(
-            std::filesystem::path(base) / "content.ff6pack"));
+            base / "content.ff6pack"));
         ff6::verify_canonical(pack);
         std::shared_ptr<const ff6::StreamedMusicSource> soundtrack;
 #ifdef __APPLE__
-        soundtrack = ff6::load_pixel_music_source(std::filesystem::path(base) / "PixelMusic");
+        soundtrack = ff6::load_pixel_music_source(base / "PixelMusic");
 #endif
         if (!save_folder.empty() && preferences_folder.empty())
             preferences_folder = save_folder.string() + ".preferences";
@@ -74,7 +84,7 @@ int main(int argc, char** argv) {
             SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
         check(raw_window != nullptr);
         std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(raw_window, SDL_DestroyWindow);
-        presentation::GamePresenter presenter(window.get(),std::filesystem::path(base)/"crt.metallib",
+        presentation::GamePresenter presenter(window.get(),base/"crt.metallib",
                                                preferences_folder,crt_mode,interactive);
 #ifdef __APPLE__
         auto settings = presentation::make_settings_window(presenter);
@@ -84,7 +94,7 @@ int main(int argc, char** argv) {
         auto host = std::make_unique<FieldSessionHost>(pack, std::nullopt, soundtrack);
         host->set_save_folder(save_folder);
 #ifdef __APPLE__
-        const auto movies = std::filesystem::path(base) / ff6::movie_directory;
+        const auto movies = base / ff6::movie_directory;
         std::unique_ptr<ff6::MoviePlayer> movie;
         ff6::FieldPacer movie_refresh;
         if (interactive) movie = ff6::open_movie(movies / ff6::opening_movie);
@@ -131,7 +141,11 @@ int main(int argc, char** argv) {
                     activity.controls.suppress_held();
                     movie.reset();
                 } else if (!power_change.sleeping) {
-                    presenter.present_movie(movie->frame());
+                    // Space refreshes on the movie clock's boundaries, including
+                    // repeated HDR pictures. AVPlayer still selects the sample.
+                    const auto refresh = SDL_GetTicksNS();
+                    const auto remaining = movie_refresh.time_until_tick(refresh);
+                    presenter.present_movie(movie->frame(), remaining ? refresh + remaining : 0);
                 }
                 if (!active)
                     SDL_Delay(8);
@@ -165,11 +179,7 @@ int main(int argc, char** argv) {
             // paused. Only a completed game tick can publish a new image.
             if (completed) {
                 if (const auto& visible = host->session.visible()) {
-                    std::size_t pixel = 0;
-                    for (auto intensity : visible->intensity)
-                        for (unsigned x = 0; x < visible->width; ++x, ++pixel)
-                            frame.rgba[pixel] = ff6::rgba8(ff6::decode_color(
-                                ff6::quantize_intensity_rgb555(visible->colors[pixel], intensity)));
+                    presentation::copy_game_pixels(*visible, frame);
                 } else {
                     std::ranges::fill(frame.rgba, 0x000000ffU);
                 }

@@ -1,4 +1,5 @@
 #include "macos_settings.hpp"
+#include "macos_game_bundle.hpp"
 #include "game_presenter.hpp"
 #import <AppKit/AppKit.h>
 
@@ -140,6 +141,77 @@
 @end
 
 namespace presentation {
+namespace {
+bool low_power_host() {
+    return [NSBundle.mainBundle.bundleIdentifier
+        isEqualToString:[NSString stringWithUTF8String:macos_game::low_power_id]];
+}
+NSURL* outer_bundle() {
+    NSURL* url = NSBundle.mainBundle.bundleURL;
+    if (low_power_host()) {
+        // Contents/Helpers/Final Fantasy VI.app
+        for (int i = 0; i < 3; ++i) url = url.URLByDeletingLastPathComponent;
+    }
+    return url;
+}
+} // namespace
+
+std::filesystem::path game_resources(const std::filesystem::path& local) {
+    @autoreleasepool {
+        if (!low_power_host()) return local;
+        return std::filesystem::path(outer_bundle().fileSystemRepresentation) / "Contents/Resources";
+    }
+}
+
+bool launch_power_host() {
+    @autoreleasepool {
+        if (@available(macOS 14.0, *)) {
+            NSProcessInfo* process = NSProcessInfo.processInfo;
+            if (process.environment[@"FFVI_LAUNCH_SELECTED"]) return false;
+            const bool helper = low_power_host();
+            NSURL* outer = outer_bundle();
+            NSURL* other = helper ? outer : [outer URLByAppendingPathComponent:
+                [NSString stringWithUTF8String:macos_game::low_power_app] isDirectory:YES];
+            NSString* identifier = helper ? @"org.ff6native.game" :
+                [NSString stringWithUTF8String:macos_game::low_power_id];
+            if (![[NSBundle bundleWithURL:other].bundleIdentifier isEqualToString:identifier]) return false;
+
+            // Reopening the outer app after a power change must foreground
+            // the existing game, never start a second writer to its saves.
+            NSWorkspace* workspace = NSWorkspace.sharedWorkspace;
+            for (NSRunningApplication* app in [NSRunningApplication runningApplicationsWithBundleIdentifier:identifier]) {
+                if ([app.bundleURL.URLByResolvingSymlinksInPath.path isEqual:other.URLByResolvingSymlinksInPath.path]) {
+                    [app activateWithOptions:0];
+                    return true;
+                }
+            }
+            if (helper == static_cast<bool>(process.lowPowerModeEnabled)) return false;
+
+            // Launch Services chooses Game Mode from the app it launches.
+            // Replacing our own process image would keep the old identity.
+            NSWorkspaceOpenConfiguration* config = [NSWorkspaceOpenConfiguration configuration];
+            config.addsToRecentItems = NO;
+            // Another installed build can have the same identifier.
+            config.createsNewApplicationInstance = YES;
+            config.environment = @{@"FFVI_LAUNCH_SELECTED": @"1"};
+            __block bool done = false;
+            __block bool launched = false;
+            [workspace openApplicationAtURL:other configuration:config
+                completionHandler:^(NSRunningApplication* running, NSError* error) {
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        if (error) NSLog(@"Could not switch game host: %@", error.localizedDescription);
+                        launched = running != nil;
+                        done = true;
+                    });
+                }];
+            while (!done)
+                [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+            return launched;
+        }
+        return false;
+    }
+}
+
 namespace {
 class MacSettings final : public SettingsWindow {
     FFVISettingsController* controller_;

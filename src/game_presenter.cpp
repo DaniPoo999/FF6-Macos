@@ -1,8 +1,42 @@
 #include "game_presenter.hpp"
+#include <array>
 #include <iostream>
 #include <stdexcept>
 
 namespace presentation {
+void copy_game_pixels(const ff6::CanonicalFrame& source, ff6::FrameBuffer& output) {
+    if (source.width != output.width || source.height != output.height ||
+        source.intensity.size() != source.height ||
+        source.colors.size() != std::size_t{source.width} * source.height ||
+        output.rgba.size() != source.colors.size())
+        throw std::invalid_argument("Mismatched presentation frame dimensions");
+
+    // Brightness acts on each five-bit channel independently. Use the same
+    // quantization and expansion as the scalar path, once per possible input.
+    static const auto channels = [] {
+        std::array<std::array<std::uint32_t,32>,16> rows{};
+        for (std::uint8_t level = 0; level < rows.size(); ++level) {
+            for (ff6::Rgb555 red = 0; red < rows[level].size(); ++red) {
+                const auto color = ff6::quantize_intensity_rgb555(red, level);
+                rows[level][red] = ff6::rgba8(ff6::decode_color(color)) >> 24U;
+            }
+        }
+        return rows;
+    }();
+    std::size_t pixel = 0;
+    for (const auto level : source.intensity) {
+        if (level >= channels.size()) throw std::runtime_error("Invalid raster intensity");
+        const auto& channel = channels[level];
+        for (unsigned x = 0; x < source.width; ++x, ++pixel) {
+            const auto c = source.colors[pixel];
+            if (c > 0x7fff) throw std::runtime_error("Canonical color exceeds RGB555");
+            output.rgba[pixel] = (channel[c & 31U] << 24U) |
+                                 (channel[(c >> 5U) & 31U] << 16U) |
+                                 (channel[c >> 10U] << 8U) | 255U;
+        }
+    }
+}
+
 namespace {
 void check(bool ok) { if (!ok) throw std::runtime_error(SDL_GetError()); }
 class SDLBackend final : public Backend {
@@ -108,14 +142,14 @@ void GamePresenter::render(const ff6::FrameBuffer& frame, Settings profile, std:
         backend_->present(frame,profile,next_tick_ns);
     }
 }
-void GamePresenter::present_movie(const ff6::FrameBuffer& frame) {
+void GamePresenter::present_movie(const ff6::FrameBuffer& frame, std::uint64_t next_refresh_ns) {
     if (frame.width != 320 || frame.height != 240 || frame.rgba.size() != 320U*240U)
         throw std::invalid_argument("Expected a complete 320x240 movie frame");
     // Both square-pixel and TV presentation of the movies are 4:3.
     auto profile = settings_;
     profile.aspect_4_3 = true;
     backend_->overlay({});
-    render(frame,profile);
+    render(frame,profile,next_refresh_ns);
 }
 void GamePresenter::present(const ff6::FrameBuffer& frame, const std::string& notice,
                             std::uint64_t next_tick_ns) {

@@ -1,11 +1,15 @@
 #pragma once
+#include "ff6/raster.hpp"
 #include "ff6/video.hpp"
 #include "presentation.hpp"
 #include <SDL3/SDL.h>
+#include <algorithm>
 #include <memory>
 #include <optional>
 
 namespace presentation {
+void copy_game_pixels(const ff6::CanonicalFrame& source, ff6::FrameBuffer& output);
+
 struct Status {
     bool metal{};
     Mode requested{}, effective{};
@@ -20,13 +24,54 @@ struct Status {
 inline bool paced_display(double fastest, double slowest) {
     return fastest > 0 && fastest < 1.0 / 60.0 && fastest < slowest;
 }
-inline double presentation_delay(std::uint64_t next_tick_ns, std::uint64_t now_ns) {
-    constexpr double period = 1.0 / 60.0;
-    if (next_tick_ns <= now_ns)
+inline constexpr double presentation_period = 1.0 / 60.0;
+inline double presentation_delay(std::uint64_t next_tick_ns, std::uint64_t now_ns,
+                                 double fastest, double slowest) {
+    if (!paced_display(fastest, slowest) || next_tick_ns <= now_ns)
         return 0;
     const auto left = static_cast<double>(next_tick_ns - now_ns) * 1e-9;
-    return left <= period + 1e-9 ? left : 0;
+    if (left > presentation_period + 1e-9) return 0;
+    // A picture finishing just before the tick can still miss the compositor
+    // cutoff. Reserve a quarter refresh (at most 1/8 tick) for that handoff.
+    // Always offset the game deadline, never the preceding presentation.
+    return left + std::min(fastest / 4, presentation_period / 8);
 }
+
+// All timestamps are seconds on Metal's host clock. Re-space the three
+// drawable slots after a miss, then allow up to two buffers to drain.
+struct PresentationCadence {
+    enum class Timing { immediate, absolute, relative, draining };
+    double recover_until{};
+    double last_target{}, last_shown{};
+
+    void completed(Timing scheduled, double target, double gpu_end) {
+        // A minimum-duration presentation did not request the absolute
+        // deadline. Counting it as late keeps a full queue in recovery.
+        if (scheduled == Timing::absolute && target > 0 && gpu_end > target)
+            recover_until = gpu_end + 3 * presentation_period;
+    }
+    void displayed(double target, double shown) {
+        // Only recovery drawables report back. Zero means the picture never
+        // appeared. Ignore stale feedback, including from earlier recoveries.
+        if (target > last_target && shown > last_shown &&
+            target > recover_until - 3 * presentation_period) {
+            last_target = target;
+            last_shown = shown;
+        }
+    }
+    Timing timing(double target, double now) const {
+        if (target <= now) return Timing::immediate;
+        if (now < recover_until) return Timing::relative;
+        // Within half a tick of the deadline the normal schedule already
+        // leaves that much space. A short minimum could pull the next frame
+        // forward and create a second hitch when absolute scheduling resumes.
+        const bool caught_up = last_target > recover_until - 3 * presentation_period &&
+                               last_shown - last_target <= presentation_period / 2;
+        if (!caught_up && recover_until > 0 && now < recover_until + 2 * presentation_period)
+            return Timing::draining;
+        return Timing::absolute;
+    }
+};
 class Backend {
   public:
     virtual ~Backend() = default;
@@ -50,7 +95,7 @@ class GamePresenter {
     void configure(Settings settings, bool save = true);
     void present(const ff6::FrameBuffer& frame, const std::string& notice = {},
                  std::uint64_t next_tick_ns = 0);
-    void present_movie(const ff6::FrameBuffer& frame);
+    void present_movie(const ff6::FrameBuffer& frame, std::uint64_t next_refresh_ns = 0);
     Status status() const;
   private:
     SDL_Window* window_;

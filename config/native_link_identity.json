@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game with Builder 0.6.4 Game Mode and music preparation (2026-12-16). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game from Builder 0.6.5 (2026-12-16). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8177248,
-      "signed_prefix_size": 8161008,
-      "masked_prefix_sha256": "0ed518d13d9b91eabd3355112cfeca17dc88077206e9c61b135c0ced49100abd",
-      "restored_prefix_sha256": "d74e23fd1f84451a34dabc22b8e1c964cb0eb9afaade9aeda920eb236ff93611",
+      "image_size": 8196496,
+      "signed_prefix_size": 8180224,
+      "masked_prefix_sha256": "0efe0b8e37ab2f18fdbf4a317604d277c6131c2c115befe6b7b3bbae7126fc7c",
+      "restored_prefix_sha256": "8a2994c73ece6d7e864a523a24a3f3a0b3cfd25bf3a4069bed28397185e6519d",
       "fields": {
-        "uuid": "b78f16ad5923333799850beabb37c14c",
+        "uuid": "2adde3ce120f3f7783385f81eb69a789",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

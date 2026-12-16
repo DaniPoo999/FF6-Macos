@@ -641,10 +641,10 @@ BattleEffectFrame BattleActionAnimation::step(const BattleActorSceneAssets& asse
     context_.effect_clock.transfer = actors.characters.layout.palette_phase;
     context_.actor_work.armor_upload = actors.publication.pending_armor.has_value();
     publish_picture(assets, actors, rules, false);
-    prepare_battle_actor_scene(assets, rules, actors);
+    detail::prepare_battle_actor_scene_in_place(assets, rules, actors);
     context_.actor_work.refreshed_slots = actors.image_preparation_work.refreshed_slots;
     prepared_sprites_ = animation_;
-    update_battle_character_status(assets.graphics, rules.appearance, actors.characters);
+    detail::update_battle_character_status_in_place(assets.graphics, rules.appearance, actors.characters);
     if (!actors.animation.fixed_draw_order)
         stage_battle_draw_order(actors.order, actors.anchors);
     context_.presentation_tick = actors.clock;
@@ -675,7 +675,7 @@ BattleEffectFrame BattleActionAnimation::step(const BattleActorSceneAssets& asse
         animation_->update_presentation_tick(context_.presentation_tick);
         animation_->update_effect_clock(context_.effect_clock, context_.actor_work, actors.characters.layout);
         result = work ? animation_->advance_scheduled(std::move(*work))
-                      : animation_->advance_presentation(16384, std::move(timing));
+                      : animation_->step_presentation(16384, std::move(timing));
         // Isolated effect callers advance their own clock. The continuous
         // caller has already advanced the shared actor clock at preparation.
         animation_->update_presentation_tick(actors.clock);
@@ -731,6 +731,13 @@ void BattleActionAnimation::preflight(const BattleActorSceneAssets& assets, Batt
     // Effects read and modify terrain, never the menu planes. Start every
     // picture with the same clean terrain, object window and brightness.
     if (battlefield.layers.size() > 1) battlefield.layers.resize(1);
+    // Composition checks terrain dimensions, scrolling and palette bounds.
+    // Texels and per-cell depths only feed the discarded raster, including
+    // when an effect projects a second view of this same terrain.
+    if (!battlefield.layers.empty()) {
+        battlefield.layers.front().tiles.clear();
+        battlefield.layers.front().cells.clear();
+    }
     for (unsigned frame = 0; !trial.complete(); ++frame) {
         require(frame < 2048, "Attack animation exceeded its validation frame limit");
         trial.step(assets, actors, rules, {});

@@ -3855,24 +3855,31 @@ BattleEffectFrame BattleAttackAnimation::advance(std::size_t budget) {
 BattleEffectFrame
 BattleAttackAnimation::advance_presentation(std::size_t budget,
                                             std::optional<BattleEffectRasterTiming> timing) {
-    require(!raster_timeline_, "Scheduled animation requires the next picture work plan");
     auto next = *this;
-    next.raster_timing_ = std::move(timing);
-    next.gradient_writes_ = next.mask_writes_ = 0;
-    auto frame = next.step(budget, true);
-    next.publish_system_sound(frame);
-    if (next.raster_timing_)
-        require(next.gradient_writes_ == next.raster_timing_->gradient.size() &&
-                    next.mask_writes_ == next.raster_timing_->mask.size(),
+    auto frame = next.step_presentation(budget, std::move(timing));
+    *this = std::move(next);
+    return frame;
+}
+BattleEffectFrame
+BattleAttackAnimation::step_presentation(std::size_t budget,
+                                         std::optional<BattleEffectRasterTiming> timing) {
+    require(!raster_timeline_, "Scheduled animation requires the next picture work plan");
+    const bool running = !complete_;
+    raster_timing_ = std::move(timing);
+    gradient_writes_ = mask_writes_ = 0;
+    auto frame = step(budget, true);
+    publish_system_sound(frame);
+    if (raster_timing_)
+        require(gradient_writes_ == raster_timing_->gradient.size() &&
+                    mask_writes_ == raster_timing_->mask.size(),
                 "Unused battle raster deadlines");
-    next.raster_timing_.reset();
+    raster_timing_.reset();
     // Resource transfers call WaitFrame. A raster interruption only
     // publishes a picture, without executing UpdateCharText.
-    if (!complete_ && !frame.raster_wait)
-        next.context_.effect_clock.advance_readout();
-    if (!complete_)
-        next.context_.presentation_tick = wrap16(unsigned{context_.presentation_tick} + 1U);
-    *this = std::move(next);
+    if (running && !frame.raster_wait)
+        context_.effect_clock.advance_readout();
+    if (running)
+        context_.presentation_tick = wrap16(unsigned{context_.presentation_tick} + 1U);
     return frame;
 }
 void BattleAttackAnimation::publish_suspended() {

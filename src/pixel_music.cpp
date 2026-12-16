@@ -201,6 +201,9 @@ void validate_entry(const PixelMusicEntry& e) {
     if (!e.file.byte_size || e.file.byte_size > pixel_music_file_limit)
         invalid("invalid indexed audio size");
 }
+std::size_t block_count(const PixelMusicFile& file) {
+    return (static_cast<std::size_t>(file.byte_size) + pixel_music_block_size - 1) / pixel_music_block_size;
+}
 } // namespace
 
 PixelMusicXorKey derive_pixel_music_xor_key(ByteView mab) {
@@ -221,11 +224,15 @@ Bytes encode_pixel_music_index(std::span<const PixelMusicEntry> entries) {
     auto key = [](const auto& e) { return unsigned{e.song} * 2U + unsigned{e.alternate}; };
     std::sort(ordered.begin(), ordered.end(), [&](const auto& a, const auto& b) { return key(a) < key(b); });
     Bytes out{'F','F','6','P','M','U','S','1'};
+    const bool blocked = !ordered.front().file.blocks.empty();
+    if (blocked) out[7] = '2';
     append32(out, static_cast<std::uint32_t>(ordered.size()));
     append32(out, 72);
     std::set<unsigned> seen;
     for (const auto& e : ordered) {
         validate_entry(e);
+        if (e.file.blocks.size() != (blocked ? block_count(e.file) : 0))
+            invalid("invalid indexed block count");
         if (!seen.insert(key(e)).second) invalid("duplicate indexed song");
         out.push_back(e.song);
         out.push_back(static_cast<std::uint8_t>((e.alternate ? 1U : 0U) | (e.file.info.loop ? 2U : 0U)));
@@ -237,14 +244,31 @@ Bytes encode_pixel_music_index(std::span<const PixelMusicEntry> entries) {
         append64(out, e.file.byte_size);
         append(out, e.file.digest);
     }
+    // V2 keeps the 72-byte records, followed by their compressed-block
+    // hashes in record order. Cover both the mapping and hashes together.
+    if (blocked) {
+        for (const auto& e : ordered)
+            for (const auto& digest : e.file.blocks) append(out, digest);
+        append(out, sha256(out));
+    }
     return out;
 }
 std::vector<PixelMusicEntry> decode_pixel_music_index(ByteView bytes) {
-    if (bytes.size() < 16 || !tag(bytes, 0, "FF6PMUS1") || read32(bytes, 12) != 72)
+    if (bytes.size() < 16 || bytes.size() > pixel_music_index_limit ||
+        !tag(bytes, 0, "FF6PMUS") || (bytes[7] != '1' && bytes[7] != '2') || read32(bytes, 12) != 72)
         invalid("unsupported music index");
     const auto count = read32(bytes, 8);
-    if (!count || count > 512 || bytes.size() != 16 + std::size_t{count} * 72)
+    const bool blocked = bytes[7] == '2';
+    std::size_t cursor = 16 + std::size_t{count} * 72;
+    if (!count || count > 512 || bytes.size() < cursor)
         invalid("invalid music index length");
+    if (blocked) {
+        if (bytes.size() < cursor + sizeof(Digest)) invalid("truncated music index");
+        const auto body = bytes.first(bytes.size() - sizeof(Digest));
+        if (!std::ranges::equal(sha256(body), bytes.last(sizeof(Digest))))
+            invalid("music index SHA-256 does not match");
+        bytes = body;
+    }
     std::vector<PixelMusicEntry> entries;
     std::set<unsigned> seen;
     for (std::uint32_t i = 0; i < count; ++i) {
@@ -261,21 +285,39 @@ std::vector<PixelMusicEntry> decode_pixel_music_index(ByteView bytes) {
         validate_entry(e);
         if (!seen.insert(unsigned{e.song} * 2U + unsigned{e.alternate}).second)
             invalid("duplicate indexed song");
-        entries.push_back(e);
+        if (blocked) {
+            const auto n = block_count(e.file);
+            if (n > (bytes.size() - cursor) / sizeof(Digest)) invalid("missing audio block hashes");
+            e.file.blocks.resize(n);
+            for (auto& digest : e.file.blocks) {
+                std::copy_n(bytes.data() + cursor, digest.size(), digest.begin());
+                cursor += digest.size();
+            }
+        }
+        entries.push_back(std::move(e));
     }
+    if (cursor != bytes.size()) invalid("unexpected music index data");
     return entries;
 }
 void write_pixel_music_index(const std::filesystem::path& directory,
                             std::span<const PixelMusicEntry> entries) {
-    const auto bytes = encode_pixel_music_index(entries);
-    for (const auto& e : entries) {
+    if (entries.empty() || entries.size() > 512) invalid("invalid index entry count");
+    std::vector<PixelMusicEntry> indexed(entries.begin(), entries.end());
+    for (auto& e : indexed) {
+        validate_entry(e);
         const auto path = directory / pixel_music_filename(e.song, e.alternate);
         if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(path)))
             invalid("indexed audio is not a regular file");
         const auto audio = read_file(path, pixel_music_file_limit);
         if (audio.size() != e.file.byte_size || sha256(audio) != e.file.digest)
             invalid("indexed audio does not match conversion");
+        e.file.blocks.clear();
+        for (ByteView rest(audio); !rest.empty();) {
+            const auto block = rest.first(std::min(rest.size(), pixel_music_block_size));
+            e.file.blocks.push_back(sha256(block));
+            rest = rest.subspan(block.size());
+        }
     }
-    write_new_file(directory / pixel_music_index_filename, bytes);
+    write_new_file(directory / pixel_music_index_filename, encode_pixel_music_index(indexed));
 }
 } // namespace ff6

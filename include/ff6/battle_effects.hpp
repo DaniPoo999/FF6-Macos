@@ -697,6 +697,9 @@ class BattleAttackAnimation {
     bool update_crosses_picture(unsigned minimum_source_cycles, unsigned slow_bytes = 0);
     bool mask_crosses_picture();
     void begin_gradient(std::uint8_t operation, std::uint8_t parameter, bool resuming = false);
+    // The action owns the enclosing transaction (or a disposable preflight).
+    friend class BattleActionAnimation;
+    BattleEffectFrame step_presentation(std::size_t budget, std::optional<BattleEffectRasterTiming> timing);
     BattleEffectFrame step(std::size_t budget, bool presentation);
     void publish_backgrounds();
     void finish_supplemental_load();

@@ -45,6 +45,12 @@ void update_battle_character_palette(const BattleCharacterPaletteData& data, std
 void update_battle_character_status(const BattleCharacterGraphicsData& data,
                                     BattleCharacterAppearanceRules rules,
                                     BattleCharacterPresentation& state);
+namespace detail {
+// Only for a caller that owns a disposable trial or an outer rollback copy.
+void update_battle_character_status_in_place(const BattleCharacterGraphicsData& data,
+                                             BattleCharacterAppearanceRules rules,
+                                             BattleCharacterPresentation& next);
+} // namespace detail
 // Complete ordinary/mirrored frame scheduling, transition wipe and prepared
 // condemned-overlay composition. Unresolved out-of-sheet frame identities fail
 // explicitly. The external scene owns publication of these prepared tiles.

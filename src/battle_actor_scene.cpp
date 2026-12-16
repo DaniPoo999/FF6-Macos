@@ -217,6 +217,12 @@ void publish_suspended_battle_actor_scene(BattleActorScene& state,
 void prepare_battle_actor_scene(const BattleActorSceneAssets& assets,
                                 const BattleActorSceneRules& rules, BattleActorScene& state) {
     auto next = state;
+    detail::prepare_battle_actor_scene_in_place(assets, rules, next);
+    state = std::move(next);
+}
+namespace detail {
+void prepare_battle_actor_scene_in_place(const BattleActorSceneAssets& assets,
+                                         const BattleActorSceneRules& rules, BattleActorScene& next) {
     auto& characters = next.characters;
     require(!next.animation.echo_character || *next.animation.echo_character < 4,
             "Invalid echo character");
@@ -278,7 +284,7 @@ void prepare_battle_actor_scene(const BattleActorSceneAssets& assets,
             context.battle_time_stopped = rules.battle_time_stopped;
             context.forced_running_background = rules.forced_running_background;
             context.run_buttons = rules.run_buttons;
-            context.run_animation_blocked = state.animation.run_animation_blocked;
+            context.run_animation_blocked = next.animation.run_animation_blocked;
             auto& pose = characters.layout.poses[slot];
             if (!rules.magitek && control.status_sprite != 0) {
                 require(assets.status_sprites.has_value() && control.status_sprite <= 7,
@@ -387,8 +393,8 @@ void prepare_battle_actor_scene(const BattleActorSceneAssets& assets,
     next.clock = wrap16(unsigned{next.clock} + 1U);
     next.image_phase = static_cast<std::uint8_t>((next.image_phase + 1U) & 3U);
     characters.layout.palette_phase = wrap8(unsigned{characters.layout.palette_phase} + 1U);
-    state = std::move(next);
 }
+} // namespace detail
 std::vector<BattleActorSpriteGroup>
 make_battle_actor_sprite_groups(const BattleActorSceneAssets& assets,
                                 const BattleActorPublication& publication,

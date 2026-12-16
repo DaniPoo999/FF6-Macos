@@ -115,6 +115,21 @@ class FieldSessionHost {
                 session.title()->phase() == ff6::TitlePresentationPhase::loading;
             if (restart)
                 song = music.playing_song();
+            else if (const auto& slots = session.save_menu();
+                     slots && slots->mode() == ff6::SaveMenuMode::load && !slots->importing() &&
+                     slots->choice() && !slots->choice()->new_game &&
+                     (slots->phase() == ff6::SaveMenuPhase::confirm ||
+                      slots->phase() == ff6::SaveMenuPhase::leaving))
+                // The user can still cancel. The load command alone selects playback.
+                song = slots->selected_game().map_song;
+            else if (session.title() &&
+                     (session.title()->phase() == ff6::TitlePresentationPhase::restarting ||
+                      session.title()->phase() == ff6::TitlePresentationPhase::stopping))
+                song = 3; // Narration, after the title decoder has been consumed.
+            else if (music.playing_song() == 3)
+                song = 4; // Opening march.
+            else if (session.credits() && music.playing_song() == 4)
+                song = 2; // The unattended opening returns to the title.
             else if (const auto& menus = session.battle_menus())
                 song = menus->pending_victory_song();
             else if (const auto& entrance = session.battle_entrance();

@@ -9,6 +9,7 @@
 #include "ff6/io.hpp"
 #include "ff6/rom_material.hpp"
 #include "builder_icon.hpp"
+#include "macos_game_bundle.hpp"
 #import <AppKit/AppKit.h>
 #import "builder_theme.hpp"
 #include <algorithm>
@@ -71,6 +72,27 @@ void signing_task(NSArray<NSString*>* arguments) {
         NSString* message = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
         throw std::runtime_error(message ? message.UTF8String : "Code signing failed");
     }
+}
+
+// Game Mode eligibility belongs to the signed application. Give the
+// restored executable a second launch identity, sharing all game data.
+void install_low_power_host(const fs::path& staged) {
+    const auto host = staged / macos_game::low_power_app;
+    fs::create_directories(host / "Contents/MacOS");
+    fs::create_directories(host / "Contents/Resources");
+    for (const auto& file : {"Contents/MacOS/ff6-game", "Contents/Resources/GameIcon.icns"})
+        fs::copy_file(staged / file, host / file);
+    NSString* app = [NSString stringWithUTF8String:host.c_str()];
+    NSURL* source = [NSURL fileURLWithPath:[NSString stringWithUTF8String:(staged / "Contents/Info.plist").c_str()]];
+    NSError* error = nil;
+    NSMutableDictionary* info = [[NSDictionary dictionaryWithContentsOfURL:source error:&error] mutableCopy];
+    if (!info) throw std::runtime_error("Could not read the game launch settings");
+    info[@"CFBundleIdentifier"] = [NSString stringWithUTF8String:macos_game::low_power_id];
+    info[@"LSSupportsGameMode"] = @NO;
+    NSURL* target = [[NSURL fileURLWithPath:app] URLByAppendingPathComponent:@"Contents/Info.plist"];
+    if (![info writeToURL:target error:&error])
+        throw std::runtime_error(error.localizedDescription.UTF8String);
+    signing_task(@[ @"--force", @"--sign", @"-", app ]);
 }
 
 fs::path build_game(const fs::path& rom_path, const fs::path& folder,
@@ -196,6 +218,7 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     checkpoint();
     progress("Creating the game icon from the supplied ROM…");
     ff6::install_game_icon(pack, staged);
+    install_low_power_host(staged);
     checkpoint();
     progress("Signing and verifying Final Fantasy VI.app…");
     NSString* app = [NSString stringWithUTF8String:staged.c_str()];

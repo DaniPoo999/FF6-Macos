@@ -134,6 +134,13 @@ void update_battle_character_status(const BattleCharacterGraphicsData& data,
                                     BattleCharacterAppearanceRules rules,
                                     BattleCharacterPresentation& state) {
     auto next = state;
+    detail::update_battle_character_status_in_place(data, rules, next);
+    state = std::move(next);
+}
+namespace detail {
+void update_battle_character_status_in_place(const BattleCharacterGraphicsData& data,
+                                             BattleCharacterAppearanceRules rules,
+                                             BattleCharacterPresentation& next) {
     const auto slot = next.status_cursor & 3U;
     auto& c = next.control[slot];
     if (c.vanish_counter == 0) {
@@ -177,8 +184,8 @@ void update_battle_character_status(const BattleCharacterGraphicsData& data,
         c.shown_status = c.active_status;
     }
     next.status_cursor = wrap8(unsigned{next.status_cursor} + 1U);
-    state = std::move(next);
 }
+} // namespace detail
 BattleCharacterImageWork publish_battle_character_frames(bool magitek,
                                                          BattleCharacterPresentation& state) {
     auto frames = state.frames;

@@ -19,6 +19,7 @@ struct PixelMusicFile {
     StreamedMusicInfo info;
     std::uint64_t byte_size = 0;
     Digest digest{};
+    std::vector<Digest> blocks{}; // Empty for the original whole-file index.
 };
 struct PixelMusicEntry {
     std::uint8_t song = 0;
@@ -31,6 +32,9 @@ PixelMusicHca extract_pixel_music_hca(ByteView mab, ByteView wrapper_key = {});
 
 inline constexpr std::string_view pixel_music_index_filename = "index.bin";
 inline constexpr std::size_t pixel_music_file_limit = 128U * 1024U * 1024U;
+inline constexpr std::size_t pixel_music_block_size = 128U * 1024U;
+inline constexpr std::size_t pixel_music_index_limit =
+    16 + 512 * (72 + pixel_music_file_limit / pixel_music_block_size * sizeof(Digest)) + sizeof(Digest);
 std::string pixel_music_filename(std::uint8_t song, bool alternate);
 Bytes encode_pixel_music_index(std::span<const PixelMusicEntry> entries);
 std::vector<PixelMusicEntry> decode_pixel_music_index(ByteView bytes);

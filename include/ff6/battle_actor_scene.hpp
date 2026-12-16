@@ -164,6 +164,11 @@ void publish_suspended_battle_actor_scene(BattleActorScene& state,
 // run animation commands, stage a new draw order, or service menus/fades.
 void prepare_battle_actor_scene(const BattleActorSceneAssets& assets,
                                 const BattleActorSceneRules& rules, BattleActorScene& state);
+namespace detail {
+// Only for a caller that owns a disposable trial or an outer rollback copy.
+void prepare_battle_actor_scene_in_place(const BattleActorSceneAssets& assets,
+                                         const BattleActorSceneRules& rules, BattleActorScene& next);
+} // namespace detail
 std::vector<RasterSprite> make_battle_actor_sprites(const BattleActorSceneAssets& assets,
                                                     const BattleActorPublication& publication,
                                                     const BattleActorPaletteOverrides& colors = {});

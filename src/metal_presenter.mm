@@ -31,6 +31,7 @@ struct Shared {
     Packet pending;
     bool ready{}, stop{};
     std::array<bool,2> busy{};
+    PresentationCadence cadence;
     std::uint64_t presented{}, coalesced{};
     std::array<double,2048> timings{};
     std::size_t timing_count{}, timing_next{};
@@ -86,6 +87,7 @@ class MetalBackend final : public Backend {
                             }
                             continue;
                         }
+                        PresentationCadence cadence;
                         {
                             std::lock_guard lock(shared_->mutex);
                             // A resize/mode change can arrive while nextDrawable waits.
@@ -95,6 +97,7 @@ class MetalBackend final : public Backend {
                                 ++shared_->coalesced;
                             }
                             if (shared_->stop) return;
+                            cadence = shared_->cadence;
                             if (!packet.settings.active) {
                                 shared_->busy[slot] = false;
                                 continue;
@@ -117,12 +120,27 @@ class MetalBackend final : public Backend {
                         id<MTLCommandBuffer> commands = [pipeline_.queue commandBuffer];
                         if (!commands) throw std::runtime_error("Cannot create presentation commands");
                         pipeline_.encode(commands,frame,drawable.texture,parameters);
-                        // A drawable wait can outlive the requested presentation time.
-                        if (packet.present_at > CACurrentMediaTime())
-                            [commands presentDrawable:drawable atTime:packet.present_at];
+                        // Only the packet that survived drawable acquisition owns
+                        // a deadline. An untimed or expired request stays immediate.
+                        const auto timing = cadence.timing(packet.present_at,CACurrentMediaTime());
+                        const double target = packet.present_at;
+                        if (timing == PresentationCadence::Timing::relative)
+                            [commands presentDrawable:drawable afterMinimumDuration:presentation_period];
+                        else if (timing == PresentationCadence::Timing::draining)
+                            [commands presentDrawable:drawable afterMinimumDuration:presentation_period/2];
+                        else if (timing == PresentationCadence::Timing::absolute)
+                            [commands presentDrawable:drawable atTime:target];
                         else
                             [commands presentDrawable:drawable];
                         auto shared = shared_;
+                        if (timing == PresentationCadence::Timing::relative ||
+                            timing == PresentationCadence::Timing::draining) {
+                            [drawable addPresentedHandler:^(id<MTLDrawable> shown) {
+                                const double when = shown.presentedTime;
+                                std::lock_guard lock(shared->mutex);
+                                shared->cadence.displayed(target,when);
+                            }];
+                        }
                         [commands addCompletedHandler:^(id<MTLCommandBuffer> completed) {
                             std::lock_guard lock(shared->mutex);
                             shared->busy[slot] = false;
@@ -131,6 +149,7 @@ class MetalBackend final : public Backend {
                                 shared->stop = true;
                             } else {
                                 ++shared->presented;
+                                shared->cadence.completed(timing,target,completed.GPUEndTime);
                                 const double milliseconds = (completed.GPUEndTime-completed.GPUStartTime)*1000;
                                 if (milliseconds > 0) {
                                     shared->timings[shared->timing_next] = milliseconds;
@@ -228,11 +247,11 @@ class MetalBackend final : public Backend {
             gain_ = approach_gain(gain_,target,seconds);
             if (std::abs(gain_-target) < 0.0001F) gain_ = target;
             const auto flags = SDL_GetWindowFlags(window_);
+            const double fastest = screen.minimumRefreshInterval, slowest = screen.maximumRefreshInterval;
             RenderSettings settings{profile,requested,status_.effective,status_.current,gain_,
                               width > 0 && height > 0 && !(flags & (SDL_WINDOW_MINIMIZED|SDL_WINDOW_HIDDEN)),
                               requested == Mode::hdr && status_.potential > 1,
-                              frame.width == 256 && paced_display(screen.minimumRefreshInterval,
-                                                                  screen.maximumRefreshInterval),
+                              paced_display(fastest,slowest),
                               width,height,
                               static_cast<unsigned>(frame.width),static_cast<unsigned>(frame.height)};
             // Request EDR even before current headroom rises above one.
@@ -255,7 +274,7 @@ class MetalBackend final : public Backend {
             if (changed || settings != previous_ || refresh_hdr) {
                 // Anchor each packet to the game clock, independent of CPU/GPU
                 // completion jitter. A newer packet replaces its target too.
-                const double delay = settings.paced ? presentation_delay(next_tick_ns, SDL_GetTicksNS()) : 0;
+                const double delay = presentation_delay(next_tick_ns, SDL_GetTicksNS(), fastest, slowest);
                 const double present_at = delay > 0 ? CACurrentMediaTime() + delay : 0;
                 std::lock_guard lock(shared_->mutex);
                 if (shared_->ready) ++shared_->coalesced;

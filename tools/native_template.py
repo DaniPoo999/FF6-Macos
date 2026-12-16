@@ -11,7 +11,7 @@ import json
 import re
 
 from generate_material_metadata import load_specs, validate_byte_publication, validate_palette_pair
-from native_fields import PROJECTIONS, block_plan, field_plan, load_profiles, material_field_coverage
+from native_fields import PROJECTIONS, block_plan, field_plan, load_profiles, material_field_coverage, symbol_offsets
 
 
 # Keep the format capacity aligned with the native Builder parser. This bounds
@@ -650,9 +650,11 @@ def coreaudio_pcm_format_intervals(data, symbols, sections):
     their destination stores in CafStream. The linker can pool these literals
     separately. Keep every intervening byte outside the two verified ranges.
     """
-    symbol = '__ZN3ff612_GLOBAL__N_19CafStreamC1ERKNSt3__14__fs10filesystem4pathERKNS_17StreamedMusicInfoE'
+    symbol = '__ZN3ff612_GLOBAL__N_19CafStreamC1ERKNSt3__14__fs10filesystem4pathERKNS_17StreamedMusicInfoEPKNS_14PixelMusicFileE'
+    # First page load in the indexed CAF constructor for this pinned build.
+    pcm = 0x30c
     base = symbols.get(symbol)
-    if base is None or base < 0 or base + 0x15c > len(data):
+    if base is None or base < 0 or base + pcm + 24 > len(data):
         return []
     def load(offset, opcode, scale):
         at = base + offset
@@ -663,15 +665,15 @@ def coreaudio_pcm_format_intervals(data, symbols, sections):
         if immediate & 0x100000:
             immediate -= 0x200000
         return (at & ~4095) + immediate * 4096 + ((instruction >> 10) & 4095) * scale
-    begin, tail = load(0x144, 0x3dc00100, 16), load(0x150, 0xfd400100, 8)
+    begin, tail = load(pcm, 0x3dc00100, 16), load(pcm + 12, 0xfd400100, 8)
     # kAudioFormatLinearPCM, signed+packed flags, bytes/packet, frames/packet,
     # bytes/frame and stereo channels. Rate and bit depth are outside this pool.
     expected = struct.pack('<6I', int.from_bytes(b'lpcm', 'big'), 12, 4, 1, 4, 2)
     # STUR Q0,[SP,#16] and STR D0,[SP,#32] write adjacent fields
     # regardless of the relative positions of their literal sources.
     if (begin < 0 or tail < 0 or not (begin + 16 <= tail or tail + 8 <= begin) or
-            struct.unpack_from('<I', data, base + 0x14c)[0] != 0x3c8103e0 or
-            struct.unpack_from('<I', data, base + 0x158)[0] != 0xfd0013e0):
+            struct.unpack_from('<I', data, base + pcm + 8)[0] != 0x3c8103e0 or
+            struct.unpack_from('<I', data, base + pcm + 20)[0] != 0xfd0013e0):
         return []
     parts = [(begin, expected[:16]), (tail, expected[16:])]
     for start, value in parts:
@@ -883,13 +885,22 @@ def strip_image(path, materials, representations=None, specs=None, profiles=None
             raise ValueError('Missing generated native input consumer')
     # An authenticated owner is not permission to leave a second compiled copy
     # elsewhere. Compare every generated fragment with the original image.
+    unwind = None
     for material, representation in enumerate(representations):
         if representation != 'generated_native_block':
             continue
         value, cursor = materials[material], 0
         while (found := original.find(value, cursor)) >= 0:
             if not any(at == found and materials[owner] == value for at, owner in ranges):
-                raise ValueError('Unreviewed duplicate generated native fragment')
+                # A four-byte pattern can straddle two compressed function
+                # records. Authenticate both against the linked text symbols.
+                # Aligned matches, padding, code and constants still fail.
+                if len(value) != 4 or found % 4 == 0:
+                    raise ValueError('Unreviewed duplicate generated native fragment')
+                if unwind is None:
+                    unwind = compressed_unwind_function_entries(original, symbol_offsets(path, original))
+                if not any(start <= found and found + 4 <= end for start, end in unwind):
+                    raise ValueError('Unreviewed duplicate generated native fragment')
             cursor = found + 1
     probes = material_probes(materials, representations, specs)
     signature_hashes = code_signature_hash_intervals(original)
