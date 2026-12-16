@@ -4,12 +4,12 @@ A native C++20 port of the SNES game for **Apple Silicon and macOS 13 or later**
 using SDL3 for input, audio and display. It runs native game logic rather than a
 SNES emulator. This is an unofficial fan project, not affiliated with Square Enix.
 
-**Version 0.6.8 is a prerelease.** Bugs and audiovisual differences remain.
+**Version 0.6.9 is a prerelease.** Bugs and audiovisual differences remain.
 Keep backups of your saves.
 
-**Pixel Remaster music now uses 259 MB instead of 918 MB.** The game plays
-all 74 original Switch HCA recordings directly, with no second lossy encode.
-This saves about 659 MB in a game built with that option.
+**World map exits now follow the side you leave from.** If you hold Down
+as you leave Figaro Castle through its south gate, you walk away from the
+castle even when you entered from the north.
 
 To update, quit the game, open Builder and choose **Existing game…**.
 Select your game, keep the same options and choose **Rebuild game…**.
@@ -18,8 +18,8 @@ so both copies take up disk space until you remove the backup.
 
 ## Build your game
 
-1. Download **FFVI-Builder-0.6.8-macOS-arm64.zip** from the
-   [0.6.8 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.8).
+1. Download **FFVI-Builder-0.6.9-macOS-arm64.zip** from the
+   [0.6.9 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.9).
 2. Unzip it and open **FFVI Builder.app**.
 3. Select your legally obtained **Final Fantasy III (USA) (Rev 1)** SNES ROM.
 4. Choose **Original SNES**, **All Features** or **Custom**. Supply the

@@ -91,6 +91,7 @@ FieldEntranceResult check_field_entrances(FieldObjects& field, FieldMapTransitio
     auto parent = field.parent_map;
     unsigned header = 0;
     FieldTilePosition world_position{};
+    std::optional<WorldExitEdge> edge;
     bool requested = false;
     std::optional<std::uint8_t> return_facing;
     const auto apply = [&](const FieldEntrance& entry, bool long_form) {
@@ -103,6 +104,11 @@ FieldEntranceResult check_field_entrances(FieldObjects& field, FieldMapTransitio
         header = entry.map | (unsigned{entry.set_parent} << 9U) |
                  (unsigned{entry.lower_level} << 10U) | (unsigned{entry.show_name} << 11U) |
                  (unsigned{entry.facing} << 12U);
+        // A later short match replaces the long destination. Only exterior
+        // parent edges may use a directional return on the walking map.
+        edge.reset();
+        if (long_form && entry.map == 511 && parent.map < 2 && !next.world_vehicle)
+            edge = WorldExitEdge{{parent.x, parent.y}, entry.destination};
         bool save_characters = true;
         if (entry.map == 511) {
             require(parent.map < 512, "Parent entrance lookup outside owned pointer data");
@@ -174,7 +180,7 @@ FieldEntranceResult check_field_entrances(FieldObjects& field, FieldMapTransitio
         if (plan.map < 3)
             plan.arrival =
                 WorldMapArrival{world_position, static_cast<FieldFacing>((header >> 12U) & 3U),
-                                next.world_vehicle, inputs.idle_event};
+                                next.world_vehicle, inputs.idle_event, edge};
         else
             plan.arrival = next.placement;
         plan.characters = next.characters;

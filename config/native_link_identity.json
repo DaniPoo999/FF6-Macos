@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game with direct HCA music after Builder 0.6.7 (2026-12-16). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for Builder 0.6.9 (2026-12-16). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8199232,
-      "signed_prefix_size": 8182960,
-      "masked_prefix_sha256": "1b051aadf3b22e865b13d4c27d38e5d6017aea53e6c22068c41abaf25dbaf59d",
-      "restored_prefix_sha256": "2a52d6658f969010bce640e83d13a8f066ed6f9c62a7b2591479560cc1f95c5c",
+      "image_size": 8199888,
+      "signed_prefix_size": 8183616,
+      "masked_prefix_sha256": "12dd445fd6f79b10d8f5a398db21eef69134add6d4a61ea898006c62bdbe0570",
+      "restored_prefix_sha256": "d65d0087ef98bdf6ded5c5fb46d602164a26cdfba74d5798bbab6c354c64a21b",
       "fields": {
-        "uuid": "926354ef64aa33268b91d2f0022dcd20",
+        "uuid": "0b2521ed909c3ae4aaf6bef11997e883",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

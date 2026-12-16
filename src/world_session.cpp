@@ -57,7 +57,7 @@ void FieldSession::enter_world(const ContentPack& pack, const FieldMapLoadPlan& 
     scene_.owned_.transition.pending.reset();
     if (!world_script_)
         scene_.owned_.events = FieldEventRunner::parked(script, scene_.assets_.player.idle_event);
-    reload_world(pack);
+    reload_world(pack, &arrival);
 }
 void FieldSession::begin_world_event(const ContentPack& pack, FieldEventRunner& events,
                                     std::uint32_t entry) {
@@ -92,10 +92,22 @@ void FieldSession::begin_advance_scene(const AdvanceSceneEntry& encounter) {
     world_script_.reset();
     seed.world->dx = seed.world->dy = 0;
 }
-void FieldSession::reload_world(const ContentPack& pack) {
+void FieldSession::reload_world(const ContentPack& pack, const WorldMapArrival* arrival) {
     auto& seed = scene_.owned_;
     auto& world = *seed.world;
     world_assets_ = load_world_assets(pack, world.map, seed.state.flags);
+    if (arrival && arrival->edge && !world_script_ && !world.vehicle && !world.chocobo) {
+        auto& field = seed.state.field;
+        if (const auto tile = world_edge_landing(*world_assets_, field_event_script(pack),
+                seed.state.flags, field.current_map, *arrival->edge, arrival->header_facing)) {
+            field.parent_map.x = tile->x;
+            field.parent_map.y = tile->y;
+            world.x = static_cast<std::uint16_t>(tile->x * 16U);
+            world.y = static_cast<std::uint16_t>(tile->y * 16U);
+            world.facing = static_cast<std::uint8_t>(arrival->header_facing);
+            seed.travel.return_facing = world.facing;
+        }
+    }
     if (seed.advance && seed.advance->requires_adventures && !advance_events_)
         advance_events_ = decode_advance_events(pack.get(advance_events_resource));
     if (world.vehicle)
@@ -447,22 +459,8 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
     const bool completed_step = !world.remaining && (world.dx || world.dy);
     if (completed_step) {
         const FieldTilePosition tile{wrap8(world.x / 16), wrap8(world.y / 16)};
-        std::optional<WorldEventExit> destination;
-        bool on_trigger = false;
-        for (const auto& trigger : world_assets_->triggers) {
-            if (trigger.position != tile)
-                continue;
-            on_trigger = true;
-            destination =
-                resolve_world_event(field_event_script(pack), trigger.event, seed.state.flags);
-            break;
-        }
-        for (const auto& entrance : world_assets_->entrances.short_regions) {
-            if (entrance.position != tile)
-                continue;
-            destination = WorldEventExit{entrance, 0x80};
-            break;
-        }
+        const auto [destination, on_trigger] =
+            world_entrance_at(*world_assets_, field_event_script(pack), seed.state.flags, tile);
         if (destination) {
             const auto& entrance = destination->entrance;
             FieldMapLoadPlan plan;

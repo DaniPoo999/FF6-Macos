@@ -232,6 +232,68 @@ std::uint16_t world_tile_properties(const WorldAssets& a, const WorldState& w, i
     return a.properties[a.terrain[wrapped(int(w.y / 16) + dy, 255) * 256 +
                                   wrapped(int(w.x / 16) + dx, 255)]];
 }
+WorldEntranceLookup world_entrance_at(const WorldAssets& assets, ByteView script,
+                                      const FieldFlags& flags, FieldTilePosition tile) {
+    WorldEntranceLookup result;
+    for (const auto& trigger : assets.triggers) {
+        if (trigger.position != tile) continue;
+        result.on_trigger = true;
+        result.destination = resolve_world_event(script, trigger.event, flags);
+        break;
+    }
+    for (const auto& entrance : assets.entrances.short_regions) {
+        if (entrance.position != tile) continue;
+        result.destination = WorldEventExit{entrance, 0x80};
+        break;
+    }
+    return result;
+}
+
+std::optional<FieldTilePosition> world_edge_landing(const WorldAssets& assets, ByteView script,
+    const FieldFlags& flags, std::uint16_t field_map, WorldExitEdge edge, FieldFacing direction) {
+    // RestoreParentMap normally backs out towards the approach tile. At
+    // exterior edges this can route a held direction right back inside.
+    // Use the exit side only within the active, connected entrance footprint.
+    // A town can move, or share its field with a distant entrance.
+    const auto belongs = [field_map](const WorldEntranceLookup& hit) {
+        return hit.destination && hit.destination->entrance.set_parent &&
+               hit.destination->entrance.map == field_map;
+    };
+    if (!belongs(world_entrance_at(assets, script, flags, edge.entrance))) return {};
+    const auto offset = [](FieldTilePosition tile, int dx, int dy) {
+        return FieldTilePosition{wrap8(wrapped(tile.x + dx, 255)), wrap8(wrapped(tile.y + dy, 255))};
+    };
+    constexpr std::array<int, 4> dx{0, 1, 0, -1}, dy{-1, 0, 1, 0};
+    const auto side = static_cast<unsigned>(direction);
+    if (side >= dx.size()) return {};
+    const auto outward = [&](FieldTilePosition tile) { return offset(tile, dx[side], dy[side]); };
+    std::vector<FieldTilePosition> footprint{edge.entrance};
+    std::optional<FieldTilePosition> nearest;
+    for (std::size_t i = 0; i < footprint.size(); ++i) {
+        const auto tile = footprint[i];
+        // Some towns have diagonally touching triggers around an empty center.
+        for (int y = -1; y <= 1; ++y)
+            for (int x = -1; x <= 1; ++x) {
+                const auto neighbor = offset(tile, x, y);
+                if (std::ranges::find(footprint, neighbor) == footprint.end() &&
+                    belongs(world_entrance_at(assets, script, flags, neighbor)))
+                    footprint.push_back(neighbor);
+            }
+        const auto next = outward(tile);
+        const auto hit = world_entrance_at(assets, script, flags, next);
+        if (hit.on_trigger || hit.destination ||
+            world_entrance_at(assets, script, flags, outward(next)).destination)
+            continue;
+        WorldState landing;
+        landing.x = static_cast<std::uint16_t>(next.x * 16U);
+        landing.y = static_cast<std::uint16_t>(next.y * 16U);
+        if (world_tile_properties(assets, landing) & 16U) continue;
+        if (next == edge.preferred) return next;
+        if (!nearest) nearest = next;
+    }
+    return nearest;
+}
+
 bool advance_world_walk(const WorldAssets& a, WorldState& w, Buttons buttons) {
     bool started = false;
     if (!w.remaining) {

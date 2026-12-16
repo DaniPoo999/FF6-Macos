@@ -265,6 +265,14 @@ std::optional<WorldEventExit> advance_world_script(ByteView script, WorldScriptS
                                                    WorldState& world, FieldFlags& flags);
 std::optional<WorldEventExit> resolve_world_event(ByteView script, std::uint32_t entry,
                                                   const FieldFlags& flags);
+struct WorldEntranceLookup {
+    std::optional<WorldEventExit> destination;
+    bool on_trigger = false;
+};
+WorldEntranceLookup world_entrance_at(const WorldAssets&, ByteView script, const FieldFlags&,
+                                      FieldTilePosition tile);
+std::optional<FieldTilePosition> world_edge_landing(const WorldAssets&, ByteView script,
+    const FieldFlags&, std::uint16_t field_map, WorldExitEdge edge, FieldFacing direction);
 WorldAssets load_world_assets(const ContentPack& pack, std::uint8_t map, const FieldFlags& flags);
 std::uint16_t world_tile_properties(const WorldAssets& assets, const WorldState& state, int dx = 0,
                                     int dy = 0);
