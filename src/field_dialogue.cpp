@@ -522,6 +522,27 @@ FieldDialogueAssets load_field_dialogue(const ContentPack& pack) {
     }
     auto opera = pixel_opera(pack);
     a.recorded_opera = !opera.empty();
+    if (a.recorded_opera) {
+        // WAIT tags time the pages, but can finish during a sustained note.
+        // Leave a short gap before the next singer. For the last line of
+        // each passage use the measured English vocal release, excluding
+        // the instrumental tail. Never extend a timed response.
+        const auto cue = [&](unsigned index) { return read32(opera, index * 4); };
+        const auto lyric = [&](std::uint16_t id, unsigned index, std::uint32_t end_ms,
+                               unsigned gap = 0) {
+            const auto start = cue(index);
+            require(end_ms > start && end_ms - start <= 60000, "Invalid lyric interval");
+            const auto ticks = (end_ms - start) * 60 / 1000;
+            require(ticks > gap, "Invalid lyric release");
+            a.lyric_ticks.emplace(id, static_cast<std::uint16_t>(ticks - gap));
+        };
+        lyric(1215, 2, 108000);
+        lyric(1218, 3, cue(4), 10); // Allow for the balcony entrance after the cue.
+        lyric(1219, 4, 207000);
+        for (unsigned i = 0; i < 4; ++i)
+            lyric(static_cast<std::uint16_t>(1231 + i), 5 + i, cue(6 + i), 6);
+        lyric(1235, 9, 40250);
+    }
     Bytes captions;
     if (!a.recorded_opera && translation) {
         const auto lines = pixel_text(pack, "opera", 0);
@@ -655,6 +676,11 @@ void FieldDialogue::show(const FieldDialogueAssets& a, EventDialogue message, bo
             "Changing an open dialogue presentation requires retained mixed window ownership");
     // GetDlgPtr and event 48/4B do not reset the text cursor, page, buffer, waits
     // or choice result. Those are cleared by their actual consumers.
+    release_lyric();
+    if (message.text_only && !ending_bars && !a.lyric_ticks.empty()) {
+        const auto it = a.lyric_ticks.find(message.message);
+        if (it != a.lyric_ticks.end()) lyric_remaining_ = it->second;
+    }
     translation_script_ = native ? nullptr : a.advance_messages.at(message.message);
     translation_id_.reset();
     if (native && a.translation && !a.translation->messages.at(message.message).empty())
@@ -1001,6 +1027,15 @@ void FieldDialogue::update_text(const FieldDialogueAssets& a, const FieldDialogu
         throw std::invalid_argument("Unsupported extended dialogue font command");
     }
 }
+// Retain only the painted last page. The logical close must still release
+// the event runner on its original tick, including the final balcony walk.
+void FieldDialogue::release_lyric() {
+    if (holding_lyric()) {
+        pixels_.fill(0);
+        bands_.fill(0);
+    }
+    lyric_remaining_ = 0;
+}
 void FieldDialogue::update_window() {
     if (state_.window == DialogueWindow::opening && state_.phase < FF6_ROM_VALUE_FIELD_DIALOGUE_WINDOW_PHASES_0) {
         const unsigned inset = (unsigned{FF6_ROM_VALUE_FIELD_DIALOGUE_WINDOW_PHASES_0} - 1U) - state_.phase;
@@ -1013,7 +1048,8 @@ void FieldDialogue::update_window() {
         else {
             --state_.phase;
             const unsigned inset = (unsigned{FF6_ROM_VALUE_FIELD_DIALOGUE_WINDOW_PHASES_0} - 1U) - state_.phase;
-            bands_[inset] = bands_[(unsigned{FF6_ROM_VALUE_FIELD_DIALOGUE_WINDOW_PHASES_0} * 2U - 2U) - inset] = 0;
+            if (!holding_lyric())
+                bands_[inset] = bands_[(unsigned{FF6_ROM_VALUE_FIELD_DIALOGUE_WINDOW_PHASES_0} * 2U - 2U) - inset] = 0;
         }
     }
 }
@@ -1028,6 +1064,10 @@ void FieldDialogue::advance(const FieldDialogueAssets& a, const FieldDialogueVal
         next.show(a, {static_cast<std::uint16_t>(1230 + *music_cue), true, true});
         next.next_duet_cue_ = static_cast<std::uint8_t>(*music_cue + 1);
     }
+    if (next.lyric_remaining_ == 1)
+        next.release_lyric();
+    else if (next.lyric_remaining_)
+        --next.lyric_remaining_;
     if (next.title_remaining_ == 1)
         next.close_map_title();
     else if (next.title_remaining_ != 0)
@@ -1053,7 +1093,7 @@ void FieldDialogue::publish() {
         transfer(destination_, 16, 0);
         text_pending_ = false;
     }
-    if (state_.clear_region > 0 && state_.clear_region < FF6_ROM_VALUE_FIELD_DIALOGUE_CLEAR_VISITS_0) {
+    if (!holding_lyric() && state_.clear_region > 0 && state_.clear_region < FF6_ROM_VALUE_FIELD_DIALOGUE_CLEAR_VISITS_0) {
         const unsigned region = unsigned{FF6_ROM_VALUE_FIELD_DIALOGUE_CLEAR_VISITS_0} - 1U - state_.clear_region;
         // Tile numbering interleaves top/bottom tiles. A 28-tile clear removes
         // 112x16 pixels, not a 224x8 horizontal strip. The unused tail survives.

@@ -701,7 +701,7 @@ void FieldLoop::publish_frame(bool advance_palette, std::optional<std::uint8_t> 
     // BattleMosaic resets the scroll clock, independently of object animation.
     const auto phase = battle_mosaic ? transition_clock_++ : owned_.vblank;
     published_scroll_ = assets_.waves.rows(origins, phase, owned_.shake);
-    const bool text_only = owned_.dialogue.open() && owned_.dialogue.status().text_only;
+    const bool text_only = owned_.dialogue.text_only_visible();
     dialogue_backgrounds_ = text_only;
     published_origins_ = origins;
     published_flash_ = owned_.flash;
@@ -772,7 +772,7 @@ void FieldLoop::compose_dialogue() {
         visible_.reset();
         return;
     }
-    const bool text_only = owned_.dialogue.open() && owned_.dialogue.status().text_only;
+    const bool text_only = owned_.dialogue.text_only_visible();
     if (text_only && !dialogue_backgrounds_) {
         // A text-only message may start after field publication. Materialize
         // hidden backgrounds only when this actual caller needs them, retaining

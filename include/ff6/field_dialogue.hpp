@@ -29,6 +29,8 @@ struct FieldDialogueAssets {
     std::array<std::uint8_t, 72> text_scroll{};
     std::array<std::uint8_t, 12> cursor{};
     bool recorded_opera = false;
+    // Minimum visible durations for noninteractive recorded lyrics, in field ticks.
+    std::map<std::uint16_t, std::uint16_t> lyric_ticks;
     std::shared_ptr<const FieldDialogueTranslation> translation;
     // Supplemental messages own no slots in either native text table.
     std::map<std::uint16_t, std::shared_ptr<const Bytes>> advance_messages;
@@ -68,6 +70,9 @@ class FieldDialogue {
     bool open() const {
         return state_.window != DialogueWindow::closed;
     }
+    bool text_only_visible() const {
+        return state_.text_only && (open() || holding_lyric());
+    }
     bool text_ready() const {
         return state_.key_wait == 1;
     }
@@ -101,6 +106,11 @@ class FieldDialogue {
         std::uint8_t line = 0, block = 0;
     };
     FieldDialogueStatus state_;
+    std::uint16_t lyric_remaining_ = 0;
+    bool holding_lyric() const {
+        return lyric_remaining_ && state_.end_pending;
+    }
+    void release_lyric();
     std::uint8_t title_remaining_ = 0, next_duet_cue_ = 0;
     Bytes buffer_;
     std::size_t buffer_at_ = 0;

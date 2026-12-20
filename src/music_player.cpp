@@ -236,12 +236,24 @@ class ReplacementMusic {
     std::shared_ptr<const StreamedMusicSource> source_;
     const unsigned rate_;
     std::optional<Song> current_, suspended_;
-    bool selected_ = false, paused_ = false;
+    bool fallback_ = false, paused_ = false;
     StereoFrame last_{}, outgoing_{};
     unsigned join_ = 0;
     DriverRamp ramp_{};
     unsigned ramp_frame_ = 0, ramp_length_ = 0;
     unsigned previous_countdown_ = 0, service_phase_ = 0;
+
+    bool has_recording() const { return current_ && current_->recording; }
+    // Keep diagnostic pauses sample-exact on the canonical clock.
+    bool smooth_controls() const { return rate_ == recorded_music_rate && has_recording(); }
+
+    // Reuse the two-millisecond song join for hard playback cuts. Start
+    // from the last audible recording sample, even during another join.
+    // Never pull a suspended decoder forward or fade the native effects.
+    void begin_join() {
+        outgoing_ = last_;
+        join_ = rate_ / 500;
+    }
 
     // The driver publishes one volume every seven normal services. Interpolate
     // the recording only, up to the NEXT driver value. The countdown matters
@@ -305,7 +317,7 @@ class ReplacementMusic {
         }
     }
     std::optional<std::uint8_t> cue() const {
-        if (!selected_ || !current_) return {};
+        if (!has_recording()) return {};
         if (current_->identity == 83 || current_->identity == 84) return current_->cue;
         if (!opera_ || (current_->identity != 39 && current_->identity != 69))
             return {};
@@ -315,7 +327,7 @@ class ReplacementMusic {
                                          cues.begin());
     }
     std::optional<bool> finished() const {
-        if (!selected_ || !current_) return {};
+        if (!has_recording()) return {};
         // In particular, waiting on the native inn jingle would resume the
         // suspended song before the recording's audible tail has finished.
         if (current_->identity == 56 || current_->identity == 62 ||
@@ -334,10 +346,9 @@ class ReplacementMusic {
         // that bypass suspension. Do not duplicate its game-specific rules.
         const bool same_resume = resumed && current_ && current_->identity == command.identity;
         if (!same_resume) {
-            // Bridge a hard cut without pulling the suspended decoder forward.
-            // Silent loads and the first attack of a fresh cue remain exact.
-            outgoing_ = last_;
-            join_ = selected_ && !paused_ && last_ != StereoFrame{} ? rate_ / 500 : 0;
+            // Leave the first attack of a fresh cue from silence exact.
+            if (last_ != StereoFrame{}) begin_join();
+            else join_ = 0;
             ramp_ = {};
             previous_countdown_ = 0;
             if (current_ && saved_identity == current_->identity)
@@ -356,12 +367,11 @@ class ReplacementMusic {
         }
         if (!saved_identity)
             suspended_.reset();
-        selected_ = current_ && bool(current_->recording);
-        if (!selected_) last_ = {};
+        fallback_ = false;
         paused_ = false;
     }
     void arm_section() {
-        if (!selected_ || !current_ || current_->armed) return;
+        if (!has_recording() || current_->armed) return;
         if (current_->identity == 32 && !current_->section) {
             current_->armed = true;
             return;
@@ -371,22 +381,39 @@ class ReplacementMusic {
         current_->next = open_recording(tower_continuations[current_->section], false);
         current_->armed = true;
     }
-    void pause(bool paused) { paused_ = paused; }
+    void pause(bool paused) {
+        if (smooth_controls() && paused_ != paused) begin_join();
+        paused_ = paused;
+    }
+    void before_control(PlaybackControl command, const PlaybackControls& previous) {
+        if (!smooth_controls() || paused_) return;
+        const bool volume = command.command == PlaybackCommand::music_volume ||
+                            command.command == PlaybackCommand::volume;
+        const auto& level = previous.music_volume;
+        const bool step = volume && !command.duration &&
+                          (level.remaining || (level.value >> 8U) != command.value);
+        const bool mute = command.command == PlaybackCommand::mute &&
+                          (previous.muted == 255) != (command.value == 255);
+        if (step || mute) begin_join();
+    }
     void stop() {
-        last_ = {};
-        join_ = 0;
+        if (rate_ == recorded_music_rate && last_ != StereoFrame{}) begin_join();
+        else join_ = 0;
         current_.reset();
         suspended_.reset();
     }
     void use_native_song() {
         current_.reset();
-        selected_ = false;
+        fallback_ = true;
     }
     // Some original songs contain environmental sounds in the score itself.
     // Tag just those notes at publication so their tails, volume and echo
     // follow the effects bus. The train voices later switch to instruments.
-    std::uint8_t ambience(const DriverState& state) const {
-        if (!selected_ || !current_) return 0;
+    std::uint8_t native_notes(const DriverState& state) const {
+        // An intentionally unmapped cue (including silence) starts on the
+        // audible bus. Only newly keyed voices can join it. Switching to
+        // the full synthesis here would expose the hidden score's echo.
+        if (!has_recording()) return current_ ? 0xff : 0;
         if (current_->identity == 79) return 0x03; // Wind on voices 1 and 2.
         if (current_->identity != 32) return 0;
         std::uint8_t mask = 0;
@@ -395,8 +422,8 @@ class ReplacementMusic {
                 mask |= static_cast<std::uint8_t>(1U << i);
         return mask;
     }
-    bool selected(const PlaybackControls& control, bool linked_rate) const {
-        if (!selected_ || !current_) return selected_;
+    bool use_separate_mix(const PlaybackControls& control, bool linked_rate) const {
+        if (!has_recording()) return !fallback_;
         if (!current_->recording->available()) return false;
         // Independent channel mutes or unequal pitch and tempo require
         // stems. Keep the stream advancing during these diagnostic controls.
@@ -404,7 +431,7 @@ class ReplacementMusic {
                (linked_rate || (control.tempo.value >> 8U) == (control.pitch.value >> 8U));
     }
     StereoFrame render(const PlaybackControls& control, std::uint8_t native_cue, unsigned countdown) {
-        if (!current_ || !current_->recording || paused_)
+        if (!has_recording() || paused_)
             return {};
         auto& song = *current_;
         // $89 requests a branch. Wait for the sequencer to consume it, so
@@ -444,11 +471,8 @@ class ReplacementMusic {
         }
         if (song.identity == 83 || song.identity == 84) song.advance_ending(native_cue);
         const unsigned volume = volume_q8(control.music_volume, countdown);
-        if (!song.recording->available() || control.muted == 255 || volume == 0) {
-            last_ = {};
-            join_ = 0;
+        if (!song.recording->available() || control.muted == 255 || volume == 0)
             return {};
-        }
         if (control.mono) {
             const auto average = static_cast<std::int16_t>((int(out[0]) + out[1]) / 2);
             out = {average, average};
@@ -458,6 +482,17 @@ class ReplacementMusic {
             channel = static_cast<std::int16_t>(std::clamp<std::int64_t>(
                 std::int64_t{channel} * volume * trim / (255 * 256 * 256),
                 -32768, 32767));
+        return out;
+    }
+    StereoFrame present(StereoFrame out, bool separate) {
+        // A damaged stream or a diagnostic fallback needs the full native
+        // output immediately, even if a recording was mid-transition.
+        if (!separate) {
+            join_ = 0;
+            last_ = {};
+            return {};
+        }
+        // A stop or a load at zero gain still needs the outgoing half.
         if (join_) {
             const unsigned length = rate_ / 500;
             for (unsigned c = 0; c < out.size(); ++c)
@@ -580,7 +615,7 @@ struct MusicPlayer::Impl {
             return;
         auto effects = driver.state().playback.ownership.effects();
         if (replacement)
-            effects |= replacement->ambience(driver.state());
+            effects |= replacement->native_notes(driver.state());
         const auto begin = driver.begin_service();
         const auto published = timeline.begin_service(poll.sampled_at, begin).publication;
         performance.append(published);
@@ -639,6 +674,8 @@ struct MusicPlayer::Impl {
             const auto control = playback_control(command);
             if (!control)
                 throw std::logic_error("Unhandled native music command");
+            if (replacement)
+                replacement->before_control(*control, driver.state().playback.controls);
             const auto requested =
                 driver.command(control->command, control->duration, control->value);
             if (replacement && control->command == PlaybackCommand::conditional)
@@ -722,14 +759,15 @@ struct MusicPlayer::Impl {
                                                 driver.state().control_countdown);
         // Select after rendering the recording: a missing continuation can
         // return ownership to the native song at the current branch.
-        const bool selected = replacement->selected(driver.state().playback.controls, linked_rate);
-        auto result = selected ? native.effects : native.full;
+        const bool separate =
+            replacement->use_separate_mix(driver.state().playback.controls, linked_rate);
+        auto result = separate ? native.effects : native.full;
         if (upsampler) {
             if (advance) upsampler->push(result);
             result = upsampler->render();
         }
-        if (selected) result = mix_recording(result, music);
-        return result;
+        const auto bed = replacement->present(music, separate);
+        return bed == StereoFrame{} ? result : mix_recording(result, bed);
     }
 };
 MusicPlayer::MusicPlayer(const ContentPack& pack, std::uint8_t song,
