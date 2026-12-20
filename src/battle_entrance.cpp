@@ -412,8 +412,7 @@ BattleEntrance make_battle_entrance(const ContentPack& pack, const BattleFormati
     if (formation.selection.source == BattleFormationSource::advance) {
         require(!battle.colosseum && has_advance_feature(pack, AdvanceFeature::adventures),
                 "Advance entrance requires an Adventures battle");
-        monster_request.advance = std::make_shared<AdvanceGraphics>(
-            decode_advance_graphics(pack.get(advance_graphics_resource)));
+        monster_request.advance = std::make_shared<AdvanceGraphics>(load_advance_graphics(pack));
     }
     monster_request.layout = formation.formation.graphics_layout;
     for (unsigned i = 0; i < 6; ++i) {

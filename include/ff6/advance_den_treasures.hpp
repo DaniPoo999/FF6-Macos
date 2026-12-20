@@ -9,6 +9,7 @@ inline constexpr std::string_view advance_den_treasures_hash =
     "584c621a47c2964a2cf9af9172f512559f035653cbff7d05b84f81996b1d7fe9";
 inline constexpr std::uint16_t advance_den_treasure_first_map = 415;
 inline constexpr std::uint16_t advance_den_treasure_last_map = 430;
+inline constexpr std::uint16_t advance_den_item_notice = 0xb85;
 
 Bytes extract_advance_den_treasures(ByteView gba);
 // The returned span contains the requested room's five-byte records only.

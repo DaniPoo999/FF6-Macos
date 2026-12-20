@@ -92,7 +92,7 @@ struct AdvanceBestiary::Assets {
           tiers(std::make_shared<AdvanceTierPortraits>(pack)), title(caption(pack, 0xe2)) {
         if (has_advance_feature(pack, AdvanceFeature::adventures)) {
             extra = decode_advance_monsters(pack.get(advance_monsters_resource));
-            auto art = decode_advance_graphics(pack.get(advance_graphics_resource));
+            auto art = load_advance_graphics(pack);
             for (std::size_t i = 0; i < art.monsters.size(); ++i)
                 graphics.at(AdvanceMonsters::first + i) = std::move(art.monsters[i]);
         }

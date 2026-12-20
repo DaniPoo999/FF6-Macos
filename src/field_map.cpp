@@ -225,19 +225,21 @@ FieldMap load_field_map(const ContentPack& pack, std::uint16_t identity) {
     require(records.size() == 415 * 33 && identity >= 3 && (identity < 415 || den),
             "Field map identity outside available maps");
     FieldMap map{};
-    if (den) {
-        auto extra = decode_advance_den_map(pack.get(advance_den_maps_resource), identity);
-        map.definition = decode_definition(extra.properties, 389);
-        map.layouts = std::move(extra.layouts);
-    } else {
-        map.definition = decode_field_map_definition(slice(records, std::size_t{identity} * 33, 33));
-    }
-    const auto& definition = map.definition;
     const auto styles = pack.get("data_c0fe00_map_color_math");
     const auto parallax = pack.get("data_c0fe40_map_parallax");
     require(styles.size() == 19 * 3 && parallax.size() == 21 * 8, "Invalid field scene tables");
-    map.composition =
-        decode_field_composition(slice(styles, std::size_t{definition.color_math} * 3, 3));
+    if (den) {
+        auto extra = decode_advance_den_map(pack.get(advance_den_maps_resource), identity);
+        map.definition = decode_definition(extra.properties, 389);
+        map.composition = decode_field_composition(extra.composition);
+        map.composition.background3_below_actors = extra.background3_below_actors;
+        map.layouts = std::move(extra.layouts);
+    } else {
+        map.definition = decode_field_map_definition(slice(records, std::size_t{identity} * 33, 33));
+        map.composition =
+            decode_field_composition(slice(styles, std::size_t{map.definition.color_math} * 3, 3));
+    }
+    const auto& definition = map.definition;
     map.parallax = decode_field_parallax(slice(parallax, std::size_t{definition.parallax} * 8, 8));
     for (std::size_t layer = 0; layer < 3; ++layer)
         if (!den && definition.layouts[layer].resource != 0)
@@ -431,7 +433,12 @@ RasterScene make_field_background_scene(const FieldMap& map,
     scene.intensity.assign(height, 15);
     // Ordinary field ordering includes gaps for object depths {2, 3, 6, 9}.
     // Background relative order is unchanged. See FIELD_SPRITES.md.
-    constexpr std::array<std::array<std::uint16_t, 2>, 3> depths{{{5, 8}, {4, 7}, {1, 10}}};
+    using Depths = std::array<std::array<std::uint16_t, 2>, 3>;
+    constexpr Depths ordinary{{{5, 8}, {4, 7}, {1, 10}}};
+    // At equal ground depth the first layer wins. This leaves depth 5
+    // for the overlay without moving actors or high-priority scenery.
+    constexpr Depths ground_overlay{{{4, 8}, {4, 7}, {1, 5}}};
+    const auto& depths = map.composition.background3_below_actors ? ground_overlay : ordinary;
     for (std::uint8_t i = 0; i < 3; ++i) {
         const auto& style = map.composition.backgrounds[i];
         if (!style.visible && !style.operand && !include_inactive[i])

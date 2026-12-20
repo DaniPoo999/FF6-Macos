@@ -14,8 +14,14 @@ constexpr std::size_t frame_count = 77;
 // US script bank: the 25 adjacent added programs and their two shared
 // summon subroutines. Preserve branch operands within their own bank.
 constexpr std::size_t start = 0x33ea, end = 0x4143, calls = 0x7135, returns = 0x719b;
+// US Advance 080D3B90/080D3CA4. The added weapons reuse sprite sheets,
+// but their hand scripts can change the attacker priority before the swing.
+constexpr std::size_t hand_count = std::tuple_size_v<decltype(Tables::weapon_entries)>;
+constexpr std::size_t hand_calls = 0x8d65, hand_returns = 0x8dbf;
+constexpr std::size_t swings = 0x9935, swings_end = 0x9caa;
 constexpr std::size_t resource_size = 11 * 15 + script_count * (6 + 2) +
-    (frame_count + 1) * 2 + (offsets - frames) + (end - start) + (returns - calls) + 4 * image_size;
+    (frame_count + 1) * 2 + (offsets - frames) + (end - start) + (returns - calls) + 4 * image_size +
+    hand_count * 2 + (hand_returns - hand_calls) + (swings_end - swings);
 static_assert(spells + 406 * 15 == summons);
 static_assert(graphics + 677 * 6 == 0x63f7f9);
 static_assert(images + 4 * image_size == 0x6fd8e6);
@@ -38,7 +44,8 @@ void verify_shared_art(ByteView gba, const Tables& data) {
                 return (read16(action, 2 * layer) & 0x7fffU) == Tables::first_script + i;
             });
         };
-        const bool two = (row[0] & 0x80U) || layer_uses(2);
+        // US Advance 080D53E4 tests the graphics flag on every overlay load.
+        const bool two = (row[0] & 0x80U) != 0;
         const auto group = unsigned{row[1]} + ((row[0] & 64U) << 2U);
         const auto count = layer_uses(1) ? 160U : 128U;
         const auto directory = two ? 0x64c244U : 0x750000U;
@@ -52,7 +59,7 @@ void verify_shared_art(ByteView gba, const Tables& data) {
             append(art, slice(gba, pixels + 32 * tile, 32));
         }
     }
-    require(hex(sha256(art)) == "433056997f8343ddf0f61e89ad115059b7d4f1e90f51cf988e467b59dbf13e56");
+    require(hex(sha256(art)) == "48981a79b9196d4edca918c54e377c965e9278b8c7aa543159ab104eea5f82ae");
 }
 } // namespace
 
@@ -102,6 +109,9 @@ Bytes extract_advance_animations(ByteView gba) {
     append(out, slice(gba, script_bank + start, end - start));
     append(out, slice(gba, script_bank + calls, returns - calls));
     append(out, slice(gba, images, 4 * image_size));
+    append(out, slice(gba, entries, hand_count * 2));
+    append(out, slice(gba, script_bank + hand_calls, hand_returns - hand_calls));
+    append(out, slice(gba, script_bank + swings, swings_end - swings));
     verify_shared_art(gba, decode_advance_animations(out));
     return out;
 }
@@ -148,6 +158,15 @@ AdvanceAnimations decode_advance_animations(ByteView data) {
     append(result.programs, take(returns - calls));
     for (auto& image : result.summon_images)
         append(image, take(image_size));
+    for (auto& entry : result.weapon_entries) {
+        const auto address = read16(take(2), 0);
+        if (address >= swings && address < swings_end)
+            entry = address;
+    }
+    result.programs.resize(hand_calls);
+    append(result.programs, take(hand_returns - hand_calls));
+    result.programs.resize(swings);
+    append(result.programs, take(swings_end - swings));
     require(data.empty());
     return result;
 }

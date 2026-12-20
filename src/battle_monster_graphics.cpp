@@ -104,6 +104,18 @@ MonsterGraphic load_battle_monster_graphic(const ContentPack& pack, unsigned ide
         pack.get("monster_graphics_monster_stencil_large_stn"),
         pack.get("monster_graphics_monster_pal_pal"));
 }
+AdvanceGraphics load_advance_graphics(const ContentPack& pack) {
+    auto result = decode_advance_graphics(pack.get(advance_graphics_resource));
+    for (std::size_t i = 0; i < result.monsters.size(); ++i) {
+        if (const auto shared = result.shared_monsters[i]) {
+            auto& image = result.monsters[i];
+            const auto overlap = image.dimensions.overlap_y;
+            image = load_battle_monster_graphic(pack, *shared);
+            image.dimensions.overlap_y = overlap;
+        }
+    }
+    return result;
+}
 BattleMonsterGraphicsData load_battle_monster_graphics_data(const ContentPack& pack) {
     const auto properties = pack.get("monster_tables_properties");
     const auto overlap = pack.get("auxiliary_monster_overlap");

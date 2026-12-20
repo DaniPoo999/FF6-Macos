@@ -392,13 +392,13 @@ BattleAttackAnimation::BattleAttackAnimation(std::shared_ptr<const BattleEffectL
                                              std::uint16_t definition, BattleEffectContext context,
                                              BattleEffectImageState retained)
     : BattleAttackAnimation(library, ordinary_definition(library, definition), std::move(context),
-                            std::move(retained), false) {}
+                            std::move(retained), std::nullopt) {}
 BattleAttackAnimation::BattleAttackAnimation(std::shared_ptr<const BattleEffectLibrary> library,
                                              BattlePhysicalAttackPresentation request,
                                              BattleEffectContext context,
                                              BattleEffectImageState retained)
     : BattleAttackAnimation(library, physical_definition(library, request, context), context,
-                            std::move(retained), true) {
+                            std::move(retained), request) {
     // Weapon initializer 2 shares two actor tasks with the normal type, but
     // leaves color addition disabled. Slime-like opaque hits use this path.
     const auto kind = physical_property(*library_, request)[5];
@@ -446,7 +446,8 @@ BattleAttackAnimation::BattleAttackAnimation(std::shared_ptr<const BattleEffectL
 BattleAttackAnimation::BattleAttackAnimation(std::shared_ptr<const BattleEffectLibrary> library,
                                              BattleEffectDefinition definition,
                                              BattleEffectContext context,
-                                             BattleEffectImageState retained, bool physical)
+                                             BattleEffectImageState retained,
+                                             std::optional<BattlePhysicalAttackPresentation> physical)
     : library_(std::move(library)), context_(std::move(context)),
       base_character_colors_(context_.character_colors),
       base_monster_colors_(context_.monster_colors),
@@ -563,17 +564,30 @@ BattleAttackAnimation::BattleAttackAnimation(std::shared_ptr<const BattleEffectL
         if (!selection || (layer < 3 && !selection->runs))
             return;
         BattleEffectTask task;
-        // A shared reflection block still uses the native program bank.
-        task.advance_program = definition_.advance_kind && !reflection_block;
-        require(task.advance_program ? library_->advance &&
-                    selection->script >= AdvanceAnimations::first_script &&
-                    selection->script - AdvanceAnimations::first_script < library_->advance->data.entries.size()
-                    : selection->script < library_->entries.size(),
-                "Unowned animation script identity");
+        // Only the extended weapon's attacker task uses its cartridge swing.
+        // Hits, blocks and native weapons can share the same numeric selector.
+        const bool swing = physical && physical->property >= native_item_count && layer == 3;
+        task.advance_program = swing || (definition_.advance_kind && !reflection_block);
+        const auto script = selection->script;
+        std::uint16_t entry;
+        if (task.advance_program) {
+            require(library_->advance != nullptr, "Missing Advance animation bank");
+            const auto& data = library_->advance->data;
+            if (swing) {
+                require(script < data.weapon_entries.size() && data.weapon_entries[script],
+                        "Unowned Advance weapon swing");
+                entry = data.weapon_entries[script];
+            } else {
+                require(script >= AdvanceAnimations::first_script &&
+                            script - AdvanceAnimations::first_script < data.entries.size(),
+                        "Unowned Advance animation script");
+                entry = data.entries[script - AdvanceAnimations::first_script];
+            }
+        } else {
+            require(script < library_->entries.size(), "Unowned animation script identity");
+            entry = library_->entries[script];
+        }
         const auto& programs = task.advance_program ? library_->advance->data.programs : library_->programs;
-        const auto entry = task.advance_program
-            ? library_->advance->data.entries.at(selection->script - AdvanceAnimations::first_script)
-            : library_->entries.at(selection->script);
         require(std::size_t{entry} + 2 <= programs.size(), "Truncated animation header");
         task.layer = layer == 3 ? BattleEffectLayer::sprite : static_cast<BattleEffectLayer>(layer);
         auto& s = task.script;
@@ -670,8 +684,9 @@ BattleAttackAnimation::BattleAttackAnimation(std::shared_ptr<const BattleEffectL
         auto task = *tasks_[extra];
         tasks_[extra].reset();
         const auto geometry = images_[0]->geometry;
-        const auto entry = library_->entries[definition_.layers[3]->script];
-        const auto alignment = static_cast<std::uint8_t>(library_->programs[entry + 1] & 0xe0U);
+        // The freshly created task points just past its two-byte header.
+        const auto& programs = task.advance_program ? library_->advance->data.programs : library_->programs;
+        const auto alignment = static_cast<std::uint8_t>(programs[task.script.instruction - 1] & 0xe0U);
         task.frame_height = geometry.height;
         task.script.attacker_position = battle_effect_actor_position(context_, context_.attacker, geometry, alignment, false, background_anchors_[1]);
         task.script.target_position = battle_effect_actor_position(context_, preferred_target, geometry, alignment, true, background_anchors_[1]);
@@ -1954,9 +1969,18 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
             const auto part = read();
             require(part == 0 || part == 1 || part == 3, "Unknown Advance sheet selector");
             const unsigned layer = part == 3 ? 2U : part;
-            if (const auto& selection = definition_.layers[layer])
-                images_[layer] = load_battle_effect_image(*library_, selection->script,
+            if (const auto& selection = definition_.layers[layer]) {
+                auto restored = load_battle_effect_image(*library_, selection->script,
                     static_cast<BattleEffectLayer>(layer), definition_.palettes[layer]);
+                // Only the sprite branch calls the palette loader (080A1DDC).
+                // 080A1E34 and 080A1EB4 reload background tiles and frames
+                // while retaining both the live colors and their fade baseline.
+                if (layer != 0 && images_[layer]) {
+                    restored.colors = images_[layer]->colors;
+                    restored.base_colors = images_[layer]->base_colors;
+                }
+                images_[layer] = std::move(restored);
+            }
         } else if (task.advance_program && extension == 0x92) {
             // 080A1C30 selects the visible tilemap extent independently of
             // the quadrant written by EA (081455CC, 08145658).
@@ -2597,8 +2621,16 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         } else if (extension == 0x2d) {
             const std::array<std::size_t, 3> destinations{word(), word(), word()};
             const unsigned approach = context_.battle_type & 3U;
-            const unsigned branch =
-                approach == 3 ? (s.attacker < 4 && s.attacker >= 2 ? 1 : 2) : approach;
+            unsigned branch = approach;
+            if (approach == 3) {
+                // US Advance 080A5674 selects the caster's half for party
+                // slots 0–3. The SNES handler uses the third destination
+                // for slots 0 and 1. Monsters use it in both banks.
+                if (task.advance_program && s.attacker < 4)
+                    branch = s.attacker / 2U;
+                else
+                    branch = s.attacker >= 2 && s.attacker < 4 ? 1U : 2U;
+            }
             jump(destinations[branch]);
         } else if (extension == 0x32) {
             const std::array<std::size_t, 2> destinations{word(), word()};
@@ -3632,11 +3664,19 @@ void BattleAttackAnimation::raster_event(BattleEffectRasterOperation operation) 
 void BattleAttackAnimation::publish_backgrounds() {
     effect_image_transfers_.clear();
     publish_mask();
-    // Publish at a presentation wait; a later task can hold an earlier
-    // request. A held upload still updates positioning, and does not consume
-    // the selected destination (TfrAnimBGTiles).
+    // A held upload still updates positioning. SNES TfrAnimBGTiles keeps
+    // its destination. Advance consumes it before testing the hold flag
+    // (0814796E and 08147A14).
     for (unsigned layer = 0; layer < 2; ++layer)
         if (const auto frame = pending_backgrounds_[layer]) {
+            auto destination = background_destinations_[layer];
+            if (definition_.advance_kind) {
+                background_destinations_[layer] = 0;
+                // 084E713C/4C encode a right page as a horizontal offset.
+                // 0814783C applies it only when the map is two pages wide.
+                if (destination == 1 || destination == 3)
+                    destination = background_sizes_[layer] & 1U;
+            }
             // Standalone palette tasks (including critical flashes) hide their
             // image uploads and use blank frames as waits. They need no pixel
             // owner. Retained images still receive positioning while held.
@@ -3659,10 +3699,10 @@ void BattleAttackAnimation::publish_backgrounds() {
                 }
                 const auto published =
                     layer == 0 && foreground_frames_cleared_ ? std::uint8_t{15} : *frame;
-                if (layer == 0 && background_destinations_[layer] == 4)
+                if (layer == 0 && destination == 4)
                     sketch_frame_ = published;
                 else
-                    background_images_[layer][background_destinations_[layer]] = published;
+                    background_images_[layer][destination] = published;
                 background_frames_[layer] = published;
                 background_destinations_[layer] = 0;
             }

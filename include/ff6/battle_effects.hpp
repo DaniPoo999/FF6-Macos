@@ -122,6 +122,7 @@ struct BattleEffectLibrary {
     // Program offsets and ten script identities overlap the native table.
     // Only graphics and effect IDs occupy disjoint, consecutive ranges.
     std::shared_ptr<const BattleAdvanceEffectBank> advance;
+    bool uses_two_bit_tiles(std::uint16_t script, BattleEffectLayer layer) const;
 };
 struct BattleEffectVector {
     std::uint8_t angle = 0, horizontal_distance = 0;
@@ -143,7 +144,7 @@ BattleEffectDefinition decode_battle_effect_definition(ByteView record);
 BattleEffectGraphics decode_battle_effect_graphics(ByteView record);
 std::vector<BattleEffectPiece> decode_battle_effect_frame(ByteView record);
 std::vector<Tile> load_battle_effect_tiles(const BattleEffectLibrary& library,
-                                           BattleEffectGraphics graphics, BattleEffectLayer layer);
+                                           std::uint16_t script, BattleEffectLayer layer);
 struct BattleEffectImage {
     BattleEffectGraphics geometry;
     std::vector<Tile> tiles;
@@ -579,7 +580,8 @@ class BattleAttackAnimation {
     std::vector<MusicPlayerCommand> event_audio_;
     BattleAttackAnimation(std::shared_ptr<const BattleEffectLibrary> library,
                           BattleEffectDefinition definition, BattleEffectContext context,
-                          BattleEffectImageState retained, bool physical);
+                          BattleEffectImageState retained,
+                          std::optional<BattlePhysicalAttackPresentation> physical);
     BattleEffectContext context_;
     std::array<std::optional<BattleEffectImage>, 4> images_;
     // Palette loading is independent of image loading. Invisible planes still

@@ -45,6 +45,7 @@ struct FieldDialogueValues {
     std::uint32_t gil = 0;
     ItemId item = 0;
     std::uint8_t spell = 0;
+    bool in_advance_den = false;
 };
 enum class DialogueWindow { closed, opening, closing };
 struct FieldDialogueStatus {

@@ -42,6 +42,7 @@ struct FieldComposition {
     std::array<FieldLayerStyle, 3> backgrounds;
     FieldLayerStyle objects; // Retained for the future object scene producer.
     CompositeBlend backdrop;
+    bool background3_below_actors = false; // Foreground overlay between ground and standing actors.
     bool operator==(const FieldComposition&) const = default;
 };
 struct FieldParallax {

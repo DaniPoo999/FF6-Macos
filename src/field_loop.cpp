@@ -5,6 +5,7 @@
 #include "rom-materials/field_flashlight_anchor_y.macros.inc"
 #include "ff6/advance_formations.hpp"
 #include "ff6/advance_den_maps.hpp"
+#include "ff6/advance_den_treasures.hpp"
 #include "ff6/advance_den.hpp"
 #include "ff6/field_loop.hpp"
 #include "ff6/advance_learning.hpp"
@@ -1054,6 +1055,9 @@ FieldLoopResult FieldLoop::advance_impl(Buttons first, Buttons second, std::size
         substitutions.names[i] = assets_.actor_names(owned_.state.roster.characters[i]);
     substitutions.gil = owned_.player.treasure.message_gil;
     substitutions.item = owned_.player.treasure.message_item;
+    const auto map = owned_.state.field.current_map;
+    substitutions.in_advance_den =
+        map >= advance_den_treasure_first_map && map <= advance_den_treasure_last_map;
     substitutions.spell = owned_.message_spell;
     owned_.dialogue.advance(assets_.dialogue, substitutions, owned_.input.held, music_position_);
     // UpdateDlgWindow changes live window bands after ExecEvent. Freezing them

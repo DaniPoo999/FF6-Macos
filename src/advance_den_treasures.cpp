@@ -1,5 +1,6 @@
 #include "ff6/advance_den_treasures.hpp"
 #include "ff6/advance.hpp"
+#include "advance_text.hpp"
 
 namespace ff6 {
 namespace {
@@ -18,6 +19,14 @@ Bytes extract_advance_den_treasures(ByteView gba) {
     // Both map restoration and the interaction at 080218C8 index the same
     // table. Rebase at the first new map without copying any original rooms.
     require(gba.size() == advance_rom_size);
+    // US Advance 08021CB0 selects event +8 for an item. Verify the
+    // newline, center and live item controls before adapting the layout
+    // to the selected English wording. Neither text bank is duplicated.
+    const auto event = slice(gba, 0x7a0008, 4);
+    require(event[0] == 0x4b && read16(event, 1) == advance_den_item_notice && event[3] == 0xfe);
+    const auto notice = AdvanceText(gba).entry(advance_den_item_notice);
+    require(notice.size() >= 10 && read16(notice, 0) == 0x8ec4 && read16(notice, 2) == 0x80c5 &&
+            read16(notice, notice.size() - 6) == 0xbcc4);
     for (const auto p : {0x15bc8U, 0x219a4U}) {
         require(read32(gba, p) == 0x08000000U + directory &&
                 read32(gba, p + 4) == 0x08000000U + records &&

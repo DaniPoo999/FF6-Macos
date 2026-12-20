@@ -11,6 +11,7 @@
 #include "rom-materials/field_dialogue_text_left.macros.inc"
 #include "rom-materials/field_dialogue_text_right.macros.inc"
 #include "ff6/advance_den.hpp"
+#include "ff6/advance_den_treasures.hpp"
 #include "ff6/field_dialogue.hpp"
 #include "rom-materials/field_dialogue_text_width.macros.inc"
 #include "rom-materials/field_dialogue_title_hold.macros.inc"
@@ -208,7 +209,7 @@ class MessageLayout {
             // Centered captions can share space across lines when the SNES
             // font overflows. Keep automatic page turns and their word counts.
             const auto stop = timed ? std::min(lines.size(), i + 4 - i % 4) : lines.size();
-            if (a.translation && lines[i].width && lines[i].regular) {
+            if (lines[i].width && lines[i].regular) {
                 while (end < stop && lines[end].width && lines[end].regular &&
                        lines[end].centered == centered && (centered || lines[end].wrapped))
                     ++end;
@@ -289,7 +290,7 @@ class MessageLayout {
                     soft_width = word.width;
                 }
                 if (word.width + width > limit) {
-                    if (a.translation && soft_break && word.width - soft_width + width <= limit) {
+                    if (soft_break && word.width - soft_width + width <= limit) {
                         Word tail;
                         append(tail.tokens, ByteView(word.tokens).subspan(soft_break));
                         tail.width = word.width - soft_width;
@@ -400,6 +401,42 @@ class MessageLayout {
     MessageLayout(const FieldDialogueAssets& assets, const FieldDialogueValues& live,
                   MessageRules controls)
         : a(assets), values(live), rules(std::move(controls)) {}
+
+    Bytes den_item_notice() {
+        // The remastered template is already centered. Restore the leading
+        // blank row of the Advance item notice before expanding its name.
+        if (a.translation) {
+            const auto& text = a.translation->messages.at(advance_den_item_notice);
+            if (!text.empty()) return compile("\n" + text);
+        }
+        // The SNES template uses a fixed tab. Expand its compressed pairs
+        // and item token once, then center the complete line with the same
+        // advances used to publish each letter of supplemental dialogue.
+        const auto start = a.messages.at(advance_den_item_notice);
+        auto source = ByteView(a.script).subspan(start);
+        require(source.size() >= 4 && source[0] == 1 && source[1] == 20,
+                "Invalid item notice prefix");
+        TextRow row;
+        row.centered = true;
+        for (auto token : source.subspan(3)) {
+            if (!token) {
+                for (auto glyph : row.tokens) row.width += translated_advance(a, glyph);
+                require(row.width <= centered_limit, "Item notice exceeds one row");
+                out.push_back(1);
+                page(std::span(&row, 1), false, true, false);
+                return std::move(out);
+            }
+            if (token >= 128)
+                append(row.tokens, slice(a.pairs, (token & 127U) * 2U, 2));
+            else if (token >= 32)
+                row.tokens.push_back(token);
+            else if (token == 26)
+                append(row.tokens, item_glyphs(a, values.item));
+            else
+                throw std::invalid_argument("Invalid item notice control");
+        }
+        throw std::invalid_argument("Unterminated item notice");
+    }
 
     Bytes compile(std::string_view text) {
         const auto first = text.find("<CHOICE>");
@@ -906,7 +943,12 @@ void FieldDialogue::update_text(const FieldDialogueAssets& a, const FieldDialogu
         state_.text_active = false;
         return;
     }
-    if (translation_id_ && !translation_script_) {
+    if (values.in_advance_den && state_.message == advance_den_item_notice && !translation_script_) {
+        auto script = MessageLayout(a, values, {}).den_item_notice();
+        require(!script.empty(), "Empty Advance item notice");
+        translation_id_ = state_.message;
+        translation_script_ = std::make_shared<const Bytes>(std::move(script));
+    } else if (translation_id_ && !translation_script_) {
         const auto id = *translation_id_;
         auto script = MessageLayout(a, values, message_rules(a, id)).compile(a.translation->messages.at(id));
         if (script.empty()) translation_id_.reset(); // Never change a branch list's arity.

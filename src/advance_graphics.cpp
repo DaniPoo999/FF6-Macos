@@ -1,5 +1,6 @@
 #include "ff6/advance_graphics.hpp"
 #include "ff6/advance.hpp"
+#include <algorithm>
 #include <bit>
 
 namespace ff6 {
@@ -10,6 +11,8 @@ namespace {
 constexpr std::size_t directory = 0x6e7004, palettes = 0x6e7ad0, stencils = 0x6eaa90;
 constexpr std::size_t pixels = 0x58ff64, first = 416, end = 459;
 constexpr std::size_t overlap = 0x5fc120;
+constexpr std::uint8_t shared_image = 0xff;
+constexpr std::size_t monster_begin = first + std::tuple_size_v<decltype(AdvanceGraphics::summons)>;
 static_assert(first + std::tuple_size_v<decltype(AdvanceGraphics::summons)> +
               std::tuple_size_v<decltype(AdvanceGraphics::monsters)> == end);
 
@@ -38,6 +41,27 @@ std::size_t shape(MonsterGraphic& image, std::uint8_t flags, ByteView stencil) {
     require(combined);
     image.dimensions.width = static_cast<std::uint8_t>(16 - std::countr_zero(combined));
     return tiles;
+}
+
+// Compare the cartridge's own base and extension banks. Several different
+// monsters share tiles and a stencil, so also require every visible color.
+// The transparent entry and the location of the palette are immaterial.
+std::optional<std::uint16_t> shared_monster(ByteView gba, std::size_t graphic) {
+    const auto row = slice(gba, directory + 6 * graphic, 6);
+    const auto colors = [&](ByteView record) {
+        return slice(gba, palettes + (read16(record, 2) & 0xfff0U) + 2,
+                     (record[2] & 2) ? 14 : 30);
+    };
+    std::optional<std::uint16_t> match;
+    for (std::uint16_t id = 0; id < 384; ++id) {
+        const auto base = slice(gba, directory + 6 * id, 6);
+        if (read16(row, 0) != read16(base, 0) || read16(row, 4) != read16(base, 4) ||
+            (row[2] & 15) != (base[2] & 15) || !std::ranges::equal(colors(row), colors(base)))
+            continue;
+        require(!match);
+        match = id;
+    }
+    return match;
 }
 
 MonsterGraphic read_image(ByteView& data) {
@@ -73,8 +97,16 @@ AdvanceGraphics decode_advance_graphics(ByteView data) {
     AdvanceGraphics result;
     for (auto& sprite : result.summons)
         sprite = read_image(data);
-    for (auto& sprite : result.monsters)
-        sprite = read_image(data);
+    for (std::size_t i = 0; i < result.monsters.size(); ++i) {
+        require(!data.empty());
+        if (data.front() == shared_image) {
+            require(data.size() >= 3 && read16(data, 1) < 384);
+            result.shared_monsters[i] = read16(data, 1);
+            data = data.subspan(3);
+        } else {
+            result.monsters[i] = read_image(data);
+        }
+    }
     for (auto& sprite : result.other_summons)
         sprite = read_image(data);
     require(data.size() == result.monsters.size() * 3);
@@ -115,8 +147,16 @@ Bytes extract_advance_graphics(ByteView gba) {
         copy(palettes + (attributes & 0xfff0U), (flags & 2) ? 16 : 32, stencils);
         copy(pixels + 16U * read16(record, 0), tiles * 32, 0x5d0000);
     };
-    for (std::size_t i = first; i < end; ++i)
+    for (std::size_t i = first; i < monster_begin; ++i)
         write_image(i);
+    for (std::size_t i = monster_begin; i < end; ++i) {
+        if (const auto shared = shared_monster(gba, i)) {
+            out.push_back(shared_image);
+            append16(out, *shared);
+        } else {
+            write_image(i);
+        }
+    }
     write_image(76);
     write_image(415);
     constexpr std::size_t count = std::tuple_size_v<decltype(AdvanceGraphics::monsters)>;

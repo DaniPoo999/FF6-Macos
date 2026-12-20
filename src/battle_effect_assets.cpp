@@ -289,7 +289,7 @@ BattleEffectLibrary load_battle_effects(const ContentPack& pack) {
         for (const auto& item : decode_advance_items(pack.get(advance_items_resource)))
             out.weapon_properties.push_back(item.weapon_animation);
         extend_battle_effects(out, decode_advance_animations(pack.get(advance_animations_resource)),
-                              decode_advance_graphics(pack.get(advance_graphics_resource)));
+                              load_advance_graphics(pack));
     }
     return out;
 }
@@ -327,6 +327,12 @@ void extend_battle_effects(BattleEffectLibrary& library, AdvanceAnimations data,
     library.definitions.insert(library.definitions.end(), definitions.begin(), definitions.end());
     library.advance = std::move(bank);
 }
+bool BattleEffectLibrary::uses_two_bit_tiles(std::uint16_t script, BattleEffectLayer layer) const {
+    // US Advance 080D3A80 -> 080D53E4 selects the tile directory from
+    // bit 7 even for overlays. Native scripts retain the SNES BG3 rule.
+    const bool native = !advance || script < AdvanceAnimations::first_script;
+    return graphics.at(script).two_bit || (native && layer == BattleEffectLayer::overlay);
+}
 namespace {
 template<class FrameBank>
 std::vector<BattleEffectPiece> read_effect_frame(const FrameBank& library, std::size_t index) {
@@ -354,9 +360,10 @@ std::vector<BattleEffectPiece> effect_frame(const BattleEffectLibrary& library, 
         return read_effect_frame(library.advance->data, index - AdvanceAnimations::first_frame);
     return read_effect_frame(library, index);
 }
-std::vector<Tile> effect_tiles(const BattleEffectLibrary& library, BattleEffectGraphics graphics,
+std::vector<Tile> effect_tiles(const BattleEffectLibrary& library, std::uint16_t script,
                               BattleEffectLayer layer, std::vector<bool>* ownership) {
-    const bool two = graphics.two_bit || layer == BattleEffectLayer::overlay;
+    const auto& graphics = library.graphics.at(script);
+    const bool two = library.uses_two_bit_tiles(script, layer);
     const auto& directory = two ? library.tiles_two : library.tiles_three;
     const auto& pixels = two ? library.pixels_two : library.pixels_three;
     const auto count = layer == BattleEffectLayer::foreground ? 160U : 128U;
@@ -383,8 +390,8 @@ std::vector<Tile> effect_tiles(const BattleEffectLibrary& library, BattleEffectG
 }
 } // namespace
 std::vector<Tile> load_battle_effect_tiles(const BattleEffectLibrary& library,
-                                           BattleEffectGraphics graphics, BattleEffectLayer layer) {
-    return effect_tiles(library, graphics, layer, nullptr);
+                                           std::uint16_t script, BattleEffectLayer layer) {
+    return effect_tiles(library, script, layer, nullptr);
 }
 const std::array<Rgb555, 8>& battle_effect_palette(const BattleEffectLibrary& library,
                                                   std::uint8_t identity) {
@@ -410,7 +417,7 @@ BattleEffectImage load_battle_effect_image(const BattleEffectLibrary& library, s
     if (!out.character_frames)
         // Retain explicit ownership, not fabricated pixels for unused ROM
         // overreads. The renderer requires ownership for every sampled tile.
-        out.tiles = effect_tiles(library, out.geometry, layer, &out.owned_tiles);
+        out.tiles = effect_tiles(library, script, layer, &out.owned_tiles);
     for (unsigned frame = 0; frame < out.geometry.frames; ++frame) {
         const auto index = unsigned{out.geometry.first_frame} + frame;
         out.frames.push_back(effect_frame(library, index));

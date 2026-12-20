@@ -378,6 +378,22 @@ void BattleAttackAnimation::compose(
     const auto& objects = prepared_sprites ? *prepared_sprites : *this;
     std::array<std::array<std::vector<RasterSprite>, 2>, 10> effects;
     std::array<std::vector<RasterSprite>, 3> summons;
+    // Advance C5 distributes a single image across target groups. The
+    // cartridge puts the detailed pieces (OBJ priority 1) ahead of the
+    // outlines (2), even when their hosts draw in reverse order. SNES
+    // objects claim pixels in submission order, before the depth test.
+    bool layered_particles = false;
+    if (objects.advance_particle_) {
+        for (unsigned i = 0; i < 80; ++i) {
+            const auto& task = objects.tasks_[i];
+            if (task && task->advance_program && !task->behind_actor &&
+                task->selected_sprite.priority < 3 && !objects.sprite_pieces(i).empty()) {
+                layered_particles = true;
+                break;
+            }
+        }
+    }
+    std::vector<RasterSprite> particle_front;
     for (unsigned i = 0; objects.images_[0] && i < objects.tasks_.size(); ++i) {
         const auto frame_pieces = objects.sprite_pieces(i);
         if (frame_pieces.empty())
@@ -438,7 +454,10 @@ void BattleAttackAnimation::compose(
                 }
                 y = next_y;
             }
-            if (i < 80)
+            if (i < 80 && layered_particles && task.advance_program && !task.behind_actor &&
+                selected.priority == 3)
+                particle_front.push_back(std::move(sprite));
+            else if (i < 80)
                 effects[objects.context_.reflection_targets[i / 8].value_or(
                     static_cast<std::uint8_t>(i / 8))][task.behind_actor ? 1 : 0]
                     .push_back(std::move(sprite));
@@ -454,6 +473,7 @@ void BattleAttackAnimation::compose(
         append(summons[0]);
     append(summons[1]);
     append(summons[2]);
+    append(particle_front);
     std::bitset<10> included;
     // Use the caller's retained participant order, before it stages the next
     // sort. Empty participants still own effects (for example, a hidden actor).

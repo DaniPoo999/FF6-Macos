@@ -23,7 +23,6 @@ std::size_t message_offset(ByteView data, ByteView pointers, unsigned identity, 
 }
 }
 struct BattleCaptions {
-    bool translated = false;
     unsigned timed_space = 0;
     std::array<std::string, 256> events, monsters;
     std::optional<AdvanceBattleDialogue> advance;
@@ -39,7 +38,6 @@ std::shared_ptr<const BattleCaptions> captions(const ContentPack& pack) {
     if (adventures)
         result->advance = decode_advance_battle_dialogue(pack.get(advance_battle_dialogue_resource));
     if (remaster) {
-        result->translated = true;
         for (unsigned id = 0; id < result->defaults.size(); ++id)
             result->defaults[id] = battle_label(pack, "character", id);
         for (unsigned id = 0; id < 256; ++id) {
@@ -129,11 +127,12 @@ Bytes reflow_caption(const BattleCaptions& captions, const BattleParty& party,
         }
         // A monster window shows only one row at a time. Give the
         // final row equal weight there so each read has context.
-        if (captions.translated)
-            balance_dialogue(std::span<const Word>(words), std::span(lines), limit,
-                             space, lines.size(), top, [](auto c) {
-                                 return c == 0xbe || c == 0xbf || c == 0xc5 || c == 0xc6;
-                             });
+        // Both Advance and remastered captions are reflowed. Native byte
+        // streams bypass this function and retain their authored breaks.
+        balance_dialogue(std::span<const Word>(words), std::span(lines), limit,
+                         space, lines.size(), top, [](auto c) {
+                             return c == 0xbe || c == 0xbf || c == 0xc5 || c == 0xc6;
+                         });
         cursor = 0;
         const auto newline = [&] {
             if (!cursor) return;
