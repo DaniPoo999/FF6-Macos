@@ -201,9 +201,9 @@ void add_switch_text(ContentPack& pack, SwitchMusicPackage& package,
 #include "pixel_menu_ids.hpp"
 #include "pixel_battle_ids.hpp"
     add_value("opera", 0, switch_opera_captions(pack, assets));
-    // Expand DTE pairs for plain tutorial pages and prices. Stop before any
+    // Expand DTE pairs for native speech, tutorial pages and prices. Stop before any
     // answers. Control arguments are never part of a word or amount.
-    const auto native_prompt = [&](unsigned id, auto consume) {
+    const auto native_prompt = [&](unsigned id, auto consume, bool speech = false) {
         const auto text = pack.get("text_dlg_bin");
         std::size_t at = read16(pack.get("text_dlg_ptr_bin"), id * 2U);
         if (id >= read16(pack.get("text_dlg_bank_bin"), 0)) at += 65536;
@@ -213,9 +213,12 @@ void add_switch_text(ContentPack& pack, SwitchMusicPackage& package,
             if (code >= 128) {
                 consume(pairs[(code - 128U) * 2]);
                 consume(pairs[(code - 128U) * 2 + 1]);
-            } else if (code == 17 || code == 20 || code == 22) ++at;
-            else consume(code);
+            } else if (code == 17 || code == 20 || code == 22) {
+                require(!speech, "Unexpected operand in native speech");
+                ++at;
+            } else consume(code);
         }
+        require(at < text.size() && (!speech || !text[at]), "Incomplete native dialogue");
     };
     const auto price = [&](unsigned id) {
         std::string digits;
@@ -250,27 +253,63 @@ void add_switch_text(ContentPack& pack, SwitchMusicPackage& package,
     };
 #include "pixel_story_ids.hpp"
 
-    // These pages describe controls or rules that changed between editions.
-    // Preserve the relevant US instructions and use the selected terminology.
-    auto pages = [&](unsigned id) {
+    // The SNES name operands and Switch speaker keys are ordered differently.
+    // Keep the symbolic references so a later rename still affects the line.
+    const auto pages = [&](unsigned id, bool speech = false) {
         std::vector<std::string> result(1);
         native_prompt(id, [&](unsigned c) {
             auto& line = result.back();
             if (c == 19) result.emplace_back();
-            else if (c == 1 || c == 127) line += ' ';
+            else if (c == 1) line += speech ? "\\n" : " ";
+            else if (c == 127) line += ' ';
+            else if (speech && c >= 2 && c < 16) {
+                constexpr std::uint8_t speakers_by_actor[]{1, 2, 7, 5, 3, 4, 6, 12, 13, 9, 10, 8, 14, 11};
+                const auto key = speakers_by_actor[c - 2];
+                line += lookup(std::string(key < 10 ? "SPEAKER_0" : "SPEAKER_") + std::to_string(key));
+            } else if (speech && c == 16) line += "<WAIT00>";
             else if (c >= 32 && c < 58) line += static_cast<char>('A' + c - 32);
             else if (c >= 58 && c < 84) line += static_cast<char>('a' + c - 58);
+            else if (c == 0x5e) line += '!';
+            else if (c == 0x5f) line += '?';
             else if (c == 0x61) line += ':';
             else if (c == 0x62 || c == 0x73) line += '"';
             else if (c == 0x63) line += '\'';
             else if (c == 0x65) line += '.';
             else if (c == 0x66) line += ',';
             else if (c == 0x67) line += "...";
-            else throw std::runtime_error("Unexpected glyph in US instructions");
-        });
+            else throw std::runtime_error("Unexpected glyph in native dialogue");
+        }, speech);
         return result;
     };
     auto& dialogue = tables.at("dialogue");
+    // These SNES event branches have no matching remaster caption. Route
+    // the original English through the same proportional layout. Leave the
+    // timed blank (1749) and the three post-return records untouched.
+    for (auto id : {646U, 1311U, 1336U, 1346U, 1661U, 1662U, 1668U, 1670U,
+                    1672U, 1900U, 2206U, 2366U, 2367U}) {
+        std::string text;
+        for (const auto& page : pages(id, true)) {
+            if (!text.empty()) text += "<P>";
+            text += page;
+        }
+        add_value("dialogue", id, std::move(text));
+    }
+
+    // CA/A744 still teaches Start for the map. The corresponding Switch
+    // flight lesson describes the same strafe and quick turns, with ZL for Y.
+    // Both authenticated directions share a phrase at the join. Keep the
+    // shorter native button clause so the landing tip fits on the same page.
+    const auto flight = story.at(2527);
+    const auto native_controls = pages(1318);
+    auto controls = lookup(flight);
+    const auto& strafe = native_controls.at(1);
+    constexpr std::size_t native_prefix = 46, remaster_prefix = 64, common_length = 8;
+    require(strafe.compare(native_prefix, common_length, controls, remaster_prefix, common_length) == 0,
+            "Incompatible airship directions");
+    controls.replace(0, remaster_prefix, strafe, 0, native_prefix);
+    add_value("dialogue", 1318, speaker(flight) + ": " + native_controls.at(0) + "<P>" + controls);
+
+    // Preserve the relevant US instructions and use the selected terminology.
     for (auto id : {611U, 616U}) dialogue.at(id) += "<P>" + pages(id).at(1);
     auto commands = pages(613).at(0);
     commands.replace(commands.rfind('"', commands.size() - 2) + 1, 7, tables.at("command").at(21));
@@ -284,7 +323,7 @@ void add_switch_text(ContentPack& pack, SwitchMusicPackage& package,
     // The title and sign restoration options are independent. Keep both
     // spellings in this pack so selecting artwork never changes the text hash.
     const auto original = pages(1062).at(0).substr(42, 4);
-    auto friends = pages(1346).at(0);
+    auto friends = dialogue.at(1346);
     const auto lower = friends.substr(friends.size() - 5, 4);
     const auto restored = dialogue.at(1062).substr(49, 3);
     add_value("sign", 0, std::string(dialogue.at(1062)).replace(49, 3, original));

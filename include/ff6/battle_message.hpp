@@ -25,7 +25,12 @@ struct BattleMessage {
     bool wait_for_confirm = false;
     std::vector<BattleMessageStep> steps{};
     bool attack_name = false;
+    // Fixed announcements can be centered. Progressive speech must retain
+    // its original left edge as glyphs are revealed and rows scroll out.
+    bool center_banner = false;
+    bool fixed_attack_hold = false;
 };
+std::optional<BattleMessage> translated_battle_special(const BattleMessageAssets&, std::uint16_t monster);
 std::optional<BattleMessage> battle_cast_name(const BattleMessageAssets& assets,
                                              const BattleQueuedCommand& command, bool weapon_spell);
 // Spell, esper and other ability names use their original distinct strides.

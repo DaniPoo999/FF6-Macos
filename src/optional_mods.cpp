@@ -65,7 +65,7 @@ void verify_optional_mods(const ContentPack& pack) {
                 throw std::runtime_error("Invalid English Opera resource");
         } else if (resource.id == pixel_text_resource && i + 1 == end) {
             if (hex(sha256(resource.bytes)) !=
-                "90e8edf8602cc52e345efa22522c53a1daed909fb82298477159b9f64b86f25e")
+                "deb7e2935c9075d15f259e7c1dfdf51a8f8c806c9aa985c0a42567c110a8dae4")
                 throw std::runtime_error("Invalid Pixel Remaster English text");
             verify_pixel_text(resource.bytes);
         } else {

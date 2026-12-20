@@ -27,6 +27,7 @@
 #include "ff6/advance_items.hpp"
 #include "ff6/optional_mods.hpp"
 #include "ff6/pixel_text.hpp"
+#include "dialogue_wrap.hpp"
 #include <algorithm>
 #include <charconv>
 
@@ -139,7 +140,7 @@ MessageRules message_rules(const FieldDialogueAssets& a, std::size_t id) {
 struct TextRow {
     Bytes tokens;
     unsigned width = 0;
-    bool centered = false;
+    bool centered = false, ends_sentence = false;
 };
 using Rows = std::vector<TextRow>;
 
@@ -179,27 +180,100 @@ class MessageLayout {
         return {};
     }
 
+    // Keep word boundaries from the parser. In particular a pause operand
+    // can look like a space or a newline, and belongs with its word.
+    struct Word {
+        Bytes tokens;
+        unsigned width = 0, spaces = 0;
+        std::uint8_t last_glyph = 0;
+    };
+    struct Line {
+        std::size_t first;
+        unsigned width = 0;
+        bool centered = false, wrapped = false, regular = true;
+    };
+    static constexpr unsigned centered_limit = unsigned{FF6_ROM_VALUE_FIELD_DIALOGUE_TEXT_WIDTH_0} - 1U;
+    static bool sentence_end(std::uint8_t glyph) {
+        return glyph == 0x5e || glyph == 0x5f || glyph == 0x65 || glyph == 0x67;
+    }
+
+    Rows arrange(std::span<const Word> words, std::span<Line> lines, unsigned limit,
+                 bool timed) const {
+        Rows result;
+        const auto space = translated_advance(a, 127);
+        for (std::size_t i = 0, end; i < lines.size(); i = end) {
+            const bool centered = lines[i].centered;
+            end = i + 1;
+            // Keep authored speech breaks, blank rows and special spacing.
+            // Centered captions can share space across lines when the SNES
+            // font overflows. Keep automatic page turns and their word counts.
+            const auto stop = timed ? std::min(lines.size(), i + 4 - i % 4) : lines.size();
+            if (a.translation && lines[i].width && lines[i].regular) {
+                while (end < stop && lines[end].width && lines[end].regular &&
+                       lines[end].centered == centered && (centered || lines[end].wrapped))
+                    ++end;
+            }
+            auto group = lines.subspan(i, end - i);
+            const auto last = end == lines.size() ? words.size() : lines[end].first;
+            const auto first = lines[i].first;
+            const auto added = static_cast<std::size_t>(std::ranges::count_if(group, &Line::wrapped));
+            // Bound the search to two pages. Longer blocks keep greedy breaks.
+            if (group.size() > 1 && group.size() <= 8 && added) {
+                const auto minimum = centered && !timed ? group.size() - added : group.size();
+                balance_dialogue(words.subspan(first, last - first), group,
+                                 centered ? centered_limit : limit, space, minimum, centered,
+                                 [](auto c) { return sentence_end(c) || c == 0x66; });
+            }
+            for (auto n = i; n < end; ++n) {
+                const auto from = lines[n].first;
+                if (n != i && from == last) break;
+                const auto to = n + 1 < end ? lines[n + 1].first : last;
+                auto& row = result.emplace_back();
+                row.centered = centered;
+                for (auto j = from; j < to; ++j) {
+                    const auto& w = words[j];
+                    // Inside a regular group a space and a line break each
+                    // cost one reveal visit. Keep fixed spacing elsewhere.
+                    auto gap = w.spaces;
+                    if (group.size() > 1) gap = j == from ? 0U : 1U;
+                    else if (j == from && lines[n].wrapped) gap = 0;
+                    row.tokens.insert(row.tokens.end(), gap, 127);
+                    append(row.tokens, w.tokens);
+                    row.width += gap * space + w.width;
+                    row.ends_sentence = sentence_end(w.last_glyph);
+                }
+            }
+        }
+        return result;
+    }
+
     // Break only between words, except when one run is longer than an
     // entire line. Keep pauses inside words, including their operand bytes.
-    Rows wrap(std::string_view text, unsigned limit) {
-        Rows lines(1);
-        TextRow word;
+    Rows wrap(std::string_view text, unsigned limit, bool timed = false) {
+        std::vector<Line> lines(1);
+        std::vector<Word> words;
+        Word word;
+        std::size_t soft_break = 0;
+        unsigned soft_width = 0;
         unsigned spaces = 0;
         const auto flush = [&]() {
             if (word.tokens.empty()) return;
             const auto centered = lines.back().centered;
-            const auto available = centered ? unsigned{FF6_ROM_VALUE_FIELD_DIALOGUE_TEXT_WIDTH_0} - 1U : limit;
+            const auto available = centered ? centered_limit : limit;
+            const bool regular = word.width && spaces == (lines.back().width ? 1U : 0U);
             const auto gap = spaces * translated_advance(a, 127);
             if (lines.back().width + gap + word.width > available) {
-                if (lines.back().width) lines.push_back({{}, 0, centered});
+                if (lines.back().width) lines.push_back({words.size(), 0, centered, true});
+                else spaces = 0;
             } else {
-                lines.back().tokens.insert(lines.back().tokens.end(), spaces, 127);
                 lines.back().width += gap;
             }
-            auto& line = lines.back();
-            append(line.tokens, word.tokens);
-            line.width += word.width;
+            lines.back().regular &= regular;
+            lines.back().width += word.width;
+            word.spaces = spaces;
+            words.push_back(std::move(word));
             word = {};
+            soft_break = 0;
             spaces = 0;
         };
         const auto letter = [&](std::uint8_t glyph) {
@@ -208,7 +282,26 @@ class MessageLayout {
                 ++spaces;
             } else {
                 const auto width = translated_advance(a, glyph);
-                if (word.width + width > limit) flush();
+                // In long unspaced runs, break after an ellipsis or hyphen
+                // instead of sending just the closing punctuation to a new row.
+                if (word.last_glyph == 0x67 || word.last_glyph == 0x64) {
+                    soft_break = word.tokens.size();
+                    soft_width = word.width;
+                }
+                if (word.width + width > limit) {
+                    if (a.translation && soft_break && word.width - soft_width + width <= limit) {
+                        Word tail;
+                        append(tail.tokens, ByteView(word.tokens).subspan(soft_break));
+                        tail.width = word.width - soft_width;
+                        word.tokens.resize(soft_break);
+                        word.width = soft_width;
+                        flush();
+                        word = std::move(tail);
+                    } else {
+                        flush();
+                    }
+                }
+                word.last_glyph = glyph;
                 word.tokens.push_back(glyph);
                 word.width += width;
             }
@@ -220,7 +313,7 @@ class MessageLayout {
                 // A blank line in a centered caption separates its stanzas.
                 // Continue centering the same caption until the page ends.
                 const bool centered = lines.back().centered;
-                lines.push_back({{}, 0, centered});
+                lines.push_back({words.size(), 0, centered});
             } else if (take(text, "<CT>")) {
                 lines.back().centered = true;
             } else if (take(text, "<WAIT")) {
@@ -241,8 +334,9 @@ class MessageLayout {
             }
         }
         flush();
-        while (lines.size() > 1 && lines.back().tokens.empty()) lines.pop_back();
-        return lines;
+        while (lines.size() > 1 && lines.back().first == words.size()) lines.pop_back();
+
+        return arrange(words, lines, limit, timed);
     }
 
     Rows choices(std::string_view text) {
@@ -327,7 +421,12 @@ class MessageLayout {
             const bool hold = body.size() >= 8 && body.substr(body.size() - 8).starts_with("<WAIT")
                               && body.ends_with('>');
             if (timed && !rules.deadlines.empty() && hold) body.remove_suffix(8);
-            auto rows = wrap(body, unsigned{FF6_ROM_VALUE_FIELD_DIALOGUE_TEXT_WIDTH_0} - FF6_ROM_VALUE_FIELD_DIALOGUE_INITIAL_X_0 - 1U);
+            auto rows = wrap(body, unsigned{FF6_ROM_VALUE_FIELD_DIALOGUE_TEXT_WIDTH_0} - FF6_ROM_VALUE_FIELD_DIALOGUE_INITIAL_X_0 - 1U, timed);
+            // Drop a decorative blank only when it strands an indented
+            // signature on its own page. Keep stanza breaks and timed holds.
+            if (a.translation && !timed && rows.size() == 5 && rows[3].tokens.empty() &&
+                !rows[4].tokens.empty() && rows[4].tokens.front() == 127)
+                rows.erase(rows.begin() + 3);
             // Some automatic captions rely entirely on the scene to keep
             // them visible in the remaster. Retain the SNES reading time.
             if (timed && final && !hold && rules.deadlines.empty())
@@ -335,10 +434,21 @@ class MessageLayout {
             if (final && !options.empty()) {
                 if (rows.size() == 1 && rows.front().tokens.empty()) rows.clear();
                 if (rows.size() % 4 + options.size() > 4) {
-                    for (std::size_t i = 0; i < rows.size(); i += 4)
-                        page(std::span(rows).subspan(i, std::min<std::size_t>(4, rows.size() - i)),
+                    // If the answers need a fresh page, bring the last full
+                    // sentence along when it fits. Never split the answers.
+                    auto split = rows.size();
+                    if (a.translation && !timed) {
+                        for (auto k = rows.size() - 1; k && rows.size() - k + options.size() <= 4; --k) {
+                            if (rows[k - 1].ends_sentence) {
+                                split = k;
+                                break;
+                            }
+                        }
+                    }
+                    for (std::size_t i = 0; i < split; i += 4)
+                        page(std::span(rows).subspan(i, std::min<std::size_t>(4, split - i)),
                              false, false, false);
-                    rows.clear();
+                    rows.erase(rows.begin(), rows.begin() + static_cast<Rows::difference_type>(split));
                 }
                 rows.insert(rows.end(), options.begin(), options.end());
             }
@@ -846,6 +956,10 @@ void FieldDialogue::update_text(const FieldDialogueAssets& a, const FieldDialogu
     case 21:
         require(state_.choices < choices_.size(), "Too many dialogue choices");
         choices_[state_.choices++] = {state_.line, state_.block};
+        // Proportional padding reaches the right block to within a couple
+        // of pixels. Give both columns the same inset from the hand.
+        if (translation_id_ && state_.block)
+            state_.x = static_cast<std::uint8_t>(state_.block * 16U + FieldDialogueStatus{}.x);
         draw(a, 255);
         ++state_.position;
         break;

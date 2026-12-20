@@ -832,12 +832,13 @@ def check_extraction_group_matches(data, matches, specs, symbols):
             raise ValueError('Original-material match outside authenticated extraction layout')
 
 
-def coalesce_material_ranges(ranges, materials):
+def coalesce_material_ranges(ranges, materials, representations=None):
     """Remove an already authenticated contained probe with its owning range.
 
-    Equal or nested data need one restoration, not overlapping writes. Reject
-    partial overlap and any disagreement rather than inventing replacement data.
-    This never exempts bytes from stripping or scalar coverage requirements.
+    Equal or nested data need one restoration. A zero word immediately
+    before a constant array can also make its first word match a generated
+    input pair. Require the array to own the entire nonzero part of that
+    match. The stripped image still has to pass every original probe.
     """
     ordered = sorted(ranges, key=lambda row: (row[0], -len(materials[row[1]])))
     result = []
@@ -850,6 +851,15 @@ def coalesce_material_ranges(ranges, materials):
             parent = materials[owner]
             if at < previous + len(parent):
                 relative = at - previous
+                if (representations is not None and
+                        representations[owner] == 'generated_block_input' and
+                        representations[identity] == 'constant_array' and
+                        at % 4 == 0 and relative == 4 and len(value) > 4 and
+                        parent == bytes(4) + value[:4]):
+                    # The leading word is already zero. Removing and restoring
+                    # the complete array also removes and restores the pair.
+                    result[-1] = (at, identity)
+                    continue
                 if relative + len(value) > len(parent) or parent[relative:relative + len(value)] != value:
                     raise ValueError('Overlapping material locations')
                 continue
@@ -937,7 +947,7 @@ def strip_image(path, materials, representations=None, specs=None, profiles=None
             if not any(start <= at and at + len(value) <= stop for start, stop in sections):
                 raise ValueError('Native material occurrence is outside reviewed data sections')
             ranges.append((at, material))
-    ranges = coalesce_material_ranges(ranges, materials)
+    ranges = coalesce_material_ranges(ranges, materials, representations)
     end = 0
     for at, material in ranges:
         if at < end or at + len(materials[material]) > prefix:

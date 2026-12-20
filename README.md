@@ -4,18 +4,19 @@ A native C++20 port of the SNES game for **Apple Silicon and macOS 13 or later**
 using SDL3 for input, audio and display. It runs native game logic rather than a
 SNES emulator. This is an unofficial fan project, not affiliated with Square Enix.
 
-**Version 0.6.13 is a prerelease.** Bugs and audiovisual differences remain.
+**Version 0.6.14 is a prerelease.** Bugs and audiovisual differences remain.
 Keep backups of your saves.
 
-**New in 0.6.13**
+**New in 0.6.14**
 
-With Pixel Remaster English, field menus give long names more room and
-keep the cursor clear of prices, quantities and spell costs. Party prompts
-wrap cleanly and show the required group count.
+With **Pixel Remaster English** enabled, dialogue wraps around character
+names and keeps choices together. Battle dialogue, attack names and
+rewards use more consistent spacing. Enemy special attacks now show
+their translated names.
 
-Controller assignment and shop Sell rows now follow the original game’s
-layout. Page arrows display in full. The optional Bestiary and Music Player
-have clearer labels and controls.
+The airship lesson uses the controls in this port. Where no matching
+remaster line could be confirmed, the original SNES wording uses the
+same improved layout. Turning off the translation keeps the original text.
 
 To update, quit the game, open Builder and choose **Existing game…**.
 Select your game, keep the same options and choose **Rebuild game…**.
@@ -24,8 +25,8 @@ so both copies take up disk space until you remove the backup.
 
 ## Build your game
 
-1. Download **FFVI-Builder-0.6.13-macOS-arm64.zip** from the
-   [0.6.13 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.13).
+1. Download **FFVI-Builder-0.6.14-macOS-arm64.zip** from the
+   [0.6.14 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.14).
 2. Unzip it and open **FFVI Builder.app**.
 3. Select your legally obtained **Final Fantasy III (USA) (Rev 1)** SNES ROM.
 4. Choose **Original SNES**, **All Features** or **Custom**. Supply the

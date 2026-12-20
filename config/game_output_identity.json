@@ -1,22 +1,22 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for Builder 0.6.13 (2026-12-20). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.14 prerelease (2026-12-20). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "bundles": {
     "Final Fantasy VI.app": {
+      "Contents/Helpers/Final Fantasy VI.app/Contents/Info.plist": "7ff1abf67186f9184c73a035a85a87570dde94656bb96cefdfb58120289f2347",
+      "Contents/Helpers/Final Fantasy VI.app/Contents/MacOS/ff6-game": "e906518e974e5e9d15c5cfc4b8192c8721731d5479af912246d4f4b1c2ff5a6d",
+      "Contents/Helpers/Final Fantasy VI.app/Contents/Resources/GameIcon.icns": "4b29a99f34cc56b05eacd1511d905a72db87d12446673f52b43f294bb160bb9a",
+      "Contents/Helpers/Final Fantasy VI.app/Contents/_CodeSignature/CodeResources": "5f7b1fe24c28d69fefd589c1051fa7c7e5dbe17acf8b2bc00469182662243cb2",
       "Contents/Info.plist": "a1a3448a78a9a1596d399b818d089d31bde641adc0c00b3ed5754ed611e366a8",
-      "Contents/_CodeSignature/CodeResources": "43503307523e619a58531ac3dd92bfb5667cb737d4a419a664556ace0d3c437e",
-      "Contents/Resources/THIRD_PARTY.md": "95eef5c3517ef3061e199073e391f2916d596f16a89349cac1ab2e347e53fbfa",
-      "Contents/Resources/content.ff6pack": "b3a1d145c2ffbdc0ee68b277098ac71f86508dcf5f07a514e09893d935076820",
-      "Contents/Resources/content-manifest.json": "9b69c3488c89e2cdaf800496150170fee01aa541b5e9aa09934c6beec9f76c4b",
+      "Contents/MacOS/ff6-game": "2cb47e64c27c4fcdf6b9121b84891d6d26adb5704620895bcfe960960a590c76",
+      "Contents/Resources/GameIcon.icns": "4b29a99f34cc56b05eacd1511d905a72db87d12446673f52b43f294bb160bb9a",
       "Contents/Resources/LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
       "Contents/Resources/SDL-LICENSE.txt": "1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd",
+      "Contents/Resources/THIRD_PARTY.md": "95eef5c3517ef3061e199073e391f2916d596f16a89349cac1ab2e347e53fbfa",
+      "Contents/Resources/content-manifest.json": "9b69c3488c89e2cdaf800496150170fee01aa541b5e9aa09934c6beec9f76c4b",
+      "Contents/Resources/content.ff6pack": "b3a1d145c2ffbdc0ee68b277098ac71f86508dcf5f07a514e09893d935076820",
       "Contents/Resources/crt.metallib": "2348de6fc87470f42379ebbd85487a3dd4c19e26255519ae0372cc28a572489f",
-      "Contents/Resources/GameIcon.icns": "4b29a99f34cc56b05eacd1511d905a72db87d12446673f52b43f294bb160bb9a",
-      "Contents/MacOS/ff6-game": "10ddbcece45ce4b0deddd088bfdc918ff05fc532c20bc1be6b6446ca7ff311be",
-      "Contents/Helpers/Final Fantasy VI.app/Contents/Info.plist": "7ff1abf67186f9184c73a035a85a87570dde94656bb96cefdfb58120289f2347",
-      "Contents/Helpers/Final Fantasy VI.app/Contents/_CodeSignature/CodeResources": "5f7b1fe24c28d69fefd589c1051fa7c7e5dbe17acf8b2bc00469182662243cb2",
-      "Contents/Helpers/Final Fantasy VI.app/Contents/Resources/GameIcon.icns": "4b29a99f34cc56b05eacd1511d905a72db87d12446673f52b43f294bb160bb9a",
-      "Contents/Helpers/Final Fantasy VI.app/Contents/MacOS/ff6-game": "c96ed26431f61232ba559fe93d6b45f3b68fb3d1d9f8dffc8cce0197d358a1eb"
+      "Contents/_CodeSignature/CodeResources": "b7f4fffbe26274b834adeb498dfac0674fb0b37fd6af32617727d9d236e520e6"
     }
   }
 }

@@ -2792,7 +2792,18 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
         // Validate the complete path before publishing its first frame/cue. An
         // unsupported command must not strand actors halfway through an effect.
         std::optional<BattleMessage> name;
-        if (extended)
+        // The resolved physical attack already applies the Imp exclusion
+        // (C2/29B5). Control delegates to the monster, Sketch borrows its
+        // source and Rage uses the selected species. Announce once per action.
+        if (presentation.kind == BattleActionAnimationKind::monster_special && !repeated_hit_) {
+            name = translated_battle_special(victory_assets_->messages,
+                                             next.monster_information[slot - 4].identity);
+        } else if (presentation.kind == BattleActionAnimationKind::character_special &&
+                   (sketch_attack || !repeated_hit_)) {
+            const auto monster = sketch_attack ? next.monster_information[sketch_->source - 4].identity
+                                               : next.selections.rages[slot];
+            name = translated_battle_special(victory_assets_->messages, monster);
+        } else if (extended)
             name = format_battle_ability_name(victory_assets_->messages, command.attack, command.bank);
         else if (command.command == 26 || command.command == 27)
             name = format_battle_command_name(victory_assets_->messages, command.command);

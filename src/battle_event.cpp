@@ -5,6 +5,7 @@
 #include "ff6/advance.hpp"
 #include "ff6/advance_battle_dialogue.hpp"
 #include "battle_translation.hpp"
+#include "dialogue_wrap.hpp"
 #include <algorithm>
 
 namespace ff6 {
@@ -22,6 +23,8 @@ std::size_t message_offset(ByteView data, ByteView pointers, unsigned identity, 
 }
 }
 struct BattleCaptions {
+    bool translated = false;
+    unsigned timed_space = 0;
     std::array<std::string, 256> events, monsters;
     std::optional<AdvanceBattleDialogue> advance;
     std::array<Bytes, 14> defaults{};
@@ -36,6 +39,7 @@ std::shared_ptr<const BattleCaptions> captions(const ContentPack& pack) {
     if (adventures)
         result->advance = decode_advance_battle_dialogue(pack.get(advance_battle_dialogue_resource));
     if (remaster) {
+        result->translated = true;
         for (unsigned id = 0; id < result->defaults.size(); ++id)
             result->defaults[id] = battle_label(pack, "character", id);
         for (unsigned id = 0; id < 256; ++id) {
@@ -46,8 +50,10 @@ std::shared_ptr<const BattleCaptions> captions(const ContentPack& pack) {
     const auto widths = pack.get("font_tables_widths");
     require(widths.size() == result->widths.size(), "Invalid dialogue widths");
     std::ranges::copy(widths, result->widths.begin());
+    result->timed_space = result->widths[255 - 96];
     if (remaster)
-        proportional_widths(decode_glyphs(pack.get("large_font_large_font_rows_1bpp")), result->widths);
+        battle_proportional_widths(decode_glyphs(pack.get("large_font_large_font_rows_1bpp")),
+                                   result->widths);
     return result;
 }
 
@@ -85,47 +91,90 @@ Bytes reflow_caption(const BattleCaptions& captions, const BattleParty& party,
     Bytes stream, word;
     const unsigned limit = top ? 222U : 206U;
     const auto advance = [&](std::uint8_t glyph) -> unsigned { return captions.widths[wrap8(unsigned{glyph} - 96U)]; };
-    unsigned cursor = 0;
-    bool space = false;
-    const auto newline = [&] {
-        if (top && cursor && stream.back() != 5 && stream.back() != 7) stream.push_back(5);
-        if (cursor) stream.push_back(1);
-        cursor = 0;
-        space = false;
+    // Collect complete words before choosing breaks. A pause is a
+    // zero-width instruction attached to its word, even inside a name.
+    struct Word {
+        Bytes tokens;
+        unsigned width = 0;
+        std::uint8_t last_glyph = 0;
     };
+    struct Line { std::size_t first; };
+    std::vector<Word> words;
     const auto emit = [&] {
         if (word.empty()) return;
-        unsigned width = 0;
-        for (auto glyph : word) width += advance(glyph);
-        if (cursor && cursor + (space ? advance(255) : 0U) + width > limit) newline();
-        if (cursor && space) {
-            stream.push_back(255);
-            cursor += advance(255);
+        auto& next = words.emplace_back();
+        next.tokens.swap(word);
+        for (auto c : next.tokens) {
+            if (c < 32) continue;
+            next.width += advance(c);
+            next.last_glyph = c;
         }
-        for (auto glyph : word) {
-            if (cursor + advance(glyph) > limit) newline();
-            stream.push_back(glyph);
-            cursor += advance(glyph);
+    };
+    const auto finish = [&](bool hard_break) {
+        emit();
+        if (words.empty()) return;
+        const auto space = advance(255);
+        // Each extra upper row creates a timed hold and a scroll. Keep
+        // the existing row count for that clock, then distribute words
+        // using the actual translated space advance.
+        const auto row_space = top ? captions.timed_space : space;
+        std::vector<Line> lines{{0}};
+        unsigned cursor = 0;
+        for (std::size_t i = 0; i < words.size(); ++i) {
+            if (cursor && cursor + row_space + words[i].width > limit) {
+                lines.push_back({i});
+                cursor = 0;
+            }
+            cursor += (cursor ? row_space : 0U) + words[i].width;
         }
-        word.clear();
-        space = false;
+        // A monster window shows only one row at a time. Give the
+        // final row equal weight there so each read has context.
+        if (captions.translated)
+            balance_dialogue(std::span<const Word>(words), std::span(lines), limit,
+                             space, lines.size(), top, [](auto c) {
+                                 return c == 0xbe || c == 0xbf || c == 0xc5 || c == 0xc6;
+                             });
+        cursor = 0;
+        const auto newline = [&] {
+            if (!cursor) return;
+            if (top && stream.back() != 5 && stream.back() != 7) stream.push_back(5);
+            stream.push_back(1);
+            cursor = 0;
+        };
+        for (std::size_t row = 0; row < lines.size(); ++row) {
+            if (row) newline();
+            const auto end = row + 1 < lines.size() ? lines[row + 1].first : words.size();
+            for (auto i = lines[row].first; i < end; ++i) {
+                if (cursor) {
+                    stream.push_back(255);
+                    cursor += space;
+                }
+                for (auto c : words[i].tokens) {
+                    if (c >= 32) {
+                        if (cursor + advance(c) > limit) newline();
+                        cursor += advance(c);
+                    }
+                    stream.push_back(c);
+                }
+            }
+        }
+        if (hard_break) newline();
+        words.clear();
     };
     while (!text.empty()) {
         if (text.front() == ' ') {
             emit();
-            space = true;
             text.remove_prefix(1);
         } else if (text.starts_with("\\n") || text.front() == '\n') {
-            emit();
-            newline();
+            finish(true);
             text.remove_prefix(text.front() == '\n' ? 1 : 2);
         } else if (text.front() == '<') {
             const auto end = text.find('>');
             if (end == text.npos) return {};
             const auto tag = text.substr(0, end + 1);
-            emit();
-            if (tag == "<PRESS>" || tag == "<P>") stream.push_back(confirm ? 7 : 5);
-            else if (tag.starts_with("<WAIT")) stream.push_back(5);
+            auto& target = word.empty() && !words.empty() ? words.back().tokens : word;
+            if (tag == "<PRESS>" || tag == "<P>") target.push_back(confirm ? 7 : 5);
+            else if (tag.starts_with("<WAIT")) target.push_back(5);
             else return {};
             text.remove_prefix(tag.size());
         } else if (text.front() == '(') {
@@ -153,7 +202,7 @@ Bytes reflow_caption(const BattleCaptions& captions, const BattleParty& party,
             text.remove_prefix(std::min(next, text.size()));
         }
     }
-    emit();
+    finish(false);
     if (stream.empty()) return {};
     if (confirm && stream.back() != 7) stream.push_back(7);
     stream.insert(stream.end(), trailing_waits, 5);

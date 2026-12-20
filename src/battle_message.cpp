@@ -27,6 +27,7 @@ namespace ff6 {
 struct BattleWordings {
     std::array<Bytes, 256> attacks, items, messages;
     std::array<Bytes, 27> summon_attacks;
+    std::array<Bytes, 384> specials;
     std::array<Bytes, 8> bushido;
     std::array<Bytes, 32> commands;
 };
@@ -64,6 +65,8 @@ Bytes battle_template(std::string_view text, unsigned id) {
 std::shared_ptr<const BattleWordings> wordings(const ContentPack& pack) {
     if (!has_pixel_text(pack)) return {};
     auto out = std::make_shared<BattleWordings>();
+    for (unsigned id = 0; id < out->specials.size(); ++id)
+        out->specials[id] = battle_label(pack, "special", id);
     for (unsigned id = 0; id < 256; ++id) {
         out->items[id] = battle_label(pack, "item", id);
         out->attacks[id] = id >= 54 && id < 81 ? battle_label(pack, "esper", id - 54)
@@ -110,7 +113,7 @@ BattleMessageAssets load_battle_message_assets(const ContentPack& pack) {
                 out.bushido_names.size() == 8 * 12 && out.command_names.size() == 32 * 7,
             "Invalid battle message resources");
     std::ranges::copy(widths, out.widths.begin());
-    if (out.wordings) proportional_widths(out.glyphs, out.widths);
+    if (out.wordings) battle_proportional_widths(out.glyphs, out.widths);
     return out;
 }
 BattleMessage format_battle_ability_name(const BattleMessageAssets& assets, std::uint8_t attack) {
@@ -146,6 +149,19 @@ BattleMessage format_battle_ability_name(const BattleMessageAssets& assets, std:
         return added(assets.advance_magic_names, AdvanceMagic::first_spell);
     require(bank == BattleAttackBank::advance_summon, "Invalid battle ability bank");
     return added(assets.advance_summon_names, AdvanceMagic::first_esper);
+}
+std::optional<BattleMessage> translated_battle_special(const BattleMessageAssets& assets,
+                                                        std::uint16_t monster) {
+    // C2/3697 passes the full source identity to C1/9728. Do not substitute
+    // the grouped target-list name or alias an Advance monster to a native one.
+    if (!assets.wordings || monster >= assets.wordings->specials.size()) return std::nullopt;
+    const auto& text = assets.wordings->specials[monster];
+    if (text.empty()) return std::nullopt;
+    BattleMessage message;
+    message.glyphs = text;
+    message.attack_name = true;
+    message.fixed_attack_hold = true;
+    return message;
 }
 std::optional<BattleMessage> battle_cast_name(const BattleMessageAssets& assets,
                                              const BattleQueuedCommand& command, bool weapon_spell) {
@@ -233,6 +249,7 @@ BattleMessage format_battle_message(const BattleMessageAssets& assets, std::uint
     require(pointer >= 0xf000, "Battle message pointer precedes its resource");
     std::size_t at = pointer - 0xf000U;
     BattleMessage result;
+    result.center_banner = !!assets.wordings;
     auto& glyphs = result.glyphs;
     ByteView program = assets.messages;
     if (assets.wordings && !assets.wordings->messages[message].empty()) {
@@ -298,8 +315,9 @@ std::uint8_t battle_announcement_message(BattleAnnouncement announcement) {
     throw std::invalid_argument("Unknown battle announcement");
 }
 BattleMessagePresentation::BattleMessagePresentation(BattleMessage message, std::uint8_t speed)
-    : message_(std::move(message)), remaining_(FF6_ROM_VALUE_BATTLE_MESSAGE_FIRST_WAIT_0 +
-          (speed & 7U) * FF6_ROM_VALUE_BATTLE_MESSAGE_WAIT_STEPS_0) {
+    : message_(std::move(message)),
+      // C1/9728 uses WaitA(32) in place of the variable message wait.
+      remaining_(FF6_ROM_VALUE_BATTLE_MESSAGE_FIRST_WAIT_0 + (message_.fixed_attack_hold ? 0U : speed & 7U) * FF6_ROM_VALUE_BATTLE_MESSAGE_WAIT_STEPS_0) {
     steps_ = std::move(message_.steps);
     if (message_.attack_name) {
         // Rev 1 C1/97A4: the narrow window and text take eleven WaitFrame
@@ -401,17 +419,26 @@ void compose_battle_message(RasterScene& scene, const BattleReadoutAssets& asset
     // Original strip origins/extents come from the tile-row writers. Convert
     // two-byte cells to eight-pixel columns without embedding selected layout.
     text.x = dialogue ? FF6_ROM_VALUE_BATTLE_DIALOGUE_TEXT_COLUMN_0 * 8 : FF6_ROM_VALUE_BATTLE_ANNOUNCEMENT_TEXT_COLUMN_0 * 8;
-    if (message.attack_name && !dialogue) {
-        require(translated || width <= FF6_ROM_VALUE_BATTLE_ATTACK_NAME_CAPACITY_0, "Battle ability name exceeds narrow window");
-        // C1/9887 centers the proportional text within the narrow message.
-        text.x = FF6_ROM_VALUE_BATTLE_ATTACK_NAME_CENTER_0 - static_cast<int>(std::min(width, FF6_ROM_VALUE_BATTLE_MESSAGE_TEXT_WIDTHS_1 * 4U) / 2);
-    }
     text.y = dialogue ? FF6_ROM_VALUE_BATTLE_DIALOGUE_TEXT_ORIGIN_0 : FF6_ROM_VALUE_BATTLE_MESSAGE_INK_ORIGIN_0 - 1;
     text.width = narrow ? FF6_ROM_VALUE_BATTLE_ATTACK_NAME_CAPACITY_0 : dialogue ? FF6_ROM_VALUE_BATTLE_MESSAGE_TEXT_WIDTHS_0 * 4 : FF6_ROM_VALUE_BATTLE_MESSAGE_TEXT_WIDTHS_1 * 4;
     // Interior height excludes both frame cells. Each logical text row uses
     // two tiles; the last row needs 11 glyph rows, shadow and one safety row.
     text.height = dialogue ? (FF6_ROM_VALUE_BATTLE_MESSAGE_WINDOW_SIZES_3 - 2) * 8 - 16 + 13 : 13;
     text.depth = 21;
+    // Keep the glyphs and their shadows intact. Spend a pixel of each
+    // word space before considering the last-resort fit for extreme inputs.
+    unsigned space = text_assets.widths[255 - 96];
+    if (translated && !dialogue && width > text.width && space > 2) {
+        const auto gaps = static_cast<unsigned>(std::ranges::count(message.glyphs, 255));
+        width -= gaps;
+        --space;
+    }
+    if (!dialogue && (message.attack_name || (translated && message.center_banner))) {
+        require(translated || width <= FF6_ROM_VALUE_BATTLE_ATTACK_NAME_CAPACITY_0, "Battle ability name exceeds narrow window");
+        // C1/9887 centers attack names. A translated result is also
+        // available in full before its first draw, unlike a spoken line.
+        text.x = FF6_ROM_VALUE_BATTLE_ATTACK_NAME_CENTER_0 - static_cast<int>(std::min(width, FF6_ROM_VALUE_BATTLE_MESSAGE_TEXT_WIDTHS_1 * 4U) / 2);
+    }
     text.pixels.resize(text.width * text.height);
     text.colors[1] = readout.flashback ? battle_flashback_color(readout.font_color)
                                       : readout.font_color;
@@ -438,7 +465,7 @@ void compose_battle_message(RasterScene& scene, const BattleReadoutAssets& asset
                         text.pixels[(row + y) * text.width + static_cast<unsigned>(dx)] = 1;
                     }
                 }
-        cursor += text_assets.widths[wrap8(unsigned{c} - 96U)];
+        cursor += c == 255 ? space : text_assets.widths[wrap8(unsigned{c} - 96U)];
     }
     // The original publishes 26 dialogue tiles, while the proportional cursor
     // can extend beyond them (including authored tutorial text). Clip the ink

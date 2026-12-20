@@ -29,6 +29,14 @@ inline constexpr unsigned translated_enemy_width = 12;
 inline constexpr MenuTextInsets control_insets{0, 5};
 inline constexpr MenuTextInsets enemy_insets{4, 4};
 
+// Field text uses code 127 for a space. Battle text uses 255 on the
+// menu page, addressed like all other battle glyphs by subtracting 96.
+inline void battle_proportional_widths(std::span<const Glyph> font,
+                                       std::array<std::uint8_t, 256>& widths) {
+    proportional_widths(font, widths);
+    widths[255 - 96] = widths[127];
+}
+
 struct BattleReadoutAssets;
 struct TileLayer;
 bool draw_translated_hand(const BattleReadoutAssets& assets, unsigned hand,
