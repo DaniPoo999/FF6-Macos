@@ -147,20 +147,26 @@ int main(int argc, char** argv) {
                 host->clock.update(now, false);
                 movie_refresh.update(now, active);
                 while (movie_refresh.due()) movie_refresh.consume();
-                host->activate(false);
+                host->output.suspend_for_movie();
                 activity.controls.consumed();
-                if ((!starting && active && ff6::skip_movie(action)) ||
-                    !movie->update(active, host->output.muted())) {
+                // Select and submit against the same refresh. Decoding can use
+                // part of this interval, but must never move its deadline.
+                const auto remaining = movie_refresh.time_until_tick(now);
+                const auto deadline = remaining ? now + remaining : 0;
+                const bool skip = !starting && active && ff6::skip_movie(action);
+                if (!movie->update(active, host->output.muted(), presenter.movie_presentation_time(deadline), skip)) {
                     // The button used to skip must be released before it can
                     // also dismiss the title or select something in the game.
                     activity.controls.suppress_held();
                     movie.reset();
+                    host->output.finish_movie();
+                } else if (movie->skipping()) {
+                    // Retain the last picture and pump events through the
+                    // short release, independent of display refresh.
+                    SDL_Delay(2);
+                    continue;
                 } else if (!power_change.sleeping) {
-                    // Space refreshes on the movie clock's boundaries, including
-                    // repeated HDR pictures. AVPlayer still selects the sample.
-                    const auto refresh = SDL_GetTicksNS();
-                    const auto remaining = movie_refresh.time_until_tick(refresh);
-                    presenter.present_movie(movie->frame(), remaining ? refresh + remaining : 0);
+                    presenter.present_movie(movie->frame(), deadline, movie->new_sample());
                 }
                 if (!active)
                     SDL_Delay(8);

@@ -4,17 +4,19 @@ A native C++20 port of the SNES game for **Apple Silicon and macOS 13 or later**
 using SDL3 for input, audio and display. It runs native game logic rather than a
 SNES emulator. This is an unofficial fan project, not affiliated with Square Enix.
 
-**Version 0.6.15 is a prerelease.** Bugs and audiovisual differences remain.
+**Version 0.6.16 is a prerelease.** Bugs and audiovisual differences remain.
 Keep backups of your saves.
 
-**New in 0.6.15**
+**New in 0.6.16**
 
-With **Pixel Remaster music** enabled, pausing, resuming and abrupt volume
-changes sound smoother. When the game switches to silence or ambient sounds,
-the previous SNES score no longer bleeds through.
+The optional **PlayStation movies** now follow the display’s refresh
+schedule for smoother playback. Their volume better matches both the
+SNES and Pixel Remaster soundtracks, and skipping a movie fades its
+audio out.
 
-Eight Opera captions now stay visible through the singers’ sustained notes.
-The timing of your lyric choices and the actors’ movements stays the same.
+Installing both movies now takes **80.28 MB**, down from 99.52 MB.
+The decoded video frames and audio samples are unchanged. Rebuild with
+your original disc image to get the smaller files.
 
 To update, quit the game, open Builder and choose **Existing game…**.
 Select your game, keep the same options and choose **Rebuild game…**.
@@ -23,8 +25,8 @@ so both copies take up disk space until you remove the backup.
 
 ## Build your game
 
-1. Download **FFVI-Builder-0.6.15-macOS-arm64.zip** from the
-   [0.6.15 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.15).
+1. Download **FFVI-Builder-0.6.16-macOS-arm64.zip** from the
+   [0.6.16 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.16).
 2. Unzip it and open **FFVI Builder.app**.
 3. Select your legally obtained **Final Fantasy III (USA) (Rev 1)** SNES ROM.
 4. Choose **Original SNES**, **All Features** or **Custom**. Supply the

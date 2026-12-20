@@ -20,7 +20,7 @@ struct Status {
 };
 // On fast variable-refresh displays, target the next 60 Hz boundary.
 // Use the SDL tick epoch for both timestamps. Zero means present ASAP
-// (including untimed frames, missed deadlines and movie playback).
+// (including untimed frames and missed deadlines).
 inline bool paced_display(double fastest, double slowest) {
     return fastest > 0 && fastest < 1.0 / 60.0 && fastest < slowest;
 }
@@ -75,8 +75,10 @@ struct PresentationCadence {
 class Backend {
   public:
     virtual ~Backend() = default;
+    // Seconds on the display's host clock. Immediate backends have no target.
+    virtual double presentation_time(std::uint64_t) const { return 0; }
     virtual void present(const ff6::FrameBuffer& frame, Settings settings,
-                         std::uint64_t next_tick_ns) = 0;
+                         std::uint64_t next_tick_ns, bool new_movie_sample) = 0;
     virtual void overlay(const std::string& text) = 0;
     virtual Status status() const = 0;
 };
@@ -95,7 +97,11 @@ class GamePresenter {
     void configure(Settings settings, bool save = true);
     void present(const ff6::FrameBuffer& frame, const std::string& notice = {},
                  std::uint64_t next_tick_ns = 0);
-    void present_movie(const ff6::FrameBuffer& frame, std::uint64_t next_refresh_ns = 0);
+    void present_movie(const ff6::FrameBuffer& frame, std::uint64_t next_refresh_ns = 0,
+                       bool new_sample = false);
+    double movie_presentation_time(std::uint64_t next_refresh_ns) const {
+        return next_refresh_ns ? backend_->presentation_time(next_refresh_ns) : 0;
+    }
     Status status() const;
   private:
     SDL_Window* window_;
@@ -107,6 +113,7 @@ class GamePresenter {
     std::uint64_t notice_until_{};
     std::string failure_;
     void fallback(const std::string& error);
-    void render(const ff6::FrameBuffer& frame, Settings profile, std::uint64_t next_tick_ns = 0);
+    void render(const ff6::FrameBuffer& frame, Settings profile, std::uint64_t next_tick_ns,
+                bool new_movie_sample);
 };
 } // namespace presentation

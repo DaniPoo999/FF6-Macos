@@ -1,17 +1,105 @@
 #include "movie_player.hpp"
+#include "movie_audio.hpp"
+#include "ff6/io.hpp"
 #include <SDL3/SDL.h>
 #import <AVFoundation/AVFoundation.h>
 #import <CoreVideo/CoreVideo.h>
 #include <cmath>
+#include <optional>
+
+// AVFoundation can seek in a local WAVE stream. Supply only the requested
+// bytes from the compact disc audio, without a temporary PCM file or a
+// second playback clock. The immutable data belongs to this delegate.
+@interface FF6MovieWave : NSObject<AVAssetResourceLoaderDelegate> {
+    ff6::Bytes audio_;
+}
+// Keep the URL asset and its loader alive after composition setup. Otherwise
+// playback can lose the custom data source after reading just the header.
+@property(nonatomic, strong) AVURLAsset* source;
+- (instancetype)initWithAudio:(ff6::Bytes)audio;
+@end
+
+@implementation FF6MovieWave
+- (instancetype)initWithAudio:(ff6::Bytes)audio {
+    if ((self = [super init])) audio_ = std::move(audio);
+    return self;
+}
+- (BOOL)resourceLoader:(AVAssetResourceLoader*)loader
+    shouldWaitForLoadingOfRequestedResource:(AVAssetResourceLoadingRequest*)request {
+    @autoreleasepool {
+        try {
+            const auto length = static_cast<std::int64_t>(ff6::movie_audio::wave_size(audio_));
+            auto* info = request.contentInformationRequest;
+            info.contentType = @"com.microsoft.waveform-audio";
+            info.contentLength = length;
+            info.byteRangeAccessSupported = YES;
+            info.entireLengthAvailableOnDemand = YES;
+            auto* read = request.dataRequest;
+            if (read) {
+                auto offset = read.currentOffset;
+                const auto start = read.requestedOffset;
+                if (start < 0 || offset < start || offset > length || read.requestedLength < 0)
+                    throw std::runtime_error("Invalid movie audio request");
+                const auto end = read.requestsAllDataToEndOfResource ? length :
+                    start + std::min<std::int64_t>(length - start, read.requestedLength);
+                while (offset < end && !request.cancelled) {
+                    @autoreleasepool {
+                        const auto count = std::min<std::int64_t>(end - offset, 65536);
+                        const auto data = ff6::movie_audio::read_wave(audio_,
+                            static_cast<std::size_t>(offset), static_cast<std::size_t>(count));
+                        [read respondWithData:[NSData dataWithBytes:data.data() length:data.size()]];
+                        offset += count;
+                    }
+                }
+            }
+            if (!request.cancelled) [request finishLoading];
+        } catch (const std::exception&) {
+            [request finishLoadingWithError:[NSError errorWithDomain:NSCocoaErrorDomain
+                code:NSFileReadCorruptFileError userInfo:nil]];
+        }
+        return YES;
+    }
+}
+@end
 
 namespace ff6 {
 namespace {
+AVAsset* movie_asset(NSURL* file, FF6MovieWave* wave) {
+    auto* picture = [AVURLAsset URLAssetWithURL:file options:nil];
+    if (!wave) {
+        // Earlier Builders muxed ALAC into the MOV itself.
+        return [picture tracksWithMediaType:AVMediaTypeAudio].count ? picture : nil;
+    }
+    auto* address = [@"ff6movie://local/" stringByAppendingString:NSUUID.UUID.UUIDString];
+    auto* url = [[NSURL URLWithString:address] URLByAppendingPathComponent:@"audio.wav"];
+    auto* sound = [AVURLAsset URLAssetWithURL:url options:nil];
+    wave.source = sound;
+    [sound.resourceLoader setDelegate:wave queue:dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0)];
+    auto* video = [picture tracksWithMediaType:AVMediaTypeVideo].firstObject;
+    auto* audio = [sound tracksWithMediaType:AVMediaTypeAudio].firstObject;
+    if (!video || !audio) return nil;
+    const auto delta = CMTimeGetSeconds(CMTimeSubtract(audio.timeRange.duration, video.timeRange.duration));
+    if (!std::isfinite(delta) || std::abs(delta) > 1.0 / 15) return nil;
+    // Keep each track's duration, including the opening's short audio tail.
+    auto* composition = [AVMutableComposition composition];
+    for (AVAssetTrack* source in @[video, audio]) {
+        auto* track = [composition addMutableTrackWithMediaType:source.mediaType
+                                               preferredTrackID:kCMPersistentTrackID_Invalid];
+        if (![track insertTimeRange:source.timeRange ofTrack:source atTime:kCMTimeZero error:nil])
+            return nil;
+    }
+    return composition;
+}
+
 class Player final : public MoviePlayer {
+    FF6MovieWave* wave_; // The resource loader holds its delegate weakly.
     AVPlayer* player_;
     AVPlayerItemVideoOutput* video_;
     FrameBuffer frame_{320, 240, 0x000000ffU};
     bool running_ = false;
+    bool new_sample_ = false;
     Uint64 last_progress_ = 0;
+    std::optional<Uint64> skip_start_;
 
     bool copy_frame(CVPixelBufferRef buffer) {
         const auto width = static_cast<std::size_t>(frame_.width);
@@ -35,30 +123,46 @@ class Player final : public MoviePlayer {
     }
 
   public:
-    explicit Player(NSURL* file) {
-        AVPlayerItem* item = [AVPlayerItem playerItemWithURL:file];
+    Player(AVAsset* asset, FF6MovieWave* wave) : wave_(wave) {
+        AVPlayerItem* item = [AVPlayerItem playerItemWithAsset:asset];
         video_ = [[AVPlayerItemVideoOutput alloc] initWithPixelBufferAttributes:@{
             (NSString*)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA)
         }];
         video_.suppressesPlayerRendering = YES;
         [item addOutput:video_];
         player_ = [AVPlayer playerWithPlayerItem:item];
+        player_.volume = movie_gain;
         player_.actionAtItemEnd = AVPlayerActionAtItemEndPause;
     }
     const FrameBuffer& frame() const override { return frame_; }
+    bool new_sample() const override { return new_sample_; }
+    bool skipping() const override { return skip_start_.has_value(); }
     ~Player() override {
         @autoreleasepool {
             [player_ pause];
             [player_ replaceCurrentItemWithPlayerItem:nil];
+            wave_ = nil;
         }
     }
-    bool update(bool active, bool muted) override {
+    bool update(bool active, bool muted, double display_time, bool skip) override {
+        new_sample_ = false;
         @autoreleasepool {
             AVPlayerItem* item = player_.currentItem;
             if (!item || item.status == AVPlayerItemStatusFailed || player_.status == AVPlayerStatusFailed) {
                 NSError* error = item.error ? item.error : player_.error;
                 SDL_Log("Movie playback failed: %s", error ? error.localizedDescription.UTF8String : "no item");
                 return false;
+            }
+            if (skip || skipping()) {
+                // Never start, unmute or resume a player just to fade it out.
+                if (!active || muted || player_.muted || !running_ ||
+                    player_.timeControlStatus != AVPlayerTimeControlStatusPlaying)
+                    return false;
+                const auto now = SDL_GetTicks();
+                if (!skip_start_) skip_start_ = now;
+                const auto elapsed = now - *skip_start_;
+                player_.volume = movie_skip_gain(elapsed);
+                return elapsed < movie_skip_ms;
             }
             if (player_.muted != muted) player_.muted = muted;
             if (running_ != active) {
@@ -75,8 +179,17 @@ class Player final : public MoviePlayer {
             const double duration = CMTimeGetSeconds(item.duration);
             if (std::isfinite(duration) && duration > 0 && time >= duration - 0.001)
                 return false;
-            if (CMTIME_IS_NUMERIC(now) && [video_ hasNewPixelBufferForItemTime:now]) {
-                CVPixelBufferRef buffer = [video_ copyPixelBufferForItemTime:now itemTimeForDisplay:nil];
+            // Ask AVPlayer which sample belongs to the scheduled refresh.
+            // The audio clock still owns completion, including any audio tail.
+            CMTime sample = now;
+            if (display_time > 0 && time > 0 && player_.timeControlStatus == AVPlayerTimeControlStatusPlaying) {
+                const CMTime target = [video_ itemTimeForHostTime:display_time];
+                if (CMTIME_IS_NUMERIC(target) && CMTimeCompare(target, now) > 0 &&
+                    CMTimeGetSeconds(target) < duration)
+                    sample = target;
+            }
+            if (CMTIME_IS_NUMERIC(sample) && [video_ hasNewPixelBufferForItemTime:sample]) {
+                CVPixelBufferRef buffer = [video_ copyPixelBufferForItemTime:sample itemTimeForDisplay:nil];
                 if (buffer) {
                     const bool copied = copy_frame(buffer);
                     CVPixelBufferRelease(buffer);
@@ -84,6 +197,7 @@ class Player final : public MoviePlayer {
                         SDL_Log("Invalid movie frame, resuming game");
                         return false;
                     }
+                    new_sample_ = true;
                     last_progress_ = SDL_GetTicks();
                 }
             }
@@ -102,7 +216,23 @@ std::unique_ptr<MoviePlayer> open_movie(const std::filesystem::path& path) {
         std::error_code error;
         if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(path, error))) return {};
         NSURL* url = [NSURL fileURLWithFileSystemRepresentation:path.c_str() isDirectory:NO relativeToURL:nil];
-        return std::make_unique<Player>(url);
+        auto sidecar = path;
+        sidecar.replace_extension(movie_audio::extension);
+        FF6MovieWave* wave = nil;
+        try {
+            const auto status = std::filesystem::symlink_status(sidecar);
+            if (std::filesystem::exists(status)) {
+                if (!std::filesystem::is_regular_file(status)) return {};
+                auto bytes = read_file(sidecar, movie_audio::block_bytes * movie_audio::max_blocks);
+                movie_audio::wave_size(bytes);
+                wave = [[FF6MovieWave alloc] initWithAudio:std::move(bytes)];
+            }
+            auto* asset = movie_asset(url, wave);
+            if (asset) return std::make_unique<Player>(asset, wave);
+        } catch (const std::exception& e) {
+            SDL_Log("Movie open failed: %s", e.what());
+        }
+        return {};
     }
 }
 } // namespace ff6

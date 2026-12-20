@@ -225,7 +225,19 @@ class MetalBackend final : public Backend {
             if (view_) SDL_Metal_DestroyView(view_);
         }
     }
-    void present(const ff6::FrameBuffer& frame, Settings profile, std::uint64_t next_tick_ns) override {
+    static double target_time(std::uint64_t next_tick_ns, double fastest, double slowest) {
+        const double delay = presentation_delay(next_tick_ns, SDL_GetTicksNS(), fastest, slowest);
+        return delay > 0 ? CACurrentMediaTime() + delay : 0;
+    }
+    double presentation_time(std::uint64_t next_tick_ns) const override {
+        @autoreleasepool {
+            auto* view = (__bridge NSView*)view_;
+            NSScreen* screen = view.window.screen;
+            return target_time(next_tick_ns, screen.minimumRefreshInterval, screen.maximumRefreshInterval);
+        }
+    }
+    void present(const ff6::FrameBuffer& frame, Settings profile, std::uint64_t next_tick_ns,
+                 bool new_movie_sample) override {
         const auto requested = profile.mode();
         @autoreleasepool {
             auto* view = (__bridge NSView*)view_;
@@ -270,12 +282,14 @@ class MetalBackend final : public Backend {
             // Animation with an idle drawable even while the game is running.
             // Keep presenting the retained image while HDR is requested on an
             // EDR screen (including warmup); hidden/minimized windows stay idle.
-            const bool refresh_hdr = settings.active && settings.edr;
-            if (changed || settings != previous_ || refresh_hdr) {
+            // Keep the movie's own cadence through solid black and repeated
+            // pictures. After a long idle Metal can drop the first visible
+            // frame. Reuse the texture and skip intermediate SDR refreshes.
+            const bool refresh = settings.active && (settings.edr || new_movie_sample);
+            if (changed || settings != previous_ || refresh) {
                 // Anchor each packet to the game clock, independent of CPU/GPU
                 // completion jitter. A newer packet replaces its target too.
-                const double delay = presentation_delay(next_tick_ns, SDL_GetTicksNS(), fastest, slowest);
-                const double present_at = delay > 0 ? CACurrentMediaTime() + delay : 0;
+                const double present_at = target_time(next_tick_ns, fastest, slowest);
                 std::lock_guard lock(shared_->mutex);
                 if (shared_->ready) ++shared_->coalesced;
                 shared_->pending = {pixels_,generation_,settings,present_at};

@@ -51,7 +51,7 @@ class SDLBackend final : public Backend {
     }
     void overlay(const std::string& text) override { overlay_ = text; }
     Status status() const override { return status_; }
-    void present(const ff6::FrameBuffer& frame, Settings settings, std::uint64_t) override {
+    void present(const ff6::FrameBuffer& frame, Settings settings, std::uint64_t, bool) override {
         status_.requested = settings.mode();
         if (!texture_ || texture_->w != frame.width || texture_->h != frame.height) {
             texture_.reset(SDL_CreateTexture(renderer_.get(),SDL_PIXELFORMAT_RGBA8888,
@@ -131,31 +131,33 @@ Status GamePresenter::status() const {
     if (result.error.empty()) result.error = failure_;
     return result;
 }
-void GamePresenter::render(const ff6::FrameBuffer& frame, Settings profile, std::uint64_t next_tick_ns) {
+void GamePresenter::render(const ff6::FrameBuffer& frame, Settings profile, std::uint64_t next_tick_ns,
+                           bool new_movie_sample) {
     const auto state = backend_->status();
     if (state.metal && !state.error.empty()) fallback(state.error);
     // Backend display queries and rendering never receive a game-state reference.
-    try { backend_->present(frame,profile,next_tick_ns); }
+    try { backend_->present(frame,profile,next_tick_ns,new_movie_sample); }
     catch (const std::exception& e) {
         if (!backend_->status().metal) throw;
         fallback(e.what());
-        backend_->present(frame,profile,next_tick_ns);
+        backend_->present(frame,profile,next_tick_ns,new_movie_sample);
     }
 }
-void GamePresenter::present_movie(const ff6::FrameBuffer& frame, std::uint64_t next_refresh_ns) {
+void GamePresenter::present_movie(const ff6::FrameBuffer& frame, std::uint64_t next_refresh_ns,
+                                  bool new_sample) {
     if (frame.width != 320 || frame.height != 240 || frame.rgba.size() != 320U*240U)
         throw std::invalid_argument("Expected a complete 320x240 movie frame");
     // Both square-pixel and TV presentation of the movies are 4:3.
     auto profile = settings_;
     profile.aspect_4_3 = true;
     backend_->overlay({});
-    render(frame,profile,next_refresh_ns);
+    render(frame,profile,next_refresh_ns,new_sample);
 }
 void GamePresenter::present(const ff6::FrameBuffer& frame, const std::string& notice,
                             std::uint64_t next_tick_ns) {
     if (frame.width != 256 || frame.height != 224 || frame.rgba.size() != 256U*224U)
         throw std::invalid_argument("Expected a complete 256x224 presentation frame");
-    render(frame,settings_,next_tick_ns);
+    render(frame,settings_,next_tick_ns,false);
     const auto state = backend_->status();
     if (state.effective != effective_) {
         effective_ = state.effective;
