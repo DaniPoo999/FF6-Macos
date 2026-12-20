@@ -441,7 +441,7 @@ RasterScene FieldMenu::skill_scene() {
     if (page_ == FieldMenuPage::esper_details) {
         const auto& esper = selected_ < 27 ? skills_.espers[selected_]
                                             : advance_skills_.value().espers.at(selected_ - 27);
-        canvas.text(assets_.esper_names.at(selected_), FF6_ROM_VALUE_SKILLS_ESPER_NAME_COLUMN_0 * 8,
+        canvas.esper_title(assets_.esper_names.at(selected_), FF6_ROM_VALUE_SKILLS_ESPER_NAME_COLUMN_0 * 8,
                     FF6_ROM_VALUE_SKILLS_ESPER_NAME_ROW_0 * 8 - 5, FF6_ROM_VALUE_SKILLS_ESPER_NAME_DEFAULT_PALETTE_0);
         canvas.caption("genjulearnratetext", FF6_ROM_VALUE_SKILLS_ESPER_DETAIL_PALETTE_0, 0, -4);
         canvas.caption("genjulearnpcttext", FF6_ROM_VALUE_SKILLS_ESPER_DETAIL_PALETTE_0, 0, -4);
@@ -451,7 +451,8 @@ RasterScene FieldMenu::skill_scene() {
                 const auto& name = magic_name(spell);
                 canvas.text(name.glyphs, FF6_ROM_VALUE_SKILLS_ESPER_SPELL_COLUMN_0 * 8,
                             FF6_ROM_VALUE_SKILLS_ESPER_SPELL_FIRST_ROW_0 * 6 + 25 + int(i) * 12, FF6_ROM_VALUE_SKILLS_ESPER_DETAIL_PALETTE_0, name.cells ? 8 : 0);
-                canvas.glyph(0xd3, FF6_ROM_VALUE_SKILLS_ESPER_SPELL_COLUMN_0 * 8 + (name.cells ? 8 : 7) * 8,
+                canvas.glyph(0xd3, FF6_ROM_VALUE_SKILLS_ESPER_SPELL_COLUMN_0 * 8 + (name.cells ? 8 : 7) * 8 +
+                                 (assets_.translated ? 4 : 0),
                              FF6_ROM_VALUE_SKILLS_ESPER_SPELL_FIRST_ROW_0 * 6 + 25 + int(i) * 12, FF6_ROM_VALUE_SKILLS_ESPER_DETAIL_PALETTE_0);
                 canvas.glyph(FF6_ROM_VALUE_ITEM_DETAIL_LEARN_MULTIPLIER_GLYPH_0,
                              FF6_ROM_VALUE_SKILLS_ESPER_SPELL_COLUMN_0 * 8 + 10 * 8,
@@ -519,14 +520,25 @@ RasterScene FieldMenu::skill_scene() {
         canvas.scroll_indicator(scroll_ / columns, maximum, rate, FF6_ROM_VALUE_SHOP_SELL_SCROLL_X_0,
                                 FF6_ROM_VALUE_SKILLS_SCROLL_Y_0, ticks_);
     }
-    // Rage uses two extra text cells of indentation for the hand and name.
-    const int inset = skill_ == 5 ? (assets_.translated ? 8 : 16) : 0;
+    // The original Rage grid has an extra two cells of indentation.
+    // Keep the second column anchored. Give the first column the same
+    // clearance for names, values and the neighbouring hand as the second.
+    const bool translated = assets_.translated;
+    int inset = skill_ == 5 ? 16 : 0;
+    int stride = skill_ == 1 ? FF6_ROM_VALUE_SKILLS_LIST_MAGIC_COLUMN_STEP_0 : FF6_ROM_VALUE_SKILLS_LIST_OTHER_COLUMN_STEP_0;
+    if (translated) {
+        inset = 0;
+        if (skill_ <= 1 || skill_ == 5) // Espers, Magic and Rage
+            inset = -4;
+        if (skill_ == 6) // Dance has no scroll indicator.
+            inset = -8;
+        stride = FF6_ROM_VALUE_SKILLS_LIST_OTHER_COLUMN_STEP_0 - inset;
+    }
     for (unsigned i = 0; i < rows * columns && scroll_ + i < skill_list_.size(); ++i) {
         const auto id = skill_list_[scroll_ + i];
         if (id == 255)
             continue;
-        const int x = inset + FF6_ROM_VALUE_SKILLS_LIST_NAME_COLUMN_0 * 8 + int(i % columns) *
-                      (skill_ == 1 ? FF6_ROM_VALUE_SKILLS_LIST_MAGIC_COLUMN_STEP_0 : FF6_ROM_VALUE_SKILLS_LIST_OTHER_COLUMN_STEP_0),
+        const int x = inset + FF6_ROM_VALUE_SKILLS_LIST_NAME_COLUMN_0 * 8 + int(i % columns) * stride,
                   y = 65535 - FF6_ROM_VALUE_SKILLS_LIST_TEXT_SCROLL_0 + 8 + int(i / columns) * int(pitch);
         unsigned color = FF6_ROM_VALUE_SKILLS_LIST_ENABLED_PALETTE_0;
         if (skill_ == 0 && esper_owner(id))
@@ -546,14 +558,17 @@ RasterScene FieldMenu::skill_scene() {
         if (skill_ == 3 && name.cells)
             canvas.text(name.glyphs, x + 8, y, 3, 12);
         else if (skill_ == 1 && name.cells)
-            canvas.text(name.glyphs, x, y, color, 8); // Reserve x+64 for MP or progress.
+            canvas.text(name.glyphs, x, y, color, 8);
+        else if (translated && (skill_ == 4 || skill_ == 5 || skill_ == 6))
+            canvas.text(name.glyphs, x, y, color, skill_ == 6 ? 13 : 12);
         else if (skill_ == 5 && name.cells)
-            canvas.text(name.glyphs, x, y, color, 11); // Ends before the next hand or scroll bar.
+            canvas.text(name.glyphs, x, y, color, 11);
         else if (skill_ != 3)
             canvas.text(name, x, y, color);
         if (skill_ == 0) {
-            canvas.glyph(0xc7, x + 64, y, color);
-            canvas.number(skill_cost(id, stats), 3, x + 72, y, color);
+            const int separator = x + (translated ? 68 : 64);
+            canvas.glyph(0xc7, separator, y, color);
+            canvas.number(skill_cost(id, stats), 3, separator + 8, y, color);
         }
         if (skill_ == 3) {
             const auto& table = assets_.data.at("blitzinputtiletbl");
@@ -572,23 +587,24 @@ RasterScene FieldMenu::skill_scene() {
         if (skill_ == 1) {
             const auto progress =
                 menu_magic_progress(values_.roster, selected_character(), id, skill_progress());
+            const int value = x + (translated ? 72 : 64);
             if (magic_costs_)
-                canvas.number(skill_cost(id, stats) % 100U, 2, x + 64, y, color);
+                canvas.number(skill_cost(id, stats) % 100U, 2, value, y, color);
             else if (progress != 255) {
-                canvas.number(progress % 100U, 2, x + 64, y, FF6_ROM_VALUE_ITEM_DETAIL_LABEL_PALETTE_0);
+                canvas.number(progress % 100U, 2, value, y, FF6_ROM_VALUE_ITEM_DETAIL_LABEL_PALETTE_0);
                 const std::array<std::uint8_t, 1> percent{0xcd};
-                canvas.text(percent, x + 80, y, FF6_ROM_VALUE_ITEM_DETAIL_LABEL_PALETTE_0);
+                canvas.text(percent, value + 16, y, FF6_ROM_VALUE_ITEM_DETAIL_LABEL_PALETTE_0);
             }
         }
         if (skill_ == 4) {
-            canvas.glyph(0xc7, x + 80, y, color);
+            const int separator = x + (translated ? 100 : 80);
+            canvas.glyph(0xc7, separator, y, color);
             canvas.number(menu_spell_cost(skills_, static_cast<std::uint8_t>(139 + id), stats,
                                           values_.preferences.time),
-                          3, x + 88, y, FF6_ROM_VALUE_SKILLS_LORE_COST_PALETTE_0);
+                          3, separator + 8, y, FF6_ROM_VALUE_SKILLS_LORE_COST_PALETTE_0);
         }
     }
-    canvas.cursor(inset + FF6_ROM_VALUE_SKILLS_LIST_CURSOR_X_0 + int(cursor_ % columns) *
-                      (skill_ == 1 ? FF6_ROM_VALUE_SKILLS_LIST_MAGIC_COLUMN_STEP_0 : FF6_ROM_VALUE_SKILLS_LIST_OTHER_COLUMN_STEP_0),
+    canvas.cursor(inset + FF6_ROM_VALUE_SKILLS_LIST_CURSOR_X_0 + int(cursor_ % columns) * stride,
                   FF6_ROM_VALUE_SKILLS_LIST_CURSOR_Y_0 + int((cursor_ - scroll_) / columns) * int(pitch));
     const auto id = skill_list_.at(cursor_);
     if (id != 255) {

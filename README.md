@@ -4,17 +4,18 @@ A native C++20 port of the SNES game for **Apple Silicon and macOS 13 or later**
 using SDL3 for input, audio and display. It runs native game logic rather than a
 SNES emulator. This is an unofficial fan project, not affiliated with Square Enix.
 
-**Version 0.6.12 is a prerelease.** Bugs and audiovisual differences remain.
+**Version 0.6.13 is a prerelease.** Bugs and audiovisual differences remain.
 Keep backups of your saves.
 
-**New in 0.6.12**
+**New in 0.6.13**
 
-The Pixel Remaster English option gives long enemy names, spells,
-items and Control commands more room in battle. The Esper list labels
-the MP cost and keeps the cursor clear of the heading. Equipment icons
-now sit beside the hand headings so you can read the full item row.
+With Pixel Remaster English, field menus give long names more room and
+keep the cursor clear of prices, quantities and spell costs. Party prompts
+wrap cleanly and show the required group count.
 
-These changes leave the original SNES battle menus unchanged.
+Controller assignment and shop Sell rows now follow the original game’s
+layout. Page arrows display in full. The optional Bestiary and Music Player
+have clearer labels and controls.
 
 To update, quit the game, open Builder and choose **Existing game…**.
 Select your game, keep the same options and choose **Rebuild game…**.
@@ -23,8 +24,8 @@ so both copies take up disk space until you remove the backup.
 
 ## Build your game
 
-1. Download **FFVI-Builder-0.6.12-macOS-arm64.zip** from the
-   [0.6.12 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.12).
+1. Download **FFVI-Builder-0.6.13-macOS-arm64.zip** from the
+   [0.6.13 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.13).
 2. Unzip it and open **FFVI Builder.app**.
 3. Select your legally obtained **Final Fantasy III (USA) (Rev 1)** SNES ROM.
 4. Choose **Original SNES**, **All Features** or **Custom**. Supply the
@@ -244,7 +245,7 @@ transitions retain their restrictions.
 ## Compile the Builder yourself
 
 Developer builds require an Apple Silicon Mac, Git, **CMake 3.25+**, **Python
-3.9+**, full Xcode and Apple Metal **32023.922 (metalfe-32023.922.4)**.
+3.9+**, full Xcode and Apple Metal **32023.928 (metalfe-32023.928.1)**.
 We verified this release with **Xcode 27.3 (27C47)** and Apple Clang
 **21.0.0 (clang-2100.5.3.3)**. The converter check also recognizes the
 previous Xcode 27.2 build. Other toolchains may produce different hashes.
@@ -269,7 +270,7 @@ required to compile. Generated files remain in ignored `build/` or `.local/`.
 <details>
 <summary>Installing the pinned Metal component</summary>
 
-Use Xcode 27.2's Metal Toolchain component (Apple Metal 32023.922). Install it
+Use Xcode 27.3's Metal Toolchain component (Apple Metal 32023.928). Install it
 from Xcode's Components settings, or with Apple's tool:
 
 ```sh

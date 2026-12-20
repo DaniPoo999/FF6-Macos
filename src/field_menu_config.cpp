@@ -245,26 +245,28 @@ RasterScene FieldMenu::configuration_scene() {
     // the shared native one-pixel baseline in MenuCanvas.
     constexpr int encoded_scroll = FF6_ROM_VALUE_CONFIG_CAPTION_SCROLL_0;
     constexpr int caption_offset = -(encoded_scroll < 32768 ? encoded_scroll : encoded_scroll - 65536);
-    if (page_ == FieldMenuPage::controllers) {
-        canvas.windows({"charctrlwindow"});
-        canvas.caption("charctrltitletext", FF6_ROM_VALUE_CONFIG_ARRANGE_PALETTE_0);
+    const bool assigning = page_ == FieldMenuPage::controllers;
+    if (assigning) {
+        // C3/46F5 and C3/47B4..48EB overlay the existing first page.
+        // Names occupy the line above each pair of controller captions.
+        canvas.windows({"configmainwindow", "configlabelwindow", "charctrlwindow"});
+        canvas.caption("charctrltitletext", FF6_ROM_VALUE_CONFIG_ARRANGE_PALETTE_0, 0, caption_offset);
         const auto party = current_menu_party(values_.roster);
         for (unsigned i = 0; i < 4; ++i)
             if (party[i]) {
-                canvas.text(assets_.shared.actor_names(values_.roster.characters[*party[i]]), 32, 47 + int(i) * 40);
-                canvas.number(1, 1, 136, 47 + int(i) * 40,
-                              (prefs.second_player_characters & (1U << i))
+                canvas.text(assets_.shared.actor_names(values_.roster.characters[*party[i]]),
+                            24, 14 * 8 - 1 + caption_offset + int(i) * 16);
+                canvas.controller_label(1, i + 1, 0, caption_offset,
+                                        (prefs.second_player_characters & (1U << i))
                                   ? FF6_ROM_VALUE_CONFIG_PAIR_DISABLED_PALETTE_0
                                   : FF6_ROM_VALUE_CONFIG_PAIR_SELECTED_PALETTE_0);
-                canvas.number(2, 1, 184, 47 + int(i) * 40,
-                              (prefs.second_player_characters & (1U << i))
+                canvas.controller_label(2, i + 1, 0, caption_offset,
+                                        (prefs.second_player_characters & (1U << i))
                                   ? FF6_ROM_VALUE_CONFIG_PAIR_SELECTED_PALETTE_0
                                   : FF6_ROM_VALUE_CONFIG_PAIR_DISABLED_PALETTE_0);
             }
-        canvas.cursor(112, 44 + int(character_slot_) * 40);
-        return canvas.finish();
-    }
-    if (page_ != FieldMenuPage::configuration) {
+        canvas.cursor(80, 123 + int(character_slot_) * 16);
+    } else if (page_ != FieldMenuPage::configuration) {
         canvas.windows({"cmdarrangetitlewindow", "cmdarrangechar1leftwindow",
                         "cmdarrangechar1rightwindow", "cmdarrangechar2leftwindow",
                         "cmdarrangechar2rightwindow", "cmdarrangechar3leftwindow",
@@ -310,25 +312,30 @@ RasterScene FieldMenu::configuration_scene() {
         }
         return canvas.finish();
     }
-    canvas.windows({"configmainwindow", "configlabelwindow"});
+    if (!assigning)
+        canvas.windows({"configmainwindow", "configlabelwindow"});
     canvas.caption("configtitletext", FF6_ROM_VALUE_CONFIG_HEADING_PALETTE_0, 0, caption_offset);
-    if ((ticks_ / FF6_ROM_VALUE_CONFIG_ARROW_PERIOD_0) % 2)
-        canvas.page_arrow(option_ != 0, FF6_ROM_VALUE_CONFIG_ARROW_X_0, option_ ? FF6_ROM_VALUE_CONFIG_ARROW_UP_Y_0 : FF6_ROM_VALUE_CONFIG_ARROW_DOWN_Y_0);
+    if (!assigning && (ticks_ / FF6_ROM_VALUE_CONFIG_ARROW_PERIOD_0) % 2)
+        canvas.page_arrow(option_ != 0, FF6_ROM_VALUE_CONFIG_ARROW_X_0 - (option_ && assets_.translated ? 8 : 0), option_ ? FF6_ROM_VALUE_CONFIG_ARROW_UP_Y_0 : FF6_ROM_VALUE_CONFIG_ARROW_DOWN_Y_0);
     auto result = canvas.finish();
     // Both pages travel through the original visible body rectangle. The
     // window/title stay stationary; no generic device scroll is involved.
-    for (unsigned page = 0; page < 2; ++page) {
+    for (unsigned page = 0; page < (assigning ? 1U : 2U); ++page) {
         auto content = configuration_page_scene(page);
         const auto offset = static_cast<int>(config_scroll_) - static_cast<int>(page) * 256;
         for (auto& layer : content.layers) {
             for (unsigned y = 0; y < layer.lines.size(); ++y) {
                 layer.lines[y].offset_y += offset;
                 layer.lines[y].enabled = y >= FF6_ROM_VALUE_CONFIG_CLIP_SPAN_0 && y < (FF6_ROM_VALUE_CONFIG_CLIP_SPAN_0 + FF6_ROM_VALUE_CONFIG_CLIP_SPAN_1);
+                // Only the two exposed strips of the underlying page remain.
+                if (assigning)
+                    layer.lines[y].enabled = (y >= 39 && y < 87) || (y >= 191 && y < 207);
                 layer.lines[y].left = FF6_ROM_VALUE_CONFIG_CLIP_LEFT_0;
                 layer.lines[y].right = FF6_ROM_VALUE_CONFIG_CLIP_RIGHT_0 + 1;
             }
             result.layers.push_back(std::move(layer));
         }
+        if (assigning) continue;
         for (auto& sprite : content.objects->sprites) {
             sprite.y -= offset;
             result.objects->sprites.push_back(std::move(sprite));
@@ -415,8 +422,8 @@ RasterScene FieldMenu::configuration_page_scene(unsigned page) {
         pair("configresettext", "configmemorytext", prefs.cursor_memory);
         pair("configemptytext", "configoptimumtext", !prefs.remove_equipment);
         pair("configctrlsingletext", "configctrlmultitext", prefs.multiplayer);
-        if (bestiary_)
-            canvas.text(bestiary_->title(), 112, 188);
+        if (bestiary_ && page_ != FieldMenuPage::controllers)
+            canvas.label(bestiary_->title(), 112, 188, 0, 16);
         if (assets_.translated) {
             // Flank the two scales. Otherwise both legends touch the glyphs
             // in the two numeric rows at the original 8-pixel pitch.

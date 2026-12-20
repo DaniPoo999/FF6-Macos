@@ -15,6 +15,17 @@ struct MenuName {
     Bytes glyphs;
     std::size_t cells = 0;
 };
+// Inventory and Sell share the same name, colon, count and category row.
+// The translated list uses the gap before the category for two extra cells.
+struct StockColumns {
+    unsigned extra_cells;
+    int quantity, category;
+};
+constexpr StockColumns stock_columns(bool translated, int quantity, int category) {
+    return translated ? StockColumns{2, quantity + 16, category + 4}
+                      : StockColumns{0, quantity, category};
+}
+
 struct MenuLayoutAssets {
     MainMenuAssets shared;
     std::map<std::string, MenuCaption, std::less<>> captions;
@@ -55,6 +66,8 @@ class MenuCanvas {
                Rgb555 font_color, std::uint8_t intensity = 15);
     void windows(std::initializer_list<std::string_view> names);
     void windows(std::span<const std::string_view> names);
+    // Extra menus share the same proportional layout with either localization.
+    void label(ByteView glyphs, int x, int y, unsigned color, std::size_t cells, bool center = false);
     void caption(std::string_view name, unsigned color = 0, int x_offset = 0, int y_offset = 0);
     void text(ByteView glyphs, int x, int y, unsigned color = 0, std::size_t cells = 0);
     void text(ByteView glyphs, int x, int y, unsigned color, std::size_t cells,
@@ -65,9 +78,17 @@ class MenuCanvas {
     void text(const MenuName& name, int x, int y, unsigned color = 0) {
         text(name.glyphs, x, y, color, name.cells);
     }
+    void esper_title(const MenuName& name, int x, int y, unsigned color = 0);
+    void shop_item(const MenuName& name, int x, int y, unsigned price);
+    void shop_options(const std::array<int, 3>& cursors, int y_offset);
+    void controller_label(unsigned pad, unsigned member, int dx, int dy, unsigned color);
+    void party_prompt(ByteView words, int y);
+    void party_message(std::string_view name, unsigned count, int digit_x, int y, int scroll);
     void speed_number(std::uint32_t value, unsigned digits, int x, int y, unsigned color);
     void number(std::uint32_t value, unsigned digits, int x, int y, unsigned color = 0);
-    void inventory_name(ItemId item, int x, int y, unsigned color = 0);
+    void inventory_name(ItemId item, int x, int y, unsigned color = 0, unsigned extra_cells = 0);
+    void target_item_name(const MenuName& name, int x, int y);
+    void relic_description(ByteView glyphs, int x, int y, unsigned revealed);
     void description(ByteView glyphs, int x, int y, unsigned revealed = 256);
     void description(std::string_view text, int x, int y, unsigned revealed = 256);
     void cursor(int x, int y);
@@ -91,10 +112,13 @@ class MenuCanvas {
     RasterScene finish();
 
   private:
+    void draw_text(ByteView glyphs, int x, int y, unsigned color, std::size_t cells,
+                   bool center, unsigned revealed, bool proportional);
     const MenuLayoutAssets& assets_;
     MenuWindowAppearance appearance_;
     Rgb555 font_color_;
     RasterScene scene_;
+    void draw_description(ByteView glyphs, int x, int y, unsigned revealed, unsigned columns);
     void image(std::span<const Tile> tiles, unsigned columns, const std::array<Rgb555, 16>& colors,
                int x, int y);
 };

@@ -1871,19 +1871,29 @@ std::uint32_t native_branch_delta(std::uint32_t from, std::uint32_t to, unsigned
 }
 
 Bytes make_native_boolean_value(ByteView choices, std::span<const std::uint32_t> format) {
-    if (format.size() == 3) {
-        // The Skills list spills a palette after each test. The spell check
-        // retains the previous value on success. An occupied Esper chooses
-        // the disabled palette from an unsigned comparison instead.
-        const auto test = format[0], reg = format[1], slot = format[2];
+    if (format.size() == 3 || format.size() == 4) {
+        // Skills can spill the result or keep it in a register. In the latter
+        // case include the caller comparison so a common one-word predicate
+        // cannot be mistaken for this selection in another function.
+        const bool spill = format.size() == 3;
+        const auto test = format[0], reg = format[1];
         require(choices.size() == 2 && choices[0] == 0 && choices[1] == 1 &&
-                    test < 2 && reg < 31 && slot % 4 == 0 && slot / 4 < 4096,
-                "Invalid native Boolean palette spill");
+                    test < 2 && reg < 31, "Invalid native Boolean palette selection");
         Bytes code;
+        if (!spill) {
+            require(format[2] < 31 && format[3] <= 4095, "Invalid palette comparison");
+            append32(code, 0x7100001fU | (format[3] << 10U) | (format[2] << 5U));
+        }
+        // Spell availability preserves the prior palette on success. Esper
+        // ownership selects the disabled palette from an unsigned comparison.
         const auto prior = test == 0 ? reg : 31U;
         const auto condition = test == 0 ? 1U : 9U; // NE or LS
         append32(code, 0x1a9f0400U | (condition << 12U) | (prior << 5U) | reg);
-        append32(code, 0xb90003e0U | ((slot / 4) << 10U) | reg);
+        if (spill) {
+            const auto slot = format[2];
+            require(slot % 4 == 0 && slot / 4 < 4096, "Invalid native Boolean palette spill");
+            append32(code, 0xb90003e0U | ((slot / 4) << 10U) | reg);
+        }
         return code;
     }
     require(choices.size() == 2 && format.size() == 2,

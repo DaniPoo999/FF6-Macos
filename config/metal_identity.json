@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "compiler": "Apple metal version 32023.922 (metalfe-32023.922.4)",
-  "sdk": "27.2",
+  "compiler": "Apple metal version 32023.928 (metalfe-32023.928.1)",
+  "sdk": "27.3",
   "source_sha256": "b9fea0feaa3fd01b1529f1562cf5adc2aea31e80daa9141abb46b237a8e5fc2b",
-  "output_sha256": "ab05a57cd61d0a95de4da76431f61d3a6896487f11f16bee117c3815d8b417bd"
+  "output_sha256": "2348de6fc87470f42379ebbd85487a3dd4c19e26255519ae0372cc28a572489f"
 }

@@ -57,7 +57,7 @@ def validate_palette_pair(row):
     value=row['transform']=='arm64_palette_boolean_value'
     if (any(type(row[k]) is not int for k in ('source_count','count','source_width','native_width')) or
             row['source_width']!=1 or row['native_width']!=(4 if scalar else 1) or
-            (len(g) not in (10,11) if value else len(g)!=(9 if scalar else 12 if call else 20)) or
+            (len(g) not in (10,11,12) if value else len(g)!=(9 if scalar else 12 if call else 20)) or
             any(type(v) is not int for v in g) or
             not 1<=g[0]<=256 or not 0<=g[1]<8 or not 0<g[2]<=(255>>g[1]) or
             not 1<=g[3]<=256 or not 1<=g[4]<=256 or not 1<=g[5]<=min(g[3],g[4]) or
@@ -69,6 +69,10 @@ def validate_palette_pair(row):
     if scalar:
         if row['count']!=1 or g[8] not in (0,1):
             raise ValueError('Invalid paired palette projection')
+    elif value and len(g) == 12:
+        if (g[8] not in (0, 1) or not 0 <= g[9] < 31 or not 0 <= g[10] < 31 or
+                not 0 <= g[11] <= 4095 or row['count'] != 8):
+            raise ValueError('Invalid Boolean palette comparison ABI')
     elif value and len(g)==11:
         if g[8] not in (0,1) or not 0<=g[9]<31 or not 0<=g[10]<16384 or g[10]%4 or row['count']!=8:
             raise ValueError('Invalid Boolean palette spill ABI')

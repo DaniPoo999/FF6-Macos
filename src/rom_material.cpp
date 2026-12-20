@@ -702,7 +702,7 @@ Bytes derive_rom_material(ByteView source, unsigned source_width, unsigned nativ
         const bool call = transform == "arm64_palette_boolean_result";
         const bool value = transform == "arm64_palette_boolean_value";
         require(source_width == 1 && native_width == (scalar ? 4U : 1U) &&
-                    (value ? (groups.size() == 10 || groups.size() == 11)
+                    (value ? (groups.size() >= 10 && groups.size() <= 12)
                            : groups.size() == (scalar ? 9U : call ? 12U : 20U)) &&
                     groups[0] > 0 && groups[0] <= 256 && groups[6] <= 8 &&
                     source.size() > 2U*groups[0] && (!scalar || (output_count == 1 && groups[8] < 2)),

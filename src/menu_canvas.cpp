@@ -2,6 +2,7 @@
 #include "ff6/advance_den.hpp"
 #include "ff6/menu_canvas.hpp"
 #include "rom-materials/canvas_inventory_separator.macros.inc"
+#include "rom-materials/item_target_default_palette.macros.inc"
 #include "rom-materials/canvas_scroll_period.macros.inc"
 #include "rom-materials/canvas_scroll_frames.macros.inc"
 #include "rom-materials/canvas_page_arrow_tile.macros.inc"
@@ -24,8 +25,7 @@ namespace {
 // Prefer the native two-line font. For longer descriptions compose three
 // compact lines in the same 28-pixel panel. Reserve the right end of the last
 // row for the MP-cost or item-count inset, and balance complete words.
-Bytes wrap_description(const MenuLayoutAssets& assets, std::string_view value, unsigned last) {
-    auto encoded = small_menu_text(value);
+Bytes wrap_words(const MenuLayoutAssets& assets, Bytes encoded, unsigned columns, unsigned last) {
     if (encoded.size() > 160)
         throw std::invalid_argument("Excessive translated description length");
     std::vector<std::size_t> spaces;
@@ -36,14 +36,14 @@ Bytes wrap_description(const MenuLayoutAssets& assets, std::string_view value, u
         length.push_back(length.back() + assets.widths.at(encoded[i] - 96));
         compact.push_back(compact.back() + small_advance(assets.shared.sidebar_font.at(encoded[i])));
     }
-    if (length.back() <= 222) return encoded;
+    if (length.back() <= columns * 8 - 2) return encoded;
     // Avoid a one-word widow when a balanced break fits the second line.
     unsigned score = 0;
     std::size_t split = 0;
     for (auto i : spaces) {
         const auto left = length[i], right = length.back() - length[i + 1];
-        if (left > 222 || right > last * 8 - 2) continue;
-        const auto cost = std::max(left * last, right * 28);
+        if (left > columns * 8 - 2 || right > last * 8 - 2) continue;
+        const auto cost = std::max(left * last, right * columns);
         if (!score || cost < score) {
             score = cost;
             split = i;
@@ -60,7 +60,7 @@ Bytes wrap_description(const MenuLayoutAssets& assets, std::string_view value, u
             if (first >= second) continue;
             const auto need = std::max({compact[first] * last,
                                         (compact[second] - compact[first + 1]) * last,
-                                        (compact.back() - compact[second + 1]) * 28});
+                                        (compact.back() - compact[second + 1]) * columns});
             if (best && need >= best) continue;
             best = need;
             a = first;
@@ -71,11 +71,26 @@ Bytes wrap_description(const MenuLayoutAssets& assets, std::string_view value, u
     return encoded;
 }
 
+Bytes wrap_description(const MenuLayoutAssets& assets, std::string_view value, unsigned last) {
+    return wrap_words(assets, small_menu_text(value), 28, last);
+}
+
 void localize_menu(MenuLayoutAssets& assets, const ContentPack& pack) {
     assets.translated = true;
     proportional_widths(assets.large_font, assets.widths);
-    // The full relic notice needs a third row above the portrait at y=48.
+    // Stop both item windows at the left edge of the party panel. Long
+    // names can use both rows instead of crossing the first portrait.
+    assets.windows.at("itemtargetitemnamewindow").interior_columns =
+        assets.windows.at("itemtargetqtywindow").interior_columns;
+    // The full relic notice needs a third row above the equipment slots.
     assets.windows.emplace("reequipnotice", MenuWindowPlacement{0, 1, 1, 28, 3});
+    // Give the translated formation heading two more columns. The adjacent
+    // prompt can use both interior lines, including for the three-party case.
+    auto& heading = assets.windows.at("partytitlewindow");
+    auto& message = assets.windows.at("partymsgwindow");
+    heading.interior_columns += 2;
+    message.column += 2;
+    message.interior_columns -= 2;
     for (auto& [id, label] : assets.captions) {
         // The hand occupies x=96..111 on the first configuration page.
         // Move every left-hand label together, including native options.
@@ -94,6 +109,8 @@ void localize_menu(MenuLayoutAssets& assets, const ContentPack& pack) {
         }
         label.cells = label.glyphs.size();
         if (id.starts_with("config") && label.column == 2) label.cells = 10;
+        if (id == "partytitletext") label.cells = heading.interior_columns;
+        if (id == "partyleveltext") label.cells = 3;
         if (id == "configtitletext") {
             // Unused space to the left of the header can fit the full title.
             auto& box = assets.windows.at("configlabelwindow");
@@ -102,21 +119,34 @@ void localize_menu(MenuLayoutAssets& assets, const ContentPack& pack) {
             label.column = 17;
             label.cells = box.interior_columns;
         }
-        if (id == "equipoptionoptimumtext") label.cells = 6;
-        if (id == "equipoptionremovetext" || id == "equipoptionemptytext")
-            --label.column;
-        if (id == "equipoptionemptytext") label.cells = 6;
+        // Leave the two cells immediately before each command for the hand.
+        if (id == "equipoptionoptimumtext") {
+            label.column = 8;
+            label.cells = 6;
+        }
+        if (id == "equipoptionremovetext") {
+            label.column = 16;
+            label.cells = 5;
+        }
+        if (id == "equipoptionemptytext") {
+            label.column = 23;
+            label.cells = 7;
+        }
         if (id.ends_with("strengthtext") || id.ends_with("speedtext"))
             label.cells = std::max(label.cells, std::size_t{7});
-        if (id == "itemmagdeftext" || id == "itemmblocktext") label.cells = 8;
+        if (id == "itemmagdeftext" || id == "itemmblocktext" ||
+            id == "itemstrengthtext" || id == "itemelementweaktext") label.cells = 8;
         if (id == "statusmagdeftext" || id == "statusmagevadetext") label.cells = 9;
         if (id.ends_with("magdeftext") || id.ends_with("magevadetext") || id == "itemmblocktext") {
             // Equipment only has seven cells before the old value. Shorten
             // the common qualifier, keeping the translated stat distinct.
             const auto space = row.find(' ');
             if (space != std::string_view::npos && row.size() > label.cells) {
+                auto stat = row.substr(space + 1);
+                // Keep a visible gap before three-digit comparison values.
+                if (id.starts_with("equip")) stat = stat.substr(0, 3);
                 label.glyphs = small_menu_text(std::string(row.substr(0, 1)) + "." +
-                                               std::string(row.substr(space + 1)));
+                                               std::string(stat));
                 continue;
             }
         }
@@ -129,13 +159,31 @@ void localize_menu(MenuLayoutAssets& assets, const ContentPack& pack) {
             continue;
         }
         if (id == "genjulearnpcttext") {
-            --label.column;
-            label.cells = 7;
+            label.column = 22;
+            label.cells = 8;
+        }
+        // Keep a full cell between the level label and the equipped Esper.
+        if (id == "skillscharleveltext") label.column = 19;
+        if (id == "skillscharleveltext" || id == "statusleveltext") label.cells = 3;
+        if (id == "statusstrengthtext" || id == "statusspeedtext" ||
+            id == "statusstaminatext" || id == "statusmagpwrtext") {
+            label.column = 2;
+            label.cells = 8;
+        }
+        if (id.starts_with("shoptypetext_") ||
+            (id.starts_with("skills") && id.ends_with("titletext"))) {
+            const auto& box = assets.windows.at(id.starts_with("shop") ? "shopbuytitlewindow"
+                                                                       : "skillsmpwindow");
+            label.column = static_cast<std::uint8_t>(box.column + 1);
+            label.cells = box.interior_columns;
         }
         if (id.starts_with("shop") && label.column == 11)
             label.cells = assets.windows.at("shopbuymsgwindow").interior_columns;
         if (id.starts_with("game") && label.column == 23) label.cells = 7;
-        if (id == "itemoptionraretext") label.cells = 6;
+        if (id == "itemoptionraretext") {
+            label.column = 22;
+            label.cells = 8;
+        }
         if (id == "itemattackelementtext" || id == "itemrunictext" ||
             id == "item2handtext" || id == "itembushidotext") label.cells = 12;
         if (id == "finalordermsgtext") {
@@ -429,6 +477,13 @@ void MenuCanvas::text(ByteView glyphs, int x, int y, unsigned color, std::size_t
 }
 void MenuCanvas::text(ByteView glyphs, int x, int y, unsigned color, std::size_t cells,
                       bool center, unsigned revealed) {
+    draw_text(glyphs, x, y, color, cells, center, revealed, assets_.translated);
+}
+void MenuCanvas::label(ByteView glyphs, int x, int y, unsigned color, std::size_t cells, bool center) {
+    draw_text(glyphs, x, y, color, cells, center, 256, true);
+}
+void MenuCanvas::draw_text(ByteView glyphs, int x, int y, unsigned color, std::size_t cells,
+                           bool center, unsigned revealed, bool proportional) {
     if (color >= 8 || glyphs.size() > 64)
         throw std::invalid_argument("Invalid menu text");
     if (glyphs.empty())
@@ -444,11 +499,11 @@ void MenuCanvas::text(ByteView glyphs, int x, int y, unsigned color, std::size_t
     // Captions without an explicit budget retain their original bounds.
     // Quantities, page markers, individual tiles and number padding remain
     // fixed on the grid even with the translated menu selected.
-    if (!cells && assets_.translated &&
+    if (!cells && proportional &&
         std::ranges::any_of(glyphs, [](auto c) { return c >= 0x80 && c < 0xb4; }))
         cells = glyphs.size();
     unsigned clip = 256;
-    if (cells && (assets_.translated || glyphs.size() > cells || center || revealed < 256)) {
+    if (cells && (proportional || glyphs.size() > cells || center || revealed < 256)) {
         auto run = layout_menu_text(assets_.shared.sidebar_font, glyphs, cells, center);
         if (revealed < run.ends.size())
             clip = revealed ? run.ends[revealed - 1] : 0U;
@@ -493,6 +548,7 @@ void MenuCanvas::caption(std::string_view name, unsigned color, int x, int y) {
     const auto& label = assets_.captions.at(std::string{name});
     x += label.column * 8;
     y += label.row * 8 - 1;
+    if (assets_.translated && name == "partytitletext") y -= 2;
     // Shop prompts have two interior rows. Final order has room for two
     // centered lines above Reset. All other captions keep their own origin.
     const bool order = name == "finalordermsgtext";
@@ -507,9 +563,73 @@ void MenuCanvas::caption(std::string_view name, unsigned color, int x, int y) {
             return;
         }
     }
-    const bool center = assets_.translated && (order || name == "configtitletext" ||
-        name == "genjulearnratetext" || name == "genjulearnpcttext");
+    const bool center = assets_.translated && (order || name == "configtitletext" || name == "partytitletext" ||
+        name == "genjulearnratetext" || name == "genjulearnpcttext" ||
+        name == "statustitletext" || name.starts_with("shoptypetext_") ||
+        (name.starts_with("skills") && name.ends_with("titletext")));
     text(label.glyphs, x, y, color, label.cells, center);
+}
+void MenuCanvas::esper_title(const MenuName& name, int x, int y, unsigned color) {
+    text(name.glyphs, x, y, color, assets_.translated ? 10 : name.cells);
+}
+void MenuCanvas::shop_item(const MenuName& name, int x, int y, unsigned price) {
+    // The price is right-aligned in five cells. Leave a blank before its first
+    // digit and lend any remaining leading spaces to the name.
+    const unsigned cells = price >= 10000 ? 12 : price >= 1000 ? 13 : price >= 100 ? 14 : 15;
+    text(name.glyphs, x, y, 0, assets_.translated ? cells : name.cells);
+}
+void MenuCanvas::shop_options(const std::array<int, 3>& cursors, int y_offset) {
+    if (!assets_.translated) {
+        caption("shopoptionstext", 0, 0, y_offset);
+        return;
+    }
+    // pixel_menu_ids joins the three translated commands with two spaces.
+    // Proportional spaces cannot position the labels relative to the hands.
+    const auto& label = assets_.captions.at("shopoptionstext");
+    ByteView words = label.glyphs;
+    constexpr std::array<std::uint8_t, 2> separator{0xff, 0xff};
+    const auto& window = assets_.windows.at("shopselloptionswindow");
+    const int edge = (window.column + 1 + window.interior_columns) * 8;
+    for (std::size_t i = 0; i < cursors.size(); ++i) {
+        const auto split = std::ranges::search(words, separator);
+        const int left = cursors[i] + 16;
+        const int right = i + 1 == cursors.size() ? edge : cursors[i + 1];
+        text(words.first(static_cast<std::size_t>(split.begin() - words.begin())),
+             left, label.row * 8 - 1 + y_offset, 0, static_cast<unsigned>(right - left) / 8);
+        words = words.subspan(static_cast<std::size_t>(split.end() - words.begin()));
+    }
+}
+void MenuCanvas::controller_label(unsigned pad, unsigned member, int dx, int dy, unsigned color) {
+    caption("char" + std::to_string(member) + "ctrl" + std::to_string(pad) + "text", color, dx, dy);
+}
+void MenuCanvas::party_prompt(ByteView words, int y) {
+    const auto& box = assets_.windows.at("partymsgwindow");
+    const int x = (box.column + 1) * 8;
+    const auto cells = box.interior_columns;
+    if (const auto split = menu_word_break(words, cells, assets_.shared.sidebar_font)) {
+        const int top = (box.row + 1) * 8 - 1;
+        text(words.first(split), x, top - 1, 0, cells, true);
+        text(words.subspan(split + 1), x, top + 9, 0, cells, true);
+    } else {
+        text(words, x, y - 2, 0, cells, true);
+    }
+}
+void MenuCanvas::party_message(std::string_view name, unsigned count, int digit_x, int y, int scroll) {
+    const auto& label = assets_.captions.at(std::string{name});
+    if (!assets_.translated) {
+        caption(name, 0, 0, scroll);
+        if (count) number(count, 1, digit_x, y);
+        return;
+    }
+    // C3/7562 updates a cell in a fixed-width message. Fill its blank before
+    // measuring and centering proportional text, including fallback prompts.
+    auto words = label.glyphs;
+    if (count) {
+        const auto cell = digit_x / 8 - label.column;
+        words.at(static_cast<std::size_t>(cell)) = menu_number(count, 1, 1).front();
+    }
+    while (!words.empty() && words.back() == 0xff) words.pop_back();
+    party_prompt(words, y);
 }
 void MenuCanvas::speed_number(std::uint32_t value, unsigned digits, int x, int y, unsigned color) {
     // The translated scale fits between the two legends. Keep the original
@@ -521,11 +641,31 @@ void MenuCanvas::speed_number(std::uint32_t value, unsigned digits, int x, int y
 void MenuCanvas::number(std::uint32_t value, unsigned digits, int x, int y, unsigned color) {
     text(menu_number(value, digits, digits), x, y, color);
 }
-void MenuCanvas::inventory_name(ItemId item, int x, int y, unsigned color) {
+void MenuCanvas::target_item_name(const MenuName& name, int x, int y) {
+    if (!assets_.translated) {
+        text(name, x, y, FF6_ROM_VALUE_ITEM_TARGET_DEFAULT_PALETTE_0);
+        return;
+    }
+    const auto& box = assets_.windows.at("itemtargetitemnamewindow");
+    const int left = (box.column + 1) * 8;
+    const auto line = [&](ByteView words, int top) {
+        text(words, left, top, 0, box.interior_columns, true);
+    };
+    ByteView words = name.glyphs;
+    while (!words.empty() && words.front() == 0xff) words = words.subspan(1);
+    if (const auto split = menu_word_break(words, box.interior_columns, assets_.shared.sidebar_font)) {
+        line(words.first(split), y - 6);
+        line(words.subspan(split + 1), y + 3);
+    } else {
+        line(words, y);
+    }
+}
+void MenuCanvas::inventory_name(ItemId item, int x, int y, unsigned color, unsigned extra_cells) {
     // LoadListItemName (C3/80B9) appends a colon after the thirteen-cell name,
     // including its icon and padding. Quantities belong to the caller.
-    text(assets_.item_names.at(item), x, y, color);
-    glyph(FF6_ROM_VALUE_CANVAS_INVENTORY_SEPARATOR_0, x + 13 * 8, y, color);
+    const auto& name = assets_.item_names.at(item);
+    text(name.glyphs, x, y, color, name.cells + extra_cells);
+    glyph(FF6_ROM_VALUE_CANVAS_INVENTORY_SEPARATOR_0, x + (13 + static_cast<int>(extra_cells)) * 8, y, color);
 }
 void MenuCanvas::image(std::span<const Tile> tiles, unsigned columns,
                        const std::array<Rgb555, 16>& colors, int x, int y) {
@@ -551,7 +691,24 @@ void MenuCanvas::description(std::string_view text, int x, int y, unsigned revea
     const auto last = y == 17 ? 20U : y == 43 ? 24U : 28U;
     description(wrap_description(assets_, text, last), x, y, revealed);
 }
+void MenuCanvas::relic_description(ByteView text, int x, int y, unsigned revealed) {
+    if (!assets_.translated || text.empty()) {
+        description(text, x, y, revealed);
+        return;
+    }
+    // Inventory line breaks reserve space for a quantity on the last row.
+    // The relic panel instead needs a portrait gutter on every row. Each
+    // generated break replaced exactly one space, so reveal indices survive.
+    constexpr unsigned columns = 22;
+    Bytes words(text.begin(), text.end());
+    std::ranges::replace(words, 1, 0xff);
+    draw_description(wrap_words(assets_, std::move(words), columns, columns), x, y,
+                     revealed, columns);
+}
 void MenuCanvas::description(ByteView text, int x, int y, unsigned revealed) {
+    draw_description(text, x, y, revealed, 28);
+}
+void MenuCanvas::draw_description(ByteView text, int x, int y, unsigned revealed, unsigned columns) {
     // Both optional dictionaries can generate three rows. The native
     // two-row raster only has one line offset and would overwrite row two.
     if (std::ranges::count(text, 1) == 2) {
@@ -559,7 +716,7 @@ void MenuCanvas::description(ByteView text, int x, int y, unsigned revealed) {
             const auto end = std::ranges::find(text, 1);
             const auto count = static_cast<unsigned>(end - text.begin());
             if (!count) break;
-            const auto cells = row < 2 ? 28U : y == 17 ? 20U : y == 43 ? 24U : 28U;
+            const auto cells = row < 2 ? columns : y == 17 ? 20U : y == 43 ? 24U : columns;
             // The skills title inset starts at y=32. Finish the second
             // full-width row above it and reserve space on the final line.
             const int top = y == 17 ? 15 : y;
@@ -629,8 +786,14 @@ void MenuCanvas::cursor(int x, int y) {
     image(assets_.shared.cursor_tiles, 2, assets_.shared.cursor_colors, x, y);
 }
 void MenuCanvas::page_arrow(bool up, int x, int y) {
-    image(std::span<const Tile>{assets_.sprites}.subspan(FF6_ROM_VALUE_CANVAS_PAGE_ARROW_TILE_0, 1),
-          1, assets_.shared.cursor_colors, x, y);
+    // C3/39DD and C3/B45C..B465 specify the top-left tile of a large
+    // object. As for the hand, the lower two tiles are one sheet row down.
+    constexpr std::size_t first = FF6_ROM_VALUE_CANVAS_PAGE_ARROW_TILE_0;
+    if (assets_.sprites.size() < first + 18)
+        throw std::invalid_argument("Incomplete page arrow");
+    const auto sheet = std::span<const Tile>{assets_.sprites}.subspan(first);
+    const std::array arrow{sheet[0], sheet[1], sheet[16], sheet[17]};
+    image(arrow, 2, assets_.shared.cursor_colors, x, y);
     scene_.objects->sprites.front().flip_y = up;
 }
 void MenuCanvas::scroll_indicator(unsigned position, unsigned maximum, unsigned rate, int x, int y,

@@ -122,11 +122,11 @@ struct AdvanceBestiary::Assets {
         const auto unlocked = std::ranges::count_if(entries, [&](const auto& e) {
             return advance_bestiary_count(e, progress) != 0;
         });
-        c.text(title, 16, 15, 3);
+        c.label(title, 16, 15, 3, 9);
         c.number(static_cast<unsigned>(unlocked), 3, 92, 15);
         c.glyph(0xc0, 116, 15);
         c.number(static_cast<unsigned>(entries.size()), 3, 124, 15);
-        c.text(label(0x9a5), 160, 15, 3, 10);
+        c.label(label(0x9a5), 160, 15, 3, 10);
         c.rectangle({0, 1, 4, 28, 21});
         for (std::size_t pos = scroll; pos < scroll + visible; ++pos) {
             const auto& e = entries.at(pos);
@@ -134,19 +134,19 @@ struct AdvanceBestiary::Assets {
             const int y = 46 + 16 * int(pos - scroll);
             c.text(menu_number(static_cast<unsigned>(pos + 1), 3, 3, true), 32, y, 3);
             if (count) {
-                c.text(name(e), 64, y,
+                c.label(name(e), 64, y,
                        progress.bestiary_seen.test(e.identity) ? 0 : 4, 18);
                 c.number(count, 3, 216, y);
             } else {
-                c.text(label(0x9d1), 64, y, 1);
+                c.label(label(0x9d1), 64, y, 1, 18);
                 c.text(label(0x9d3), 216, y, 1);
             }
         }
         c.cursor(14, 43 + 16 * int(cursor - scroll));
         if (scroll)
-            c.page_arrow(true, 120, 32);
+            c.page_arrow(true, 120, 28);
         if (scroll + visible < entries.size())
-            c.page_arrow(false, 120, 198);
+            c.page_arrow(false, 120, 195);
     }
 
     void properties(MenuCanvas& c, const MonsterStatsRecord& m) const {
@@ -156,43 +156,59 @@ struct AdvanceBestiary::Assets {
         for (unsigned i = 0; i < values.size(); ++i) {
             const int y = 40 + int(i) * 12;
             const auto digits = (i == 1 || i == 2 || i >= 9) ? 5U : 3U;
-            c.text(label(0x9a6 + i), 142, y, 3, 12 - digits);
+            // The portrait ends before x=140. Leave two pixels before the
+            // first possible digit, borrowing the unused hundreds column.
+            const auto cells = 12 - digits + (digits == 3 && values[i] < 100 ? 1U : 0U);
+            c.label(label(0x9a6 + i), 142, y, 3, cells);
             c.number(values[i], digits, 240 - int(digits) * 8, y);
         }
         c.rectangle({0, 1, 22, 28, 3});
         for (unsigned row = 0; row < 2; ++row) {
             const auto& items = row ? m.drop_items : m.steal_items;
             const int y = 184 + int(row) * 14;
-            c.text(label(0x9b1 + row), 16, y, 3, 5);
+            c.label(label(0x9b1 + row), 16, y, 3, 5);
             // Common slot followed by rare. An empty slot or a duplicate
             // should not obscure the sole possible item.
             const auto first = items[1] == 255 ? items[0] : items[1];
             const bool pair = items[0] != 255 && items[0] != first;
             if (first == 255)
                 c.text(label(0x9c1), 64, y);
-            else
-                c.text(layouts.item_names[first].glyphs, 64, y, 0, pair ? 11 : 22);
-            if (pair)
-                c.text(layouts.item_names[items[0]].glyphs, 152, y, 0, 11);
+            else if (!pair)
+                c.label(layouts.item_names[first].glyphs, 64, y, 0, 22);
+            else {
+                // Keep one cell clear between common and rare items. Lend
+                // space to the longer name without squeezing the shorter one.
+                const auto& left = layouts.item_names[first].glyphs;
+                const auto& right = layouts.item_names[items[0]].glyphs;
+                const auto cells = [&](ByteView name) {
+                    while (!name.empty() && name.back() == 0xff) name = name.first(name.size() - 1);
+                    return static_cast<int>((small_width(layouts.shared.sidebar_font, name) + 7) / 8);
+                };
+                const auto a = cells(left), b = cells(right);
+                const auto split = std::clamp(a + b <= 21 ? std::clamp(10, a, 21 - b)
+                                                         : (21 + a - b) / 2, 7, 14);
+                c.label(left, 64, y, 0, static_cast<unsigned>(split));
+                c.label(right, 72 + split * 8, y, 0, static_cast<unsigned>(21 - split));
+            }
         }
     }
 
     void attributes(MenuCanvas& c, const MonsterStatsRecord& m) const {
-        c.text(label(0x9c2), 16, 43, 3);
+        c.label(label(0x9c2), 16, 43, 3, 10);
         int x = 104;
         if (m.flags & 16U) {
-            c.text(label(0x9c3), x, 43);
+            c.label(label(0x9c3), x, 43, 0, 9);
             x += 80;
         }
         if (m.flags & 128U)
-            c.text(label(0x9c4), x, 43);
+            c.label(label(0x9c4), x, 43, 0, 7);
         else if (x == 104)
             c.text(label(0x9c1), x, 43);
-        c.text(label(0x9b5), 16, 61, 3);
+        c.label(label(0x9b5), 16, 61, 3, 28);
         const std::array masks{m.nullified, m.weak, m.absorbed};
         for (unsigned row = 0; row < masks.size(); ++row) {
             const int y = 79 + int(row) * 17;
-            c.text(label(0x9b6 + row), 16, y, 0, 11);
+            c.label(label(0x9b6 + row), 16, y, 0, 11);
             if (!masks[row])
                 c.text(label(0x9c1), 112, y);
             // Native item descriptions stop at six symbols. The book has
@@ -205,13 +221,13 @@ struct AdvanceBestiary::Assets {
                 }
         }
         c.rectangle({0, 1, 17, 28, 8});
-        c.text(label(0x9c5), 16, 146, 3);
+        c.label(label(0x9c5), 16, 146, 3, 28);
         using S = BattleStatus;
         constexpr std::array statuses{S::blind, S::poison, S::imp, S::petrify, S::dead, S::silence,
                                       S::berserk, S::confuse, S::sleep, S::slow, S::stop};
         for (unsigned i = 0; i < statuses.size(); ++i) {
             const bool immune = m.blocked_status & (1U << static_cast<unsigned>(statuses[i]));
-            c.text(label(0x9c6 + i), 16 + int(i % 3) * 76, 159 + int(i / 3) * 13,
+            c.label(label(0x9c6 + i), 16 + int(i % 3) * 76, 159 + int(i / 3) * 13,
                    immune ? 0 : 1, 9);
         }
     }
@@ -279,13 +295,12 @@ RasterScene AdvanceBestiary::scene(const AdvanceProgress& p, const MenuWindowApp
     c.text(menu_number(static_cast<unsigned>(cursor_ + 1), 3, 3, true), 16, 15, 3);
     // Long localized names can use the whole row up to the kill counter.
     const auto name = assets_->name(entry);
-    c.text(name, 48, 15, 0, 19);
-    if (assets_->layouts.translated
-            ? small_width(assets_->layouts.shared.sidebar_font, name) <= 88
-            : name.size() <= 11)
-        c.text(assets_->label(0x9a5), 140, 15, 3, 9);
+    const bool full = small_width(assets_->layouts.shared.sidebar_font, name) <= 80;
+    c.label(name, 48, 15, 0, full ? 10 : 19);
+    if (full)
+        c.label(assets_->label(0x9a5), 132, 15, 3, 10);
     else
-        c.text(small_menu_text("x"), 208, 15, 3);
+        c.text(small_menu_text("x"), 204, 15, 3);
     c.number(count, 3, 216, 15);
     c.rectangle({0, 1, 4, 28, static_cast<std::uint8_t>(page_ == Page::stats ? 16 : 11)});
     const auto& monster = entry.identity < assets_->stats.monsters.size()

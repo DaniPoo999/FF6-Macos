@@ -213,13 +213,13 @@ RasterScene PartySelectionMenu::scene() {
     c.caption("partytitletext", FF6_ROM_VALUE_PARTY_LABEL_PALETTE_0, 0, -FF6_ROM_VALUE_PARTY_CAPTION_SCROLL_0);
     const auto& prompt = assets_.party_prompts.at(selection_.parties() - 1);
     if (!error_ && !prompt.empty())
-        c.text(prompt, 80, FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_1, 0, 20);
+        c.party_prompt(prompt, FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_1);
     else {
-        c.caption(error_ ? (selection_.parties() == 1 ? "partyerrormsg2text" : "partyerrormsg1text")
-                         : "partymsgtext", 0, 0, -FF6_ROM_VALUE_PARTY_CAPTION_SCROLL_0);
-        if (!error_ || selection_.parties() > 1)
-            c.number(selection_.parties(), 1, error_ ? FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_2 :
-                         FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_0, FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_1);
+        const auto name = error_ ? (selection_.parties() == 1 ? "partyerrormsg2text" : "partyerrormsg1text")
+                                 : "partymsgtext";
+        const auto count = error_ && selection_.parties() == 1 ? 0U : selection_.parties();
+        c.party_message(name, count, error_ ? FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_2 : FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_0,
+                        FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_1, -FF6_ROM_VALUE_PARTY_CAPTION_SCROLL_0);
     }
     static_assert(FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_1 == FF6_ROM_VALUE_PARTY_TEXT_POSITIONS_3);
     const auto id = selection_.character(cursor_);

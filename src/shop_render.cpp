@@ -54,7 +54,10 @@ RasterScene ShopMenu::scene() const {
     caption("shoptypetext_0" + std::to_string(definition().type), FF6_ROM_VALUE_SHOP_LABEL_PALETTE_0);
     caption(message_);
     if (!buying && !quantity) {
-        caption("shopoptionstext");
+        static constexpr std::array<int, 3> x{
+#include "rom-materials/shop_option_cursor_x.inc"
+        };
+        canvas.shop_options(x, -FF6_ROM_VALUE_SHOP_CAPTION_SCROLL_0);
         caption("shopgiltext1", FF6_ROM_VALUE_SHOP_LABEL_PALETTE_0);
         canvas.number(values_.inventory.gil, 7, FF6_ROM_VALUE_SHOP_FIXED_TEXT_POSITIONS_0,
             FF6_ROM_VALUE_SHOP_FIXED_TEXT_POSITIONS_1);
@@ -72,23 +75,20 @@ RasterScene ShopMenu::scene() const {
                 const auto stock = values_.inventory.slots[scroll_ + row];
                 if (stock.item == 255)
                     continue;
-                // The frozen port places sell cursors four pixels below the source
-                // table, with text one pixel above the cursor. Preserve this
-                // native discrepancy for binary identity; do not call it accurate.
-                const int y = FF6_ROM_VALUE_SHOP_SELL_ROWS_0 + 4 - 1 +
+                // C3/B616 and C3/BC02 reuse the inventory cursor and text grid.
+                const int y = FF6_ROM_VALUE_SHOP_SELL_ROWS_0 - 1 +
                               int(row) * FF6_ROM_VALUE_SHOP_SELL_ROWS_1;
+                const auto columns = stock_columns(assets_.translated, FF6_ROM_VALUE_SHOP_SELL_QUANTITY_X_0,
+                                                   FF6_ROM_VALUE_SHOP_SELL_SYMBOL_X_0);
                 const auto icon = data_.items.items.at(stock.item).icon;
-                canvas.inventory_name(stock.item, FF6_ROM_VALUE_SHOP_SELL_NAME_X_0, y);
-                canvas.number(stock.quantity, 2, FF6_ROM_VALUE_SHOP_SELL_QUANTITY_X_0, y);
+                canvas.inventory_name(stock.item, FF6_ROM_VALUE_SHOP_SELL_NAME_X_0, y, 0, columns.extra_cells);
+                canvas.number(stock.quantity, 2, columns.quantity, y);
                 if (icon >= 0xd8 && icon <= 0xe7)
-                    canvas.text(assets_.item_symbols[icon - 0xd8], FF6_ROM_VALUE_SHOP_SELL_SYMBOL_X_0, y);
+                    canvas.text(assets_.item_symbols[icon - 0xd8], columns.category, y);
             }
-            canvas.cursor(FF6_ROM_VALUE_SHOP_SELL_CURSOR_X_0, FF6_ROM_VALUE_SHOP_SELL_ROWS_0 + 4 +
+            canvas.cursor(FF6_ROM_VALUE_SHOP_SELL_CURSOR_X_0, FF6_ROM_VALUE_SHOP_SELL_ROWS_0 +
                           int(cursor_ - scroll_) * FF6_ROM_VALUE_SHOP_SELL_ROWS_1);
         } else {
-            constexpr std::array<int, 3> x{
-#include "rom-materials/shop_option_cursor_x.inc"
-            };
             canvas.cursor(x[option_], FF6_ROM_VALUE_SHOP_CURSOR_Y_0);
         }
     }
@@ -112,10 +112,10 @@ RasterScene ShopMenu::scene() const {
     if (buying && !quantity) {
         for (unsigned row = 0; row < definition().items.size(); ++row) {
             const auto item = definition().items[row];
-            canvas.text(assets_.item_names[item], FF6_ROM_VALUE_SHOP_FIXED_TEXT_POSITIONS_14,
-                FF6_ROM_VALUE_SHOP_FIXED_TEXT_POSITIONS_15 + int(row) * FF6_ROM_VALUE_SHOP_ROW_PITCH_0);
-            canvas.number(shop_price(data_.prices[item], definition().price_rule, graphics_), 5,
-                          FF6_ROM_VALUE_SHOP_BUY_PRICE_X_0,
+            const auto price = shop_price(data_.prices[item], definition().price_rule, graphics_);
+            canvas.shop_item(assets_.item_names[item], FF6_ROM_VALUE_SHOP_FIXED_TEXT_POSITIONS_14,
+                FF6_ROM_VALUE_SHOP_FIXED_TEXT_POSITIONS_15 + int(row) * FF6_ROM_VALUE_SHOP_ROW_PITCH_0, price);
+            canvas.number(price, 5, FF6_ROM_VALUE_SHOP_BUY_PRICE_X_0,
                               FF6_ROM_VALUE_SHOP_FIXED_TEXT_POSITIONS_15 + int(row) * FF6_ROM_VALUE_SHOP_ROW_PITCH_0);
         }
         canvas.cursor(0, FF6_ROM_VALUE_SHOP_CURSOR_Y_0 + int(cursor_) * FF6_ROM_VALUE_SHOP_ROW_PITCH_0);

@@ -131,7 +131,7 @@ RasterScene FieldMenu::status_scene() {
     canvas.text(assets_.shared.actor_names(c), FF6_ROM_VALUE_STATUS_UPPER_CELLS_0 * 8, FF6_ROM_VALUE_STATUS_UPPER_CELLS_1 * 8 - 1);
     canvas.status(c.status, c.persistent_effects, FF6_ROM_VALUE_STATUS_ICON_ORIGIN_0, FF6_ROM_VALUE_STATUS_ICON_ORIGIN_1);
     if (const auto id = equipped_esper(values_.roster, skill_progress(), selected_character()))
-        canvas.text(assets_.esper_names.at(*id), FF6_ROM_VALUE_STATUS_UPPER_CELLS_2 * 8, FF6_ROM_VALUE_STATUS_UPPER_CELLS_3 * 8 - 1);
+        canvas.esper_title(assets_.esper_names.at(*id), FF6_ROM_VALUE_STATUS_UPPER_CELLS_2 * 8, FF6_ROM_VALUE_STATUS_UPPER_CELLS_3 * 8 - 1);
     if (const auto portrait = menu_portrait(c))
         canvas.portrait(*portrait, values_.roster.membership[selected_character()].back_row ? FF6_ROM_VALUE_MAIN_MENU_PORTRAIT_X_0 : FF6_ROM_VALUE_MAIN_MENU_PORTRAIT_X_1, FF6_ROM_VALUE_STATUS_PORTRAIT_Y_0);
     canvas.number(c.level % 100U, 2, FF6_ROM_VALUE_STATUS_UPPER_CELLS_4 * 8, FF6_ROM_VALUE_STATUS_UPPER_CELLS_5 * 8 - 1);

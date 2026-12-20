@@ -113,36 +113,47 @@ RasterScene SaveMenu::extras_scene() const {
     canvas.rectangle({0, 1, 1, 28, 2});
     canvas.rectangle({0, 1, 5, 28, 16});
     canvas.rectangle({0, 1, 23, 28, 2});
+    const auto hint = [&](std::string_view text, int x, unsigned cells) {
+        canvas.label(small_menu_text(text), x, 195, 0, cells, true);
+    };
     if (phase_ == SaveMenuPhase::extra) {
-        canvas.text(small_menu_text("Extra"), 24, 23, 3);
+        canvas.label(small_menu_text("Extra"), 24, 23, 3, 12);
         if (book_) {
             const bool available = usable(slots_[book_slot_]);
-            canvas.text(book_->title(), 40, 63, available ? 0 : 1);
+            canvas.label(book_->title(), 40, 63, available ? 0 : 1, 14);
             if (available) {
-                canvas.text(small_menu_text("Slot"), 160, 63, 3);
+                canvas.label(small_menu_text("Slot"), 160, 63, 3, 5);
                 canvas.number(book_slot_ + 1, 1, 200, 63);
             }
         }
         if (!tracks_.empty())
-            canvas.text(small_menu_text("Music Player"), 40, book_ ? 87 : 63, music_unlocked() ? 0 : 1);
+            canvas.label(small_menu_text("Music Player"), 40, book_ ? 87 : 63, music_unlocked() ? 0 : 1, 24);
         canvas.cursor(20, extra_ == player && book_ ? 84 : 60);
-        const auto help = extra_ == book
-            ? (usable(slots_[book_slot_]) ? "Left/Right: Select save" : "Save your game first")
-            : (music_unlocked() ? "A Play    B Back" : "Clear the game to unlock");
-        canvas.text(small_menu_text(help), 24, 195);
+        if (extra_ == book)
+            hint(usable(slots_[book_slot_]) ? "Left/Right: Select save" : "Save your game first", 24, 26);
+        else if (!music_unlocked())
+            hint("Clear the game to unlock", 24, 26);
+        else {
+            hint("A Play", 32, 12);
+            hint("B Back", 128, 12);
+        }
     } else {
-        canvas.text(small_menu_text("Music Player"), 24, 23, 3);
+        canvas.label(small_menu_text("Music Player"), 24, 23, 3, 12);
         if (playing_) {
-            canvas.text(small_menu_text("Playing"), 144, 23, 3);
+            canvas.label(small_menu_text("Playing"), 144, 23, 3, 8);
             canvas.number(*playing_ + 1, 2, 208, 23);
         }
-        for (unsigned i = top_; i < top_ + page; ++i) {
+        if (top_) canvas.page_arrow(true, 120, 36);
+        if (top_ + page < tracks_.size()) canvas.page_arrow(false, 120, 170);
+        for (unsigned i = top_; i < top_ + page && i < tracks_.size(); ++i) {
             const int y = 55 + static_cast<int>(i - top_) * 16;
             canvas.number(i + 1, 2, 32, y, 3);
-            canvas.text(small_menu_text(tracks_[i].text), 56, y, playing_ == i ? 3 : 0, 22);
+            canvas.label(small_menu_text(tracks_[i].text), 56, y, playing_ == i ? 3 : 0, 22);
         }
         canvas.cursor(14, 52 + static_cast<int>(track_ - top_) * 16);
-        canvas.text(small_menu_text("A Play   X Stop   B Back"), 24, 195);
+        hint("A Play", 20, 9);
+        hint("X Stop", 92, 9);
+        hint("B Back", 164, 9);
     }
     return canvas.finish();
 }
