@@ -699,11 +699,12 @@ class BattleAttackAnimation {
         unsigned clocks = 0;
         bool hp_transfer = false, counter_visit = false;
     };
-    PostWaitWork post_wait_work() const;
+    enum class DisplayUse { wave, preview, direct_band };
+    PostWaitWork post_wait_work(DisplayUse use = DisplayUse::wave) const;
     void charge_post_wait_work();
     std::span<const BattleEffectPiece> sprite_pieces(unsigned index) const;
-    unsigned character_refresh_work() const;
-    unsigned wave_display_work(bool copy_mask, bool pending = false) const;
+    unsigned character_refresh_work(DisplayUse use = DisplayUse::wave) const;
+    unsigned wave_display_work(bool copy_mask, DisplayUse use = DisplayUse::wave) const;
     void charge_wave_work(unsigned clocks);
     bool interrupt_wave_work();
     void reach_barrier(std::uint8_t scanline);
@@ -711,7 +712,8 @@ class BattleAttackAnimation {
     void accrue_update_work(unsigned minimum_source_cycles, unsigned slow_bytes = 0);
     bool update_crosses_picture(unsigned minimum_source_cycles, unsigned slow_bytes = 0);
     bool mask_crosses_picture();
-    void begin_gradient(std::uint8_t operation, std::uint8_t parameter, bool resuming = false);
+    void begin_gradient(std::uint8_t operation, std::uint8_t parameter, bool resuming = false,
+                        unsigned background_work = 0);
     // The action owns the enclosing transaction (or a disposable preflight).
     friend class BattleActionAnimation;
     BattleEffectFrame step_presentation(std::size_t budget, std::optional<BattleEffectRasterTiming> timing);
@@ -722,7 +724,11 @@ class BattleAttackAnimation {
     void publish_gradient(std::span<const BattleGradientRowWork> narrow, unsigned start);
     bool resume_gradient();
     void publish_mask();
-    bool command(std::size_t task, BattleEffectLayer execution_layer);
+    struct BackgroundWork {
+        unsigned clocks = 0;
+        bool continuing = false;
+    };
+    bool command(std::size_t task, BattleEffectLayer execution_layer, BackgroundWork& background);
     bool palette_command(std::uint8_t command, std::uint8_t parameter, bool resuming = false);
     void set_blend(std::uint8_t operation, std::uint8_t affected, std::uint8_t operand);
     void initialize(std::uint8_t identity);

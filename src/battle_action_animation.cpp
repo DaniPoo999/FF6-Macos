@@ -227,7 +227,10 @@ BattleActionAnimation::BattleActionAnimation(std::shared_ptr<const BattleEffectL
         start(request.attack);
         return;
     }
-    require(context_.attacker < 4, "Magic sequence requires a character attacker");
+    // Enemy AI can issue an elemental Magitek beam directly (C2/1DD8).
+    const bool enemy_beam = request.kind == BattleActionAnimationKind::magitek &&
+                            request.attack >= 131 && request.attack < 134;
+    require(context_.attacker < 4 || enemy_beam, "Magic sequence requires a character attacker");
     require((context_.hits & ~context_.targets).none(), "Hit participant is not an action target");
     require(request.kind == BattleActionAnimationKind::health  ? request.attack == 302
             : request.kind == BattleActionAnimationKind::rage_magic ? request.attack < 256
@@ -244,10 +247,20 @@ BattleActionAnimation::BattleActionAnimation(std::shared_ptr<const BattleEffectL
             "Unsupported continuous character attack presentation");
     // The original caller faces a monster target before saving the direction
     // of the forward step. A changed facing later must not reverse that return.
-    face_character_target(context_);
-    remember_return_facing();
+    if (context_.attacker < 4) {
+        face_character_target(context_);
+        remember_return_facing();
+    }
     if (request.stance_only && request.skip_pre_cast) {
         phase_ = BattleActionAnimationPhase::outcomes;
+        return;
+    }
+    // C1/B7D7 tests the entire hit mask. A missed elemental beam ends
+    // with the armor gesture itself, without entering MagicCmdAnim or
+    // requesting the extra return used by the other Magitek commands.
+    if (request.kind == BattleActionAnimationKind::magitek && request.attack < 134 &&
+        context_.hits.none()) {
+        start(256);
         return;
     }
     const bool magic_pre =
@@ -351,7 +364,8 @@ void BattleActionAnimation::begin_return() {
         phase_ = BattleActionAnimationPhase::complete;
         return;
     }
-    if ((physical() && context_.attacker >= 4) ||
+    if (((physical() || request_.kind == BattleActionAnimationKind::magitek) &&
+         context_.attacker >= 4) ||
         request_.kind == BattleActionAnimationKind::monster_effect ||
         request_.kind == BattleActionAnimationKind::monster_transition ||
         request_.kind == BattleActionAnimationKind::escape) {
@@ -438,16 +452,10 @@ void BattleActionAnimation::finish_boundary() {
                 break;
             }
         }
-        if (request_.slot_pre_cast && !slot_swirl_ && request_.attack < 81) {
-            // C1/B900 steps first, then MagicCmdAnim runs the summon prelude.
-            // Retain step ownership so the second prelude cannot move twice.
-            slot_swirl_ = true;
-            context_.needs_step_back[context_.attacker] = true;
-            phase_ = BattleActionAnimationPhase::pre_cast;
-            start(magic_prelude(request_.attack));
-            break;
-        }
-        if (request_.lore_pre_cast || request_.dance_pre_cast || request_.kind == BattleActionAnimationKind::magic ||
+        // Slot's step is its entire preparation. Even for a summon, the
+        // graphics command sets the skip-prelude flag tested at C1/AC06.
+        if (request_.lore_pre_cast || request_.dance_pre_cast || request_.slot_pre_cast ||
+            request_.kind == BattleActionAnimationKind::magic ||
             request_.kind == BattleActionAnimationKind::rage_magic ||
             request_.kind == BattleActionAnimationKind::item ||
             request_.kind == BattleActionAnimationKind::bushido ||
@@ -656,7 +664,8 @@ BattleEffectFrame BattleActionAnimation::step(const BattleActorSceneAssets& asse
     // together before script execution resumes. The same selection becomes
     // next picture's sprite list. Keep the two stages on a single clock.
     published_effects_ = animation_;
-    detail::update_battle_character_status_in_place(assets.graphics, rules.appearance, actors.characters);
+    detail::update_battle_character_status_in_place(assets.graphics, rules.appearance_for(actors),
+                                                   actors.characters);
     if (!actors.animation.fixed_draw_order)
         stage_battle_draw_order(actors.order, actors.anchors);
     context_.presentation_tick = actors.clock;

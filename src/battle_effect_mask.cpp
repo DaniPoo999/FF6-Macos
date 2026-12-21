@@ -60,18 +60,24 @@ std::uint8_t outline_radius(const BattleEffectLibrary& library, const BattleEffe
         scale_battle_effect_sine8(library, mask.phase, radius)));
 }
 }
-unsigned BattleAttackAnimation::character_refresh_work() const {
+unsigned BattleAttackAnimation::character_refresh_work(DisplayUse use) const {
     const auto slots = context_.actor_work.refreshed_slots;
+    // Keep fractional rows for sampling. A normal C1/369F refresh
+    // adds about 11.5 rows, rounded up in the wave scheduling budget.
+    const unsigned per_pose = context_.magitek ? 9U * wave_line :
+        use == DisplayUse::direct_band ? 23U * wave_line / 2U : 12U * wave_line;
     unsigned work = 0;
     for (unsigned i = 0; i < context_.characters.size(); ++i) {
         const bool refresh = slots ? (*slots & (1U << i)) != 0 :
             !context_.hide_characters && (context_.characters[i].counter & 7U) == 0;
         if (context_.control.visible[i] && refresh)
-            work += wave_line * (context_.magitek ? 9U : 12U);
+            work += per_pose;
     }
     return work;
 }
-unsigned BattleAttackAnimation::wave_display_work(bool copy_mask, bool pending) const {
+unsigned BattleAttackAnimation::wave_display_work(bool copy_mask, DisplayUse use) const {
+    const bool pending = use == DisplayUse::preview;
+    const bool direct = use == DisplayUse::direct_band;
     // C1/0A16..0D40 includes scroll publication, transfers and preparing
     // actors. A wave writer can resume only after that work. Rounded line
     // equivalents from the Rev 1 display intervals (BATTLE_EFFECT_RASTER.md).
@@ -126,13 +132,19 @@ unsigned BattleAttackAnimation::wave_display_work(bool copy_mask, bool pending) 
         const bool armor = context_.actor_work.refreshed_slots ? context_.actor_work.armor_upload :
             context_.magitek && context_.control.visible[slot];
         work += wave_line * (armor ? 10U : 6U);
-        if (!context_.control.visible[(slot + 1U) & 3U])
+        // C1/2DD0 copies the next palette unconditionally. Do not
+        // apply the sparse wave budget to a visible color boundary.
+        if (!direct && !context_.control.visible[(slot + 1U) & 3U])
             work -= wave_line;
-        work += character_refresh_work();
+        work += character_refresh_work(use);
     }
     // C2/AD65 transfers the last formatted HP row once, even when the
     // display arrives partway through a writer. Previewing is non-consuming.
-    if (hp_transfer_pending_)
+    // Static passes have no wave to carry the transfer flag. C1/44BB
+    // has advanced twice since the preceding row was prepared, so
+    // an odd current phase includes that transfer on this display.
+    const bool prior_hp = direct && after_task_wait_ && !clock.hold_hp && (clock.readout & 1U);
+    if (hp_transfer_pending_ || prior_hp)
         work += wave_line * 5U / 4U;
     return work;
 }
@@ -171,7 +183,7 @@ void BattleAttackAnimation::begin_wave_picture() {
     copied_mask_ = false;
     wave_remaining_ = 0;
 }
-BattleAttackAnimation::PostWaitWork BattleAttackAnimation::post_wait_work() const {
+BattleAttackAnimation::PostWaitWork BattleAttackAnimation::post_wait_work(DisplayUse use) const {
     PostWaitWork work;
     // C1/44BB samples the HP row before increment, but draws
     // the next gauge. Empty rows do not format a number or gauge.
@@ -186,7 +198,10 @@ BattleAttackAnimation::PostWaitWork BattleAttackAnimation::post_wait_work() cons
         std::count(visible.begin(), visible.end(), true));
     const bool gauge = context_.effect_clock.gauge < rows;
     const bool menu = context_.effect_clock.menu_open;
-    unsigned lines = (menu ? 21U : 22U) + (gauge ? 1U : 0U);
+    // For a direct band keep the observed WaitFrame intervals separate
+    // from the rounded upper estimates used to schedule wave publication.
+    const bool direct = use == DisplayUse::direct_band;
+    unsigned lines = (direct ? 16U : 17U) + (menu ? 0U : 1U) + (gauge ? 1U : 0U);
     // The branch before C1/C77B skips sorting for static draw order.
     // Use the same ties, passes and exchanges as actor publication, but
     // leave the live ordering and monster masks to the scene owner.
@@ -200,9 +215,12 @@ BattleAttackAnimation::PostWaitWork BattleAttackAnimation::post_wait_work() cons
     if (context_.effect_clock.gauge == 1)
         lines += 4U;
     if (!context_.effect_clock.hold_hp) {
-        if (!(phase & 1U))
-            lines += phase / 2U < rows ? 10U : 7U;
-        else {
+        if (!(phase & 1U)) {
+            if (phase / 2U < rows)
+                work.clocks += direct ? 19U * wave_line / 2U : 10U * wave_line;
+            else
+                lines += 7U;
+        } else {
             work.hp_transfer = true;
             if (phase == 7)
                 lines += 13U;
@@ -213,10 +231,10 @@ BattleAttackAnimation::PostWaitWork BattleAttackAnimation::post_wait_work() cons
     // This estimate never advances the actual combat state.
     const auto previous = context_.effect_clock.previous_time;
     const auto now = wrap8(context_.presentation_tick);
-    if (wrap8(unsigned{now} - previous) <= 1U)
-        lines -= 4U;
-    else
+    if (wrap8(unsigned{now} - previous) > 1U) {
         work.counter_visit = true;
+        work.clocks += direct ? 7U * wave_line / 2U : 4U * wave_line;
+    }
     work.clocks += lines * wave_line;
     return work;
 }

@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.18 prerelease (2026-12-21). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.19 prerelease (2026-12-21). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "bundles": {
     "Final Fantasy VI.app": {
       "Contents/Helpers/Final Fantasy VI.app/Contents/Info.plist": "7ff1abf67186f9184c73a035a85a87570dde94656bb96cefdfb58120289f2347",
-      "Contents/Helpers/Final Fantasy VI.app/Contents/MacOS/ff6-game": "d72df74e749dfb80c624be8f415271f60f0f30804af2c094cb11cf23fd326780",
+      "Contents/Helpers/Final Fantasy VI.app/Contents/MacOS/ff6-game": "4ee2bdb631919202c6b7981f4a2bca195d2a0c0aa1d782531aa70897e471508f",
       "Contents/Helpers/Final Fantasy VI.app/Contents/Resources/GameIcon.icns": "4b29a99f34cc56b05eacd1511d905a72db87d12446673f52b43f294bb160bb9a",
       "Contents/Helpers/Final Fantasy VI.app/Contents/_CodeSignature/CodeResources": "5f7b1fe24c28d69fefd589c1051fa7c7e5dbe17acf8b2bc00469182662243cb2",
       "Contents/Info.plist": "a1a3448a78a9a1596d399b818d089d31bde641adc0c00b3ed5754ed611e366a8",
-      "Contents/MacOS/ff6-game": "43db27996786ef30b539010a3cad4c4cc73db0e837030ee04cde9ff88c014998",
+      "Contents/MacOS/ff6-game": "bd2c36f85ed1d58a8c9d595d7f74e03ed7b1fb5de17c002c8e686fda8004efa9",
       "Contents/Resources/GameIcon.icns": "4b29a99f34cc56b05eacd1511d905a72db87d12446673f52b43f294bb160bb9a",
       "Contents/Resources/LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
       "Contents/Resources/SDL-LICENSE.txt": "1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd",
@@ -16,7 +16,7 @@
       "Contents/Resources/content-manifest.json": "9d9901819125d07cb81fd1467c1d34e3044d2a437d78c5ef29254ca89a1c5a10",
       "Contents/Resources/content.ff6pack": "dd5f1c026c50ed01f35846d89a3127f15593ef9ad85e0fa88f24ba7527135474",
       "Contents/Resources/crt.metallib": "2348de6fc87470f42379ebbd85487a3dd4c19e26255519ae0372cc28a572489f",
-      "Contents/_CodeSignature/CodeResources": "bf575b50cc75f524e73f130e8b260ddfbb74fb5777bcfba323ca912554a3d36a"
+      "Contents/_CodeSignature/CodeResources": "8bd224e16e9e9e06be2f066aaec98558293261e4106161acb58da073b23156e0"
     }
   }
 }

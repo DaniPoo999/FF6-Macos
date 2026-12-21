@@ -953,8 +953,8 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
 BattleAttackResult resolve_battle_magitek(BattleState& state, std::uint8_t attacker,
                                           BattleQueuedCommand command,
                                           const BattleMagitekData& data) {
-    require(attacker < 4 && command.command == 29 && command.attack >= 131 &&
-                command.attack <= 138 && command.mp_cost == 0,
+    require(attacker < 10 && command.command == 29 && command.attack >= 131 &&
+                command.attack <= (attacker < 4 ? 138 : 133) && command.mp_cost == 0,
             "Unsupported queued Magitek command");
     return resolve_magic(state, attacker, command, data.effects[command.attack - 131], data);
 }

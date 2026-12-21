@@ -136,6 +136,13 @@ struct BattleActorSceneRules {
     std::array<std::uint8_t, 4> condemned{};
     bool forced_running_background = false, run_buttons = false;
     BattleCharacterAppearanceRules appearance;
+
+    // C1/2F76 reads the live formation flag, including changes by battle events.
+    BattleCharacterAppearanceRules appearance_for(const BattleActorScene& actors) const {
+        auto result = appearance;
+        result.disable_status_graphics |= actors.animation.run_animation_blocked;
+        return result;
+    }
 };
 // These are presentation changes requested by the animation data language.
 // Combat status resolution remains a separate owner. Staged monster changes

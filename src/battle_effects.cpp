@@ -270,7 +270,7 @@ BattleEffectDefinition physical_definition(const std::shared_ptr<const BattleEff
                 (request.property < native_item_count || context.attacker < 4),
             "Invalid physical animation participant");
     const auto& row = physical_property(*library, request);
-    require((row[5] & 127U) <= 2, "Unknown weapon presentation initializer");
+    require((row[5] & 127U) <= 4, "Unknown weapon presentation initializer");
     BattleEffectDefinition definition;
     definition.layers[0] = BattleEffectSelection{
         row[(context.characters[context.attacker & 3U].facing ^ unsigned(context.weapon_left_hand)) & 1U], false};
@@ -399,36 +399,44 @@ BattleAttackAnimation::BattleAttackAnimation(std::shared_ptr<const BattleEffectL
                                              BattleEffectImageState retained)
     : BattleAttackAnimation(library, physical_definition(library, request, context), context,
                             std::move(retained), request) {
-    // Weapon initializer 2 shares two actor tasks with the normal type, but
-    // leaves color addition disabled. Slime-like opaque hits use this path.
+    // FightCmdAnim uses the monster-attack property selector for both the
+    // weapon table and the vertical cue gate, even for a character in Rage.
+    context_.vertical_sound_pan = request.special;
     const auto kind = physical_property(*library_, request)[5];
-    if ((kind & 127U) != 0) set_blend(0, 0, 0);
-    if ((kind & 127U) == 1) {
-        // InitWeaponType::THROWN duplicates the weapon task with two/four
-        // frame delays. Copies animate independently; only task zero moves
-        // the actual caster during the shared forward hop.
-        const unsigned first = context_.attacker * 8U;
-        auto& source = *tasks_[first];
-        const auto target = source.script.target;
-        if (context_.attacker < 4 && target < 4 &&
-            (context_.battle_type != 3 || (context_.attacker < 2) == (target < 2)))
-            source.script.flipped = !source.script.flipped;
-        for (unsigned copy = 1; copy <= 2; ++copy) {
-            auto task = source;
-            task.script.counter = wrap8(unsigned{source.script.counter} + copy * 2U);
-            tasks_[first + copy] = task;
-        }
-        sprite_task_counts_ = {FF6_ROM_VALUE_BATTLE_ANIMATION_THREAD_LIMITS_21, FF6_ROM_VALUE_BATTLE_ANIMATION_THREAD_LIMITS_21};
-    }
-    // Bit 7 chooses the target's second sprite task for the hit. It is
-    // independent of the low-seven-bit initializer (C1/C05C, C1/C269).
-    // That task addresses the retained weapon/shared sprite sheet and palette,
-    // while ordinary hits use their separately loaded foreground image.
-    if ((kind & 128U) && !physical_block(context_) && tasks_[80]) {
+    const bool blocked = physical_block(context_) != 0;
+    // FightCmdAnim clears the projectile initializer when a block replaces
+    // the hit. The placement bit is independent of the initializer.
+    const unsigned type = blocked && (kind & 127U) == 1 ? 0U : kind & 127U;
+    if (type == 3 || type == 4)
+        set_blend(FF6_ROM_VALUE_BATTLE_ANIMATION_BLEND_PRESETS_21, FF6_ROM_VALUE_BATTLE_ANIMATION_BLEND_PRESETS_22, FF6_ROM_VALUE_BATTLE_ANIMATION_BLEND_PRESETS_23); // Both blade lengths add sprites to the battlefield.
+    else if (type != 0)
+        set_blend(0, 0, 0);
+    // FightCmdAnim selects the target's second sprite task for a sprite hit
+    // before InitWeaponType uses the saved hit pointer (C1/C05C, C084, C299).
+    // A block already occupies this slot. A miss has no active hit to copy.
+    const unsigned hit_slot = selected_target(context_) * 8U + 1U;
+    if ((kind & 128U) && !blocked && tasks_[80]) {
         auto hit = *tasks_[80];
         hit.layer = BattleEffectLayer::sprite;
-        tasks_[selected_target(context_) * 8U + 1U] = hit;
+        tasks_[hit_slot] = hit;
         tasks_[80].reset();
+    }
+    if (type == 1 || type == 3) {
+        sprite_task_counts_ = {FF6_ROM_VALUE_BATTLE_ANIMATION_THREAD_LIMITS_21, FF6_ROM_VALUE_BATTLE_ANIMATION_THREAD_LIMITS_21};
+        // C1/C299 trails the projectile. C1/C312 instead trails the long
+        // blade at the attacker, leaving its single hit plane untouched.
+        const unsigned first = type == 1 ? hit_slot : context_.attacker * 8U;
+        if (auto& source = tasks_[first]) {
+            const auto target = source->script.target;
+            if (type == 1 && context_.attacker < 4 && target < 4 &&
+                (context_.battle_type != 3 || (context_.attacker < 2) == (target < 2)))
+                source->script.flipped = !source->script.flipped;
+            for (unsigned copy = 1; copy <= 2; ++copy) {
+                auto task = *source;
+                task.script.counter = wrap8(unsigned{source->script.counter} + copy * 2U);
+                tasks_[first + copy] = task;
+            }
+        }
     }
     if (request.critical) {
         constexpr unsigned script = FF6_ROM_VALUE_EFFECT_CRITICAL_SCRIPT_0;
@@ -613,7 +621,10 @@ BattleAttackAnimation::BattleAttackAnimation(std::shared_ptr<const BattleEffectL
         s.target_position = battle_effect_actor_position(context_, s.target, geometry, alignment, true, background_anchors_[1]);
         s.position = s.target_position;
         tasks_[task_slot] = task;
-        if (layer == 0)
+        // C1/B27A counts every InitThread launch, including BG1, BG3 and
+        // the Esper. Only ordinary attacker extras enter InitExtraThread
+        // directly, bypassing the increment.
+        if (layer != 3 || !selection->runs)
             thread_launch_spacing_ = wrap8(unsigned{thread_launch_spacing_} + FF6_ROM_VALUE_EFFECT_THREAD_LOOP_INCREMENT_0);
     };
     std::uint8_t delay = 1;
@@ -1857,7 +1868,8 @@ std::uint8_t BattleAttackAnimation::random() {
     context_.random_index = wrap8(unsigned{context_.random_index} + 1U);
     return value;
 }
-bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_layer) {
+bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_layer,
+                                    BackgroundWork& background) {
     auto& task = *tasks_[id];
     auto& s = task.script;
     const bool event_script = event_task_sources_[id];
@@ -1886,14 +1898,29 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         sound_requests_.push_back(*pending_sound_);
     };
     const auto op = read();
-    if (wave_work_) {
+    // A direct band can follow BG1/BG3 even without an active wave.
+    // Record their dispatch separately from the traversal and command
+    // entry already included in update_work_floor_. This cannot yield.
+    const bool sample_background = !wave_work_ && presentation_timing_ && !picture_work_ &&
+        !raster_timing_ && execution_layer != BattleEffectLayer::sprite;
+    const auto account = [&](unsigned clocks) {
+        if (wave_work_)
+            charge_wave_work(clocks);
+        else if (sample_background)
+            background.clocks += clocks;
+    };
+    if (wave_work_ || sample_background) {
         const auto layer = execution_layer == BattleEffectLayer::foreground
             ? BattleTaskLayer::foreground : execution_layer == BattleEffectLayer::overlay
             ? BattleTaskLayer::overlay : BattleTaskLayer::sprite;
         const auto token = op == 255 ? BattleTaskToken::finish : op >= 128
             ? BattleTaskToken::command : op == 31 ? BattleTaskToken::blank_frame
                                                   : BattleTaskToken::frame;
-        charge_wave_work(battle_task_dispatch_work({layer, false, token}).fast_rom_clocks);
+        BattleTaskDispatch dispatch{layer, false, token};
+        if (sample_background && background.continuing)
+            dispatch.entry = layer == BattleTaskLayer::foreground
+                ? BattleTaskDispatchEntry::foreground_command : BattleTaskDispatchEntry::overlay_command;
+        account(battle_task_dispatch_work(dispatch).fast_rom_clocks);
     }
     if (op >= 128 && op != 255) {
         const auto work = battle_task_command_entry_work(op == 128);
@@ -2134,8 +2161,7 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         else if (extension == 0x8b)
             pending_system_sound_ = true; // UpdateSfx's separate command 2C latch.
         else if (extension == 0x87) {
-            // C1/C9F7 admits these cues only for callers retaining the
-            // Dance/Sketch gate; ordinary attacks still consume the operand.
+            // C1/C9F7 always consumes the operand, even with the gate closed.
             const auto identity = read();
             if (context_.vertical_sound_pan) sound(identity, s.attacker_position.y);
         } else if (extension == 0x88) {
@@ -2154,7 +2180,7 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
             overlay_high_priority_ = true;
             overlay_matches_foreground_ = false;
         } else if (extension == 0x33 || extension == 0x39 || extension == 0x4b || extension == 0x5f) {
-            begin_gradient(extension, read());
+            begin_gradient(extension, read(), false, background.clocks);
         } else if (extension == 0x34) {
             for (unsigned i = 0; i < 3; ++i)
                 context_.character_colors[i + 1] = context_.monster_colors[i];
@@ -2661,7 +2687,7 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
                 (extension == 0x61 ? s.offset.y : s.offset.x) = add(0, offset);
             task.bounce_phase = wrap8(unsigned{task.bounce_phase} + speed);
         } else if (extension == 0x31 || extension == 0x63) {
-            charge_wave_work(600); // Sine calculation and offset/phase stores.
+            account(600); // Sine calculation and offset/phase stores.
             const auto speed = read();
             s.offset.y = add(0, scale_battle_effect_sine8(*library_, task.wave_phase,
                                                           extension == 0x31 ? FF6_ROM_VALUE_EFFECT_WIDE_WAVE_RADIUS_0 : FF6_ROM_VALUE_EFFECT_NARROW_WAVE_RADIUS_0));
@@ -2716,7 +2742,7 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
     case 0x87: {
         const auto [dx, dy] = displacement(read(), s.flipped);
         if (op == 0x83) {
-            charge_wave_work(600); // Direction dispatch and 16-bit movement.
+            account(600); // Direction dispatch and 16-bit movement.
             s.position.x = add(s.position.x, dx);
             s.position.y = add(s.position.y, dy);
         } else {
@@ -2802,8 +2828,7 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
     }
     case 0x9f: {
         read(); // Reserved operand, consumed like the ordinary loop count.
-        // InitAnimThreads / C1/B277,F7E2: InitThread contributes eight per sprite launch,
-        // including repeated copies. Completion does not decrease the count.
+        // C1/F7EF reads the launch total even after individual tasks finish.
         s.loop_count = thread_launch_spacing_;
         s.loop_body = s.instruction;
         task.frame_offset = 0;
@@ -2818,7 +2843,7 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         break;
     case 0x8a:
     case 0x8c:
-        charge_wave_work(s.loop_count ? 240U : 150U); // Restore loop pointer or exit.
+        account(s.loop_count ? 240U : 150U); // Restore loop pointer or exit.
         if (s.loop_count) {
             require(s.loop_body.has_value(), "Animation loop has no start");
             --s.loop_count;
@@ -3247,10 +3272,11 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         require(s.attacker < 4, "Action speed requires a character attacker");
         context_.characters[s.attacker].double_speed = read() != 0;
         break;
-    case 0xc8:
-        require(s.attacker < 4, "Attacker pose command requires a character");
-        context_.characters[s.attacker].action = read();
+    case 0xc8: {
+        const auto action = read();
+        if (s.attacker < 4) context_.characters[s.attacker].action = action;
         break;
+    }
     case 0xc7: {
         const auto event = read();
         if (event == 14) {
@@ -3552,11 +3578,17 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
     case 0xe5:
     case 0xe6: {
         const auto speed = read(), backwards = read(), height = read();
-        require(task.character_line && s.attacker < 4, "Character vector needs an initialized character line");
+        require(task.character_line, "Character vector needs an initialized character line");
+        // C1/E0B6 advances the effect even when the attacker has no party pose.
+        // Keep that displacement local to the task, away from party slots.
+        BattleCharacterPose detached{};
+        detached.offset_x = task.monster_line_displacement.x;
+        detached.offset_y = task.monster_line_displacement.y;
+        auto& pose = s.attacker < 4 ? context_.characters[s.attacker] : detached;
         auto offset = s.offset;
         const bool complete = advance_battle_character_line(
-            task.line, context_.characters[s.attacker], offset,
-            library_->sine16, speed, height, op == 0xe6);
+            task.line, pose, offset, library_->sine16, speed, height, op == 0xe6);
+        if (s.attacker >= 4) task.monster_line_displacement = {pose.offset_x, pose.offset_y};
         // C1/E0F1..E154 separates actor displacement from the effect sprite.
         // The reverse command still clears sprite Y when its return finishes.
         if (!detached_character_vector_) s.offset = offset;
@@ -3639,8 +3671,8 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
     default:
         throw std::invalid_argument("Unimplemented attack animation command " + std::to_string(op));
     }
-    if (wave_work_ && !wave_remaining_ && !pending_barrier_)
-        charge_wave_work(battle_task_command_completion_work(op == 128
+    if ((wave_work_ || sample_background) && !wave_remaining_ && !pending_barrier_)
+        account(battle_task_command_completion_work(op == 128
             ? BattleCommandCompletion::extended : BattleCommandCompletion::primary).fast_rom_clocks);
     return false;
 }
@@ -3779,6 +3811,7 @@ BattleEffectFrame BattleAttackAnimation::step(std::size_t budget, bool presentat
         finish_supplemental_load();
         supplemental_pending_ = false;
     }
+    BackgroundWork background;
     const bool traversing = next_task_ < tasks_.size();
     for (; next_task_ < tasks_.size(); ++next_task_) {
         auto& task = tasks_[next_task_];
@@ -3811,6 +3844,7 @@ BattleEffectFrame BattleAttackAnimation::step(std::size_t budget, bool presentat
             s.counter = s.rate;
             s.instruction = s.resume;
         }
+        background.continuing = false;
         bool yielded = false;
         while (!yielded) {
             if (execution_layer != BattleEffectLayer::sprite) {
@@ -3820,7 +3854,8 @@ BattleEffectFrame BattleAttackAnimation::step(std::size_t budget, bool presentat
             }
             require(budget != 0, "Attack animation exceeded its per-frame work limit");
             --budget;
-            yielded = command(next_task_, execution_layer);
+            yielded = command(next_task_, execution_layer, background);
+            background.continuing = execution_layer != BattleEffectLayer::sprite;
             if (mask_build_pending_ != MaskBuild::none || gradient_build_pending_ || wave_build_pending_ ||
                 palette_build_pending_ || pending_barrier_) {
                 resumed_layer_ = execution_layer;
@@ -3972,7 +4007,7 @@ bool BattleAttackAnimation::resume_gradient() {
     return progress.picture_complete;
 }
 void BattleAttackAnimation::begin_gradient(std::uint8_t operation, std::uint8_t parameter,
-                                           bool resuming) {
+                                           bool resuming, unsigned background_work) {
     unsigned minimum_work = 0;
     // C1/D1E3 writes four interleaved bands directly into the displayed
     // ramp. Use the existing display work before the first store as a
@@ -3986,7 +4021,8 @@ void BattleAttackAnimation::begin_gradient(std::uint8_t operation, std::uint8_t 
         // Preview the cost without queuing a transfer or advancing a clock.
         start = wave_work_;
         if (!start) {
-            start = wave_display_work(copied_mask_) + update_work_floor_;
+            start = wave_display_work(copied_mask_, DisplayUse::direct_band) +
+                    update_work_floor_ + background_work;
             // C1/2995 skips status, body and shadow preparation for an
             // absent character. The ordinary full-party estimate includes
             // about seven rows per group (see BATTLE_EFFECT_RASTER.md).
@@ -3998,7 +4034,7 @@ void BattleAttackAnimation::begin_gradient(std::uint8_t operation, std::uint8_t 
                     start -= std::min(start, (4U - drawn) * 7U * wave_line);
             }
             if (after_task_wait_)
-                start += post_wait_work().clocks;
+                start += post_wait_work(DisplayUse::direct_band).clocks;
         }
         // C1/0A16 skips hidden party uploads, but C1/0CBC still calls
         // UpdateCharGfx (C1/369F). Sample those actual refreshes here
@@ -4037,7 +4073,7 @@ void BattleAttackAnimation::begin_gradient(std::uint8_t operation, std::uint8_t 
             auto preview = gradient_;
             preview.update(*library_->gradients, operation, parameter);
             const auto spent = writer.fast_rom_finish - wave_remaining_;
-            const auto resume = wave_display_work(mask_pending_, true);
+            const auto resume = wave_display_work(mask_pending_, DisplayUse::preview);
             for (const auto& row : writer.rows) {
                 const unsigned line = row.fast_rom_clocks <= spent ? 0U :
                     (resume + row.fast_rom_clocks - spent) / wave_line;

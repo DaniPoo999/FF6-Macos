@@ -100,6 +100,15 @@ void require(bool ok, const char* why) {
     if (!ok)
         throw std::invalid_argument(why);
 }
+// ChangeDanceBattleBG stops after subtracting two. CopyPal takes that
+// last displayed terrain as the baseline for the next animation.
+constexpr std::uint8_t dance_fade_endpoint = 2;
+void subtract_terrain(std::span<std::array<Rgb555, 16>> palettes, std::uint8_t amount) {
+    const BattleEffectColorOffset offset{{amount, amount, amount}, true};
+    for (auto& bank : palettes)
+        for (auto& color : bank)
+            color = offset.apply(color);
+}
 void copy_rows(const TileLayer& from, TileLayer& to, unsigned row, unsigned count) {
     require(from.columns == 32 && to.columns == 32 && from.rows == 8 && to.rows == 8 &&
                 from.cells.size() == 256 && to.cells.size() == 256 && row + count <= 8,
@@ -1538,7 +1547,7 @@ void BattleMenuPreview::advance_selected_action(BattleState& battle, const Battl
         update_battle_action_readouts(battle);
         for (unsigned i = 0; i < 4; ++i)
             seed_.actors.characters.control[i].active_status = battle.character_display[i].status;
-        update_battle_character_status(assets_.actors.graphics, {seed_.rules.magitek, false},
+        update_battle_character_status(assets_.actors.graphics, seed_.rules.appearance_for(seed_.actors),
                                        seed_.actors.characters);
         immediate_event_ = false;
         action_result_.reset();
@@ -1842,7 +1851,7 @@ void BattleMenuPreview::advance_selected_action(BattleState& battle, const Battl
                 for (unsigned i = 0; i < 4; ++i)
                     seed_.actors.characters.control[i].active_status = battle.character_display[i].status;
                 update_battle_character_status(assets_.actors.graphics,
-                    {seed_.rules.magitek, false}, seed_.actors.characters);
+                    seed_.rules.appearance_for(seed_.actors), seed_.actors.characters);
                 if (wake) {
                     // C2/518A emits the authored wake effect only if Psyche's
                     // timer expires while the recipient is still asleep.
@@ -1863,7 +1872,7 @@ void BattleMenuPreview::advance_selected_action(BattleState& battle, const Battl
                 require(restore->target < 4, "Pose restoration requires a character");
                 seed_.actors.characters.control[restore->target].ready_action = 0;
                 update_battle_character_status(
-                    assets_.actors.graphics, {seed_.rules.magitek, false}, seed_.actors.characters);
+                    assets_.actors.graphics, seed_.rules.appearance_for(seed_.actors), seed_.actors.characters);
                 battle.immediate_actions.erase(battle.immediate_actions.begin());
                 return;
             }
@@ -2679,8 +2688,9 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
     // Lore also comes from enemy-controlled character scripts. C1/B8E5
     // selects its gesture by command/actor type, not by Rage ownership.
     presentation.dance_pre_cast = dancing && !dance.stumbled;
-    presentation.lore_pre_cast = slot < 4 && command.command == 12 &&
-                                 magic_.effects[command.attack].special != 25;
+    // C2/3FFC suppresses the gesture on the second explosion only.
+    // The animation owner already starts that body directly.
+    presentation.lore_pre_cast = slot < 4 && command.command == 12;
     if (raging && magic_.effects[command.attack].special == 25)
         presentation.skip_pre_cast = true;
     presentation.explode_attacker = (command.command == 2 || command.command == 23 || command.command == 12) &&
@@ -2764,6 +2774,7 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
     if (change_background) {
         const auto& colors = dance_backgrounds_[next.selections.dances[slot]].colors;
         context.battlefield_colors.assign(colors.begin(), colors.end());
+        subtract_terrain(context.battlefield_colors, dance_fade_endpoint);
     }
     context.vertical_sound_pan = (dancing && !dance.stumbled) || command.command == 13 || sketch_attack;
     context.attacker = umaro_physical && umaro->ally ? *umaro->ally : slot;
@@ -2990,7 +3001,10 @@ std::vector<MusicPlayerCommand> BattleMenuPreview::advance(BattleState& battle,
     }
     refresh_equipment(battle);
     if (!battle.terrain_background) battle.terrain_background = assets_.background.identity;
-    if (dance_transition_ && dance_transition_->age == FF6_ROM_VALUE_BATTLE_DANCE_FADE_TOTAL_0 / 2) dance_transition_.reset();
+    if (dance_transition_ && dance_transition_->age == FF6_ROM_VALUE_BATTLE_DANCE_FADE_TOTAL_0 / 2) {
+        subtract_terrain(assets_.background.colors, dance_fade_endpoint);
+        dance_transition_.reset();
+    }
     if (dance_transition_ && dance_transition_->age == FF6_ROM_VALUE_BATTLE_DANCE_FADE_LIMIT_0 / 2)
         assets_.background = dance_backgrounds_[dance_transition_->dance];
     // C1/0B73 samples the shoulders globally. DrawCharSprite suppresses
@@ -3164,7 +3178,7 @@ std::vector<MusicPlayerCommand> BattleMenuPreview::advance(BattleState& battle,
         }
         for (unsigned i = 0; i < 4; ++i)
             actor.characters.control[i].active_status = battle.character_display[i].status;
-        update_battle_character_status(assets_.actors.graphics, {seed_.rules.magitek, false},
+        update_battle_character_status(assets_.actors.graphics, seed_.rules.appearance_for(seed_.actors),
                                        actor.characters);
     }
     std::array<BattleCounterReadout, 4> counters{};
@@ -3303,13 +3317,7 @@ void BattleMenuPreview::compose_picture(std::optional<std::uint16_t> timer) {
         // terrain color component. Actors and menu colors remain untouched.
         const auto age = picture_dance_age_;
         const unsigned amount = age < FF6_ROM_VALUE_BATTLE_DANCE_FADE_LIMIT_0 / 2 ? age * 2 : (FF6_ROM_VALUE_BATTLE_DANCE_FADE_TOTAL_0 / 2 - age) * 2;
-        for (auto& palette : visible_.layers.front().palettes) for (auto& color : palette) {
-            const auto darken = [&](unsigned shift) {
-                const unsigned value = (color >> shift) & 31U;
-                return (value > amount ? value - amount : 0U) << shift;
-            };
-            color = static_cast<Rgb555>(darken(0) | darken(5) | darken(10));
-        }
+        subtract_terrain(visible_.layers.front().palettes, static_cast<std::uint8_t>(amount));
     }
     visible_.layers.resize(1);
     for (auto& layer : menus_.layers(timer))

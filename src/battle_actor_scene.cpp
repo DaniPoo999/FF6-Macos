@@ -123,7 +123,7 @@ void apply_battle_actor_appearance_changes(const BattleActorSceneAssets& assets,
             else
                 control.base_graphics = change.graphics;
             characters.status_cursor = change.participant;
-            update_battle_character_status(assets.graphics, rules.appearance, characters);
+            update_battle_character_status(assets.graphics, rules.appearance_for(next), characters);
         } else if (change.operation == BattleActorAppearanceOperation::toggle_imp) {
             require(assets.monster_graphics_data && assets.monster_graphics_selection,
                     "Monster appearance change requires its graphics source and selection");

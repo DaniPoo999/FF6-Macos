@@ -476,7 +476,7 @@ BattleEntrance make_battle_entrance(const ContentPack& pack, const BattleFormati
     std::uint8_t clock = 0;
     initialize_battle_character_presentation(
         assets.actors.view, assets.actors.graphics, assets.actors.palettes, request,
-        {false, appearance.green_soldier_disguise}, clock, seed.actors.characters);
+        seed.rules.appearance_for(seed.actors), clock, seed.actors.characters);
     seed.actors.clock = clock;
     const auto status = pack.get("battle_character_status_palette");
     assets.actors.status_sprites = load_battle_status_sprite_assets(pack);

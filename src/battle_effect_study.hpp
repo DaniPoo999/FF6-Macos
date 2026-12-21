@@ -259,7 +259,7 @@ struct BattleEffectStudy {
             // to the gameplay action itself, or freezing a preview mid-wipe.
             ff6::publish_battle_actor_scene(actors, actor_assets, actor_rules.hide_characters);
             ff6::prepare_battle_actor_scene(actor_assets, actor_rules, actors);
-            ff6::update_battle_character_status(actor_assets.graphics, actor_rules.appearance,
+            ff6::update_battle_character_status(actor_assets.graphics, actor_rules.appearance_for(actors),
                                                 actors.characters);
             advance_appearance_tail();
             ++ambient_frames;
@@ -322,7 +322,7 @@ struct BattleEffectStudy {
         ff6::apply_battle_actor_appearance_changes(actor_assets, rules, frame.appearance_changes,
                                                   state, false);
         ff6::prepare_battle_actor_scene(actor_assets, rules, state);
-        ff6::update_battle_character_status(actor_assets.graphics, rules.appearance,
+        ff6::update_battle_character_status(actor_assets.graphics, rules.appearance_for(state),
                                             state.characters);
         return frame;
     }

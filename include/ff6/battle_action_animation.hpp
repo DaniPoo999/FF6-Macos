@@ -159,7 +159,7 @@ class BattleActionAnimation {
     std::uint16_t pending_definition_ = 0;
     bool resource_wait_ = false;
     bool absorbing_ = false, reflected_ = false, command_prelude_done_ = false;
-    bool weapon_death_started_ = false, slot_swirl_ = false, capture_return_ = false;
+    bool weapon_death_started_ = false, capture_return_ = false;
     bool exploding_self_ = false;
     unsigned completed_bodies_ = 0;
     enum class SliceStage { initialize, visit, copy, fading, clear, finish };
