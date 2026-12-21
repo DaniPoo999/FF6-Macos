@@ -4,19 +4,17 @@ A native C++20 port of the SNES game for **Apple Silicon and macOS 13 or later**
 using SDL3 for input, audio and display. It runs native game logic rather than a
 SNES emulator. This is an unofficial fan project, not affiliated with Square Enix.
 
-**Version 0.6.17 is a prerelease.** Bugs and audiovisual differences remain.
+**Version 0.6.18 is a prerelease.** Bugs and audiovisual differences remain.
 Keep backups of your saves.
 
-**New in 0.6.17**
+**New in 0.6.18**
 
-The optional **Additional adventures** update fixes spell and summon
-effects, including Gilgamesh’s sword highlights and side attacks. The
-eight dragon rematches use the original SNES artwork and palettes.
-The added weapons use their Advance swing animations.
+Spells and Esper summons now handle overlapping flashes, masks and fades
+more faithfully. Casting hands and selection markers move in sync, and
+characters face the right direction as they return to their positions.
 
-Water in Dragons’ Den and the floor in Soul Shrine now draw correctly.
-Dialogue, treasure notices and battle rewards are easier to read with
-either English translation.
+The battle menu now shows updated readiness gauges when control changes
+hands. These improvements apply to the base game and optional builds.
 
 To update, quit the game, open Builder and choose **Existing game…**.
 Select your game, keep the same options and choose **Rebuild game…**.
@@ -25,8 +23,8 @@ so both copies take up disk space until you remove the backup.
 
 ## Build your game
 
-1. Download **FFVI-Builder-0.6.17-macOS-arm64.zip** from the
-   [0.6.17 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.17).
+1. Download **FFVI-Builder-0.6.18-macOS-arm64.zip** from the
+   [0.6.18 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.18).
 2. Unzip it and open **FFVI Builder.app**.
 3. Select your legally obtained **Final Fantasy III (USA) (Rev 1)** SNES ROM.
 4. Choose **Original SNES**, **All Features** or **Custom**. Supply the

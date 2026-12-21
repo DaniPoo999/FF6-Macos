@@ -90,7 +90,6 @@ BattleDamageNumbers::BattleDamageNumbers(const BattleDamageNumberAssets& assets,
 void BattleDamageNumbers::submit(std::span<const BattleDamageNumber> requests) {
     require(dispatch_complete(), "Damage dispatch is still active");
     const bool mass = requests.size() >= FF6_ROM_VALUE_BATTLE_DAMAGE_NUMBER_MASS_CUTOFF_0;
-    require(!mass || complete(), "Mass damage requires drained single numerals");
     numbers_.clear();
     simultaneous_ = mass;
     ticks_ = request_ = overlap_waits_ = 0;
@@ -112,7 +111,8 @@ void BattleDamageNumbers::submit(std::span<const BattleDamageNumber> requests) {
     });
 }
 void BattleDamageNumbers::advance(const BattleSceneAnchors& anchors, std::bitset<10> visible,
-                                  const std::array<BattleMonsterStyleMask, 6>& masks) {
+                                  const std::array<BattleMonsterStyleMask, 6>& masks,
+                                  std::bitset<6> copied_monsters) {
     if (complete()) return;
     visible_ = std::move(prepared_);
     prepared_ = {};
@@ -143,34 +143,39 @@ void BattleDamageNumbers::advance(const BattleSceneAnchors& anchors, std::bitset
             next_single_ = (next_single_ + 1) % singles_.size();
             dispatch_ = ++request_ == numbers_.size() ? Dispatch::done : Dispatch::clear;
         }
-        for (unsigned i = 0; i < singles_.size(); ++i) {
-            if (!singles_[i]) continue;
-            auto& n = *singles_[i];
-            const auto target = n.request.target;
-            if (!visible[target] || n.age == FF6_ROM_VALUE_BATTLE_DAMAGE_NUMBER_LIFETIME_0) {
-                singles_[i].reset();
-                continue;
-            }
-            auto sprite = n.image;
-            const auto& anchor = anchors[target];
-            const unsigned miss = n.request.kind == BattleDamageNumberKind::miss ? 8U : 0U;
-            const auto x = (unsigned{anchor.center_x} - sprite.width / 2U + miss) & 511U;
-            const auto y = wrap8(unsigned{anchor.bottom_y} - assets_.bounce[n.age++]);
-            sprite.x = x >= 256 ? static_cast<int>(x) - 512 : static_cast<int>(x);
-            sprite.y = y;
-            if (target >= 4) {
-                const auto mask = masks[target - 4];
-                const unsigned palette =
-                    (n.request.kind == BattleDamageNumberKind::healing
-                         ? unsigned{FF6_ROM_VALUE_BATTLE_DAMAGE_NUMBER_PALETTES_3}
-                         : unsigned{FF6_ROM_VALUE_BATTLE_DAMAGE_NUMBER_PALETTES_2}) & mask.palette;
-                require(palette == 4 || palette == 5, "Unowned masked damage number palette");
-                sprite.colors = assets_.colors[palette - 4];
-                sprite.depth = static_cast<std::uint16_t>(3 + 2 * mask.priority);
-            }
-            if (y < FF6_ROM_VALUE_BATTLE_DAMAGE_NUMBER_CLIP_BOTTOM_0)
-                prepared_singles_[i] = PublishedNumber{target, std::move(sprite)};
+    }
+    // C1/2B27 visits rotating numerals before the mass command for
+    // each target. Singles keep aging during the simultaneous upload.
+    for (unsigned i = 0; i < singles_.size(); ++i) {
+        if (!singles_[i]) continue;
+        auto& n = *singles_[i];
+        const auto target = n.request.target;
+        if (!visible[target] || (target >= 4 && copied_monsters[target - 4]) ||
+            n.age == FF6_ROM_VALUE_BATTLE_DAMAGE_NUMBER_LIFETIME_0) {
+            singles_[i].reset();
+            continue;
         }
+        auto sprite = n.image;
+        const auto& anchor = anchors[target];
+        const unsigned miss = n.request.kind == BattleDamageNumberKind::miss ? 8U : 0U;
+        const auto x = (unsigned{anchor.center_x} - sprite.width / 2U + miss) & 511U;
+        const auto y = wrap8(unsigned{anchor.bottom_y} - assets_.bounce[n.age++]);
+        sprite.x = x >= 256 ? static_cast<int>(x) - 512 : static_cast<int>(x);
+        sprite.y = y;
+        if (target >= 4) {
+            const auto mask = masks[target - 4];
+            const unsigned palette =
+                (n.request.kind == BattleDamageNumberKind::healing
+                     ? unsigned{FF6_ROM_VALUE_BATTLE_DAMAGE_NUMBER_PALETTES_3}
+                     : unsigned{FF6_ROM_VALUE_BATTLE_DAMAGE_NUMBER_PALETTES_2}) & mask.palette;
+            require(palette == 4 || palette == 5, "Unowned masked damage number palette");
+            sprite.colors = assets_.colors[palette - 4];
+            sprite.depth = static_cast<std::uint16_t>(3 + 2 * mask.priority);
+        }
+        if (y < FF6_ROM_VALUE_BATTLE_DAMAGE_NUMBER_CLIP_BOTTOM_0)
+            prepared_singles_[i] = PublishedNumber{target, std::move(sprite)};
+    }
+    if (!simultaneous_) {
         // Convenience view for readout/probe callers; composition below keeps
         // every independently bouncing owner, including two on one target.
         visible_ = {};
@@ -178,12 +183,9 @@ void BattleDamageNumbers::advance(const BattleSceneAnchors& anchors, std::bitset
             if (n && !visible_[n->target]) visible_[n->target] = n->image;
         return;
     }
-    for (unsigned i = 0; i < numbers_.size(); ++i) {
-        auto& number = numbers_[i];
-        // Single commands have two setup waits before preparing the image and
-        // one publication wait afterward. The simultaneous upload has 3 waits.
-        const unsigned start = simultaneous_ ? 4 : 2 + i * 3;
-        if (ticks_ == start) number.active = true;
+    for (auto& number : numbers_) {
+        // Three setup waits precede the simultaneous upload.
+        if (ticks_ == 4) number.active = true;
         if (!number.active) continue;
         const auto target = number.request.target;
         if (!visible[target] || number.age == FF6_ROM_VALUE_BATTLE_DAMAGE_NUMBER_LIFETIME_0) {
@@ -192,36 +194,25 @@ void BattleDamageNumbers::advance(const BattleSceneAnchors& anchors, std::bitset
         }
         auto sprite = number.image;
         const auto& anchor = anchors[target];
-        // The original Miss image starts in the second tile of its buffer.
-        // Single commands subtract 8; mass setup leaves that offset at zero.
-        const unsigned miss_offset = number.request.kind == BattleDamageNumberKind::miss
-                                         ? (simultaneous_ ? 16 : 8) : 0;
+        // A mass Miss image occupies the second tile of its buffer.
+        const unsigned miss_offset = number.request.kind == BattleDamageNumberKind::miss ? 16U : 0U;
         const auto x = (unsigned{anchor.center_x} - sprite.width / 2U + miss_offset) & 511U;
-        const auto y = wrap8(unsigned{anchor.bottom_y} - assets_.bounce[number.age]);
+        const auto y = wrap8(unsigned{anchor.bottom_y} - assets_.bounce[number.age++]);
         sprite.x = x >= 256 ? static_cast<int>(x) - 512 : static_cast<int>(x);
-        sprite.y = simultaneous_ && y >= 224 ? int{y} - 256 : int{y};
-        if (!simultaneous_ && target >= 4) {
-            const auto mask = masks[target - 4];
-            const unsigned palette =
-                (number.request.kind == BattleDamageNumberKind::healing
-                     ? unsigned{FF6_ROM_VALUE_BATTLE_DAMAGE_NUMBER_PALETTES_1}
-                     : unsigned{FF6_ROM_VALUE_BATTLE_DAMAGE_NUMBER_PALETTES_0}) & mask.palette;
-            require(palette == 4 || palette == 5, "Unowned masked damage number palette");
-            sprite.colors = assets_.colors[palette - 4];
-            sprite.depth = static_cast<std::uint16_t>(3 + 2 * mask.priority);
-        }
-        ++number.age;
-        if (simultaneous_ || y < FF6_ROM_VALUE_BATTLE_DAMAGE_NUMBER_CLIP_BOTTOM_0)
-            prepared_[target] = std::move(sprite);
+        sprite.y = y >= 224 ? int{y} - 256 : int{y};
+        prepared_[target] = std::move(sprite);
     }
 }
 bool BattleDamageNumbers::complete() const {
+    const auto occupied = [](const auto& n) { return n.has_value(); };
+    if (std::ranges::any_of(singles_, occupied) ||
+        std::ranges::any_of(prepared_singles_, occupied) ||
+        std::ranges::any_of(visible_singles_, occupied))
+        return false;
     if (!simultaneous_)
-        return dispatch_ == Dispatch::done &&
-            std::ranges::none_of(singles_, [](const auto& n) { return n.has_value(); }) &&
-            std::ranges::none_of(prepared_singles_, [](const auto& n) { return n.has_value(); }) &&
-            std::ranges::none_of(visible_singles_, [](const auto& n) { return n.has_value(); });
-    return (numbers_.empty() || ticks_ >= (simultaneous_ ? 4U : 2U + (numbers_.size() - 1) * 3U)) &&
+        return dispatch_ == Dispatch::done;
+    // C1/9606 waits for both sets of numerals to drain.
+    return ticks_ >= 4 &&
            std::ranges::none_of(numbers_, [](const auto& n) { return n.active; }) &&
            empty(prepared_) && empty(visible_);
 }
@@ -229,18 +220,13 @@ bool BattleDamageNumbers::dispatch_complete() const {
     return simultaneous_ ? complete() : dispatch_ == Dispatch::done;
 }
 void BattleDamageNumbers::add_to(std::vector<BattleActorSpriteGroup>& actors) const {
-    if (!simultaneous_) {
-        for (auto& actor : actors) {
-            auto position = actor.sprites.begin();
-            for (const auto& n : visible_singles_)
-                if (n && n->target == actor.participant)
-                    position = actor.sprites.insert(position, {n->image, true}) + 1;
-        }
-        return;
+    for (auto& actor : actors) {
+        auto position = actor.sprites.begin();
+        for (const auto& n : visible_singles_)
+            if (n && n->target == actor.participant)
+                position = actor.sprites.insert(position, {n->image, true}) + 1;
+        if (simultaneous_ && visible_.at(actor.participant))
+            actor.sprites.insert(position, {*visible_[actor.participant], true});
     }
-    // Numerals precede their own participant, retaining actor-to-actor ordering.
-    for (auto& actor : actors)
-        if (const auto& sprite = visible_.at(actor.participant))
-            actor.sprites.insert(actor.sprites.begin(), {*sprite, true});
 }
 } // namespace ff6

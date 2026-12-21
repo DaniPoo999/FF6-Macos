@@ -2,6 +2,7 @@
 #include "ff6/battle_display.hpp"
 #include "ff6/menu_windows.hpp"
 #include <memory>
+#include <optional>
 
 namespace ff6 {
 struct BattleReadoutRectangle {
@@ -46,7 +47,8 @@ struct BattleGaugePublication {
 };
 void advance_battle_gauge_publication(BattleGaugePublication& gauges,
                                       const std::array<BattleCounterReadout, 4>& counters,
-                                      bool prepare = true, bool hold_hp = false);
+                                      bool prepare = true, bool hold_hp = false,
+                                      std::optional<std::uint8_t> window_transfer_clock = {});
 BattleReadoutView make_battle_readout_view(const BattleParty& party, const BattleState& battle,
                                            bool hide_names, bool show_gauges);
 struct BattleReadoutLayers {

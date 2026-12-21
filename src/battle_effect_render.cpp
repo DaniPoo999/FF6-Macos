@@ -89,7 +89,9 @@ void BattleAttackAnimation::compose(
     RasterScene& scene, std::span<const BattleActorSpriteGroup> actors,
     const BattleAttackAnimation* prepared_sprites, const BattleEffectDisplay* visible_display,
     std::span<const std::array<Rgb555, 16>> visible_battlefield_colors,
-    std::span<const std::array<Rgb555, 16>> visible_effect_colors) const {
+    std::span<const std::array<Rgb555, 16>> visible_effect_colors,
+    const BattleAttackAnimation* direct_writes) const {
+    const auto& live = direct_writes ? *direct_writes : *this;
     require(visible_effect_colors.empty() || visible_effect_colors.size() == 4,
             "Published effect palettes have the wrong extent");
     const auto colors = [&](unsigned layer) -> const std::array<Rgb555, 16>& {
@@ -143,7 +145,7 @@ void BattleAttackAnimation::compose(
     };
     if (fixed_color_) {
         scene.operand_fallback_rows.resize(scene.height, scene.operand_fallback);
-        const auto colors = presentation_timing_ ? raster_picture_.colors() : gradient_.rows;
+        const auto colors = live.presentation_timing_ ? live.raster_picture_.colors() : live.gradient_.rows;
         std::copy(colors.begin(), colors.end(), scene.operand_fallback_rows.begin());
     }
     const auto depth = [&](std::uint16_t value) -> std::uint16_t {
@@ -187,7 +189,7 @@ void BattleAttackAnimation::compose(
         if (display.screen_shake) {
             // C1/0D03 selects adjacent bytes by presentation frame, forcing
             // the high byte to FF. This affects terrain, not actors or menus.
-            const auto phase = context_.presentation_tick & static_cast<unsigned>(FF6_ROM_VALUE_BATTLE_SHAKE_PHASE_MASK_0);
+            const auto phase = live.context_.presentation_tick & static_cast<unsigned>(FF6_ROM_VALUE_BATTLE_SHAKE_PHASE_MASK_0);
             line.offset_x += int{library_->screen_shake[phase]} - 256;
             if (display.screen_shake != 128)
                 line.offset_y += int{library_->screen_shake[phase + 1]} - 256;
@@ -294,7 +296,7 @@ void BattleAttackAnimation::compose(
                     piece.flip_x = piece.flip_x != horizontal;
                     for (unsigned by = 0; by < 2; ++by)
                         for (unsigned bx = 0; bx < 2; ++bx) {
-                            const auto& tile = piece_tile(image, piece, bx, by, context_);
+                            const auto& tile = piece_tile(image, piece, bx, by, live.context_);
                             auto& cell = layer.cells[(row + by + (quadrant / across) * 32) * layer.columns +
                                                      column + bx + (quadrant % across) * 32];
                             if (layer_index == 1 && *frame < image.secondary_palette_cells.size())
@@ -350,7 +352,8 @@ void BattleAttackAnimation::compose(
                     // publish prepared displacements at the frame boundary.
                     // Keep mode changes with that publication; only a retained
                     // direct projection can supply an earlier picture sample.
-                    const auto& prior = picture_scrolling_ ? (*picture_scrolling_)[scroll_layer] : scroll;
+                    const auto& prior = live.picture_scrolling_ ? (*live.picture_scrolling_)[scroll_layer]
+                                                                : live.scrolling_[scroll_layer];
                     const auto& projection = prior.pattern == scroll.pattern && prior.projection_owned
                                                  ? prior.projection : scroll.projection;
                     const auto p =
@@ -440,7 +443,7 @@ void BattleAttackAnimation::compose(
                 for (int x = left; x < right; ) {
                     const int next_x = std::min(right, (x / 8 + 1) * 8);
                     const auto& tile = piece_tile(image, piece, unsigned(x / 8), unsigned(y / 8),
-                                                  context_, selected.character_image);
+                                                  live.context_, selected.character_image);
                     const int begin = x % 8, end = begin + next_x - x;
                     for (int line = y; line < next_y; ++line) {
                         const auto row = tile.begin() + (piece.flip_y ? 7 - line % 8 : line % 8) * 8;

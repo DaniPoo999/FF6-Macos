@@ -68,6 +68,7 @@ struct BattleMenuContext {
     BattleTargetEligibility eligible, visible;
     std::uint8_t clock = 0;
     bool magitek = false, hide_character_indicator = false, joker_doom = true;
+    bool hide_characters = false;
 };
 // Build the displayed enemy-character alias without changing combat identity.
 void prepare_battle_menu_targets(BattleMenuContext& context, std::bitset<4> proxy,
@@ -83,7 +84,8 @@ class BattleMenuSession {
     std::vector<MusicPlayerCommand> advance(BattleState& battle, const BattleMenuContext& context,
                                             Buttons first, Buttons second = 0,
                                             std::optional<std::uint8_t> display_clock = {});
-    void advance_suspended(Buttons first, Buttons second, std::uint8_t display_clock);
+    void advance_suspended(Buttons first, Buttons second, std::uint8_t display_clock,
+                           bool hide_characters = false);
     std::vector<TileLayer> layers(std::optional<std::uint16_t> timer = {}) const;
     BattleCursorSprites cursor_sprites() const;
     std::optional<RasterSprite> roulette_sprite(std::uint8_t target,
@@ -234,7 +236,7 @@ class BattleMenuSession {
          wait_for_menu_ = false;
     std::string notice_;
     void publish_readout_region(const TileLayer& fresh, BattleReadoutRectangle region);
-    void publish(std::uint8_t clock, bool active = true);
+    void publish(std::uint8_t clock, bool active, bool hide_characters);
     void sample_buttons(Buttons first, Buttons second);
     void window_step(const BattleState& battle, const BattleMenuContext& context);
     void input_step(BattleState& battle, const BattleMenuContext& context);
@@ -325,9 +327,12 @@ class BattleMenuPreview {
         return death_ ? &*death_ : nullptr;
     }
     bool animation_active() const {
+        // C1/A4B0 returns after the single-number upload. Only the mass
+        // command waits for the bounce. An isolated study still captures
+        // the entire presentation before stopping.
         return (death_ && !death_->complete()) || row_motion_.has_value() ||
                (animation_ && !animation_->complete()) ||
-               (numbers_ && !numbers_->complete());
+               (numbers_ && !(live_ ? numbers_->dispatch_complete() : numbers_->complete()));
     }
     bool leap_complete() const { return leap_complete_; }
     bool action_complete() const {
@@ -443,7 +448,7 @@ class BattleMenuPreview {
     std::optional<SketchContinuation> sketch_;
     std::optional<BattleQueuedCommand> item_continuation_;
     bool paused_ = false;
-    std::uint8_t display_clock_ = 0, picture_clock_ = 0;
+    std::uint8_t picture_clock_ = 0;
     unsigned picture_dance_age_ = 0;
     BattleBackgroundMotion background_motion_;
 };

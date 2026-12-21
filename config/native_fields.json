@@ -7,7 +7,7 @@
       "start": 560,
       "size": 1276,
       "sha256": {
-        "ff6-game": "4abc43d07e3940c166a4e1c6ac4315c92554fba7d785579f9ffd59f62c471591"
+        "ff6-game": "7392e8236aee4b80a4689e4ef84713b825f45b108c779414b3f738983af0f4cc"
       },
       "fields": [
         {
@@ -208,7 +208,7 @@
       "start": 320,
       "size": 1684,
       "sha256": {
-        "ff6-game": "59617293401031c645a63899561c024fe5a01b94543a9b838c3bafa37bed5000"
+        "ff6-game": "87144dbce3bec8147cfc5efff71eff0a1a3d737e931edf58017bd7987f140304"
       },
       "fields": [
         {
@@ -791,7 +791,7 @@
       "start": 2020,
       "size": 916,
       "sha256": {
-        "ff6-game": "c26d3f58d97d3d1520504b764e6b50f52927160aa04f498e8a0c899191356d76"
+        "ff6-game": "5d4523794df0831bc6c4434ebd6018b15bf82c35cabd0cf0b7298dc0fb1a17ef"
       },
       "fields": [
         {
@@ -1754,7 +1754,7 @@
       "start": 420,
       "size": 2584,
       "sha256": {
-        "ff6-game": "348de9500904df910f4fbe335340ba7e7b19bfe928864fa309df324ffc268bb3"
+        "ff6-game": "f914f5a89da1477a277faf854c3a2bbdbb5a6e567cebfd090b8d3c4cf85e2a98"
       },
       "fields": [
         {
@@ -2300,7 +2300,7 @@
       "start": 16,
       "size": 412,
       "sha256": {
-        "ff6-game": "7fb017346aa1ffa7a9c39b716f9a09008f0e0ad1b34b03b0595817ba0482da00"
+        "ff6-game": "eba259e4902e8ce4322d854d58860db610be588efa2f8c33efda57bd41a7306b"
       },
       "fields": [
         {
@@ -2576,7 +2576,7 @@
       "start": 1500,
       "size": 14348,
       "sha256": {
-        "ff6-game": "ab2385cebd348044e4f146ce2da91a37daac59df6f6ddaf1a0e9d2f8effd8a3d"
+        "ff6-game": "9b32685c0742b657b72942588e7bbe70930736c90eb9d1f0be5d1673b40e4689"
       },
       "fields": [
         {
@@ -2701,7 +2701,7 @@
       "start": 1660,
       "size": 7604,
       "sha256": {
-        "ff6-game": "ff9ef0ac4af45cc14cbe3da7979c4d1df336561dc7ce938af5561e70018d098a"
+        "ff6-game": "6cd549c21e1a30b9679f748894e55811a94807d98563a7d8340a0140fbb828c4"
       },
       "fields": [
         {
@@ -3104,7 +3104,7 @@
       "start": 1132,
       "size": 716,
       "sha256": {
-        "ff6-game": "fe7e83b4a34f1814ed4e23553fd8e7297f8526cb83d3851b7d23ff99b62df4c1"
+        "ff6-game": "1a3977361a179b409503ab74c0198203d9ddbc386caefce6093bebecf634be38"
       },
       "fields": [
         {
@@ -3333,7 +3333,7 @@
       "start": 32,
       "size": 148,
       "sha256": {
-        "ff6-game": "f30eb3e76b7f35547610ca6177f4f0377c792c9d68bbc6d3951d11f9b81ef823"
+        "ff6-game": "fe5ad653083d9ac048c7e36c2cca56da63e1da44c6a69592a43c376073712674"
       },
       "fields": [
         {
@@ -3429,7 +3429,7 @@
           188
         ],
         "sha256": {
-          "ff6-game": "8fe2236061690b01e6a1241c79c20d86ff1e86fd41ec09ab4de7cc6952bc006c"
+          "ff6-game": "6f820fd37f1114d608bc3ea7d608b8a77ff82027534e1b04f0d07e628c72569d"
         }
       }
     },
@@ -3438,7 +3438,7 @@
       "start": 956,
       "size": 572,
       "sha256": {
-        "ff6-game": "2b37ad27c6c6f4a005820b3416b64da736788e39f40e0af08c7774fa89ef614b"
+        "ff6-game": "398bf5e4584930e1058921caa0f0d3489ad2819c458981ed5931eb83e3dbe3be"
       },
       "fields": [
         {
@@ -3885,7 +3885,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "e096095cc24589a191fce4194de3a0abbd70ba908455f9a9ba42d07bad702cad"
+        "ff6-game": "151d6f5141b76ee1b5086ff4b76479fb09b18fb1b7fb1e48da384feb33d996e8"
       }
     },
     {
@@ -4020,7 +4020,7 @@
       "start": 608,
       "size": 52,
       "sha256": {
-        "ff6-game": "7dabbbad49b7c719c0707b429ad6535d72d2804c6ceec64dad9be0f7c14442eb"
+        "ff6-game": "ac6eb3b36cc6cac9c7b6b439ce99c564cca5703cf830a461abf19dc75dcb47f7"
       },
       "fields": [
         {
@@ -4054,7 +4054,7 @@
       "start": 108,
       "size": 2580,
       "sha256": {
-        "ff6-game": "b20addcfb9eb58992047c68a791a198423c6638e90e5f4b3a35031f323d2e6da"
+        "ff6-game": "d4cc73578d4cc98003a9ca57ed71178d9d9867eb07138c445f1daedd6a1ff110"
       },
       "fields": [
         {
@@ -4296,7 +4296,7 @@
       "start": 252,
       "size": 1888,
       "sha256": {
-        "ff6-game": "317600a27c72f433620c0a361b61f04d61ea307594e559470183b733ea573cd5"
+        "ff6-game": "7680e1637a9bffa49261e595dd8da2a43bf8a8ab58a3616865a2f08843db73e4"
       },
       "fields": [
         {
@@ -4520,7 +4520,7 @@
       "start": 1292,
       "size": 8776,
       "sha256": {
-        "ff6-game": "80a1ebd6378e250e929d27c3cf91fea49e6dbcfbdef786d3000f3ebbca9342d9"
+        "ff6-game": "0530987e4b36c2b83d38f86bfd1e8c3dee76f15f914b0331bee442b97fdeccc8"
       },
       "fields": [
         {
@@ -8183,7 +8183,7 @@
       "start": 1144,
       "size": 212,
       "sha256": {
-        "ff6-game": "5ad539dcb3c47734f60ccf5a62fd8a5a2b5f0120c9800b2e4838714371144da3"
+        "ff6-game": "f0c732028e1e091e7b8de34e18fb9dd12c8e413c44ea23520d607fefa36371ef"
       },
       "fields": [
         {
@@ -8243,9 +8243,9 @@
     {
       "symbol": "__ZN3ff621BattleAttackAnimationC2ENSt3__110shared_ptrIKNS_19BattleEffectLibraryEEENS_22BattleEffectDefinitionENS_19BattleEffectContextENS_22BattleEffectImageStateENS1_8optionalINS_32BattlePhysicalAttackPresentationEEE",
       "start": 548,
-      "size": 7812,
+      "size": 7808,
       "sha256": {
-        "ff6-game": "c1400d8a3b3cce30946707f2e62b74647dcdc53746bae7fd915eadc21997cae6"
+        "ff6-game": "86dd5470d7d94f528ad863e86733882d84d7daab76cd36eb6a2ad77c25079f3f"
       },
       "fields": [
         {
@@ -8288,7 +8288,7 @@
           "projection": "sum"
         },
         {
-          "offset": 5756,
+          "offset": 5752,
           "material": "effect_target_frame_pair",
           "first": 0,
           "count": 1,
@@ -8301,7 +8301,7 @@
           "projection": "sum"
         },
         {
-          "offset": 5776,
+          "offset": 5772,
           "material": "effect_target_frame_second",
           "first": 0,
           "count": 1,
@@ -8314,7 +8314,7 @@
           "projection": "sum"
         },
         {
-          "offset": 5788,
+          "offset": 5784,
           "material": "effect_target_frame_first",
           "first": 0,
           "count": 1,
@@ -8327,7 +8327,7 @@
           "projection": "sum"
         },
         {
-          "offset": 6192,
+          "offset": 6188,
           "material": "battle_particle_copy_counts",
           "first": 22,
           "count": 1,
@@ -8340,7 +8340,7 @@
           "projection": "sum"
         },
         {
-          "offset": 6204,
+          "offset": 6200,
           "material": "battle_particle_copy_counts",
           "first": 21,
           "count": 1,
@@ -8353,7 +8353,7 @@
           "projection": "sum"
         },
         {
-          "offset": 6296,
+          "offset": 6292,
           "material": "effect_extra_launch_delay",
           "first": 0,
           "count": 1,
@@ -8366,7 +8366,7 @@
           "projection": "power_of_two_shift"
         },
         {
-          "offset": 6540,
+          "offset": 6536,
           "material": "battle_animation_thread_limits",
           "first": 19,
           "count": 2,
@@ -8379,7 +8379,7 @@
           "projection": "equal_values"
         },
         {
-          "offset": 8180,
+          "offset": 8176,
           "material": "battle_effect_default_priority",
           "first": 0,
           "count": 1,
@@ -8392,7 +8392,7 @@
           "projection": "sum"
         },
         {
-          "offset": 8200,
+          "offset": 8196,
           "material": "battle_effect_default_priority",
           "first": 0,
           "count": 1,
@@ -8405,7 +8405,7 @@
           "projection": "sum"
         },
         {
-          "offset": 8348,
+          "offset": 8344,
           "material": "battle_animation_blend_presets",
           "first": 33,
           "count": 3,
@@ -8418,7 +8418,7 @@
           "projection": "color_math_layers"
         },
         {
-          "offset": 8356,
+          "offset": 8352,
           "material": "battle_animation_blend_presets",
           "first": 33,
           "count": 3,
@@ -8437,7 +8437,7 @@
       "start": 132,
       "size": 288,
       "sha256": {
-        "ff6-game": "788bb993517b17acda424e61901a530e1ab5ba22e7f733f386c7c32b5cb9687d"
+        "ff6-game": "f7f6e1b3bc286663a40808cc931de3cd167a455bf0ef58864442e9be803d1ea7"
       },
       "fields": [
         {
@@ -8512,7 +8512,7 @@
       "start": 48,
       "size": 1272,
       "sha256": {
-        "ff6-game": "f3193ee2d13f5d33ec60eb3631776280e976a529d4cbbf99048ed9f223036a43"
+        "ff6-game": "af046ce424c347a78812312f328e783fb88f9c5a7887f3521140d8375d7c15f0"
       },
       "fields": [
         {
@@ -8584,7 +8584,7 @@
       "start": 204,
       "size": 120,
       "sha256": {
-        "ff6-game": "575b0b7912f7f30ac74ebe0ca00118befa30d676fc4ce2f37677f3b99d92d892"
+        "ff6-game": "ae2e1f8999d65b0ff09e7aa5c74c09dd260519f39748e9e0b995220e142f5d5c"
       },
       "fields": [
         {
@@ -8685,7 +8685,7 @@
       "start": 96,
       "size": 5444,
       "sha256": {
-        "ff6-game": "be5dcc45cfa5b526624217886a834ca0e5654f199a11636ce74bccb79f961d8c"
+        "ff6-game": "0cd43e92a0b5328c5f453eb86db88bacda3753b674aec204aee3406325d3591d"
       },
       "fields": [
         {
@@ -9043,7 +9043,7 @@
       "start": 44,
       "size": 808,
       "sha256": {
-        "ff6-game": "0f04cdc301414e066e89706a6740ea3f6cfdc2e81963efb9a860ecb46b3ee1e8"
+        "ff6-game": "46d614c89bc9d2ccaf21c485fb169ac6024498035a7d44bdab4acdc8a4657905"
       },
       "fields": [
         {
@@ -9989,7 +9989,7 @@
       "start": 348,
       "size": 3392,
       "sha256": {
-        "ff6-game": "0e4daa12aa314f6d1fac8498bed50f19e88725ae7d2b9b2d7350ff718cd31c8c"
+        "ff6-game": "2b2c2640710ba7fac8c2fbf95f7ba757cba23acb6914c0cbedfc7032d85c4dba"
       },
       "fields": [
         {
@@ -10550,7 +10550,7 @@
           1680
         ],
         "sha256": {
-          "ff6-game": "7753f0210935d7a4d9c43f2c7f4b343f8c2184dd8e7ec17581708a4945eece69"
+          "ff6-game": "6dc4c9e94f2981f2b19fff63bef7d2ce2e312a173f8076a1677bb4a7e18d8b50"
         }
       }
     },
@@ -10605,7 +10605,7 @@
           96
         ],
         "sha256": {
-          "ff6-game": "d4f3acb36384de6d0b05fe1d0db8f5cc5a49b0906b467c1dbe9fced085b91dee"
+          "ff6-game": "86aa36dfa66f9f4f47ef05948c51aaf6398f9afaaa94044830a0324f13916440"
         }
       }
     },
@@ -10637,7 +10637,7 @@
           840
         ],
         "sha256": {
-          "ff6-game": "a39bf4c0745c1680394207c7298767e33ed9a0da77fa089b8dbe178c9d918b80"
+          "ff6-game": "95f770c58180053739d120ad6dfafba2da96549655e45382e11c2888f7e406ed"
         }
       }
     },
@@ -10682,7 +10682,7 @@
       "start": 36,
       "size": 428,
       "sha256": {
-        "ff6-game": "54681377a6205d1c0a06c2dc94cf060c1add2f63f8bf29c07e90bfc0f949d09d"
+        "ff6-game": "e8413678d993d4af21187437799758bc3147831b2edc8138b6c0d996b8db116c"
       },
       "fields": [
         {
@@ -10796,7 +10796,7 @@
       "start": 332,
       "size": 1004,
       "sha256": {
-        "ff6-game": "e9301b578adbf2267fc5b8225cfdd8ad75260b8bc4daa33ce73c0097ba40cb5f"
+        "ff6-game": "55eedaa51fc71484fac28ca71dbdc617cec58b306c3bde6185a2ab0b3af79355"
       },
       "fields": [
         {
@@ -11092,7 +11092,7 @@
       "start": 516,
       "size": 2156,
       "sha256": {
-        "ff6-game": "50284a7f7b349f79008dcce9660a0dcf85c2f49b47da99dc30c2b7809aa9bdac"
+        "ff6-game": "6ab8874f5a234e161217e035f0a72e55b2a13662dee4240bfd2caf1bb5347666"
       },
       "fields": [
         {
@@ -11918,7 +11918,7 @@
           392
         ],
         "sha256": {
-          "ff6-game": "5b44668d6a05e51cec878e2710a49417abf8712ddd68aee10afd2eac418979cb"
+          "ff6-game": "4c1e1dc7273412fa98ed15e1be537da280c23675ec0f5c1de7ac46e7b1a67541"
         },
         "load_width": 16
       }
@@ -11977,7 +11977,7 @@
           400
         ],
         "sha256": {
-          "ff6-game": "2d8a9ef7dff49e82ae18098e6f838049b12a52ed414f0700cc6520b76352f525"
+          "ff6-game": "b75585460c0eb250841669f456e244ee19381bee6c0bc7877b3caf2af6b712dc"
         },
         "load_width": 16
       }
@@ -12010,7 +12010,7 @@
           412
         ],
         "sha256": {
-          "ff6-game": "ce3cac54e11b2172cc57924f98db28ee2d212959674bf66013aa4054b4b2b107"
+          "ff6-game": "89c46d6f0fd24621d6039bbf2e8d46b3185a3dd4a99c7be72bc08d5798cd24c3"
         }
       }
     },
@@ -12081,7 +12081,7 @@
           164
         ],
         "sha256": {
-          "ff6-game": "aee9d5007ac83df9aaf9fb46689c97891c8c0a14671ee9d965b7b747d5082f12"
+          "ff6-game": "33db803407f450590709d8fac3c263ae070a9a42a0e20580ca2919fa16c4d948"
         },
         "load_width": 16
       }
@@ -12140,7 +12140,7 @@
           172
         ],
         "sha256": {
-          "ff6-game": "2fbbb135c5f2a923d686dcc793c849faf0ed94fd3cd0810621c403181a6a1160"
+          "ff6-game": "932a0725376ab6cb5d404c9ffd79942c8c6fd415afcb16d7dec854e8071263eb"
         },
         "load_width": 16
       }
@@ -12173,7 +12173,7 @@
           184
         ],
         "sha256": {
-          "ff6-game": "4c0ae356f4cd611dc726b050120d0d3b5e821d3e63211fde40da6e9dd1876c34"
+          "ff6-game": "478b6c27c577c921c9ff5c6d79dfff5b55fea33494d7edb490007d832344051d"
         }
       }
     },
@@ -12182,7 +12182,7 @@
       "start": 752,
       "size": 952,
       "sha256": {
-        "ff6-game": "120e505e3a28594040a532bc1a99d67db53a7b4f0abb47a63439a3f76d25de9d"
+        "ff6-game": "b50e8c5b790f42f10da0448da106f636e8c98bd99d9024edd883cadfd749e2e5"
       },
       "fields": [
         {
@@ -12319,7 +12319,7 @@
           1556
         ],
         "sha256": {
-          "ff6-game": "4257620777da0bc875c9efbf5d1732f8d1eadd6ed470126753f88f64e36e76a6"
+          "ff6-game": "1e716015b5e424d8d61f2038a76059966060479a754a5ed1aeb381c79e59eb76"
         }
       }
     },
@@ -12423,7 +12423,7 @@
       "start": 32,
       "size": 1000,
       "sha256": {
-        "ff6-game": "a590ccb61433f522f3be5abf7b7e214e5bfd50d2c62c16acbcc2f5a292e1f464"
+        "ff6-game": "0e31d53b81e748828ed25f694dd16491fa142184fc622ed0dff791d13213d2a2"
       },
       "fields": [
         {
@@ -14228,7 +14228,7 @@
           1020
         ],
         "sha256": {
-          "ff6-game": "e0edc2159601be94bcc0c8506be65591dd2c5adc1b5e9117957b7e3d9e0a38ed"
+          "ff6-game": "99f79bbd40c2e5abe001495465a1449323baf2da287404c67245b84d42aeac56"
         }
       }
     },
@@ -14237,7 +14237,7 @@
       "start": 8,
       "size": 44,
       "sha256": {
-        "ff6-game": "265a2bdbfa65c34ce3d83dd8ced803c9a9f49d5e7c1839d8d9d083deabeca721"
+        "ff6-game": "52ec0bb87377ddc8022579d062f2fc02b2458cba6b0bf01ac32f5cdce12fea4c"
       },
       "fields": [
         {
@@ -14338,7 +14338,7 @@
       "start": 4,
       "size": 68,
       "sha256": {
-        "ff6-game": "c4d0b22bc4f01848fcbe059f9cba834523234585c76336cf5c7a3d35a8372bfe"
+        "ff6-game": "55e0a3d8bef8594ff86b64ba7123e981f4c4257a81bd0220418b2b09cac34758"
       },
       "fields": [
         {
@@ -14491,7 +14491,7 @@
       "start": 1040,
       "size": 624,
       "sha256": {
-        "ff6-game": "879dea3e5aa5e8c0765ea2788945f128066512a82c5bb7015c566c6f42aa7fab"
+        "ff6-game": "daeb98f9345468d006a9dafb638ff5d5d6f4bf0d7cda00f9ab924dfd8dd8425b"
       },
       "fields": [
         {
@@ -14921,7 +14921,7 @@
       "start": 376,
       "size": 188,
       "sha256": {
-        "ff6-game": "dff97f9c7e909f6d7446df304585750f992410c355e058cd1fc936568d612d4f"
+        "ff6-game": "9f786d220b8e83881c1b2081d9510a6ee28901f0990fc38dc95d9e3543cdcb3b"
       }
     },
     {
@@ -15065,7 +15065,7 @@
       "start": 16,
       "size": 40,
       "sha256": {
-        "ff6-game": "ebb2fe14e9086e285f12f385af48b39e3a1f3800f16738650163e57a7e1bbf8e"
+        "ff6-game": "325adcc8f4e43efa3557a10d232b67b3721d53b596a7487e06357f347f7a641a"
       }
     },
     {
@@ -15101,7 +15101,7 @@
       "start": 16,
       "size": 40,
       "sha256": {
-        "ff6-game": "ebb2fe14e9086e285f12f385af48b39e3a1f3800f16738650163e57a7e1bbf8e"
+        "ff6-game": "325adcc8f4e43efa3557a10d232b67b3721d53b596a7487e06357f347f7a641a"
       }
     },
     {
@@ -16298,7 +16298,7 @@
       "start": 140,
       "size": 2576,
       "sha256": {
-        "ff6-game": "8e67fcdfef8fb0c73ae9e831f050009c3fc6e375e82f94f9be34f1675e72d6d7"
+        "ff6-game": "15242b33f420e5f567865a246d3384c4769ceb94ecc13d9e5ae7812dd65f0c9b"
       }
     },
     {
@@ -16309,7 +16309,7 @@
           44
         ],
         "sha256": {
-          "ff6-game": "a9ddf3638fbc75ed0e443c4fc871c0f21f2c4e81d6d5c0cf79b851bf355ad4b9"
+          "ff6-game": "d6505eb5544eec67d82825ac2ce5becc64578be5d6650d9527cbf01e2a5737b7"
         }
       },
       "fields": [
@@ -16377,7 +16377,7 @@
           2420
         ],
         "sha256": {
-          "ff6-game": "8afa311629d418b7c0aa911b0654ddbcb6da3429122a4878d69caa2c0d44fa96"
+          "ff6-game": "78eaf7a3824d704045fe3de73230e7ad1da2df8a845a69360b967a1b15ad7a55"
         }
       },
       "fields": [
@@ -16717,7 +16717,7 @@
       "start": 12,
       "size": 300,
       "sha256": {
-        "ff6-game": "7b48d9b500bdca8eda6b757e3bb0c573afcdc1b28fc2a7e24a9215fea5dc4bc0"
+        "ff6-game": "129e8d6832f1e7278a8ef4062e03e349ff35c0a2b023260eef46165ced2ab32f"
       }
     },
     {
@@ -16971,7 +16971,7 @@
       "start": 44,
       "size": 1212,
       "sha256": {
-        "ff6-game": "ee71b56f97a1daf74aa1d467f29025ffc7236b9be5276ff3fcb264ef0c2020d8"
+        "ff6-game": "c05370cf04bc621556c7d768c68867cfa40f3b0f231c86e0060679c523712d03"
       }
     },
     {
@@ -17160,7 +17160,7 @@
       "start": 8,
       "size": 620,
       "sha256": {
-        "ff6-game": "8aea109fd24dceda1200801da3eafc7702b3cc96f7b4ff614b8538bd2eb37ee8"
+        "ff6-game": "9aa39aef7d262ac0682a05e65bcca3e00fd584ac91b576bb4e177440184b08e5"
       }
     },
     {
@@ -17221,7 +17221,7 @@
         ],
         "load_width": 16,
         "sha256": {
-          "ff6-game": "3013adc1fd392c1168f6d09c7b0b0bc8f3b3c51e7703a50e9cfe1866377305b7"
+          "ff6-game": "2b8398aa0934166fa6a98182573b8f35fb33cac87e91c841f175168a38f5d07b"
         }
       },
       "fields": [
@@ -17327,14 +17327,14 @@
       "start": 32,
       "size": 48,
       "sha256": {
-        "ff6-game": "edbcbc337ae0de291cf306a0a72db41b73a572ba57e2abc4e07daea8c166df02"
+        "ff6-game": "9151ab8944fba4ed6fc88d67797d480afcf32b00d7283edca7cc65f2103f166b"
       }
     },
     {
       "symbol": "__ZN3ff617BattleMenuPreview7advanceERNS_11BattleStateERKNS_11BattlePartyEttbNSt3__18optionalItEE",
       "fields": [
         {
-          "offset": 452,
+          "offset": 500,
           "material": "battle_dance_fade_limit",
           "first": 0,
           "count": 1,
@@ -17347,7 +17347,7 @@
           "projection": "sum"
         },
         {
-          "offset": 460,
+          "offset": 508,
           "material": "battle_dance_fade_total",
           "first": 0,
           "count": 1,
@@ -17360,7 +17360,7 @@
           "projection": "sum"
         },
         {
-          "offset": 2588,
+          "offset": 2980,
           "material": "final_battle_viewport",
           "first": 0,
           "count": 2,
@@ -17373,7 +17373,7 @@
           "projection": "sum"
         },
         {
-          "offset": 5932,
+          "offset": 6648,
           "material": "battle_sprite_default_priority",
           "first": 0,
           "count": 1,
@@ -17386,7 +17386,7 @@
           "projection": "sum"
         },
         {
-          "offset": 5940,
+          "offset": 6656,
           "material": "battle_character_default_status",
           "first": 0,
           "count": 1,
@@ -17399,10 +17399,10 @@
           "projection": "sum"
         }
       ],
-      "start": 452,
-      "size": 5492,
+      "start": 500,
+      "size": 6160,
       "sha256": {
-        "ff6-game": "47494ecd9f26da4065692ea36a1e557f1edba0790b936ea70be3ea2b397e6d66"
+        "ff6-game": "0401af813be1caf6fed74a337c08493268b2b32239e567af79fdaec25073c073"
       }
     },
     {
@@ -17526,7 +17526,7 @@
       "start": 356,
       "size": 2864,
       "sha256": {
-        "ff6-game": "3265d65b5fd07a5a24064c9e22dc83d4e85c331f9903cad36a9069a92d89af02"
+        "ff6-game": "45f9c87f7ba4adf4ebb9f0dc7b5e04f08e4ef7e8269b65049ad6c6a7e4530009"
       }
     },
     {
@@ -17538,7 +17538,7 @@
         ],
         "load_width": 8,
         "sha256": {
-          "ff6-game": "5ce5a49bfb4564b12b9ac795e8d2a87aa14bf6c306ca929d6398de81f30e8d9c"
+          "ff6-game": "589dc64b9d9261eb7f166ada2b3a31284d9f60e982b995cccc948547d4e8c0c4"
         }
       },
       "fields": [
@@ -17618,7 +17618,7 @@
       "start": 48,
       "size": 516,
       "sha256": {
-        "ff6-game": "836a86b3e85cb47988229b142264a689bf84fa12f7d59a9cfecadc59eb4ac54d"
+        "ff6-game": "026229ed9356c31cc3306a373c8aa7769627099fa7f763f0056f53aa2375e2ec"
       }
     },
     {
@@ -17732,7 +17732,7 @@
       "start": 220,
       "size": 656,
       "sha256": {
-        "ff6-game": "6ed72422f65cd864b6274c3fe49dd5fb24bdd131d527b892b5a426c67b5a3b50"
+        "ff6-game": "e097b0cb51c37071e9c575540f88b9f165a0b744430f97c385c6c42b11921040"
       }
     },
     {
@@ -19029,7 +19029,7 @@
       "start": 36,
       "size": 1684,
       "sha256": {
-        "ff6-game": "151889e64319692d60e8e1b2c6f6222f89c5eadbd09a393b0f1bdbf30536ef2c"
+        "ff6-game": "e6f414ce87c1c17913e785d5b8d8078afd50d8114d5f25845f4f189e0ab7e1d6"
       }
     },
     {
@@ -20167,14 +20167,14 @@
       "start": 1692,
       "size": 27028,
       "sha256": {
-        "ff6-game": "2bf7143cc1a26c31461ae55084ebdcddd34f637eb57027a708239fa257f1383f"
+        "ff6-game": "a3d0ffef52644cdb21120faacec51ea46cc9e46e075a960c1fafda6f0151d577"
       }
     },
     {
       "symbol": "__ZN3ff614BattleEntrance13publish_frameERNS_18BattleEntranceTickE",
       "fields": [
         {
-          "offset": 236,
+          "offset": 240,
           "material": "final_battle_viewport",
           "first": 0,
           "count": 2,
@@ -20187,7 +20187,7 @@
           "projection": "sum"
         }
       ],
-      "start": 236,
+      "start": 240,
       "size": 4,
       "sha256": {
         "ff6-game": "28d23ec23f92b371e21c0d7cd507d92e60af6291adc08851e7a5ea71b6f9950f"
@@ -20340,7 +20340,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "ab82b9bb00cf40fb7adc74bcf067bfa010f373cb80482b8654465dd1494b892e"
+        "ff6-game": "fd6d47efe6801f7b6ef8402c5df846402bf4166ecf7b7be316682d70d8fca796"
       }
     },
     {
@@ -20384,7 +20384,7 @@
           36
         ],
         "sha256": {
-          "ff6-game": "3675df03607969c86cf47616b6f622349e753c28829ae1eeb2155f0b2b287676"
+          "ff6-game": "51ef6446db7cc3317bf7ea1d60d96521491d56bf2842b051994f6a6b5e76d53c"
         }
       }
     },
@@ -20922,7 +20922,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "9e4324f81e39b4c4672ce2fb296a3865546e5c37ceccb0804ef939c0e24be895"
+        "ff6-game": "8d4a88b2243f734106e03246bff9fbd390e784b19b44179b62ecab2cbc626536"
       }
     },
     {
@@ -21218,7 +21218,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "812928cb9b9082a0e35a3f2c571a6bf3f0480b9e7dd10ca366b6672fe3f9397f"
+        "ff6-game": "c9afd8310dc8e0ac19d4af3df09d1dcc90538e278412493ad8dcffb82e1fc937"
       }
     },
     {
@@ -21449,7 +21449,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "7a8e3404f94f2edbd2fabfce98317d1d1aa06a3288f902df60494fc393675cb4"
+        "ff6-game": "5973a9dcfc4c6a49252d2bc4dc9a7c4bfb03068021b12cdf427c1ca58e252757"
       }
     },
     {
@@ -22655,7 +22655,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "951d9818733d77e40cb2fff92e3538bc3ed26b3fb3767110fbc9a5c7af628531"
+        "ff6-game": "4eccc459091805e274da4fedcc9634dbdb90e462b76c920099b0fb4b20be036f"
       }
     },
     {
@@ -22766,7 +22766,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "0d9896cf5d5089203d39379d055e348c2409b0723fe948c2db04ec27c8c4df94"
+        "ff6-game": "830d2b1546abd9f6e5058e308798c9f00c107702e2e825c28e354392969ff248"
       }
     },
     {
@@ -23218,7 +23218,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "dcf732e759e08dee805fb88b20661dd4320fd81592bdc5bfefb683d55d8a01ff"
+        "ff6-game": "1d72f65e469cbb3f1d3c41e071b06b8fee3a8b634418fb81363f946267618b00"
       }
     },
     {
@@ -23285,7 +23285,7 @@
       "start": 144,
       "size": 480,
       "sha256": {
-        "ff6-game": "7a05c6ea28805b2dd1c7fc30b16990b18368a35628b980a1ca858c538a15dbe7"
+        "ff6-game": "4a1251ed4b54d41ab91185924f35e23a21a9227996eace66dc62ce559306405a"
       },
       "fields": [
         {
@@ -23396,7 +23396,7 @@
       "start": 176,
       "size": 600,
       "sha256": {
-        "ff6-game": "f8f4ce17f22ba8b024dce25eb8c672a76b05f6f0c39b1b6b58a3b04f125dd866"
+        "ff6-game": "8263f4d965d026350315aa8fb5da7cc32142cec76abee904d972e7c7f176de0b"
       },
       "fields": [
         {
@@ -23689,14 +23689,14 @@
     },
     {
       "symbol": "__ZN3ff619BattleDamageNumbers6submitENSt3__14spanIKNS_18BattleDamageNumberELm18446744073709551615EEE",
-      "start": 180,
-      "size": 576,
+      "start": 276,
+      "size": 356,
       "sha256": {
-        "ff6-game": "966e510b6a2bc5a6f6d405e02b92542d641a9d1a18588bc2d2973234f9602a06"
+        "ff6-game": "ac541aea05754d63a2aff3c4c8fed646d5e646770e3701e459921cac9ef5bcd1"
       },
       "fields": [
         {
-          "offset": 180,
+          "offset": 276,
           "material": "battle_damage_number_mass_cutoff",
           "first": 0,
           "count": 1,
@@ -23709,12 +23709,12 @@
           "projection": "sum"
         },
         {
-          "offset": 308,
+          "offset": 316,
           "material": "battle_damage_number_mass_cutoff",
           "first": 0,
           "count": 1,
           "multiplier": 1,
-          "addend": 0,
+          "addend": -1,
           "divisor_shift": 0,
           "destination_shift": 10,
           "width": 12,
@@ -23722,7 +23722,7 @@
           "projection": "sum"
         },
         {
-          "offset": 752,
+          "offset": 628,
           "material": "battle_damage_number_priority",
           "first": 0,
           "count": 1,
@@ -23737,93 +23737,15 @@
       ]
     },
     {
-      "symbol": "__ZN3ff619BattleDamageNumbers7advanceERKNSt3__15arrayINS_18BattleActorAnchorsELm10EEENS1_6bitsetILm10EEERKNS2_INS_22BattleMonsterStyleMaskELm6EEE",
-      "start": 1196,
-      "size": 1480,
+      "symbol": "__ZN3ff619BattleDamageNumbers7advanceERKNSt3__15arrayINS_18BattleActorAnchorsELm10EEENS1_6bitsetILm10EEERKNS2_INS_22BattleMonsterStyleMaskELm6EEENS7_ILm6EEE",
+      "start": 1192,
+      "size": 952,
       "sha256": {
-        "ff6-game": "d9e050ebf2e427b13f1ab579476c8ba05e88cd06aca5780149a5033d770d8a60"
+        "ff6-game": "2a008d32063e2742c741e64fb959e509c0d46f052fdea7c4aec4e9658e122d53"
       },
       "fields": [
         {
-          "offset": 1196,
-          "material": "battle_damage_number_palettes",
-          "first": 0,
-          "count": 2,
-          "multiplier": 1,
-          "addend": 0,
-          "divisor_shift": 0,
-          "destination_shift": 5,
-          "width": 16,
-          "source_stride": 1,
-          "projection": "consecutive_first"
-        },
-        {
-          "offset": 1328,
-          "material": "battle_damage_number_lifetime",
-          "first": 0,
-          "count": 1,
-          "multiplier": 1,
-          "addend": 0,
-          "divisor_shift": 0,
-          "destination_shift": 10,
-          "width": 12,
-          "source_stride": 1,
-          "projection": "sum"
-        },
-        {
-          "offset": 1400,
-          "material": "battle_damage_number_palettes",
-          "first": 0,
-          "count": 2,
-          "multiplier": 1,
-          "addend": 0,
-          "divisor_shift": 0,
-          "destination_shift": 5,
-          "width": 16,
-          "source_stride": 1,
-          "projection": "consecutive_first"
-        },
-        {
-          "offset": 1640,
-          "material": "battle_damage_number_clip_bottom",
-          "first": 0,
-          "count": 1,
-          "multiplier": 1,
-          "addend": -1,
-          "divisor_shift": 0,
-          "destination_shift": 10,
-          "width": 12,
-          "source_stride": 1,
-          "projection": "sum"
-        },
-        {
-          "offset": 1668,
-          "material": "battle_damage_number_palettes",
-          "first": 0,
-          "count": 2,
-          "multiplier": 1,
-          "addend": 0,
-          "divisor_shift": 0,
-          "destination_shift": 5,
-          "width": 16,
-          "source_stride": 1,
-          "projection": "consecutive_first"
-        },
-        {
-          "offset": 1744,
-          "material": "battle_damage_number_palettes",
-          "first": 0,
-          "count": 2,
-          "multiplier": 1,
-          "addend": 0,
-          "divisor_shift": 0,
-          "destination_shift": 5,
-          "width": 16,
-          "source_stride": 1,
-          "projection": "consecutive_first"
-        },
-        {
-          "offset": 2036,
+          "offset": 1192,
           "material": "battle_damage_number_overlap_wait",
           "first": 0,
           "count": 1,
@@ -23836,7 +23758,7 @@
           "projection": "sum"
         },
         {
-          "offset": 2364,
+          "offset": 1536,
           "material": "battle_damage_number_lifetime",
           "first": 0,
           "count": 1,
@@ -23849,25 +23771,38 @@
           "projection": "sum"
         },
         {
-          "offset": 2624,
+          "offset": 1796,
           "material": "battle_damage_number_palettes",
-          "first": 2,
-          "count": 2,
+          "first": 0,
+          "count": 4,
           "multiplier": 1,
           "addend": 0,
           "divisor_shift": 0,
           "destination_shift": 5,
           "width": 16,
           "source_stride": 1,
-          "projection": "consecutive_first"
+          "projection": "repeated_consecutive_pair"
         },
         {
-          "offset": 2672,
+          "offset": 1844,
           "material": "battle_damage_number_clip_bottom",
           "first": 0,
           "count": 1,
           "multiplier": 1,
           "addend": -1,
+          "divisor_shift": 0,
+          "destination_shift": 10,
+          "width": 12,
+          "source_stride": 1,
+          "projection": "sum"
+        },
+        {
+          "offset": 2140,
+          "material": "battle_damage_number_lifetime",
+          "first": 0,
+          "count": 1,
+          "multiplier": 1,
+          "addend": 0,
           "divisor_shift": 0,
           "destination_shift": 10,
           "width": 12,
@@ -26872,7 +26807,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "75d9089944385a2cd39794b897d6e4fcfa6735ef56ea2dc33b399947b4f85e2b"
+        "ff6-game": "62cc00a955dd4391760f955d2e9dcae23c8287e6a845ecb93092c7d3e9affd80"
       },
       "start": 976,
       "size": 13900
@@ -26905,7 +26840,7 @@
           2432
         ],
         "sha256": {
-          "ff6-game": "18b1c70bef17e848aa439600dc7a1f19fa95a09be384e84be0a16b47d5269cf1"
+          "ff6-game": "9ad76bffb14ad08d5dfd8fdb408b354792b727e98b77f3917e4f0912d56474a3"
         }
       }
     },
@@ -27434,7 +27369,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "d46bdf81022ad7a9fdda247b20cd851bf66f1694311b7f755eae7005f10bb037"
+        "ff6-game": "9eddf041e743346b7dcdacb619ac3380b7401fefae7f942c2dc5974071c6fa9c"
       },
       "start": 76,
       "size": 1780
@@ -27821,7 +27756,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "1e1651be5ecfa5cc1be494c32a770d2e2b13dcd4480e2fb015c97d25b964ef1d"
+        "ff6-game": "3951413c3800663ecfab6eb2356325646977d2005a5846462d30f33ab4032d69"
       },
       "start": 64,
       "size": 2700
@@ -27867,7 +27802,7 @@
           2272
         ],
         "sha256": {
-          "ff6-game": "d94adb6d3c9dd8836022b0cb0ae129b5794ce047c8a6aa49e973869cd0eaad48"
+          "ff6-game": "698d40a359d5a5bb1d962ba650cd84efcc9ea2a771183a8d23cbcd6d110b78b5"
         }
       }
     },
@@ -27917,7 +27852,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "6b301ff642999e24ba4d55cec7d972f15352e772d193326fa5564315f6b50411"
+        "ff6-game": "1c6a55ec714a8c1c10b9edb2ebd476aa7dba03a3457cfe5072d7a86894530661"
       }
     },
     {
@@ -27961,7 +27896,7 @@
           472
         ],
         "sha256": {
-          "ff6-game": "13ee1b57004b1dbedac6a638afccfddbf5533d1b9c7f2e3961bbe96e49db124f"
+          "ff6-game": "fe9f7e0b43f0fe9c4ec1a9047d5718e551eb085ac38463677701a9c95fa721a9"
         }
       }
     },
@@ -27993,7 +27928,7 @@
           656
         ],
         "sha256": {
-          "ff6-game": "b8a4f4ce88f0dbc8ff5e2f1f539e23378a233592f2b15e96f064b28b7c36ee1b"
+          "ff6-game": "b9c48f2ef70eaf5f661a13ab3e083c4526a28266d5025b161a428c6996b03c50"
         }
       }
     },
@@ -28025,7 +27960,7 @@
           708
         ],
         "sha256": {
-          "ff6-game": "580d8332102db1f6ce709159c86e37adbe56db0d53549fd517745faab84659ef"
+          "ff6-game": "bae5e700bddfa8fe22f370dec73c243481dcc68925c02b94aba279f8b648fc9c"
         }
       }
     },
@@ -28374,7 +28309,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "bdc02ccedc3132f90522c232cbb3139dd34a793268c7bde39344b7483b62da04"
+        "ff6-game": "db628da98e5fc11a28c6dadbd2cc81ae18aa4c2789c97079812668ef15dbdc2d"
       }
     },
     {
@@ -28418,7 +28353,7 @@
           584
         ],
         "sha256": {
-          "ff6-game": "18c2dc03898bcd11acb57d3c96fb2e5ab1891a4a61f1480c474f2b8cd000d3da"
+          "ff6-game": "fb4c2582b3f4755e0039abe4a202392db6a48ddc9e4b7cc51fb500a614ab5943"
         }
       }
     },
@@ -28450,7 +28385,7 @@
           436
         ],
         "sha256": {
-          "ff6-game": "1cbfa0697b0f1060fea2e1c27c980170c2982790c4e67ee397adc7d7fb9a9ca0"
+          "ff6-game": "1f2328904189ad0693817537e4644c7f2ccc81be4a36e596d2f9573a7a1cc087"
         }
       }
     },
@@ -28524,7 +28459,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "0e8b98ac10ea8d0a61d2e69e4852d5221501bb869304c8d01508c54f0b9458f8"
+        "ff6-game": "3184d7d37734d6d4af0ea0c24d6149caa09a7a6fa6bd5d406b500c3dcd81abfa"
       },
       "start": 132,
       "size": 1052
@@ -28606,7 +28541,7 @@
           208
         ],
         "sha256": {
-          "ff6-game": "ace87385f4805695ab5fa86b3fe2cbffb3149fe2f8f482caca4c78ded297caa6"
+          "ff6-game": "be50a04a51b53cb1f6deb103d51aad69fe8e4ebba55dd0f703cb2cca17030d77"
         }
       }
     },
@@ -28638,7 +28573,7 @@
           68
         ],
         "sha256": {
-          "ff6-game": "33c38d64d4c2a3c9fa429ec3da4272d2c6d39eeb63ab4d4b258c79e03b950878"
+          "ff6-game": "46717d835055b832c2ac08c8d008dd6749bd12bdeb942da270f7d276780c3fa4"
         }
       }
     },
@@ -28670,7 +28605,7 @@
           88
         ],
         "sha256": {
-          "ff6-game": "7c989a46f06c71bfab1909bb39b39c6fe49e8a8bee410ba827d98c1fe1078b92"
+          "ff6-game": "a44d8955de01b675b8faeb4c0391cc879fe65db01bac68a7d84eb92499227c5a"
         }
       }
     },
@@ -28702,7 +28637,7 @@
           104
         ],
         "sha256": {
-          "ff6-game": "1e2ba63d90de551bcf4b93105536240ea9971a6385a0ee2fd9db64f0fef3802e"
+          "ff6-game": "fdb727cae54220e99a4d8f08f6d9757d3494ee6c9d1b15b6cf4599726d4ebca8"
         }
       }
     },
@@ -28866,7 +28801,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "693f84a44b239225e8f5288b2811b6d2df1775f20eda87b13f6cff2913b640db"
+        "ff6-game": "071b771b42ef2ad2ec28c4313d2529953c335203876474b96f51948bfe68dfcd"
       }
     },
     {
@@ -29288,7 +29223,7 @@
       "start": 216,
       "size": 308,
       "sha256": {
-        "ff6-game": "d6e50a6d8e8863294d106b8bd9f77e8a112799dcaad35f73dc9dcb437065721f"
+        "ff6-game": "e68b5c49895c24ef76ea769d8e136bb8e00319f4655d48c024607dd1437f3d00"
       },
       "fields": [
         {
@@ -29562,14 +29497,14 @@
     },
     {
       "symbol": "__ZN3ff634initialize_battle_character_layoutERKNS_23BattleCharacterViewDataERKNS_27BattleCharacterGraphicsDataERKNS_28BattleCharacterLayoutRequestERNS_21BattleCharacterLayoutE",
-      "start": 300,
-      "size": 68,
+      "start": 296,
+      "size": 92,
       "sha256": {
-        "ff6-game": "17e80bf6d10648405c30be89a0fabb3d76b1e3aba6a15a9cc41251528c476353"
+        "ff6-game": "6f9df3df03707badcc5dcf51705286d589077166c1b2d81d33a70ce92088dd70"
       },
       "fields": [
         {
-          "offset": 300,
+          "offset": 296,
           "material": "battle_coliseum_character_y",
           "first": 0,
           "count": 1,
@@ -29582,7 +29517,7 @@
           "projection": "sum"
         },
         {
-          "offset": 364,
+          "offset": 384,
           "material": "battle_character_default_status",
           "first": 0,
           "count": 1,
@@ -29598,138 +29533,102 @@
     },
     {
       "symbol": "__ZN3ff634initialize_battle_character_layoutERKNS_23BattleCharacterViewDataERKNS_27BattleCharacterGraphicsDataERKNS_28BattleCharacterLayoutRequestERNS_21BattleCharacterLayoutE",
-      "start": 0,
+      "start": 356,
       "size": 4,
       "sha256": {
-        "ff6-game": "3f4e829926af58eeff067eafff3c6112cdf49f0212b4951a2abb7625ce2936ba"
+        "ff6-game": "0aa59b339d695a5ab34fd4bbe380e3ec193380634b1b5450303312ce47a2a3cb"
       },
       "fields": [
         {
-          "offset": 0,
+          "offset": 356,
           "material": "battle_character_initial_styles",
           "first": 0,
           "count": 1,
           "multiplier": 1,
           "addend": 0,
           "divisor_shift": 0,
-          "destination_shift": 0,
+          "destination_shift": 5,
           "width": 16,
           "source_stride": 1,
           "projection": "sum"
         }
-      ],
-      "constant_reference": {
-        "page": 352,
-        "loads": [
-          356
-        ],
-        "sha256": {
-          "ff6-game": "ce9f806f126799814146ec88f485fe4411f71fc5fb0bd829f7cf6fa05e9b2dc9"
-        }
-      }
+      ]
     },
     {
       "symbol": "__ZN3ff634initialize_battle_character_layoutERKNS_23BattleCharacterViewDataERKNS_27BattleCharacterGraphicsDataERKNS_28BattleCharacterLayoutRequestERNS_21BattleCharacterLayoutE",
-      "start": 0,
+      "start": 596,
       "size": 4,
       "sha256": {
-        "ff6-game": "b27e8c1c8c31e0ec7948ebaae4e46c80f05ab29def153a187d242ad98ac6659b"
+        "ff6-game": "cd953c9a039a4714ab5533e9a3e22ad7bb14a8e273f192ddbdf193c2078a86d3"
       },
       "fields": [
         {
-          "offset": 0,
+          "offset": 596,
           "material": "battle_character_initial_styles",
           "first": 1,
           "count": 1,
           "multiplier": 1,
           "addend": 0,
           "divisor_shift": 0,
-          "destination_shift": 0,
+          "destination_shift": 5,
           "width": 16,
           "source_stride": 1,
           "projection": "sum"
         }
-      ],
-      "constant_reference": {
-        "page": 588,
-        "loads": [
-          592
-        ],
-        "sha256": {
-          "ff6-game": "1352bf52bcdae4791a0f6ec36d47586c5b725c1a50b89a24a1153ff1c809edc4"
-        }
-      }
+      ]
     },
     {
       "symbol": "__ZN3ff634initialize_battle_character_layoutERKNS_23BattleCharacterViewDataERKNS_27BattleCharacterGraphicsDataERKNS_28BattleCharacterLayoutRequestERNS_21BattleCharacterLayoutE",
-      "start": 0,
+      "start": 840,
       "size": 4,
       "sha256": {
-        "ff6-game": "d4ad8f5bb8202c2a3acae3026cd888a1d6b13a3ea30377c82be8706c5d9ecc3e"
+        "ff6-game": "af663bcc8099e17f4c12e346910ee0f80c53daa524565b887e608a69ad430354"
       },
       "fields": [
         {
-          "offset": 0,
+          "offset": 840,
           "material": "battle_character_initial_styles",
           "first": 2,
           "count": 1,
           "multiplier": 1,
           "addend": 0,
           "divisor_shift": 0,
-          "destination_shift": 0,
+          "destination_shift": 5,
           "width": 16,
           "source_stride": 1,
           "projection": "sum"
         }
-      ],
-      "constant_reference": {
-        "page": 828,
-        "loads": [
-          832
-        ],
-        "sha256": {
-          "ff6-game": "d26cc3d474f99ea9e78863dc1a864a884d2b5e76d6cf968d71231bb938d052d2"
-        }
-      }
+      ]
     },
     {
       "symbol": "__ZN3ff634initialize_battle_character_layoutERKNS_23BattleCharacterViewDataERKNS_27BattleCharacterGraphicsDataERKNS_28BattleCharacterLayoutRequestERNS_21BattleCharacterLayoutE",
-      "start": 0,
+      "start": 1096,
       "size": 4,
       "sha256": {
-        "ff6-game": "652ef1aa0caf0213f2e2b5ad5a64ce3d6c77f06e1937106d6b619599c3c311e0"
+        "ff6-game": "be2096220a5b1992f3928adf916c190b5c28d8ce99a3d7c6d28e610e4151b6d1"
       },
       "fields": [
         {
-          "offset": 0,
+          "offset": 1096,
           "material": "battle_character_initial_styles",
           "first": 3,
           "count": 1,
           "multiplier": 1,
           "addend": 0,
           "divisor_shift": 0,
-          "destination_shift": 0,
+          "destination_shift": 5,
           "width": 16,
           "source_stride": 1,
           "projection": "sum"
         }
-      ],
-      "constant_reference": {
-        "page": 1068,
-        "loads": [
-          1072
-        ],
-        "sha256": {
-          "ff6-game": "6a74a160c343c453c876fce9abe8b0ba940f509f4c126c8feb47bb63c45626e1"
-        }
-      }
+      ]
     },
     {
       "symbol": "__ZN3ff631update_battle_character_paletteERKNS_26BattleCharacterPaletteDataEhRNS_27BattleCharacterPresentationE",
       "start": 116,
       "size": 352,
       "sha256": {
-        "ff6-game": "77d74ec5e73df2853f93902592a6bf314f37d1bc781a9add9ada858c45472575"
+        "ff6-game": "4fcc9c376b1816563b8d4f51d7ba2f0ebd5eb83581c9f373351c290c8f78e807"
       },
       "fields": [
         {
@@ -30195,7 +30094,7 @@
       "start": 372,
       "size": 2020,
       "sha256": {
-        "ff6-game": "4cccb475efa5af3691b08bf04ba03356a6c2cf26c2c157eecd8968e7c52b90db"
+        "ff6-game": "f19b558cd61fd35242ff5bcf6c49fce651402c40cafcf652d3e4c6e6b6451fa7"
       },
       "fields": [
         {
@@ -30874,7 +30773,7 @@
       "start": 668,
       "size": 472,
       "sha256": {
-        "ff6-game": "0c946c907f688f94412a30df757c33c038e878a2a2125ad6e14ac7bc399d9ddc"
+        "ff6-game": "019a8f41addb0d11bb7879f8bb1fab61c629dcfef4c03bb1ff5c955e0ff68656"
       },
       "fields": [
         {
@@ -31771,7 +31670,7 @@
       "start": 264,
       "size": 1424,
       "sha256": {
-        "ff6-game": "d2de9d7b62420133b38733530de252a92ee0e63c571c3bad6e4bdfd0682b0430"
+        "ff6-game": "1c107f71e2f62cf16f9f10ff5839ae4c5b86814269799c6165a6933bcd37ff4c"
       },
       "fields": [
         {
@@ -32639,7 +32538,7 @@
       "start": 236,
       "size": 4568,
       "sha256": {
-        "ff6-game": "f03a6fbd00cd8581d001d68db1b539257b52ef290569770cfb9fe5cc3f8380fd"
+        "ff6-game": "8c0e010e4758bced8d80ef0da131e281d16ee00fc96a9c61f2473e350857fd55"
       },
       "fields": [
         {
@@ -34674,7 +34573,7 @@
       "start": 204,
       "size": 6608,
       "sha256": {
-        "ff6-game": "917ef2b081e1d11f2c30b2710b5a0c02cccd1286cbccb3fc6b543bb435e432b3"
+        "ff6-game": "9a74f6b1995cc9448209011f3ee999bc67ea963b3c01f2d57a14d919bb70b290"
       },
       "fields": [
         {
@@ -36264,7 +36163,7 @@
       "start": 152,
       "size": 184,
       "sha256": {
-        "ff6-game": "63ad2b4a7bc371f11e424103aa0dc8da97497ebd3f5d3e8c9355165b233a6d7f"
+        "ff6-game": "e6bb79a31b5976f7b7efc84f0a0c705ac096e91c7a01169a52f19acad3f548ce"
       },
       "fields": [
         {
@@ -36486,7 +36385,7 @@
       "start": 220,
       "size": 268,
       "sha256": {
-        "ff6-game": "d85d523c02fed926fc709f752f89fa4f5dd36ca398ab4e2967055f0032a183f4"
+        "ff6-game": "2f40a5f0d72634c941f760634fcf6357dd341e1abfe60c492e751f0c06e2eee5"
       },
       "fields": [
         {
@@ -36623,7 +36522,7 @@
       "start": 2764,
       "size": 4756,
       "sha256": {
-        "ff6-game": "669eedf115013f53252c9da9882965c5b625c8cc2569f28e36e12a18911f12e0"
+        "ff6-game": "5a822eb8caf1246f3c0758c21b63cfd83e09210470b5b772c263f603a96f9b98"
       },
       "fields": [
         {
@@ -36737,7 +36636,7 @@
       "start": 340,
       "size": 680,
       "sha256": {
-        "ff6-game": "4e6778d74660d671fdd0739089b56fdee242d587a16425c3d7a75c2b48d476c8"
+        "ff6-game": "e19f9d6ff149e548ca599fdba23d7c7b8296551830e5526b583584d728bf7deb"
       },
       "fields": [
         {
@@ -38035,7 +37934,7 @@
       "start": 168,
       "size": 1540,
       "sha256": {
-        "ff6-game": "03dbc6bf77ed25129e359ffa5da23535cdfe3c534fa88edd7887651a89410197"
+        "ff6-game": "396dac5103a1fe41be2863ae7c2e36142b057ae5e209438aa9aa4648a6162264"
       },
       "fields": [
         {
@@ -38318,7 +38217,7 @@
       "start": 84,
       "size": 1428,
       "sha256": {
-        "ff6-game": "0839bc2856cda182a6b41894451a557c0f04e3514ac84072eda6bed055533ccd"
+        "ff6-game": "2ae964144209682d4a32c46a1bacd8bac001c4110eb7f36421dc24cad1c0ea3b"
       },
       "fields": [
         {
@@ -38861,7 +38760,7 @@
       "start": 72,
       "size": 72,
       "sha256": {
-        "ff6-game": "77399986814fa24bdd4aea219112e14df07d5c58a957545b12b6370301ac91e7"
+        "ff6-game": "63354cc3c7c697f705e3188944486606dcdb6ce6f95c7a53a8e2e22e7627667f"
       },
       "fields": [
         {
@@ -39294,7 +39193,7 @@
       "start": 536,
       "size": 1040,
       "sha256": {
-        "ff6-game": "4db6ad020c871e1bb7d8d75d58e2fa86b7394cae3bceab0cb8be1de154c35624"
+        "ff6-game": "76392462dc5c02ecd36cbe9f0edc444b97fdc4bca1eb2998255d652bb778b21a"
       },
       "fields": [
         {
@@ -39588,7 +39487,7 @@
         ],
         "load_width": 16,
         "sha256": {
-          "ff6-game": "e1d06edc9aee50ebd9a58abcd8c8e2376e0662a379bbe2eaacf80fb08e3faac8"
+          "ff6-game": "5bf57316610ed65677c91e36140010d2f2743fce8206b3fddbdf9e5c2a53e030"
         }
       }
     },
@@ -39634,7 +39533,7 @@
         ],
         "load_width": 16,
         "sha256": {
-          "ff6-game": "dfd515c0d19533a87449c07d67904297dc6e62fca1152127c9fcd7e274f69336"
+          "ff6-game": "a6fe6338c535c85725071ffd7bf67161edf7381fb08344bdc93b21f449979a17"
         }
       }
     },
@@ -39827,7 +39726,7 @@
       "start": 156,
       "size": 1068,
       "sha256": {
-        "ff6-game": "4c76de17ba317b5d2f55d6550832c1360dcfebceab53ded6f4169a7d5a9043a1"
+        "ff6-game": "0b2052c0c2e5641d81c4203199ac4840259e7270559ae7a5f60987d65124393d"
       }
     },
     {
@@ -39835,7 +39734,7 @@
       "start": 96,
       "size": 228,
       "sha256": {
-        "ff6-game": "42c0b9980bcac58a2ed97f42c19047877f557d45008693079bab2004be6e6c92"
+        "ff6-game": "0515f5ad12b36663eb69bad9d1b7818232618b4ad4092e7b7609fcbc02481fc1"
       },
       "fields": [
         {
@@ -40294,7 +40193,7 @@
       "start": 28,
       "size": 812,
       "sha256": {
-        "ff6-game": "fa8484652732c910f779fc29a65ee58c92fb085acefc9bcca7ed72db40c4fac6"
+        "ff6-game": "b461162fdde321d54a6d4b9ed40391cf7f5584f0bb0b73630ce13b33610029ad"
       },
       "fields": [
         {
@@ -40757,7 +40656,7 @@
         ],
         "load_width": 8,
         "sha256": {
-          "ff6-game": "aa15052e9efb15700b81a866d86b5601cf4003fae0c400b8594f1d24c0dea954"
+          "ff6-game": "6e80c8f3ccc316ca21c62d6e35c34d4743620142b1fe57d74aa3f8ee72db1bb5"
         }
       }
     },
@@ -41730,7 +41629,7 @@
       "start": 200,
       "size": 2844,
       "sha256": {
-        "ff6-game": "ca8c04b79a156dd443abb2ee112e2a8a1c62e8ce26c39fc8a729757e72165967"
+        "ff6-game": "33cf83a7e256cef073cbd2f23c19a8d0df26f6804f86405a2be11e7cea9179f9"
       }
     },
     {
@@ -41762,7 +41661,7 @@
         ],
         "load_width": 16,
         "sha256": {
-          "ff6-game": "1b45ea4fa265a5f4f6c38de465b874faf272fb2c6dbf5d21fd78437fb6d69f34"
+          "ff6-game": "53817566a391ea4f08b6f46bee3b6fc6ffc4d003fdab92f9e99c724a88f38fa1"
         }
       }
     },
@@ -41825,7 +41724,7 @@
       "start": 60,
       "size": 76,
       "sha256": {
-        "ff6-game": "75d09af2c489e18bac79c305049839a97a88bf15e937dec1598b3ee2b50c9ffc"
+        "ff6-game": "f21645ee32f58bbebb769bebfaf3ab5f2426ac2f0f11dfbcefa90456f788a524"
       }
     },
     {
@@ -41870,7 +41769,7 @@
         ],
         "load_width": 8,
         "sha256": {
-          "ff6-game": "bb5549286e1daf071d91a324349f421d1ac05253ed7652e3a9ba1fc6c1a7a987"
+          "ff6-game": "eb8c39fdd7bfa6e6ff88b74ac62f4ac1871b1a0def013df69b287d46eef6e9dc"
         }
       }
     },
@@ -41879,7 +41778,7 @@
       "start": 4972,
       "size": 4788,
       "sha256": {
-        "ff6-game": "ceee3659fb0facd2bd6fafb27aaa782367718d0625d23b2cdb0790b5e1897344"
+        "ff6-game": "b28a92ea43a0e1bb33500fb7f97044f675b635ae95222ba1e6708c496850d8a9"
       },
       "fields": [
         {
@@ -41941,7 +41840,7 @@
       "start": 124,
       "size": 1116,
       "sha256": {
-        "ff6-game": "da71f72b4422f67d66dcf539d19d519cf4b166c0c2ba6c050e00f2540ce4f80b"
+        "ff6-game": "f355a7a335e88f2109856ddedc74c1007714ea8c9bf411570e34171c871d0382"
       },
       "fields": [
         {
@@ -44332,7 +44231,7 @@
       "start": 92,
       "size": 1128,
       "sha256": {
-        "ff6-game": "d333e643221cb173763096673bbd27c531b2d70ae03c9d50cc91b8e18df272d7"
+        "ff6-game": "1412e36da5922dae6537b0a8c6fc61506f313da909fe3ca1bc831285817b5fec"
       },
       "fields": [
         {
@@ -45303,7 +45202,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "11c72687617a2dfb6ef333f6e557ce8f9e82dc99e6d23908a8e841823bd5e6fc"
+        "ff6-game": "a4831808c0d1e34bc62deb892196a53435eee0034f94116e3782f22977a3f496"
       }
     },
     {
@@ -45409,7 +45308,7 @@
           2012
         ],
         "sha256": {
-          "ff6-game": "3cde7f6fad2c12122b805954e77359ce0194a2867453641ed4825cc0840a42c7"
+          "ff6-game": "efc3fa7bc738fc580330161ea32ce47cf01acbe015e8f894ead2c93d981df9df"
         }
       }
     },
@@ -45441,7 +45340,7 @@
           2148
         ],
         "sha256": {
-          "ff6-game": "1d4af1e1a80fb92efacd7a829f7fb9375b8d41d7e1135b3dbe4af2b1e1a9bec3"
+          "ff6-game": "04e85254127553388f3d99c7ebb0ac0a3a6286dc915dd102a36c5cf37671cfa7"
         }
       }
     },
@@ -45712,7 +45611,7 @@
       "start": 12,
       "size": 700,
       "sha256": {
-        "ff6-game": "5a82e7632119a9cd477eb1c6720b01dbb18fdc0895b91605017d78f090abc098"
+        "ff6-game": "370535dbec0e34d7c29858c65502fde2f2cf4b7c6b451d688975ae79f8315b4f"
       }
     },
     {
@@ -45917,7 +45816,7 @@
       "start": 276,
       "size": 1120,
       "sha256": {
-        "ff6-game": "84c3bd4b43ff729f20e21b6002c839a86ed83b2cf6332a8e9cb56ecb8e987f58"
+        "ff6-game": "eca82b157db7168d7c515b8a34e1d858f29cab1c129e1dcfd35ad6dc0a98adc7"
       }
     },
     {
@@ -45948,7 +45847,7 @@
           2092
         ],
         "sha256": {
-          "ff6-game": "7feddc50031fc22df8dd3fc2dca307ea98429143658f0344dbbf8056758ca411"
+          "ff6-game": "240458c73a5d3f22a3a29e6061367eb2ed4df19f6ab0cef3efe693aae886070b"
         }
       }
     },
@@ -45980,7 +45879,7 @@
           2164
         ],
         "sha256": {
-          "ff6-game": "d19b3db7f8a4f7b1a4ccec4d2daac432c62e1a4a6a415590e760b56652c8d38f"
+          "ff6-game": "2ae4b15363efc8fa763982bde4f4be17b13045b858b795096223c48b7666a371"
         }
       }
     },
@@ -46678,7 +46577,7 @@
       "start": 180,
       "size": 1016,
       "sha256": {
-        "ff6-game": "1ed981819b7606c0a5cc85324c71002a00c92d42c25d22699f462d9c16c65f67"
+        "ff6-game": "d31609686c053108d8633bc9be63a5f743970d599ffcc271eeb4bf046f93603c"
       }
     },
     {
@@ -46895,7 +46794,7 @@
           1096
         ],
         "sha256": {
-          "ff6-game": "fef45d5850e225396585de8527a32d2913decaa6cf1a57e5f929cd5f7c5d1f43"
+          "ff6-game": "d3b96bc097c643f3e97ecd0ec6021e569d8b220837ee000b731b7ca27b708c37"
         }
       }
     },
@@ -46904,7 +46803,7 @@
       "start": 2396,
       "size": 1628,
       "sha256": {
-        "ff6-game": "239e2bcdf97e06867ad4b4baa2c915f6db886f3024eddd45a70d27212289d988"
+        "ff6-game": "e0ff536198617d2dcb9b32d805f5e0dfe41f7c6103c3a30f7696947c2f8341a1"
       },
       "fields": [
         {
@@ -47217,7 +47116,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "41e9e5bfc83ba639258439e11a43de3a58a720fff772d635f7f6bbca5ab114c8"
+        "ff6-game": "a0d150180588a23dc113922c21cc3f52f0e57c62de0187dbb578819282368478"
       },
       "start": 580,
       "size": 1232
@@ -47253,7 +47152,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "b9d260a868e02e3606c8e9c58461fc49926fe63d8ec5105c84d9b4d8121bfbb3"
+        "ff6-game": "60476e11ddabac81163d4c608efa38bef6bb77206e4c3bdedfc069785c7f1bfa"
       },
       "start": 28,
       "size": 80
@@ -47640,7 +47539,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "768dfb41fbad8ec9735ef64c75c9129a26f96c1fc80e0538687f7e5e26e2254c"
+        "ff6-game": "4cea522a0d1a71ca3c8a2de9f11cd1c8594f517f46d62257ea3c6203424ed065"
       },
       "start": 3440,
       "size": 7432
@@ -47737,7 +47636,7 @@
           "projection": "sum"
         },
         {
-          "offset": 1556,
+          "offset": 1528,
           "material": "battle_effect_train_scroll",
           "first": 0,
           "count": 1,
@@ -47750,7 +47649,7 @@
           "projection": "sum"
         },
         {
-          "offset": 1584,
+          "offset": 1556,
           "material": "battle_effect_dream_scroll",
           "first": 0,
           "count": 1,
@@ -47764,10 +47663,10 @@
         }
       ],
       "sha256": {
-        "ff6-game": "97010461ea08a5f8bc9ef6254f7b1d29fc6cbee31e732ce3de73507ad76a58b1"
+        "ff6-game": "282192ab02f6ab06fe166d1cf390644debbf2e7c47555708c9236a22d7dcd33c"
       },
       "start": 188,
-      "size": 1400
+      "size": 1372
     },
     {
       "symbol": "__ZN3ff614BattleEntrance11start_stageEv",
@@ -47848,7 +47747,7 @@
       "symbol": "__ZN3ff620make_battle_entranceERKNS_11ContentPackERKNS_20BattleFormationEntryERKNS_11BattlePartyERKNS_17BattlePreparationERKNS_11BattleStateERKNS_21BattleSceneAppearanceEbNSt3__14spanIKNSI_8optionalINSI_5arrayIhLm64EEEEELm18446744073709551615EEERKNS_23BattleEntranceResourcesE",
       "fields": [
         {
-          "offset": 1024,
+          "offset": 1052,
           "material": "battle_sprite_default_priority",
           "first": 0,
           "count": 1,
@@ -47861,7 +47760,7 @@
           "projection": "sum"
         },
         {
-          "offset": 1032,
+          "offset": 1060,
           "material": "battle_character_default_status",
           "first": 0,
           "count": 1,
@@ -47874,7 +47773,7 @@
           "projection": "sum"
         },
         {
-          "offset": 1056,
+          "offset": 1084,
           "material": "battle_sprite_default_priority",
           "first": 0,
           "count": 1,
@@ -47887,7 +47786,7 @@
           "projection": "sum"
         },
         {
-          "offset": 1152,
+          "offset": 1180,
           "material": "battle_character_default_armor_palette",
           "first": 0,
           "count": 1,
@@ -47900,7 +47799,7 @@
           "projection": "sum"
         },
         {
-          "offset": 1372,
+          "offset": 1400,
           "material": "battle_sprite_default_priority",
           "first": 0,
           "count": 1,
@@ -47914,9 +47813,9 @@
         }
       ],
       "sha256": {
-        "ff6-game": "14fb21b89f26ea119ca33b64d763b95e7a9ae340c5d7e177531d281ed8f29c51"
+        "ff6-game": "926c48eeaf5f1b3d1b8450980326c67a6d5b403283b8fcfbe26c3565d1dc3387"
       },
-      "start": 1024,
+      "start": 1052,
       "size": 352
     },
     {
@@ -47988,7 +47887,7 @@
           "projection": "sum"
         },
         {
-          "offset": 948,
+          "offset": 944,
           "material": "effect_steering_initial",
           "first": 0,
           "count": 1,
@@ -48001,7 +47900,7 @@
           "projection": "simd_movi_byte"
         },
         {
-          "offset": 1432,
+          "offset": 1428,
           "material": "battle_tornado_initial_phase",
           "first": 0,
           "count": 1,
@@ -48014,7 +47913,7 @@
           "projection": "sum"
         },
         {
-          "offset": 1760,
+          "offset": 1756,
           "material": "effect_initial_draw_count",
           "first": 0,
           "count": 1,
@@ -48028,10 +47927,10 @@
         }
       ],
       "sha256": {
-        "ff6-game": "5ba5cb7edc2e67574d2e9e2a7e6011510130faf26c2e6ae10b3b3d86d67934c1"
+        "ff6-game": "9fdaf2333a7b8c9c9197bbfd6dffa9f7395baaf63f4d1b1db41b9602c3eb99e0"
       },
       "start": 340,
-      "size": 1424
+      "size": 1420
     },
     {
       "symbol": "__ZN3ff634initialize_battle_character_layoutERKNS_23BattleCharacterViewDataERKNS_27BattleCharacterGraphicsDataERKNS_28BattleCharacterLayoutRequestERNS_21BattleCharacterLayoutE",
@@ -48054,12 +47953,12 @@
         "ff6-game": "b6171257d5fd6da7e0c1f215ccda3ed399c5ac960f04b0d31ac84861fa09028b"
       },
       "constant_reference": {
-        "page": 600,
+        "page": 624,
         "loads": [
-          604
+          628
         ],
         "sha256": {
-          "ff6-game": "3ef3b10e1bf43b8bcaa16faf4f59277c336be3e4a9a2ce3fd78a911a5608cc0c"
+          "ff6-game": "a8e6824fcee569697dc613dfdeb27b243130f5e8fd5aa837249c4355077add27"
         }
       },
       "start": 0,
@@ -48086,12 +47985,12 @@
         "ff6-game": "2d04e57c5e80a3ae7f289b8ac025839a5b75d659b747ccd7e446f77e711a6663"
       },
       "constant_reference": {
-        "page": 840,
+        "page": 868,
         "loads": [
-          844
+          872
         ],
         "sha256": {
-          "ff6-game": "54cf2bf64a08e90de785daee19bfb95e5f913ffcd2af029cfcbe23550e501a5e"
+          "ff6-game": "c83d230f0125288cbecd1d55a7f7028ee05ada30540273818e82d9f06c1f7be8"
         }
       },
       "start": 0,
@@ -48118,12 +48017,12 @@
         "ff6-game": "d12d982fa870f2253d24d41b1f00522fc07a5ca4402e7f9d8555f057622d7f42"
       },
       "constant_reference": {
-        "page": 1080,
+        "page": 1112,
         "loads": [
-          1084
+          1116
         ],
         "sha256": {
-          "ff6-game": "8101e0765c27fdd972760af86fbef1eb3802d4c8110e2919761474d4d9a1a000"
+          "ff6-game": "6d71cfae8b6b570ef068108a70fba9ff1120478fd3cd4e6996036921dc70ae13"
         }
       },
       "start": 0,
@@ -48183,7 +48082,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "974c72ae1d8534591b9426a042d59a169b4514c4b2ee3a620e661aac22544919"
+        "ff6-game": "1b4dc78fc40e898fad1ee9e163e8193d8af1b50027468d2cee38d3b8cc0cf496"
       },
       "start": 860,
       "size": 172
@@ -48294,7 +48193,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "7c634302e228552076a2e44e7296cd1e6ed80fa310b7a1294f278a95ea015f17"
+        "ff6-game": "171a531dd047a76b06a9315903624895a68d18129fc35bc7af199b3aa8076512"
       },
       "start": 128,
       "size": 748
@@ -48410,7 +48309,7 @@
           844
         ],
         "sha256": {
-          "ff6-game": "0fc6e80df303e8b3251c4a73a9058ad0451693460f324e4f285d68c3ab9a95c6"
+          "ff6-game": "3d6071c15c986f807cbe0db7b4aaeba104749ecf7980baca04f6161e4bd3e167"
         }
       },
       "start": 0,
@@ -48473,7 +48372,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "add4e62cd648f04ad0d441e4d5676a25346a0ab26515aea22c6d5fb7b6057058"
+        "ff6-game": "53d783d964cb25168510d340303cf8caed8cf43a35cf37091565c2bbc95d1810"
       },
       "start": 812,
       "size": 1076
@@ -48743,7 +48642,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "44f051ff12ba035700f1fe5bda030835a27736acf64e7b5fef5419b24b2cae88"
+        "ff6-game": "6b70fc0c8e3a32be0a6fa02cc57a98bd06b10bafcd157fa8e62317d835c03b16"
       },
       "start": 408,
       "size": 1984
@@ -50379,7 +50278,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "022e6de7654a7da27f1230bbd07aa302f748d2b4e234b8bdef74437274b97200"
+        "ff6-game": "97284d2105d93268a1fdc920cedd5e517acabb29def78eb0b28ce605d34128ee"
       },
       "start": 2116,
       "size": 2712
@@ -50783,7 +50682,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "3c1fd05ee5fce3715f43bc17bab0d121beabf8b7f4721c4a355a2c7b43dfaeba"
+        "ff6-game": "8e367407246a16399f46c9df9d6c61cec4f72763bd9915f2cb0e4f992a1e785c"
       },
       "start": 192,
       "size": 1480
@@ -51219,7 +51118,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "2db817d01e4671d9a00db6d6d4a2c5fba50b59339e9bfa14d99f997c9b0617d6"
+        "ff6-game": "8c67cbec12428e5e3f427708783a55df8df3508d7b138896b061115adbe9c8e3"
       },
       "start": 1516,
       "size": 2012
@@ -51535,7 +51434,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "e7fed45987ce4d9dd6bcaeeee860045440900492fe99c04348ca2b2c0f3a3a37"
+        "ff6-game": "f552ef7f29ab7f21b56a200f254cbd54be62258dca457851d1be76c0ff2e79cc"
       },
       "start": 112,
       "size": 896
@@ -52063,7 +51962,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "7de4b2974d4b8f0586dd0495cd225878712c53adbfc4474f80d6a5cb1e4948d0"
+        "ff6-game": "61d657dfee8e25b75419f8ce37463f1594b4a86a0d5de078bb2656b0bb80c5c1"
       },
       "start": 76,
       "size": 292
@@ -52506,7 +52405,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "90e65c0792c6113d4a845d0b5aa48a20113f567c32cdb8a8b883e1a5adecef83"
+        "ff6-game": "beb66bd689a6e6d4e9faf5d14355862b549457d97c34b3e0d704e1173d518699"
       },
       "start": 288,
       "size": 216
@@ -52607,7 +52506,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "d2ab27f2c3b5e2c4b0a5dbc3912fa0dbed4bfa13a262ba493de31c2b083c261f"
+        "ff6-game": "91c2466ec88cb9a3876cb12c807f2470316a2090d96ecdd08ad25a76981c2bb3"
       },
       "start": 424,
       "size": 316
@@ -52721,7 +52620,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "db362fba864412b31e9aa412734a3a9bf355711414706a8dfb318e265131807f"
+        "ff6-game": "a6123f2d9acf964542fbf819f437c3885ad2526bd0458b0d3f560537ac39d949"
       },
       "start": 384,
       "size": 368
@@ -53563,7 +53462,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "acfa908cd70b33b9c9eccf61f83a6ed4bb636609309dba8f832625b2032e8dad"
+        "ff6-game": "b0636ce6148bd5f02601349a21921efe827533d7f385f9188f5191d11c865b25"
       },
       "start": 260,
       "size": 4120
@@ -53599,7 +53498,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "2dff9a770f0aa412f334c3862d199233aa3c9bc282f93e214a9743dd336527f8"
+        "ff6-game": "6b3b67ce0be668340b8eb6eab2fe98afff93411b688e67705dde7ea876b736c1"
       },
       "start": 372,
       "size": 1060
@@ -54376,7 +54275,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "99eff2239a4ae22c0456871b4d995ad0ced29cf50f06f80168dd4b7b9340d919"
+        "ff6-game": "64423dadcf286a1e80b2a9678c98ddea8668317a6176bf4ce1bca91e6e490334"
       },
       "start": 1580,
       "size": 7084
@@ -54487,7 +54386,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "d48bb1cd14f568f178d67ba0df95215e91451cffb77a2812ea101cfd7490abbb"
+        "ff6-game": "a16df5a9dc270c37d6a9dda019a7df742941500d73b610671a753615683a5575"
       },
       "start": 388,
       "size": 772
@@ -55339,7 +55238,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "637df5051032a6f341e262ce86af48135ecb3b0b62d43ecdab4aa24b7d276da2"
+        "ff6-game": "ae2bc8db97185a66c519c75a8a57653074e663ec12434dcb37727b30ce941ef9"
       },
       "start": 3356,
       "size": 4380
@@ -55609,7 +55508,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "1fc9965b26f5d290279d55e6b78484ba3621d97c892fafe0408279e4fae5fe32"
+        "ff6-game": "2b70929d1aec9bd3ab707277e72a47d0d7d4b5a8e50e5be2e0d51449a717e4ba"
       },
       "start": 1696,
       "size": 664
@@ -55619,7 +55518,7 @@
       "start": 424,
       "size": 2884,
       "sha256": {
-        "ff6-game": "2a70e3384e0f5c5a4b91326508b6caa0c95d4815e9cce0e7ffc124d17c9b87de"
+        "ff6-game": "e578052169526b30e7368eb27cf9d599160e97d438083bd5e9ce2a88097066d1"
       },
       "fields": [
         {
@@ -57099,7 +56998,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "42e6704db7ccf1b230e105b3cae532af32f695757e573986766f9ca66c98c4a6"
+        "ff6-game": "94c5569e2c50ca98e33c5f65c6216dcda8bedaa8150e21e3f4d098a1ca749790"
       },
       "start": 40,
       "size": 224
@@ -57179,7 +57078,7 @@
           56
         ],
         "sha256": {
-          "ff6-game": "cebdf8372d328f527929963f7ce1576c10f562240550472b793f626a3e723c1a"
+          "ff6-game": "842bce5fc8600151cde6c587e5d012ee48c94715364bc4f523dd39c17bfcc441"
         }
       },
       "start": 4,
@@ -57211,7 +57110,7 @@
           72
         ],
         "sha256": {
-          "ff6-game": "f3d2fc0f4688676889ff80e8a39925c13dbbaa2a9180fd447fe3f454d028ac18"
+          "ff6-game": "20cc0985cb146f706482a1c0eb4bc9b23bf145370b186434aeaaf8846c2706c4"
         }
       },
       "start": 0,
@@ -57323,7 +57222,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "f84e213600a7cda47fda564850fd5aa32f56a9f453651f1c3a231d0d2e38a578"
+        "ff6-game": "bf5c55aa5dfa53d323aeff12d0e1f39b6dfc36b4ffeecc4a49fe52ab6a31280b"
       },
       "start": 4,
       "size": 556
@@ -57549,7 +57448,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "b41157619fcea8fa2f45442e0ae924c8f88bfa557ef1f3dca96e3aead34e2b1e"
+        "ff6-game": "705e0d6705391de251202ab99f7e63bae269d4403296135432c615a7a0306ce6"
       },
       "start": 800,
       "size": 4428
@@ -58671,7 +58570,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "dd02401f5202786262cf498e52da2a0d14bcfe41d15a266edaa32c5d18ff44bc"
+        "ff6-game": "2cfff087611a422b20aace72940d5b9bb6088afc12a07c700a4a92a2e6da0fde"
       },
       "start": 144,
       "size": 3448
@@ -59487,7 +59386,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "52c8b7dce5d1f73d4043c727e2cf95248f07574c9f02ae35da39472bb22193d8"
+        "ff6-game": "0c8a95e8e401b6bcd62f8d531eb6d5c42e3e1e5a0b50afa49f341040067eeb58"
       },
       "start": 264,
       "size": 3204
@@ -59588,7 +59487,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "a542f23b5d946752392d5761072a907e8a1426f345ec93e5e54471dd78bd53cf"
+        "ff6-game": "5226457654945efbd9cef48a7770393bb9f9c56f2b7cd27cc36b07317f4191bf"
       },
       "start": 212,
       "size": 1696
@@ -59662,7 +59561,7 @@
       "start": 640,
       "size": 632,
       "sha256": {
-        "ff6-game": "9e5bb41d594eed1cad4e2c413bcf56a18930bb0bb1a145157f1efe9b9ce620c6"
+        "ff6-game": "8cda8cb1eaa87cec0e0944aced10fb97dc7f46a781a4fafe2bd6d1b48160b2cd"
       }
     },
     {
@@ -59674,7 +59573,7 @@
         ],
         "load_width": 8,
         "sha256": {
-          "ff6-game": "7892cc38542b5fa1b2940fa47356e53252d10ffaf2a1661d7ef7881f03f271b1"
+          "ff6-game": "4c0dc4f45308e5f4ed1a32d88cb962829af56b59098be29e83bb77bffe504a93"
         }
       },
       "fields": [
@@ -63915,7 +63814,7 @@
       "start": 720,
       "size": 3184,
       "sha256": {
-        "ff6-game": "547d8f9bb28f1a8be498e1f2afe01bd9f2b21520a8e37cc6948a49fe22e3ac25"
+        "ff6-game": "0dce9aac8bdcd1be7555ab3e922ebaefb66192f722ca70462247a7a0f9b92876"
       }
     },
     {
@@ -63962,7 +63861,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "8a4d5b1d43f9d32ca3021c5b619b6ee88198efcad2ac6db60cf6f96fa534233f"
+        "ff6-game": "83eea617f92fba02572b55c455d42a251a19f21ea45ad5aad0256d55c2de1abc"
       },
       "start": 220,
       "size": 664
@@ -64007,7 +63906,7 @@
         ],
         "load_width": 8,
         "sha256": {
-          "ff6-game": "585472774092efa7a16068534ef23ae69f32db032539104d46c03304f4422102"
+          "ff6-game": "44927126f56c18fdd3ac1127fc1db4db37839d692f0c1c62170ad41750408fd9"
         }
       },
       "start": 0,
@@ -64125,10 +64024,10 @@
       "size": 4
     },
     {
-      "symbol": "__ZNK3ff621BattleAttackAnimation7composeERNS_11RasterSceneENSt3__14spanIKNS_22BattleActorSpriteGroupELm18446744073709551615EEEPKS0_PKNS_19BattleEffectDisplayENS4_IKNS3_5arrayItLm16EEELm18446744073709551615EEESG_",
+      "symbol": "__ZNK3ff621BattleAttackAnimation7composeERNS_11RasterSceneENSt3__14spanIKNS_22BattleActorSpriteGroupELm18446744073709551615EEEPKS0_PKNS_19BattleEffectDisplayENS4_IKNS3_5arrayItLm16EEELm18446744073709551615EEESG_S9_",
       "fields": [
         {
-          "offset": 520,
+          "offset": 536,
           "material": "final_battle_viewport",
           "first": 0,
           "count": 2,
@@ -64141,7 +64040,7 @@
           "projection": "sum"
         },
         {
-          "offset": 1208,
+          "offset": 1228,
           "material": "final_battle_viewport",
           "first": 0,
           "count": 2,
@@ -64154,7 +64053,7 @@
           "projection": "sum"
         },
         {
-          "offset": 1304,
+          "offset": 1328,
           "material": "battle_shake_phase_mask",
           "first": 0,
           "count": 1,
@@ -64167,7 +64066,7 @@
           "projection": "low_mask_width"
         },
         {
-          "offset": 1764,
+          "offset": 1780,
           "material": "final_battle_viewport",
           "first": 0,
           "count": 1,
@@ -64180,7 +64079,7 @@
           "projection": "sum"
         },
         {
-          "offset": 1768,
+          "offset": 1784,
           "material": "final_battle_viewport",
           "first": 1,
           "count": 1,
@@ -64193,7 +64092,7 @@
           "projection": "simd_movi_byte"
         },
         {
-          "offset": 1776,
+          "offset": 1792,
           "material": "battlefield_horizontal_window",
           "first": 0,
           "count": 1,
@@ -64206,7 +64105,7 @@
           "projection": "sum"
         },
         {
-          "offset": 1780,
+          "offset": 1796,
           "material": "battlefield_horizontal_window",
           "first": 1,
           "count": 1,
@@ -64215,24 +64114,24 @@
           "divisor_shift": 0,
           "destination_shift": 5,
           "width": 16,
-          "source_stride": 1,
-          "projection": "sum"
-        },
-        {
-          "offset": 1876,
-          "material": "final_battle_viewport",
-          "first": 0,
-          "count": 1,
-          "multiplier": 1,
-          "addend": 0,
-          "divisor_shift": 0,
-          "destination_shift": 10,
-          "width": 12,
           "source_stride": 1,
           "projection": "sum"
         },
         {
           "offset": 1892,
+          "material": "final_battle_viewport",
+          "first": 0,
+          "count": 1,
+          "multiplier": 1,
+          "addend": 0,
+          "divisor_shift": 0,
+          "destination_shift": 10,
+          "width": 12,
+          "source_stride": 1,
+          "projection": "sum"
+        },
+        {
+          "offset": 1908,
           "material": "battlefield_horizontal_window",
           "first": 0,
           "count": 1,
@@ -64245,7 +64144,7 @@
           "projection": "sum"
         },
         {
-          "offset": 1896,
+          "offset": 1912,
           "material": "battlefield_horizontal_window",
           "first": 1,
           "count": 1,
@@ -64258,7 +64157,7 @@
           "projection": "sum"
         },
         {
-          "offset": 1900,
+          "offset": 1916,
           "material": "final_battle_viewport",
           "first": 1,
           "count": 1,
@@ -64267,12 +64166,38 @@
           "divisor_shift": 0,
           "destination_shift": 10,
           "width": 12,
+          "source_stride": 1,
+          "projection": "sum"
+        },
+        {
+          "offset": 3376,
+          "material": "battlefield_horizontal_window",
+          "first": 0,
+          "count": 1,
+          "multiplier": 1,
+          "addend": 0,
+          "divisor_shift": 0,
+          "destination_shift": 5,
+          "width": 16,
           "source_stride": 1,
           "projection": "sum"
         },
         {
           "offset": 3380,
           "material": "battlefield_horizontal_window",
+          "first": 1,
+          "count": 1,
+          "multiplier": 1,
+          "addend": 1,
+          "divisor_shift": 0,
+          "destination_shift": 5,
+          "width": 16,
+          "source_stride": 1,
+          "projection": "sum"
+        },
+        {
+          "offset": 4424,
+          "material": "battlefield_horizontal_window",
           "first": 0,
           "count": 1,
           "multiplier": 1,
@@ -64284,7 +64209,7 @@
           "projection": "sum"
         },
         {
-          "offset": 3384,
+          "offset": 4428,
           "material": "battlefield_horizontal_window",
           "first": 1,
           "count": 1,
@@ -64297,33 +64222,7 @@
           "projection": "sum"
         },
         {
-          "offset": 4416,
-          "material": "battlefield_horizontal_window",
-          "first": 0,
-          "count": 1,
-          "multiplier": 1,
-          "addend": 0,
-          "divisor_shift": 0,
-          "destination_shift": 5,
-          "width": 16,
-          "source_stride": 1,
-          "projection": "sum"
-        },
-        {
-          "offset": 4420,
-          "material": "battlefield_horizontal_window",
-          "first": 1,
-          "count": 1,
-          "multiplier": 1,
-          "addend": 1,
-          "divisor_shift": 0,
-          "destination_shift": 5,
-          "width": 16,
-          "source_stride": 1,
-          "projection": "sum"
-        },
-        {
-          "offset": 6420,
+          "offset": 6436,
           "material": "final_battle_viewport",
           "first": 0,
           "count": 1,
@@ -64336,7 +64235,7 @@
           "projection": "sum"
         },
         {
-          "offset": 6424,
+          "offset": 6440,
           "material": "final_battle_viewport",
           "first": 1,
           "count": 1,
@@ -64349,7 +64248,7 @@
           "projection": "sum"
         },
         {
-          "offset": 6496,
+          "offset": 6508,
           "material": "battlefield_horizontal_window",
           "first": 0,
           "count": 1,
@@ -64358,25 +64257,25 @@
           "divisor_shift": 0,
           "destination_shift": 10,
           "width": 12,
-          "source_stride": 1,
-          "projection": "sum"
-        },
-        {
-          "offset": 6500,
-          "material": "battlefield_horizontal_window",
-          "first": 0,
-          "count": 1,
-          "multiplier": 1,
-          "addend": 0,
-          "divisor_shift": 0,
-          "destination_shift": 5,
-          "width": 16,
           "source_stride": 1,
           "projection": "sum"
         },
         {
           "offset": 6512,
           "material": "battlefield_horizontal_window",
+          "first": 0,
+          "count": 1,
+          "multiplier": 1,
+          "addend": 0,
+          "divisor_shift": 0,
+          "destination_shift": 5,
+          "width": 16,
+          "source_stride": 1,
+          "projection": "sum"
+        },
+        {
+          "offset": 6524,
+          "material": "battlefield_horizontal_window",
           "first": 1,
           "count": 1,
           "multiplier": 1,
@@ -64388,7 +64287,7 @@
           "projection": "sum"
         },
         {
-          "offset": 6516,
+          "offset": 6528,
           "material": "battlefield_horizontal_window",
           "first": 1,
           "count": 1,
@@ -64401,7 +64300,7 @@
           "projection": "sum"
         },
         {
-          "offset": 6592,
+          "offset": 6608,
           "material": "final_battle_viewport",
           "first": 0,
           "count": 2,
@@ -64414,7 +64313,7 @@
           "projection": "sum"
         },
         {
-          "offset": 6940,
+          "offset": 6956,
           "material": "final_battle_viewport",
           "first": 0,
           "count": 2,
@@ -64427,7 +64326,7 @@
           "projection": "sum"
         },
         {
-          "offset": 7936,
+          "offset": 7944,
           "material": "effect_alternate_draw_count",
           "first": 0,
           "count": 1,
@@ -64440,7 +64339,7 @@
           "projection": "sum"
         },
         {
-          "offset": 8968,
+          "offset": 8980,
           "material": "battlefield_horizontal_window",
           "first": 1,
           "count": 1,
@@ -64453,7 +64352,7 @@
           "projection": "sum"
         },
         {
-          "offset": 9000,
+          "offset": 9012,
           "material": "final_battle_viewport",
           "first": 0,
           "count": 1,
@@ -64466,7 +64365,7 @@
           "projection": "sum"
         },
         {
-          "offset": 9012,
+          "offset": 9024,
           "material": "final_battle_viewport",
           "first": 0,
           "count": 2,
@@ -64479,7 +64378,7 @@
           "projection": "sum"
         },
         {
-          "offset": 9048,
+          "offset": 9060,
           "material": "battlefield_horizontal_window",
           "first": 0,
           "count": 1,
@@ -64493,10 +64392,10 @@
         }
       ],
       "sha256": {
-        "ff6-game": "9e934f0b809124fcc697ad222778e60caccfd5a7232db3a77224d9348a6e963d"
+        "ff6-game": "7a0382c9c8914c05871273be19fdebecd431eb503a4a6609a012afa427c5bfc3"
       },
-      "start": 520,
-      "size": 8532
+      "start": 536,
+      "size": 8528
     },
     {
       "symbol": "__ZN3ff614BattleEntrance17settle_final_tierEtb",
@@ -64712,7 +64611,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "87cf2ad42388ec86f567407bfc33c7f479549c4f66569289bcccedec0c14fcd7"
+        "ff6-game": "950d9a1edb0890bb0db11bf0507c232e8cb6bfc76361764480a19d434b5d58fe"
       },
       "start": 44,
       "size": 564
@@ -64918,7 +64817,7 @@
       "start": 560,
       "size": 804,
       "sha256": {
-        "ff6-game": "544bdf965133acae287ce6894b070f7ff4ad04cc4dcd42bb9dbdd2ff354d8930"
+        "ff6-game": "22b1284f2ba88a480e0dc334bb46b810e049bc2b88a334c40b91f4eaae43df84"
       },
       "fields": [
         {
@@ -65071,7 +64970,7 @@
       "start": 148,
       "size": 4020,
       "sha256": {
-        "ff6-game": "1ff4a6a36535640e0cd01f9252bdd70aff75d5f96e32edc3cb58155880e1d179"
+        "ff6-game": "80ba4684320c202d35a6d7e804f134ff8ea214a9bb3023d2e258f56a5d1fbc83"
       },
       "fields": [
         {
@@ -65231,7 +65130,7 @@
           1412
         ],
         "sha256": {
-          "ff6-game": "853cd6e3fd710b1c972cce0ac2e3ede6c9f962f3de965ad216ac8c30c039e7b8"
+          "ff6-game": "5bb8dcc4f5c07c6caca0bf1d1f8fcff6648256557b11a924d561bcf556b094c1"
         }
       }
     },
@@ -65354,7 +65253,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "43091781fd5aa748efca804a52f0425fd3dad92dff88070393f4ffb74a76933f"
+        "ff6-game": "48fd0088e3fad231b259776e1056a1478773cd29f78022995814469d44c51955"
       },
       "start": 76,
       "size": 52
@@ -65388,7 +65287,7 @@
         ],
         "load_width": 8,
         "sha256": {
-          "ff6-game": "9e2642587a937e4a1285f3447d33c4306db64643ebb26aed9dfe7dae7a1fce16"
+          "ff6-game": "f0706bc6dfb5a9ae1923d6c6e4c54b9e5a8010f67c0c47f5218e2db2f65bee07"
         }
       }
     },
@@ -65467,7 +65366,7 @@
         ],
         "load_width": 8,
         "sha256": {
-          "ff6-game": "b504ada4a8611c1b1af802692619ded34b5812deeba8da1c2022ee347b6ef8b2"
+          "ff6-game": "8cd691d67750f2bb5e9736d4780d9b6084385866a14020013ecf10b8611fef6c"
         }
       }
     },
@@ -65627,7 +65526,7 @@
     {
       "symbol": "__ZZN3ff619compose_world_sceneERKNS_11WorldAssetsERKNS_10WorldStateEhhhtRKNS_17WorldPresentationEENK3$_4clEjii",
       "sha256": {
-        "ff6-game": "de4d6241811e6bae5aff2b89129db582405297eb98a440a911b37b1a63f77bdb"
+        "ff6-game": "4cd7c4dd25c67b3c21596781948e8f21dcf4094c0be6300f5a1d31045a2fb684"
       },
       "start": 240,
       "size": 356,
@@ -66113,7 +66012,7 @@
           "projection": "sum"
         },
         {
-          "offset": 11336,
+          "offset": 11384,
           "material": "effect_seize_rows",
           "first": 0,
           "count": 1,
@@ -66126,7 +66025,7 @@
           "projection": "sum"
         },
         {
-          "offset": 11708,
+          "offset": 11756,
           "material": "effect_transition_chance",
           "first": 0,
           "count": 1,
@@ -66139,7 +66038,7 @@
           "projection": "logical_mask32"
         },
         {
-          "offset": 12056,
+          "offset": 12104,
           "material": "effect_seize_height",
           "first": 0,
           "count": 1,
@@ -66152,7 +66051,7 @@
           "projection": "sum"
         },
         {
-          "offset": 12240,
+          "offset": 12288,
           "material": "effect_monster_palette_shift",
           "first": 0,
           "count": 1,
@@ -66165,7 +66064,7 @@
           "projection": "sum"
         },
         {
-          "offset": 12492,
+          "offset": 12540,
           "material": "effect_spiral_forward",
           "first": 0,
           "count": 1,
@@ -66178,7 +66077,7 @@
           "projection": "sum"
         },
         {
-          "offset": 12496,
+          "offset": 12544,
           "material": "effect_spiral_reverse",
           "first": 0,
           "count": 1,
@@ -66191,7 +66090,7 @@
           "projection": "sum"
         },
         {
-          "offset": 12532,
+          "offset": 12580,
           "material": "effect_spiral_y",
           "first": 0,
           "count": 1,
@@ -66204,7 +66103,7 @@
           "projection": "sum"
         },
         {
-          "offset": 12624,
+          "offset": 12672,
           "material": "effect_spiral_angle",
           "first": 0,
           "count": 1,
@@ -66217,7 +66116,7 @@
           "projection": "sum"
         },
         {
-          "offset": 12640,
+          "offset": 12688,
           "material": "effect_spiral_initial",
           "first": 0,
           "count": 1,
@@ -66230,7 +66129,7 @@
           "projection": "sum"
         },
         {
-          "offset": 13244,
+          "offset": 13292,
           "material": "effect_sketch_offset",
           "first": 0,
           "count": 1,
@@ -66243,7 +66142,7 @@
           "projection": "sum"
         },
         {
-          "offset": 13248,
+          "offset": 13296,
           "material": "effect_sketch_full_offset",
           "first": 0,
           "count": 1,
@@ -66256,7 +66155,7 @@
           "projection": "sum"
         },
         {
-          "offset": 13252,
+          "offset": 13300,
           "material": "effect_sketch_height",
           "first": 0,
           "count": 1,
@@ -66269,7 +66168,7 @@
           "projection": "sum"
         },
         {
-          "offset": 13268,
+          "offset": 13316,
           "material": "effect_sketch_height",
           "first": 0,
           "count": 1,
@@ -66282,7 +66181,7 @@
           "projection": "sum"
         },
         {
-          "offset": 14964,
+          "offset": 15012,
           "material": "effect_affine_shrink",
           "first": 0,
           "count": 1,
@@ -66295,7 +66194,7 @@
           "projection": "sum"
         },
         {
-          "offset": 15580,
+          "offset": 15628,
           "material": "effect_small_orbit_radius",
           "first": 0,
           "count": 1,
@@ -66308,7 +66207,7 @@
           "projection": "sum"
         },
         {
-          "offset": 15584,
+          "offset": 15632,
           "material": "effect_large_orbit_radius",
           "first": 0,
           "count": 1,
@@ -66321,7 +66220,7 @@
           "projection": "sum"
         },
         {
-          "offset": 15680,
+          "offset": 15728,
           "material": "battle_row_halfword_parameters",
           "first": 0,
           "count": 1,
@@ -66334,7 +66233,7 @@
           "projection": "complement_word"
         },
         {
-          "offset": 15684,
+          "offset": 15732,
           "material": "battle_row_halfword_parameters",
           "first": 1,
           "count": 1,
@@ -66347,7 +66246,7 @@
           "projection": "sum"
         },
         {
-          "offset": 15692,
+          "offset": 15740,
           "material": "battle_row_halfword_parameters",
           "first": 3,
           "count": 1,
@@ -66360,7 +66259,7 @@
           "projection": "sum"
         },
         {
-          "offset": 15696,
+          "offset": 15744,
           "material": "battle_row_halfword_parameters",
           "first": 3,
           "count": 1,
@@ -66373,7 +66272,7 @@
           "projection": "sum"
         },
         {
-          "offset": 15700,
+          "offset": 15748,
           "material": "battle_row_halfword_parameters",
           "first": 2,
           "count": 1,
@@ -66386,7 +66285,7 @@
           "projection": "sum"
         },
         {
-          "offset": 15740,
+          "offset": 15788,
           "material": "battle_row_movement_parameters",
           "first": 8,
           "count": 1,
@@ -66399,7 +66298,7 @@
           "projection": "sum"
         },
         {
-          "offset": 15744,
+          "offset": 15792,
           "material": "battle_row_movement_parameters",
           "first": 9,
           "count": 1,
@@ -66412,7 +66311,7 @@
           "projection": "sum"
         },
         {
-          "offset": 17460,
+          "offset": 17508,
           "material": "battle_character_orbit_padding",
           "first": 0,
           "count": 1,
@@ -66425,7 +66324,7 @@
           "projection": "sum"
         },
         {
-          "offset": 17584,
+          "offset": 17632,
           "material": "effect_ellipse_radius",
           "first": 0,
           "count": 1,
@@ -66438,7 +66337,7 @@
           "projection": "sum"
         },
         {
-          "offset": 17600,
+          "offset": 17648,
           "material": "effect_ellipse_phase",
           "first": 0,
           "count": 1,
@@ -66451,7 +66350,7 @@
           "projection": "sum"
         },
         {
-          "offset": 17608,
+          "offset": 17656,
           "material": "effect_ellipse_radius",
           "first": 0,
           "count": 1,
@@ -66464,7 +66363,7 @@
           "projection": "sum"
         },
         {
-          "offset": 17620,
+          "offset": 17668,
           "material": "effect_precast_turn",
           "first": 0,
           "count": 1,
@@ -66477,7 +66376,7 @@
           "projection": "sum"
         },
         {
-          "offset": 17712,
+          "offset": 17760,
           "material": "effect_precast_turn",
           "first": 0,
           "count": 1,
@@ -66490,7 +66389,7 @@
           "projection": "sum"
         },
         {
-          "offset": 17720,
+          "offset": 17768,
           "material": "effect_orbit_growth",
           "first": 0,
           "count": 1,
@@ -66503,7 +66402,7 @@
           "projection": "sum"
         },
         {
-          "offset": 17728,
+          "offset": 17776,
           "material": "effect_orbit_cap",
           "first": 0,
           "count": 1,
@@ -66516,7 +66415,7 @@
           "projection": "sum"
         },
         {
-          "offset": 18072,
+          "offset": 18120,
           "material": "effect_boarding_inset",
           "first": 0,
           "count": 1,
@@ -66529,7 +66428,7 @@
           "projection": "complement_byte"
         },
         {
-          "offset": 18316,
+          "offset": 18364,
           "material": "effect_disintegration_step",
           "first": 0,
           "count": 1,
@@ -66540,45 +66439,6 @@
           "width": 12,
           "source_stride": 1,
           "projection": "sum"
-        },
-        {
-          "offset": 18388,
-          "material": "effect_disintegration_delay",
-          "first": 0,
-          "count": 1,
-          "multiplier": 1,
-          "addend": 0,
-          "divisor_shift": 0,
-          "destination_shift": 10,
-          "width": 13,
-          "source_stride": 1,
-          "projection": "logical_mask32"
-        },
-        {
-          "offset": 18404,
-          "material": "effect_disintegration_delay",
-          "first": 0,
-          "count": 1,
-          "multiplier": 1,
-          "addend": 0,
-          "divisor_shift": 0,
-          "destination_shift": 10,
-          "width": 13,
-          "source_stride": 1,
-          "projection": "logical_mask32"
-        },
-        {
-          "offset": 18420,
-          "material": "effect_disintegration_delay",
-          "first": 0,
-          "count": 1,
-          "multiplier": 1,
-          "addend": 0,
-          "divisor_shift": 0,
-          "destination_shift": 10,
-          "width": 13,
-          "source_stride": 1,
-          "projection": "logical_mask32"
         },
         {
           "offset": 18436,
@@ -66958,7 +66818,46 @@
           "projection": "logical_mask32"
         },
         {
-          "offset": 18976,
+          "offset": 18900,
+          "material": "effect_disintegration_delay",
+          "first": 0,
+          "count": 1,
+          "multiplier": 1,
+          "addend": 0,
+          "divisor_shift": 0,
+          "destination_shift": 10,
+          "width": 13,
+          "source_stride": 1,
+          "projection": "logical_mask32"
+        },
+        {
+          "offset": 18916,
+          "material": "effect_disintegration_delay",
+          "first": 0,
+          "count": 1,
+          "multiplier": 1,
+          "addend": 0,
+          "divisor_shift": 0,
+          "destination_shift": 10,
+          "width": 13,
+          "source_stride": 1,
+          "projection": "logical_mask32"
+        },
+        {
+          "offset": 18932,
+          "material": "effect_disintegration_delay",
+          "first": 0,
+          "count": 1,
+          "multiplier": 1,
+          "addend": 0,
+          "divisor_shift": 0,
+          "destination_shift": 10,
+          "width": 13,
+          "source_stride": 1,
+          "projection": "logical_mask32"
+        },
+        {
+          "offset": 19024,
           "material": "effect_rainbow_cadence",
           "first": 0,
           "count": 1,
@@ -66971,7 +66870,7 @@
           "projection": "logical_mask32"
         },
         {
-          "offset": 19324,
+          "offset": 19372,
           "material": "battle_character_orbit_padding",
           "first": 0,
           "count": 1,
@@ -66984,7 +66883,7 @@
           "projection": "sum"
         },
         {
-          "offset": 19348,
+          "offset": 19396,
           "material": "battle_character_orbit_radius",
           "first": 0,
           "count": 1,
@@ -66997,7 +66896,7 @@
           "projection": "sum"
         },
         {
-          "offset": 19620,
+          "offset": 19668,
           "material": "effect_cone_left",
           "first": 0,
           "count": 1,
@@ -67010,7 +66909,7 @@
           "projection": "sum"
         },
         {
-          "offset": 19624,
+          "offset": 19672,
           "material": "effect_cone_right",
           "first": 0,
           "count": 1,
@@ -67023,7 +66922,7 @@
           "projection": "complement_byte"
         },
         {
-          "offset": 19660,
+          "offset": 19708,
           "material": "effect_cone_spread",
           "first": 0,
           "count": 1,
@@ -67036,7 +66935,7 @@
           "projection": "logical_mask32"
         },
         {
-          "offset": 19680,
+          "offset": 19728,
           "material": "effect_steering_initial",
           "first": 0,
           "count": 1,
@@ -67049,7 +66948,7 @@
           "projection": "sum"
         },
         {
-          "offset": 19872,
+          "offset": 19920,
           "material": "effect_curved_row_split",
           "first": 0,
           "count": 1,
@@ -67062,7 +66961,7 @@
           "projection": "sum"
         },
         {
-          "offset": 20020,
+          "offset": 20068,
           "material": "effect_curved_row_split",
           "first": 0,
           "count": 1,
@@ -67075,7 +66974,7 @@
           "projection": "sum"
         },
         {
-          "offset": 20044,
+          "offset": 20092,
           "material": "effect_curved_row_split",
           "first": 0,
           "count": 1,
@@ -67088,7 +66987,7 @@
           "projection": "sum"
         },
         {
-          "offset": 20784,
+          "offset": 20832,
           "material": "effect_additive_wave_radius",
           "first": 0,
           "count": 1,
@@ -67101,7 +67000,7 @@
           "projection": "sum"
         },
         {
-          "offset": 20952,
+          "offset": 21000,
           "material": "effect_bounce_second_threshold",
           "first": 0,
           "count": 1,
@@ -67114,7 +67013,7 @@
           "projection": "complement_byte"
         },
         {
-          "offset": 20956,
+          "offset": 21004,
           "material": "effect_bounce_second_frame",
           "first": 0,
           "count": 1,
@@ -67127,7 +67026,7 @@
           "projection": "sum"
         },
         {
-          "offset": 20964,
+          "offset": 21012,
           "material": "effect_bounce_first_threshold",
           "first": 0,
           "count": 1,
@@ -67140,7 +67039,7 @@
           "projection": "complement_byte"
         },
         {
-          "offset": 20968,
+          "offset": 21016,
           "material": "effect_bounce_first_frame",
           "first": 0,
           "count": 1,
@@ -67153,7 +67052,7 @@
           "projection": "sum"
         },
         {
-          "offset": 21192,
+          "offset": 21240,
           "material": "effect_dice_blank_frame",
           "first": 0,
           "count": 1,
@@ -67166,7 +67065,7 @@
           "projection": "sum"
         },
         {
-          "offset": 21196,
+          "offset": 21244,
           "material": "effect_dice_frame_base",
           "first": 0,
           "count": 1,
@@ -67179,7 +67078,7 @@
           "projection": "sum"
         },
         {
-          "offset": 21284,
+          "offset": 21332,
           "material": "effect_narrow_wave_radius",
           "first": 0,
           "count": 1,
@@ -67192,7 +67091,7 @@
           "projection": "sum"
         },
         {
-          "offset": 21288,
+          "offset": 21336,
           "material": "effect_wide_wave_radius",
           "first": 0,
           "count": 1,
@@ -67206,10 +67105,10 @@
         }
       ],
       "sha256": {
-        "ff6-game": "014608ad3e0c6c9bd2128695bb651139954d79f794c983545390568451d07687"
+        "ff6-game": "67c1053508935c66e3ec0266bfb9a9f4a0188fa04eb8b3b6c4a53de95a57631f"
       },
       "start": 1572,
-      "size": 19720
+      "size": 19768
     },
     {
       "symbol": "__ZN3ff621BattleAttackAnimation14add_event_taskEjNS_19BattleAnimationTaskE",
@@ -67291,7 +67190,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "e93c0692e72b16c47e7f2b2ac2aacdaf2f1237c7faff45dd83b49e253170e527"
+        "ff6-game": "1b5b18a8617d9f9edda9551f1eafd969b97dd6441f9c1e68594fa096afe5277e"
       },
       "start": 1184,
       "size": 172
@@ -67366,7 +67265,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "502d7793d3114f0866222b2bec2d2f99fbfb530e1cdce4939b47d822b624f630"
+        "ff6-game": "abe410327e327ede6d7609b2e22b572974c7b3f5f85e980c2cfb31f2bcb7efcc"
       },
       "start": 116,
       "size": 920
@@ -67380,7 +67279,7 @@
         ],
         "load_width": 8,
         "sha256": {
-          "ff6-game": "bf02e9a8ec97c700e9078d039bf96e962cac324102ae8293c3b36aa459a0dec6"
+          "ff6-game": "56774a23aa3071ec1dfd458a282a605489a113eb900cce304fb3ed98e0482363"
         }
       },
       "fields": [
@@ -67413,7 +67312,7 @@
         ],
         "load_width": 8,
         "sha256": {
-          "ff6-game": "524086b3133489d8ad0aaf9f371b5a475291ad8ac6898a2d30391a7c2f3fc9ca"
+          "ff6-game": "a811defa92b80282a5fcd5aa3c421ea4a9892fcd9ba7fd78211fcc797ec85101"
         }
       },
       "fields": [
@@ -67440,13 +67339,13 @@
     {
       "symbol": "__ZNK3ff617BattleMenuPreview14effect_contextERKNS_11BattleStateE",
       "constant_reference": {
-        "page": 580,
+        "page": 576,
         "loads": [
-          584
+          580
         ],
         "load_width": 8,
         "sha256": {
-          "ff6-game": "aad4b6b039d5d7f89b22df19652a51b63f3e679e96329c8fa8366e55f085ba33"
+          "ff6-game": "40baf936a568173f7afbf434c8cc8bf0ec8d2a4dd22ba768a20a370eb7ef65d2"
         }
       },
       "fields": [
@@ -67999,7 +67898,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "3c0dd93e9ca9f6bce5d360c74e50f80eed98ae154322ce70c71e46720cb43616"
+        "ff6-game": "fc026e4858767d92e9b1c86461e76317ed9fe45655d41eac43d0466df82d4d67"
       },
       "start": 504,
       "size": 12088
@@ -68217,7 +68116,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "47bf97ee0b828267941cfbadb5c9af89ae128a1aa18cd6d9772b08eb7d05dc7e"
+        "ff6-game": "764496fab1a88873053bb37f5e326e7af0f26c684907cdc0d70a7442ebacecda"
       },
       "start": 52,
       "size": 4320
@@ -68703,7 +68602,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "93e104833fce6ccd6ceb24e8197fe2125f164f3eae56eec3f928b7b441a938ee"
+        "ff6-game": "170b318ed1d78c51107cdf6abfcb43ef88cc6489bc5563f2975574b52eb70c35"
       },
       "start": 508,
       "size": 1304
@@ -68908,7 +68807,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "9f591938086380fdddb435bb112be74e19df47733a47cbd3edd31833e07242bc"
+        "ff6-game": "9b5b2315566d73a189e701dd6f713d04358b5b51e9c976b3e9c800e0c4cf756c"
       },
       "start": 152,
       "size": 1072
@@ -69110,7 +69009,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "e523e2d0a92ded98781dd140e6637dfb76034b9a1c647cc5d0c5f2df4a34d4fa"
+        "ff6-game": "6de2b78621484204c569d2b362952bd7339f3a11a7947536d87a6f4c3b85967e"
       },
       "start": 20,
       "size": 552
@@ -69143,7 +69042,7 @@
           16
         ],
         "sha256": {
-          "ff6-game": "755b1a75c040d93b19c5efc30e6aca242ee72051f48ce149edfe9dedf5e67cc0"
+          "ff6-game": "2e4e82c249ce621487d81719adc358d8a40850643490aa624bb6c4bed1b1d1ec"
         }
       }
     },
@@ -69219,7 +69118,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "0ae9a2a532fc0035f58c8b1ef98fa4c0214db9923e8c1e182db6f765d8c792b5"
+        "ff6-game": "f48501098ff3849f6d62e6d4d495ae52344bc19697be5887bfec0f174944849b"
       }
     },
     {
@@ -69503,16 +69402,16 @@
         }
       ],
       "sha256": {
-        "ff6-game": "2716a2ad81b83ee1174c0a9094c196a4a19af28620d2cce067d87909e869b083"
+        "ff6-game": "dab364d044ed19eb61a4897e6a7fd928fe515774240251d238250736c6e8708a"
       }
     },
     {
-      "symbol": "__ZN3ff66detail35prepare_battle_actor_scene_in_placeERKNS_22BattleActorSceneAssetsERKNS_21BattleActorSceneRulesERNS_16BattleActorSceneE",
-      "start": 160,
-      "size": 3472,
+      "symbol": "__ZN3ff66detail35prepare_battle_actor_scene_in_placeERKNS_22BattleActorSceneAssetsERKNS_21BattleActorSceneRulesERNS_16BattleActorSceneEPKNSt3__15arrayIhLm4EEE",
+      "start": 164,
+      "size": 2884,
       "fields": [
         {
-          "offset": 160,
+          "offset": 164,
           "material": "actor_countdown_refresh_mask",
           "first": 0,
           "count": 1,
@@ -69525,7 +69424,7 @@
           "projection": "logical_mask32"
         },
         {
-          "offset": 168,
+          "offset": 172,
           "material": "actor_countdown_refresh_mask",
           "first": 0,
           "count": 1,
@@ -69538,7 +69437,7 @@
           "projection": "low_mask_width"
         },
         {
-          "offset": 1496,
+          "offset": 1528,
           "material": "actor_status_kneeling_frames",
           "first": 1,
           "count": 1,
@@ -69551,7 +69450,7 @@
           "projection": "sum"
         },
         {
-          "offset": 1500,
+          "offset": 1532,
           "material": "actor_status_kneeling_frames",
           "first": 0,
           "count": 1,
@@ -69564,7 +69463,20 @@
           "projection": "sum"
         },
         {
-          "offset": 2628,
+          "offset": 2016,
+          "material": "actor_reflection_priority",
+          "first": 0,
+          "count": 1,
+          "multiplier": 256,
+          "addend": 0,
+          "divisor_shift": 0,
+          "destination_shift": 10,
+          "width": 13,
+          "source_stride": 1,
+          "projection": "scaled_byte_logical64"
+        },
+        {
+          "offset": 3028,
           "material": "actor_reflection_displacement",
           "first": 0,
           "count": 1,
@@ -69577,7 +69489,7 @@
           "projection": "sum"
         },
         {
-          "offset": 2644,
+          "offset": 3044,
           "material": "actor_reflection_priority",
           "first": 0,
           "count": 1,
@@ -69588,23 +69500,10 @@
           "width": 16,
           "source_stride": 1,
           "projection": "sum"
-        },
-        {
-          "offset": 3628,
-          "material": "actor_reflection_priority",
-          "first": 0,
-          "count": 1,
-          "multiplier": 256,
-          "addend": 0,
-          "divisor_shift": 0,
-          "destination_shift": 10,
-          "width": 13,
-          "source_stride": 1,
-          "projection": "scaled_byte_logical64"
         }
       ],
       "sha256": {
-        "ff6-game": "7bf8af98d286233ea7e8520e90ee049ab23d7674710ade9f1327b66b8e9ff515"
+        "ff6-game": "cc8327bd0bf444a9f0339941ae97facb714666a0cd707a6bfb09933812e4ab94"
       }
     },
     {
@@ -69612,7 +69511,7 @@
       "start": 112,
       "size": 2696,
       "sha256": {
-        "ff6-game": "af153e62a267adc2f630709954bed398117846dc336e98f3615b111d479c5d85"
+        "ff6-game": "7f75a1285b08cf0d86f5ba5a1b3e053661d3992b8866097d0bfaa3e6e11978be"
       },
       "fields": [
         {
@@ -69863,7 +69762,7 @@
       "start": 1652,
       "size": 2680,
       "sha256": {
-        "ff6-game": "8a5b398e15e5d17eccf109e8d0aa7e16b00e266c44eb38ba31c8e765e3a5c473"
+        "ff6-game": "38c5e395094a0018111fabf9654e2b8a605c302fb28f082124c0bea1bf8a3cb4"
       },
       "fields": [
         {
@@ -69897,7 +69796,7 @@
     {
       "symbol": "__ZN3ff69FieldMenu10item_sceneEv",
       "sha256": {
-        "ff6-game": "42bc49b4da4772126e473bbd1225ef1f3bc318bb527e01a607a04f040f4f121a"
+        "ff6-game": "1792e6b20c94bc6f05a9ba43160b1fb368138c75bdfb9038658a0d96d3babf5a"
       },
       "fields": [
         {
@@ -71567,7 +71466,7 @@
       "start": 48,
       "size": 1296,
       "sha256": {
-        "ff6-game": "903af164964f61fa736abafbf976ece96d952fc5c212082f4cd2dc6a6e516435"
+        "ff6-game": "23223cab99e927fcd59fc1b1bd5f0d9d58fc2fa8c5987b340ef90e6114278b02"
       },
       "fields": [
         {
@@ -72705,7 +72604,7 @@
       "start": 544,
       "size": 1192,
       "sha256": {
-        "ff6-game": "d7c7dc3c0358a03a8babf8f33cbf923f1ccecd3299646a6ef7e5178d609c32a1"
+        "ff6-game": "57b7ca77a1d21bb3ef30623da181537375a210a906a80ecc77e9e36fa814edc7"
       },
       "fields": [
         {
@@ -73752,7 +73651,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "2fc977aaf2d930e7ac3b440f0297484867a41687b5a9f9adde71201de2ec67f1"
+        "ff6-game": "5c22cdfceb411b4028e846587fecad539a632fc7ffa3095c4e6fe29846cc1a02"
       },
       "start": 728,
       "size": 636
@@ -73801,7 +73700,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "e915cd896e5041979e0b45848f87b8a6c611ebc6b393ac863da823d39388de64"
+        "ff6-game": "b7475694640c021ba9ba6f97ca7cc7af8a7ac44e0c4ff226877dfe4e98a88631"
       },
       "start": 508,
       "size": 144
@@ -73837,7 +73736,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "ee3ef5d6ff9d60c39ca1bfb2465adaf04a8e43a083bb0f4559fe66f50b6f6675"
+        "ff6-game": "fbe3b482d27ea3a660e5738e97e61976e4a56c71248584ff3afcbe48bc767bcf"
       },
       "start": 912,
       "size": 184
@@ -73855,7 +73754,7 @@
           712
         ],
         "sha256": {
-          "ff6-game": "e3216f4d6c7de6bc0b68003fbf36ad7037ae0276fd3ecd91c86e778034ef5a12"
+          "ff6-game": "48bdd696c560a2d7abde975761a9583f1582250392667a93bd12d288e04b0440"
         }
       },
       "fields": [
@@ -73887,7 +73786,7 @@
           1320
         ],
         "sha256": {
-          "ff6-game": "6d09ffd6ee918b0983782fdc7e2f2867c7a543f6594f504593e1db63d5bc3989"
+          "ff6-game": "6465392beb7f807153b0593bc6b9d83f5244afae708d57f8d81707931d258b35"
         }
       },
       "fields": [
@@ -73919,7 +73818,7 @@
           1344
         ],
         "sha256": {
-          "ff6-game": "f25e61febd20b8e25c835738c75c5fb65e3e7a1a1d85a0d988c5da768434d495"
+          "ff6-game": "dbf67adcaf5f63fd4765e4858b4586bf7d457a0b73845dcbdc07dba7e4ffdb99"
         }
       },
       "fields": [
@@ -74374,7 +74273,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "92d1a1defd6b9c058d4af65fd7468afb1e47280cab898e9736290f70df88eecc"
+        "ff6-game": "146a9a1534650345b5425460620f4a5402d8c414d5d938040050084bea6e296a"
       }
     },
     {
@@ -74539,14 +74438,14 @@
     },
     {
       "symbol": "__ZN3ff621BattleActionAnimationC2ENSt3__110shared_ptrIKNS_19BattleEffectLibraryEEENS_28BattleActionAnimationRequestENS_19BattleEffectContextENS_22BattleEffectImageStateE",
-      "start": 1728,
+      "start": 1720,
       "size": 4,
       "sha256": {
         "ff6-game": "a41e1c8366b30401d88e3fcf818b4adf2d8fefbdd896e10495df353ac320e6e5"
       },
       "fields": [
         {
-          "offset": 1728,
+          "offset": 1720,
           "material": "cover_horizontal_offset",
           "first": 0,
           "count": 1,
@@ -74598,38 +74497,12 @@
     },
     {
       "symbol": "__ZN3ff621BattleActionAnimation4stepERKNS_22BattleActorSceneAssetsERNS_16BattleActorSceneERNS_21BattleActorSceneRulesENSt3__18optionalINS_24BattleEffectRasterTimingEEENS9_INS_23BattleEffectPictureWorkEEE",
-      "start": 1984,
+      "start": 2060,
       "size": 236,
       "sha256": {
-        "ff6-game": "e642836cebde970fb47268050f350a33aadc4a4d445ef40565e4865f5998a208"
+        "ff6-game": "fbc20e2ca265197973ea319857feb4e753090f036cc0b0901e2d9fe556044c54"
       },
       "fields": [
-        {
-          "offset": 1984,
-          "material": "attack_normal_return_step",
-          "first": 0,
-          "count": 1,
-          "multiplier": 1,
-          "addend": 0,
-          "divisor_shift": 0,
-          "destination_shift": 5,
-          "width": 16,
-          "source_stride": 1,
-          "projection": "sum"
-        },
-        {
-          "offset": 1988,
-          "material": "attack_armor_return_step",
-          "first": 0,
-          "count": 1,
-          "multiplier": 1,
-          "addend": -1,
-          "divisor_shift": 0,
-          "destination_shift": 16,
-          "width": 5,
-          "source_stride": 1,
-          "projection": "zero_register"
-        },
         {
           "offset": 2060,
           "material": "attack_normal_return_step",
@@ -74707,15 +74580,41 @@
           "width": 5,
           "source_stride": 1,
           "projection": "zero_register"
+        },
+        {
+          "offset": 2288,
+          "material": "attack_normal_return_step",
+          "first": 0,
+          "count": 1,
+          "multiplier": 1,
+          "addend": 0,
+          "divisor_shift": 0,
+          "destination_shift": 5,
+          "width": 16,
+          "source_stride": 1,
+          "projection": "sum"
+        },
+        {
+          "offset": 2292,
+          "material": "attack_armor_return_step",
+          "first": 0,
+          "count": 1,
+          "multiplier": 1,
+          "addend": -1,
+          "divisor_shift": 0,
+          "destination_shift": 16,
+          "width": 5,
+          "source_stride": 1,
+          "projection": "zero_register"
         }
       ]
     },
     {
       "symbol": "__ZNK3ff621BattleActionAnimation7composeERNS_11RasterSceneENSt3__14spanIKNS_22BattleActorSpriteGroupELm18446744073709551615EEE",
       "start": 636,
-      "size": 660,
+      "size": 684,
       "sha256": {
-        "ff6-game": "8d514fb4f54f45f1ad4d85ee9094858934f7b486c1a6cfeac0550f028d8e7703"
+        "ff6-game": "23aae28bd58eb15b483d68c06a871f0c6eeb36eb18ad6fbab2cde38b7e339ffc"
       },
       "fields": [
         {
@@ -74771,7 +74670,7 @@
           "projection": "sum"
         },
         {
-          "offset": 832,
+          "offset": 856,
           "material": "final_battle_viewport",
           "first": 0,
           "count": 1,
@@ -74784,7 +74683,7 @@
           "projection": "simd_affine_byte"
         },
         {
-          "offset": 836,
+          "offset": 860,
           "material": "final_battle_viewport",
           "first": 1,
           "count": 1,
@@ -74797,7 +74696,7 @@
           "projection": "simd_movi_byte"
         },
         {
-          "offset": 844,
+          "offset": 868,
           "material": "battlefield_horizontal_window",
           "first": 0,
           "count": 1,
@@ -74810,7 +74709,7 @@
           "projection": "sum"
         },
         {
-          "offset": 848,
+          "offset": 872,
           "material": "battlefield_horizontal_window",
           "first": 1,
           "count": 1,
@@ -74823,7 +74722,7 @@
           "projection": "sum"
         },
         {
-          "offset": 928,
+          "offset": 952,
           "material": "sliced_death_band_rows",
           "first": 0,
           "count": 1,
@@ -74836,7 +74735,7 @@
           "projection": "power_of_two_fixed8_shift"
         },
         {
-          "offset": 988,
+          "offset": 1012,
           "material": "sliced_death_band_rows",
           "first": 0,
           "count": 1,
@@ -74849,7 +74748,7 @@
           "projection": "power_of_two_shift"
         },
         {
-          "offset": 992,
+          "offset": 1016,
           "material": "final_battle_viewport",
           "first": 0,
           "count": 1,
@@ -74862,7 +74761,7 @@
           "projection": "sum"
         },
         {
-          "offset": 1004,
+          "offset": 1028,
           "material": "battlefield_horizontal_window",
           "first": 0,
           "count": 1,
@@ -74875,7 +74774,7 @@
           "projection": "sum"
         },
         {
-          "offset": 1008,
+          "offset": 1032,
           "material": "battlefield_horizontal_window",
           "first": 1,
           "count": 1,
@@ -74888,7 +74787,7 @@
           "projection": "sum"
         },
         {
-          "offset": 1012,
+          "offset": 1036,
           "material": "sliced_death_band_rows",
           "first": 0,
           "count": 1,
@@ -74901,7 +74800,7 @@
           "projection": "byte_reciprocal_high16"
         },
         {
-          "offset": 1016,
+          "offset": 1040,
           "material": "final_battle_viewport",
           "first": 1,
           "count": 1,
@@ -74914,7 +74813,7 @@
           "projection": "sum"
         },
         {
-          "offset": 1088,
+          "offset": 1112,
           "material": "final_battle_viewport",
           "first": 0,
           "count": 1,
@@ -74927,7 +74826,7 @@
           "projection": "simd_affine_byte"
         },
         {
-          "offset": 1092,
+          "offset": 1116,
           "material": "final_battle_viewport",
           "first": 1,
           "count": 1,
@@ -74940,7 +74839,7 @@
           "projection": "simd_movi_byte"
         },
         {
-          "offset": 1100,
+          "offset": 1124,
           "material": "battlefield_horizontal_window",
           "first": 0,
           "count": 1,
@@ -74953,46 +74852,7 @@
           "projection": "sum"
         },
         {
-          "offset": 1104,
-          "material": "battlefield_horizontal_window",
-          "first": 1,
-          "count": 1,
-          "multiplier": 1,
-          "addend": 1,
-          "divisor_shift": 0,
-          "destination_shift": 5,
-          "width": 16,
-          "source_stride": 1,
-          "projection": "sum"
-        },
-        {
-          "offset": 1216,
-          "material": "final_battle_viewport",
-          "first": 0,
-          "count": 1,
-          "multiplier": 1,
-          "addend": 0,
-          "divisor_shift": 0,
-          "destination_shift": 10,
-          "width": 12,
-          "source_stride": 1,
-          "projection": "sum"
-        },
-        {
-          "offset": 1232,
-          "material": "battlefield_horizontal_window",
-          "first": 0,
-          "count": 1,
-          "multiplier": 1,
-          "addend": 0,
-          "divisor_shift": 0,
-          "destination_shift": 5,
-          "width": 16,
-          "source_stride": 1,
-          "projection": "sum"
-        },
-        {
-          "offset": 1236,
+          "offset": 1128,
           "material": "battlefield_horizontal_window",
           "first": 1,
           "count": 1,
@@ -75007,6 +74867,45 @@
         {
           "offset": 1240,
           "material": "final_battle_viewport",
+          "first": 0,
+          "count": 1,
+          "multiplier": 1,
+          "addend": 0,
+          "divisor_shift": 0,
+          "destination_shift": 10,
+          "width": 12,
+          "source_stride": 1,
+          "projection": "sum"
+        },
+        {
+          "offset": 1256,
+          "material": "battlefield_horizontal_window",
+          "first": 0,
+          "count": 1,
+          "multiplier": 1,
+          "addend": 0,
+          "divisor_shift": 0,
+          "destination_shift": 5,
+          "width": 16,
+          "source_stride": 1,
+          "projection": "sum"
+        },
+        {
+          "offset": 1260,
+          "material": "battlefield_horizontal_window",
+          "first": 1,
+          "count": 1,
+          "multiplier": 1,
+          "addend": 1,
+          "divisor_shift": 0,
+          "destination_shift": 5,
+          "width": 16,
+          "source_stride": 1,
+          "projection": "sum"
+        },
+        {
+          "offset": 1264,
+          "material": "final_battle_viewport",
           "first": 1,
           "count": 1,
           "multiplier": 1,
@@ -75018,7 +74917,7 @@
           "projection": "sum"
         },
         {
-          "offset": 1292,
+          "offset": 1316,
           "material": "sliced_death_gray_decrement",
           "first": 0,
           "count": 1,
@@ -75034,14 +74933,14 @@
     },
     {
       "symbol": "__ZN3ff617BattleMenuSession7advanceERNS_11BattleStateERKNS_17BattleMenuContextEttNSt3__18optionalIhEE",
-      "start": 508,
+      "start": 516,
       "size": 92,
       "sha256": {
-        "ff6-game": "675ac46f80c0d9907d95a259561ad8a5c201422132cd5ba3d748b569a1c95b29"
+        "ff6-game": "c0a7e7bd54212cbbd87072ec9ddcde498dc581ee4185eeb06129ef684579b422"
       },
       "fields": [
         {
-          "offset": 508,
+          "offset": 516,
           "material": "battle_menu_active_cue",
           "first": 0,
           "count": 1,
@@ -75054,7 +74953,7 @@
           "projection": "sum"
         },
         {
-          "offset": 560,
+          "offset": 568,
           "material": "battle_menu_move_cue_difference",
           "first": 0,
           "count": 1,
@@ -75067,7 +74966,7 @@
           "projection": "complement_byte"
         },
         {
-          "offset": 596,
+          "offset": 604,
           "material": "battle_menu_active_cue",
           "first": 0,
           "count": 1,
@@ -75094,7 +74993,7 @@
           216
         ],
         "sha256": {
-          "ff6-game": "b559c4b28aea62908adb58b03567b75455bc119e30cc568167e9b39d0d55be6e"
+          "ff6-game": "db38b973afb0f1c50d85b4fc482eb53e90a3cf334aa8e296db7b5ef0817f7a65"
         }
       },
       "fields": [
@@ -75206,7 +75105,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "fe77c03f27d51c06f2139ac23e7482427461cd804b0e9f7d20c3cc659a93d6f5"
+        "ff6-game": "ac6ce5ee5ce18e4a578c10e580e63ee1cb300eb5869161e9987c0672fc42007a"
       },
       "start": 912,
       "size": 796
@@ -75224,7 +75123,7 @@
           2108
         ],
         "sha256": {
-          "ff6-game": "1871076ac8862667833d29916a04fbfa0ef117f0b9076bbd758e0adc8f24600b"
+          "ff6-game": "ed44311767eeffbae7f2d456de64b8f9c772b56700306f2205474dda33ce3527"
         }
       },
       "fields": [
@@ -75256,7 +75155,7 @@
           2128
         ],
         "sha256": {
-          "ff6-game": "06d10dd346ec50c18838c84a6e034413cb3d90cf893b3688d9f49538703a38e9"
+          "ff6-game": "247cb4674453e5c72568490961b7c4c7f716605c7f8884f8e9f6e0ef62c988a2"
         }
       },
       "fields": [
@@ -75391,7 +75290,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "1c914d617195e7449e80f0a0f16c1cb7d22275a2a7882125bf99cc018bdd17e1"
+        "ff6-game": "b55e9f304a221f87d2202dab36f2d708fbced9fd544383acca9c2f47394678fe"
       },
       "start": 152,
       "size": 684
@@ -75585,14 +75484,14 @@
     },
     {
       "symbol": "__ZN3ff617BattleMenuPreview23advance_selected_actionERNS_11BattleStateERKNS_11BattlePartyE",
-      "start": 2208,
-      "size": 6844,
+      "start": 2264,
+      "size": 6980,
       "sha256": {
-        "ff6-game": "9032e788c18e3c3c562282fdf930f30d5aadbb3df50f159b6516eb452388e57d"
+        "ff6-game": "f65cd700e5cdfb789f93f960006a6c9bf1e86963a8860d47b62f37b690fe33ec"
       },
       "fields": [
         {
-          "offset": 2208,
+          "offset": 2264,
           "material": "battle_continuation_loss_message",
           "first": 0,
           "count": 1,
@@ -75605,7 +75504,7 @@
           "projection": "sum"
         },
         {
-          "offset": 2212,
+          "offset": 2268,
           "material": "battle_continuation_banon_message",
           "first": 0,
           "count": 1,
@@ -75618,7 +75517,7 @@
           "projection": "sum"
         },
         {
-          "offset": 2776,
+          "offset": 2832,
           "material": "battle_continuation_materialize",
           "first": 0,
           "count": 1,
@@ -75631,20 +75530,7 @@
           "projection": "sum"
         },
         {
-          "offset": 5408,
-          "material": "battle_continuation_jump_character",
-          "first": 0,
-          "count": 1,
-          "multiplier": 1,
-          "addend": 0,
-          "divisor_shift": 0,
-          "destination_shift": 5,
-          "width": 16,
-          "source_stride": 1,
-          "projection": "sum"
-        },
-        {
-          "offset": 6100,
+          "offset": 6004,
           "material": "battle_continuation_escape_message",
           "first": 0,
           "count": 1,
@@ -75657,7 +75543,7 @@
           "projection": "sum"
         },
         {
-          "offset": 6244,
+          "offset": 6148,
           "material": "battle_presentation_escape",
           "first": 0,
           "count": 1,
@@ -75670,7 +75556,7 @@
           "projection": "sum"
         },
         {
-          "offset": 7184,
+          "offset": 7136,
           "material": "battle_continuation_doom",
           "first": 0,
           "count": 1,
@@ -75683,7 +75569,7 @@
           "projection": "sum"
         },
         {
-          "offset": 7188,
+          "offset": 7140,
           "material": "battle_continuation_raise",
           "first": 0,
           "count": 1,
@@ -75696,7 +75582,7 @@
           "projection": "sum"
         },
         {
-          "offset": 7540,
+          "offset": 7492,
           "material": "battle_continuation_jump_monster",
           "first": 0,
           "count": 1,
@@ -75709,7 +75595,20 @@
           "projection": "sum"
         },
         {
-          "offset": 9048,
+          "offset": 8180,
+          "material": "battle_continuation_jump_character",
+          "first": 0,
+          "count": 1,
+          "multiplier": 1,
+          "addend": 0,
+          "divisor_shift": 0,
+          "destination_shift": 5,
+          "width": 16,
+          "source_stride": 1,
+          "projection": "sum"
+        },
+        {
+          "offset": 9240,
           "material": "battle_continuation_wake",
           "first": 0,
           "count": 1,
@@ -75791,7 +75690,7 @@
         ],
         "load_width": 16,
         "sha256": {
-          "ff6-game": "fae9e439ce64e0b193bca8905f16f131e32a49570fa26b1017c68895732955c4"
+          "ff6-game": "7d18a75d1064641fea426a5a039797ce1412a67bfd67c06d60f088904d6f82f0"
         }
       }
     },
@@ -75800,7 +75699,7 @@
       "start": 988,
       "size": 4528,
       "sha256": {
-        "ff6-game": "a3a19399b64916d67cd7acb3a1d2ed8d8cca069ff5cb20ecd8260a4afc0f7796"
+        "ff6-game": "b950c47d9b5fc7d3c020447749d570504ae7b3e68e53aaa3563f3ae25f95702c"
       },
       "fields": [
         {
@@ -75991,7 +75890,7 @@
         ],
         "load_width": 8,
         "sha256": {
-          "ff6-game": "8c385c6e5092979da1d18a6ad653902f840dd02432972dcb53bec9791c6baf6a"
+          "ff6-game": "e9cb6022a162cd732440b19f6a510f761f0b5c2e021ac766bdc8c5d1dbb243c4"
         }
       }
     },
@@ -76175,7 +76074,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "2cd6531176011398bc76c33ad906f1134d626d131f11c5e78c703b0ac2e25f39"
+        "ff6-game": "81b8a986442dfca94ee9dbf72d8b562f794edd92ca42cbb9f363522369ae571d"
       }
     },
     {
@@ -76434,7 +76333,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "3be8cf0226c189609164e6e0cef3ac61f202c6b69631a83b5b4db78d05fa7713"
+        "ff6-game": "7a2e042e6ebfb4fcccc768c1b2b6accdf8bdc814065da56a4c15bb87d5583217"
       },
       "start": 568,
       "size": 8192
@@ -77123,7 +77022,7 @@
           364
         ],
         "sha256": {
-          "ff6-game": "16ebe704a994dedf31b3e3e3b66476df6dca497f04b1b1c8ac39f5bf79901bf9"
+          "ff6-game": "1b68a6baa08930c80df51064e7e78360cb6c89f5a928f03e36f2eacf240b9866"
         }
       },
       "fields": [
@@ -77153,7 +77052,7 @@
           276
         ],
         "sha256": {
-          "ff6-game": "e99f18a7ea79a28c328af54fb66b83dc247967c5cb7ab9e7a1cd59566ac8571b"
+          "ff6-game": "6d938a5eb08e40c7816cb329f88c91cf62b73e2049f109b12effa28ed38e45fa"
         }
       },
       "fields": [
@@ -77186,7 +77085,7 @@
           992
         ],
         "sha256": {
-          "ff6-game": "284501efe7356d9ef1c5acb6b4cd95209be6376f8666fb0cf650c085b3e5d65b"
+          "ff6-game": "170879e2916dc6ef12e9ca434b918ed7b8393082ea0b5ab923b3b3c98db3eaed"
         }
       },
       "fields": [
@@ -77362,7 +77261,7 @@
         }
       ],
       "sha256": {
-        "ff6-game": "cbb7356b696b9cced543bf15505f31dbf8e600c3dc142a72783e83fa33297326"
+        "ff6-game": "88cfbfa0a6eca11049472e4c7eca8e45567d21a0c0095119cb7345262e39e535"
       }
     },
     {
@@ -77403,7 +77302,7 @@
           196
         ],
         "sha256": {
-          "ff6-game": "d4406a8f32eba72c88b4201ea0ebb0e877b9658649e2c8f4f1620978cbf701d4"
+          "ff6-game": "7aed58992dc74360800fd331bfd8381e588198fcb6a86319b609e590d4ca62cd"
         }
       },
       "sha256": {
@@ -77420,7 +77319,7 @@
         "ff6-game": "credits_gray_native_game"
       },
       "sha256": {
-        "ff6-game": "534162744f6c21c301d77b682f782aa448cf4051ba6aa803d10f6bcb47787f2e"
+        "ff6-game": "7284252443ce6f595bce7494fb3135e99cb0ffe4d691ad559e931e898178d4f5"
       },
       "inputs": [
         "credits_gray_lengths",
@@ -78193,7 +78092,7 @@
         "ff6-game": "config_color_caption_0_native_game"
       },
       "sha256": {
-        "ff6-game": "0b6be4944f054296823223516e85ae41e74ede5e046cd7d1a8da706e7ac9b372"
+        "ff6-game": "0be64166627924e222c871cf47330f4003f8984e86a25978f1b858d1ae4053d2"
       }
     },
     {
@@ -78209,7 +78108,7 @@
         "ff6-game": "config_color_caption_1_native_game"
       },
       "sha256": {
-        "ff6-game": "d0dc51a03edb12eb5579fbb468a31c8933b3d8740356b7e2a299a9e55e6bd5a4"
+        "ff6-game": "23e0312d7c3d6fda46a8c3ccd5859b4742560e2b73ae90d5cc5a167773a25a7f"
       }
     },
     {
@@ -78357,7 +78256,7 @@
         "ff6-game": "title_initial_rows_native_game"
       },
       "sha256": {
-        "ff6-game": "48d09dc13c92e40d6fb5ad722e1e892da84cd9220a510786e8ecf7ca51479ec2"
+        "ff6-game": "3fd977a457dcdf3eb4b2b690580424037c55712aa85df29fb724a3d365b25399"
       }
     },
     {
@@ -78481,7 +78380,7 @@
         "ff6-game": "world_castle_particle_strip_native_game_1_0"
       },
       "sha256": {
-        "ff6-game": "13c3fdac2d3be948bad53f19ddecb595efed1d0b4f2c77e4bfde26c7884b16a0"
+        "ff6-game": "f9a7cbf387361bc42ac1a462b4e8e8bb23cd8494fd591f47e9bb6b162c42f8e3"
       },
       "inputs": [
         "world_castle_particle_strip"
@@ -78726,7 +78625,7 @@
         "ff6-game": "config_cue_publication_6_native_game"
       },
       "sha256": {
-        "ff6-game": "a23bea2aee51411bdc28b0e13fe3a91c5e5c83aa1b82b3dc226c6ea9fca2985a"
+        "ff6-game": "8c8d060241fb89c80692cf0a34671d87dc29b4f02cae906aa5396d6edae4ab9b"
       }
     },
     {
@@ -78740,7 +78639,7 @@
         "ff6-game": "config_cue_publication_7_native_game"
       },
       "sha256": {
-        "ff6-game": "3620fd82e0643bd405e72661ad3c748a11771b065bc3d82a5857835feff1d724"
+        "ff6-game": "3f19e4591071992652d2637ad13a6fac63794d3b43100da81db459e30b6151b3"
       }
     },
     {
@@ -78754,7 +78653,7 @@
         "ff6-game": "config_cue_publication_8_native_game"
       },
       "sha256": {
-        "ff6-game": "138e2994b103a90051283177876089f4ed01f3e22fa9362c20a72e75f83a3177"
+        "ff6-game": "35eb4b7a5971afa81f721228848e0f721a61bc4dbffc603da96c0da7fbfcbc0f"
       }
     },
     {
@@ -78782,7 +78681,7 @@
         "ff6-game": "skills_cue_publication_0_native_game"
       },
       "sha256": {
-        "ff6-game": "e7b29cc02de28bcfeb4ee0085d51a32a0274fb21131f9760c34fc7f9ecb3861c"
+        "ff6-game": "b6a3ceebcd678140da752d9ef06e6d0560d41353fab8aa148a80762600027227"
       }
     },
     {
@@ -78796,7 +78695,7 @@
         "ff6-game": "skills_cue_publication_1_native_game"
       },
       "sha256": {
-        "ff6-game": "08630f1b597a45cc3f60c8c289c6682763dfa78cf16be07adfa38ecef6be80d0"
+        "ff6-game": "85865eb7076bb79c4ef430cf18f7c11af796dc65034a7a280d3daf0e50d69331"
       }
     },
     {
@@ -78810,7 +78709,7 @@
         "ff6-game": "skills_cue_publication_2_native_game"
       },
       "sha256": {
-        "ff6-game": "03995e1779cb84f99d2f4784731c9ee86f96f0cf4c4b0b9978005a319abdfd0e"
+        "ff6-game": "6d1f82089ad9e5ee43d68e29df9d25ec2c27e9bc97ae9859c6933e256d7dd844"
       }
     },
     {
@@ -78824,7 +78723,7 @@
         "ff6-game": "skills_cue_publication_3_native_game"
       },
       "sha256": {
-        "ff6-game": "55476836cc534506228311b9d618d176512d6b907eeccb64e83cf381c482ec84"
+        "ff6-game": "61443019998d68631e1090c6d542e4886e79e07a7d28da2560d54db09cdae742"
       }
     },
     {
@@ -78838,7 +78737,7 @@
         "ff6-game": "skills_cue_publication_4_native_game"
       },
       "sha256": {
-        "ff6-game": "11672c3419e11d341a225343055853f83cb4967ed027a1db4639240e24cf6393"
+        "ff6-game": "81efdffbd1cabff1247e2b1067fbe87a77d18197b12fab8b3ee2a8fd41ddec73"
       }
     },
     {
@@ -79389,7 +79288,7 @@
     },
     {
       "symbol": "__ZN3ff617BattleMenuSession7advanceERNS_11BattleStateERKNS_17BattleMenuContextEttNSt3__18optionalIhEE",
-      "start": 820,
+      "start": 828,
       "size": 12,
       "inputs": [
         "battle_menu_error_cue"
@@ -79403,7 +79302,7 @@
     },
     {
       "symbol": "__ZN3ff617BattleMenuSession7advanceERNS_11BattleStateERKNS_17BattleMenuContextEttNSt3__18optionalIhEE",
-      "start": 1368,
+      "start": 1376,
       "size": 8,
       "inputs": [
         "battle_menu_confirm_cue"
@@ -79511,7 +79410,7 @@
         "ff6-game": "config_cue_publication_5_native_game"
       },
       "sha256": {
-        "ff6-game": "1442db0aa2c13748c0833c6c7c9ebc4dec651b7660d5c8369482e8b552c79bb0"
+        "ff6-game": "e7ec48dcf1da4dd06049826b8c1fd7952fce34ac94ebe5a4dad27ccbf7ccb51d"
       }
     },
     {

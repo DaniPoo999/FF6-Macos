@@ -83,7 +83,9 @@ class BattleActionAnimation {
                               std::optional<BattleEffectRasterTiming> timing = {});
     void publish_suspended(const BattleActorSceneAssets& assets, BattleActorScene& actors,
                            BattleActorSceneRules& rules);
-    void update_menu_clock(std::uint8_t phase, std::uint8_t gauge, bool open, bool hold_hp) {
+    void update_menu_clock(std::uint8_t phase, std::uint8_t gauge, bool open, bool hold_hp,
+                           std::uint8_t previous_time) {
+        context_.effect_clock.previous_time = previous_time;
         context_.effect_clock.readout = phase;
         context_.effect_clock.gauge = gauge;
         context_.effect_clock.menu_open = open;
@@ -147,7 +149,10 @@ class BattleActionAnimation {
     std::array<std::array<Rgb555, 16>, 4> visible_effect_colors_{};
     BattleActorPaletteOverrides visible_actor_palettes_;
     BattleEffectImageState images_;
-    std::optional<BattleAttackAnimation> animation_, prepared_sprites_, visible_sprites_;
+    // One snapshot supplies this picture's transferred layers and the next
+    // picture's prepared sprites. Pausing transfers layers without preparing.
+    std::optional<BattleAttackAnimation> animation_, published_effects_, visible_sprites_;
+    bool suspended_picture_ = false;
     BattleActionAnimationPhase phase_ = BattleActionAnimationPhase::attack;
     std::array<std::uint8_t, 4> return_facing_{};
     unsigned waits_ = 0;

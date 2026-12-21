@@ -51,18 +51,22 @@ void require(bool ok, const char* message) {
 }
 void face_character_target(BattleEffectContext& context) {
     auto& caster = context.characters[context.attacker];
-    for (unsigned target = 0; target < 10; ++target)
-        if (context.targets[target]) {
-            if (target < 4)
-                break;
-            const bool right = (context.anchors[target].center_x & 511U) >=
-                               (context.anchors[context.attacker].center_x & 511U);
-            if (right != ((caster.facing & 1U) != 0)) {
-                caster.facing = right ? 1 : 0;
-                caster.appearance.flip_x = !caster.appearance.flip_x;
-            }
-            break;
+    if (context.targets.none())
+        return;
+    // GetTargetNum prefers monsters even for a mixed target mask.
+    // MagicFront turns on equality in either direction (C1/9AA2..9B19).
+    for (unsigned target = 4; target < context.targets.size(); ++target) {
+        if (!context.targets[target])
+            continue;
+        const auto from = context.anchors[context.attacker].center_x & 511U;
+        const auto to = context.anchors[target].center_x & 511U;
+        const bool right = (caster.facing & 1U) != 0;
+        if (right ? from >= to : to >= from) {
+            caster.facing = right ? 0 : 1;
+            caster.appearance.flip_x = !caster.appearance.flip_x;
         }
+        break;
+    }
     caster.disable_float = true;
 }
 } // namespace
@@ -318,7 +322,7 @@ void BattleActionAnimation::start(std::uint16_t definition) {
                  : BattleActionAnimationPhase::loading_attack;
     // No prepared sprite from the previous program may acquire the new image.
     // The release passes have already drained that preceding publication.
-    prepared_sprites_ = animation_;
+    published_effects_ = animation_;
     visible_sprites_ = animation_;
 }
 void BattleActionAnimation::remember_return_facing() {
@@ -393,7 +397,7 @@ void BattleActionAnimation::finish_boundary() {
         // during the load. Initialize from that live state, not the preflight.
         create_body(pending_definition_);
         context_ = animation_->context();
-        prepared_sprites_ = visible_sprites_ = animation_;
+        published_effects_ = visible_sprites_ = animation_;
         phase_ = phase_ == BattleActionAnimationPhase::loading_pre_cast
                      ? BattleActionAnimationPhase::pre_cast
                      : BattleActionAnimationPhase::attack;
@@ -509,7 +513,7 @@ void BattleActionAnimation::finish_boundary() {
                     phase_ = BattleActionAnimationPhase::sliced_death;
                     slice_stage_ = SliceStage::initialize;
                     waits_ = 1;
-                    animation_.reset(); prepared_sprites_.reset(); visible_sprites_.reset();
+                    animation_.reset(); published_effects_.reset(); visible_sprites_.reset();
                     break;
                 }
             }
@@ -600,7 +604,8 @@ void BattleActionAnimation::publish_picture(const BattleActorSceneAssets& assets
     apply_battle_effect_actor_state(context_, actors, rules);
     if (suspended) publish_suspended_battle_actor_scene(actors, assets, rules.hide_characters);
     else publish_battle_actor_scene(actors, assets, rules.hide_characters);
-    visible_sprites_ = prepared_sprites_;
+    suspended_picture_ = suspended;
+    visible_sprites_ = published_effects_;
     if (animation_) {
         for (unsigned i = 0; i < visible_effect_colors_.size(); ++i)
             visible_effect_colors_[i] = i == 3 ? animation_->secondary_foreground_colors()
@@ -641,9 +646,16 @@ BattleEffectFrame BattleActionAnimation::step(const BattleActorSceneAssets& asse
     context_.effect_clock.transfer = actors.characters.layout.palette_phase;
     context_.actor_work.armor_upload = actors.publication.pending_armor.has_value();
     publish_picture(assets, actors, rules, false);
-    detail::prepare_battle_actor_scene_in_place(assets, rules, actors);
+    const bool attacking = phase_ == BattleActionAnimationPhase::attack ||
+                           phase_ == BattleActionAnimationPhase::release_attack;
+    detail::prepare_battle_actor_scene_in_place(assets, rules, actors,
+                                               attacking ? &context_.block_animations : nullptr);
     context_.actor_work.refreshed_slots = actors.image_preparation_work.refreshed_slots;
-    prepared_sprites_ = animation_;
+    context_.drawn_characters = actors.drawn_characters;
+    // BattleNMI publishes palettes (C1/0A16) and effect images (C1/05A1)
+    // together before script execution resumes. The same selection becomes
+    // next picture's sprite list. Keep the two stages on a single clock.
+    published_effects_ = animation_;
     detail::update_battle_character_status_in_place(assets.graphics, rules.appearance, actors.characters);
     if (!actors.animation.fixed_draw_order)
         stage_battle_draw_order(actors.order, actors.anchors);
@@ -673,7 +685,7 @@ BattleEffectFrame BattleActionAnimation::step(const BattleActorSceneAssets& asse
         animation_->update_draw_order(context_.draw_order);
         animation_->update_anchors(context_.anchors);
         animation_->update_presentation_tick(context_.presentation_tick);
-        animation_->update_effect_clock(context_.effect_clock, context_.actor_work, actors.characters.layout);
+        animation_->update_effect_clock(context_, actors.characters.layout);
         result = work ? animation_->advance_scheduled(std::move(*work))
                       : animation_->step_presentation(16384, std::move(timing));
         // Isolated effect callers advance their own clock. The continuous
@@ -778,10 +790,12 @@ BattleActorPaletteOverrides BattleActionAnimation::actor_palettes() const {
 }
 void BattleActionAnimation::compose(RasterScene& scene,
                                     std::span<const BattleActorSpriteGroup> actors) const {
-    if (animation_ && !loading())
-        animation_->compose(scene, actors, visible_sprites_ ? &*visible_sprites_ : nullptr,
-                            &visible_display_, visible_battlefield_colors_, visible_effect_colors_);
-    else {
+    if (animation_ && !loading()) {
+        const auto& picture = suspended_picture_ ? *animation_ : *published_effects_;
+        picture.compose(scene, actors, visible_sprites_ ? &*visible_sprites_ : nullptr,
+                        &visible_display_, visible_battlefield_colors_, visible_effect_colors_,
+                        &*animation_);
+    } else {
         apply_battle_effect_display(visible_display_, scene);
         if (!visible_battlefield_colors_.empty()) {
             require(!scene.layers.empty() &&

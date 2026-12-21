@@ -32,7 +32,8 @@ class BattleDamageNumbers {
                         std::span<const BattleDamageNumber> requests);
     void submit(std::span<const BattleDamageNumber> requests);
     void advance(const BattleSceneAnchors& anchors, std::bitset<10> visible,
-                 const std::array<BattleMonsterStyleMask, 6>& masks = {});
+                 const std::array<BattleMonsterStyleMask, 6>& masks = {},
+                 std::bitset<6> copied_monsters = {});
     void add_to(std::vector<BattleActorSpriteGroup>& actors) const;
     const auto& sprites() const { return visible_; }
     bool complete() const;

@@ -47,7 +47,7 @@ PROJECTIONS = {'sum': 0, 'repeated_bit16': 1, 'bit_indices32': 2, 'packed_bytes'
                'halfword_lane_insert64': 75, 'halfword_lane_shift64': 76,
                'halfword_pair_residue64': 77, 'relative_membership_halfword': 78,
                'scaled_quotient_shift': 79, 'scaled_quotient_mask32': 80, 'simd_affine_halfword_clear_byte': 81, 'unsigned_reciprocal_narrow_shift': 82,
-               'power_of_two_halfword_left_shift': 83}
+               'power_of_two_halfword_left_shift': 83, 'repeated_consecutive_pair': 84}
 
 
 def load_profiles(path, specs):
@@ -183,6 +183,8 @@ def load_profiles(path, specs):
                                             'unsigned_reciprocal_low16', 'unsigned_reciprocal_high16',
                                             'unsigned_reciprocal_shift', 'unsigned_reciprocal_narrow_shift') and field['count'] != 1) or
                     (field['projection'] == 'consecutive_first' and field['count'] < 2) or
+                    (field['projection'] == 'repeated_consecutive_pair' and
+                     (field['count'] < 4 or field['count'] % 2 != 0)) or
                     (field['projection'] == 'palette_color_offset' and field['count'] != 3) or
                     (field['projection'] in ('byte_period_bias', 'byte_period_mask32') and field['count'] != 2) or
                     (field['projection'] == 'byte_period_mask32' and
@@ -978,7 +980,7 @@ def field_value(data, element_width, field):
             raise ValueError('Native shared logical mask disagrees with source values')
         return (32 | (((16 - (value.bit_length() - 1)) & 15) << 6)) << field['destination_shift']
     if projection not in ('sum', 'pair_product_sum', 'bit_indices32', 'packed_bytes', 'complement_byte', 'complement_word', 'low_mask_width', 'power_of_two_shift', 'unsigned_bit_width', 'power_of_two_fixed8_shift', 'power_of_two_fixed8_bias', 'equal_values',
-                          'consecutive_first', 'color_math_layers', 'color_math_mode',
+                          'consecutive_first', 'repeated_consecutive_pair', 'color_math_layers', 'color_math_mode',
                           'negative_fixed8_shift', 'negative_fixed8_rounding',
                           'unsigned_reciprocal_low16', 'unsigned_reciprocal_high16',
                           'unsigned_reciprocal_shift', 'unsigned_reciprocal_narrow_shift', 'composite_covered_mode', 'composite_uncovered_mode',
@@ -1164,6 +1166,11 @@ def field_value(data, element_width, field):
     elif projection == 'equal_values':
         if any(value != values[0] for value in values):
             raise ValueError('Native shared field has unequal source values')
+        total = values[0]
+    elif projection == 'repeated_consecutive_pair':
+        if (len(values) < 4 or len(values) % 2 or
+                any(value != values[0] + i % 2 for i, value in enumerate(values))):
+            raise ValueError('Native shared field requires matching consecutive pairs')
         total = values[0]
     elif projection == 'consecutive_first':
         if len(values) < 2 or any(value != values[0] + i for i, value in enumerate(values)):

@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.17 prerelease (2026-12-20). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.18 prerelease (2026-12-21). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8268976,
-      "signed_prefix_size": 8252576,
-      "masked_prefix_sha256": "00930213bd3fbafa81e8cfad01487e1329e34f3de3df7d09b1c5d7d33b767f4a",
-      "restored_prefix_sha256": "3b3229012f37d5ce59138683966901315cd0f3f9c1a956fd6954736de6d17b0e",
+      "image_size": 8286432,
+      "signed_prefix_size": 8270000,
+      "masked_prefix_sha256": "ccf638d313236cf6636bf0c6f56d94decbcc602ea824add75d647b9fbbb8eaf5",
+      "restored_prefix_sha256": "0d4f5eef957a0206cb6c2cb16296260fc3d494c9c03454fdd48c1a57b483564b",
       "fields": {
-        "uuid": "99e49dc4cfc23821ba8ff2ca302c7fe9",
+        "uuid": "6e3ed17aafa935768c9820740f17e306",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

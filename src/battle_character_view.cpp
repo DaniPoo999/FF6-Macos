@@ -29,7 +29,7 @@ BattleSpriteStyle facing_style(const BattleCharacterPose& pose) {
     valid_style(pose.appearance);
     require(pose.facing < 4, "Invalid character facing");
     auto style = pose.appearance;
-    style.flip_x = style.flip_x || (((pose.facing & 1U) != 0) != (pose.current_frame >= 48));
+    style.flip_x = pose.mirrored();
     style.flip_y = style.flip_y || (pose.facing & 2U) != 0;
     return style;
 }
@@ -68,6 +68,7 @@ RasterSprite sprite(BattleScreenPoint point, BattleSpriteStyle style,
 } // namespace
 BattleCharacterViewData load_battle_character_view_data(const ContentPack& pack) {
     const auto actions = pack.get("battle_character_actions"),
+               ready = pack.get("battle_character_ready_actions"),
                pieces = pack.get("battle_character_pieces"),
                positions = pack.get("battle_character_positions"),
                flags = pack.get("battle_character_layout_flags"),
@@ -77,6 +78,11 @@ BattleCharacterViewData load_battle_character_view_data(const ContentPack& pack)
                 flags.size() == 36 && floating.size() == 8 && armor.size() == 16,
             "Invalid character view resource extent");
     BattleCharacterViewData out;
+    require(ready.size() == out.ready_actions.size() &&
+                std::all_of(ready.begin(), ready.end(), [&](auto action) {
+                    return action < out.actions.size();
+                }), "Invalid command waiting stance");
+    std::copy(ready.begin(), ready.end(), out.ready_actions.begin());
     for (unsigned i = 0; i < 156; ++i)
         out.actions[i / 4][i % 4] = actions[i];
     for (unsigned facing = 0; facing < 4; ++facing)
@@ -128,13 +134,13 @@ void initialize_battle_character_layout(const BattleCharacterViewData& view,
     for (unsigned i = 0; i < 4; ++i) {
         auto& p = next.poses[i];
         p.y = view.y[group][i];
-        p.facing = view.facing[group][i];
         next.graphics_ids[i] = request.graphics[i];
         prepare_battle_character_graphics(graphics,
                                           {request.graphics[i], request.graphics[i],
                                            request.characters[i], request.green_soldier_disguise},
                                           next.graphics[i]);
         next.swap_hands[i] = view.swap_hands[approach][i] != request.enemy[i];
+        p.facing = static_cast<std::uint8_t>(next.swap_hands[i]);
         p.desired_angle = view.angles[approach][i];
         p.current_angle = wrap16(unsigned{p.desired_angle} + 1U);
         next.back_row[i] = request.back_row[i];
@@ -151,15 +157,15 @@ void initialize_battle_character_layout(const BattleCharacterViewData& view,
             p.desired_angle = wrap16(unsigned{request.overrides[i]->angle} + 128U);
             p.y = request.overrides[i]->y;
         }
+        // CharFlipTbl follows placement, while CharDirTbl follows the approach.
+        const bool flip = (view.facing[group][i] != 0) != request.enemy[i];
         p.appearance = {
             static_cast<std::uint8_t>(i + (FF6_ROM_VALUE_BATTLE_CHARACTER_INITIAL_STYLES_0 & 255U)),
             static_cast<std::uint8_t>(FF6_ROM_VALUE_BATTLE_CHARACTER_INITIAL_STYLES_0 >> 8U),
-            false, false};
+            flip, false};
         p.status_action = FF6_ROM_VALUE_BATTLE_CHARACTER_DEFAULT_STATUS_0;
         p.action = p.frame_override = 0;
         p.counter = static_cast<std::uint8_t>(i * 2);
-        if (request.enemy[i])
-            p.facing ^= 1U;
     }
     unsigned empty = 0;
     while (empty < 4 && request.graphics[empty] != 255)

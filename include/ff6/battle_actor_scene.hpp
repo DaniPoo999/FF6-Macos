@@ -103,9 +103,9 @@ struct BattleActorScene {
     BattleDrawOrder order;
     BattleAnimationControl animation;
     BattleActorPublication publication;
-    // Retained from the actual preparation decisions for the future display
-    // scheduler; not yet converted to elapsed clocks or raster deadlines.
+    // Actual preparation decisions used to sample partial gradient updates.
     BattleCharacterImageWork image_preparation_work;
+    std::uint8_t drawn_characters = 0;
     // Ordinary status updates replace only colors 0..11. Character ADD fades
     // also write 12..15, which remain retained across later SUB/status updates.
     std::optional<std::array<std::array<Rgb555, 4>, 4>> retained_status_colors;
@@ -167,7 +167,8 @@ void prepare_battle_actor_scene(const BattleActorSceneAssets& assets,
 namespace detail {
 // Only for a caller that owns a disposable trial or an outer rollback copy.
 void prepare_battle_actor_scene_in_place(const BattleActorSceneAssets& assets,
-                                         const BattleActorSceneRules& rules, BattleActorScene& next);
+                                         const BattleActorSceneRules& rules, BattleActorScene& next,
+                                         const std::array<std::uint8_t, 4>* blocks = nullptr);
 } // namespace detail
 std::vector<RasterSprite> make_battle_actor_sprites(const BattleActorSceneAssets& assets,
                                                     const BattleActorPublication& publication,

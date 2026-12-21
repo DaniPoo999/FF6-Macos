@@ -1257,6 +1257,15 @@
       "sha256": "e0c99edf967601c06e35ca8b32e9fcc2d591990e8d208d17ce3f55ea1c014073"
     },
     {
+      "id": "battle_character_ready_actions",
+      "family": "battle_character_view",
+      "offset": 189594,
+      "size": 41,
+      "encoding": "original-data",
+      "reference_owner": "btlgfx/sprite_data_2.asm:command_act_tbl",
+      "sha256": "81a20cade142493f71b6495cb803602e6814b23de77582c110a5e97b286b249d"
+    },
+    {
       "id": "battle_monster_transition_programs",
       "family": "native_battle_entry",
       "offset": 189675,
@@ -8601,9 +8610,9 @@
       "classification": "code_and_data"
     },
     {
-      "id": "mixed_02e462_02faab",
-      "offset": 189594,
-      "size": 81,
+      "id": "mixed_02e4c3_02e4eb",
+      "offset": 189635,
+      "size": 40,
       "classification": "code_and_data"
     },
     {

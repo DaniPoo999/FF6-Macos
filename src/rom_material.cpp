@@ -162,6 +162,8 @@ void validate_field(const NativeMaterialField& field, std::size_t count) {
                 ((field.projection == NativeMaterialProjection::composite_covered_mode ||
                   field.projection == NativeMaterialProjection::composite_uncovered_mode) && field.count == 2) ||
                 (field.projection == NativeMaterialProjection::consecutive_first && field.count >= 2) ||
+                (field.projection == NativeMaterialProjection::repeated_consecutive_pair &&
+                 field.count >= 4 && field.count % 2 == 0) ||
                 ((field.projection == NativeMaterialProjection::color_math_layers ||
                   field.projection == NativeMaterialProjection::color_math_mode) && field.count % 3 == 0) ||
                 (field.projection == NativeMaterialProjection::packed_bytes && field.count <= 4) ||
@@ -2886,6 +2888,11 @@ std::uint32_t native_material_field(ByteView values, unsigned element_width,
             // sites. Check every site before accepting that shared value.
             require(i == 0 || item == value, "Native shared field has unequal source values");
             value = item;
+        } else if (field.projection == NativeMaterialProjection::repeated_consecutive_pair) {
+            // Several source sites share one conditional increment in the native renderer.
+            if (i == 0) value = item;
+            else require(std::uint64_t{item} == value + i % 2,
+                         "Native shared field requires matching consecutive pairs");
         } else if (field.projection == NativeMaterialProjection::consecutive_first) {
             // Adjacent data identities can fold into one base plus an index.
             // Validate every selected identity before restoring that base;

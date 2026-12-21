@@ -251,8 +251,10 @@ BattleEntranceTick BattleEntrance::advance(bool audio_ready, std::size_t command
             tick.interval = true;
             return tick;
         }
-        // Publish/prep before any actor can become visible. Resource uploads
-        // are native resident content; there is no emulated video transfer wait.
+        // C1/3D27 leaves the status transfer on slot 3. The first two
+        // displays publish slots 3 and 4 before character entry draws
+        // on slot 5. Fold the initial upload into this readiness boundary.
+        publish_suspended_battle_actor_scene(seed_.actors, assets_.actors, seed_.rules.hide_characters);
         publish_frame(tick);
         phase_ = BattleEntrancePhase::first_stage;
         return tick;
@@ -402,6 +404,7 @@ BattleEntrance make_battle_entrance(const ContentPack& pack, const BattleFormati
         seed.rules.magitek |= (character.status & status_mask(BattleStatus::magitek)) != 0;
     seed.rules.battle_time_stopped = true;
     seed.rules.forced_running_background = background == 33;
+    seed.actors.animation.run_animation_blocked = !formation.formation.escape;
     seed.rules.appearance.green_soldier_disguise = appearance.green_soldier_disguise;
     assets.background = load_battle_background(pack, background, retained_terrain);
     initialize_battle_background_motion(pack, assets.background);

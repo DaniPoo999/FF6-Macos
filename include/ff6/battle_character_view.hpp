@@ -12,6 +12,7 @@ struct BattleCharacterPieceLayout {
 };
 struct BattleCharacterViewData {
     std::array<std::array<std::uint8_t, 4>, 39> actions{};
+    std::array<std::uint8_t, 41> ready_actions{};
     std::array<std::array<std::array<BattleCharacterPieceLayout, 2>, 2>, 4> pieces{};
     std::array<std::array<std::uint16_t, 4>, 4> row_offsets{}, angles{};
     std::array<std::array<std::uint8_t, 4>, 5> y{}, facing{};
@@ -24,12 +25,17 @@ BattleCharacterViewData load_battle_character_view_data(const ContentPack& pack)
 struct BattleCharacterPose {
     std::uint16_t x = 0, y = 0, offset_x = 0, offset_y = 0, animation_x = 0, jump_y = 0;
     std::uint16_t desired_angle = 0, current_angle = 0;
+    // The sprite's horizontal flip is independent of the direction used for
+    // targeting and hand order. StepBack turns the image alone (C1/9A8F).
     BattleSpriteStyle appearance{};
     std::uint8_t facing = 0, status_action = FF6_ROM_VALUE_BATTLE_CHARACTER_DEFAULT_STATUS_0, action = 0, frame_override = 0;
     std::uint8_t counter = 0, current_frame = 0;
     bool double_speed = false, disable_float = false;
     // Seize's original placement survives other actions until Discard.
     std::optional<std::pair<std::uint16_t, std::uint16_t>> seize_origin;
+    [[nodiscard]] bool mirrored() const {
+        return appearance.flip_x != (current_frame >= 48);
+    }
     bool operator==(const BattleCharacterPose&) const = default;
 };
 struct BattleCharacterPlacementOverride {

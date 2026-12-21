@@ -525,9 +525,13 @@ void draw_battle_window(const BattleReadoutAssets& assets, BattleReadoutRectangl
 
 void advance_battle_gauge_publication(BattleGaugePublication& gauges,
                                       const std::array<BattleCounterReadout, 4>& counters,
-                                      bool prepare, bool hold_hp) {
+                                      bool prepare, bool hold_hp,
+                                      std::optional<std::uint8_t> window_transfer_clock) {
     require(gauges.phase < 4, "Invalid battle gauge publication phase");
-    const auto row = (unsigned{gauges.phase} + 3U) & 3U;
+    // C1/AC4A..AC75 pairs a gauge with two text strips while the window
+    // transfers. Outside that transfer it uses the previous prepared row.
+    const auto row = window_transfer_clock ? (*window_transfer_clock >> 1U) & 3U
+                                           : (unsigned{gauges.phase} + 3U) & 3U;
     gauges.visible[row] = gauges.prepared[row];
     if (!prepare)
         return;

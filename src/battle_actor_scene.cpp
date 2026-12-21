@@ -222,7 +222,8 @@ void prepare_battle_actor_scene(const BattleActorSceneAssets& assets,
 }
 namespace detail {
 void prepare_battle_actor_scene_in_place(const BattleActorSceneAssets& assets,
-                                         const BattleActorSceneRules& rules, BattleActorScene& next) {
+                                         const BattleActorSceneRules& rules, BattleActorScene& next,
+                                         const std::array<std::uint8_t, 4>* blocks) {
     auto& characters = next.characters;
     require(!next.animation.echo_character || *next.animation.echo_character < 4,
             "Invalid echo character");
@@ -256,10 +257,11 @@ void prepare_battle_actor_scene_in_place(const BattleActorSceneAssets& assets,
             overlay.reset();
         else {
             const auto& pose = characters.layout.poses[i];
-            const bool reversed = ((pose.facing & 1U) != 0) != (pose.current_frame >= 48);
+            const bool reversed = pose.mirrored();
             overlay = reversed ? next.condemned_flipped[i] : next.condemned_digits[i];
         }
     }
+    next.drawn_characters = 0;
     auto& pieces = next.publication.prepared;
     pieces.clear();
     publish_battle_draw_order(next.order);
@@ -277,6 +279,7 @@ void prepare_battle_actor_scene_in_place(const BattleActorSceneAssets& assets,
                 (control.active_status & status_mask(BattleStatus::hide)) != 0 ||
                 rules.hide_characters)
                 continue;
+            ++next.drawn_characters;
             BattleCharacterDrawContext context;
             context.magitek = rules.magitek;
             context.shown_status = control.shown_status;
@@ -284,8 +287,14 @@ void prepare_battle_actor_scene_in_place(const BattleActorSceneAssets& assets,
             context.battle_time_stopped = rules.battle_time_stopped;
             context.forced_running_background = rules.forced_running_background;
             context.run_buttons = rules.run_buttons;
-            context.run_animation_blocked = next.animation.run_animation_blocked;
+            // The train scene runs independently of the L+R permission.
+            context.run_animation_blocked = !rules.forced_running_background && next.animation.run_animation_blocked;
             auto& pose = characters.layout.poses[slot];
+            // MagicFront and StepBack set and release the acting and
+            // float locks together (C1/9A7C, C1/9AA2). Blocks last only
+            // for the active attack command (C1/AE38, C1/9533).
+            context.acting = pose.disable_float;
+            context.blocking_animation = blocks && (*blocks)[slot] != 0;
             if (!rules.magitek && control.status_sprite != 0) {
                 require(assets.status_sprites.has_value() && control.status_sprite <= 7,
                         "Missing character status sprite resources");
@@ -296,7 +305,7 @@ void prepare_battle_actor_scene_in_place(const BattleActorSceneAssets& assets,
                 const auto& data = *assets.status_sprites;
                 const auto& layout = data.layouts[control.status_sprite - 1U + (kneeling ? 7U : 0U)];
                 auto style = layout.style;
-                const bool mirrored = ((pose.facing & 1U) != 0) != (pose.current_frame >= 48);
+                const bool mirrored = pose.mirrored();
                 style.flip_x = style.flip_x || mirrored;
                 style.flip_y = style.flip_y || (pose.facing & 2U) != 0;
                 style.priority |= pose.appearance.priority;
@@ -349,6 +358,17 @@ void prepare_battle_actor_scene_in_place(const BattleActorSceneAssets& assets,
                     for (unsigned age = next.clock & 1U; age < next.echo_history.size(); age += 2)
                         if (next.echo_history[age])
                             pieces.emplace_back(*next.echo_history[age]);
+                }
+                // DrawCharShadow (C1/3172) uses the published status strip.
+                // One shadow follows the body and its echoes, before Image.
+                // It follows horizontal motion but stays on the ground.
+                if (assets.status_sprites) {
+                    const auto x = wrap16(unsigned{pose.x} + pose.offset_x + pose.animation_x);
+                    const unsigned feet = unsigned{pose.y} + 16U;
+                    const auto y = wrap16(feet + pose.offset_y + (feet >> 16U));
+                    pieces.emplace_back(BattleStatusScenePiece{
+                        slot, 12, project_battle_piece(x, y, 0, 0),
+                        {6, pose.appearance.priority, false, false}});
                 }
             }
             // C1/294D, C1/2975 and C1/2D92: Image rotates through the four

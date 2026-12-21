@@ -60,6 +60,17 @@ std::uint8_t outline_radius(const BattleEffectLibrary& library, const BattleEffe
         scale_battle_effect_sine8(library, mask.phase, radius)));
 }
 }
+unsigned BattleAttackAnimation::character_refresh_work() const {
+    const auto slots = context_.actor_work.refreshed_slots;
+    unsigned work = 0;
+    for (unsigned i = 0; i < context_.characters.size(); ++i) {
+        const bool refresh = slots ? (*slots & (1U << i)) != 0 :
+            !context_.hide_characters && (context_.characters[i].counter & 7U) == 0;
+        if (context_.control.visible[i] && refresh)
+            work += wave_line * (context_.magitek ? 9U : 12U);
+    }
+    return work;
+}
 unsigned BattleAttackAnimation::wave_display_work(bool copy_mask, bool pending) const {
     // C1/0A16..0D40 includes scroll publication, transfers and preparing
     // actors. A wave writer can resume only after that work. Rounded line
@@ -108,19 +119,16 @@ unsigned BattleAttackAnimation::wave_display_work(bool copy_mask, bool pending) 
     // come from the preceding preparation. C1/369F refreshes changed
     // poses as well as a periodic slot, with fewer tiles in Magitek.
     if (!context_.hide_characters) {
-        const auto slot = clock.transfer & 3U;
+        // C1/0A16 transfers the current slot and C1/2DD0 prepares
+        // its successor before the display counter rotates. Only a
+        // prediction for a resumed writer needs the following display.
+        const auto slot = (pending ? clock.transfer : picture_transfer_) & 3U;
         const bool armor = context_.actor_work.refreshed_slots ? context_.actor_work.armor_upload :
             context_.magitek && context_.control.visible[slot];
         work += wave_line * (armor ? 10U : 6U);
         if (!context_.control.visible[(slot + 1U) & 3U])
             work -= wave_line;
-        for (unsigned i = 0; i < context_.characters.size(); ++i) {
-            const bool refresh = context_.actor_work.refreshed_slots ?
-                (*context_.actor_work.refreshed_slots & (1U << i)) != 0 :
-                (context_.characters[i].counter & 7U) == 0;
-            if (context_.control.visible[i] && refresh)
-                work += wave_line * (context_.magitek ? 9U : 12U);
-        }
+        work += character_refresh_work();
     }
     // C2/AD65 transfers the last formatted HP row once, even when the
     // display arrives partway through a writer. Previewing is non-consuming.
@@ -129,6 +137,11 @@ unsigned BattleAttackAnimation::wave_display_work(bool copy_mask, bool pending) 
     return work;
 }
 void BattleAttackAnimation::begin_wave_picture() {
+    // C1/C6A1 enters directly on the first pass. Only the loop back via
+    // C1/022A visits the party readout. A display interruption can also
+    // resume the same pass, without another wait.
+    picture_transfer_ = context_.effect_clock.transfer;
+    after_task_wait_ = frames_ != 0 && !pass_started_;
     // Once a heavy writer joins the pass, keep sampling display work
     // before rotating the upload and character counters. A new picture
     // carries only interrupted work, never the previous picture's total.
@@ -158,7 +171,8 @@ void BattleAttackAnimation::begin_wave_picture() {
     copied_mask_ = false;
     wave_remaining_ = 0;
 }
-void BattleAttackAnimation::charge_post_wait_work() {
+BattleAttackAnimation::PostWaitWork BattleAttackAnimation::post_wait_work() const {
+    PostWaitWork work;
     // C1/44BB samples the HP row before increment, but draws
     // the next gauge. Empty rows do not format a number or gauge.
     const auto phase = (context_.effect_clock.readout + 7U) & 7U;
@@ -179,7 +193,7 @@ void BattleAttackAnimation::charge_post_wait_work() {
     if (!context_.control.fixed_draw_order) {
         BattleDrawOrder order;
         stage_battle_draw_order(order, context_.anchors);
-        charge_wave_work(order.preparation_work.fast_rom_clocks);
+        work.clocks += order.preparation_work.fast_rom_clocks;
     }
     // C2/BF53 clears or redraws a countdown on every fourth
     // WaitFrame. Its pre-increment phase zero accompanies gauge 1.
@@ -189,7 +203,7 @@ void BattleAttackAnimation::charge_post_wait_work() {
         if (!(phase & 1U))
             lines += phase / 2U < rows ? 10U : 7U;
         else {
-            hp_transfer_pending_ = true;
+            work.hp_transfer = true;
             if (phase == 7)
                 lines += 13U;
         }
@@ -197,13 +211,22 @@ void BattleAttackAnimation::charge_post_wait_work() {
     // The same or adjacent battle clock skips the expensive
     // counter visit at C2/111B. A long pause admits only one visit.
     // This estimate never advances the actual combat state.
-    auto& previous = context_.effect_clock.previous_time;
+    const auto previous = context_.effect_clock.previous_time;
     const auto now = wrap8(context_.presentation_tick);
     if (wrap8(unsigned{now} - previous) <= 1U)
         lines -= 4U;
     else
-        previous = now;
-    charge_wave_work(lines * wave_line);
+        work.counter_visit = true;
+    work.clocks += lines * wave_line;
+    return work;
+}
+void BattleAttackAnimation::charge_post_wait_work() {
+    const auto work = post_wait_work();
+    if (work.hp_transfer)
+        hp_transfer_pending_ = true;
+    if (work.counter_visit)
+        context_.effect_clock.previous_time = wrap8(context_.presentation_tick);
+    charge_wave_work(work.clocks);
 }
 void BattleAttackAnimation::begin_display_work() {
     if (wave_work_ || !presentation_timing_ || picture_work_ || raster_timing_)

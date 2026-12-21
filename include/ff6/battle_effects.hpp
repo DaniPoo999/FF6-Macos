@@ -256,6 +256,9 @@ struct BattleEffectContext {
     std::uint16_t presentation_tick = 0;
     std::uint8_t battle_type = 0;
     bool magitek = false;
+    // C1/2998 admission for this display. Keep the adjacent status array
+    // and the Builder's native layout stable. Isolated effects omit this.
+    std::optional<std::uint8_t> drawn_characters;
     // Displayed statuses are sampled separately from newly resolved battle effects.
     std::array<std::uint32_t, 4> shown_character_status{};
     // Working character banks, including status colors and armor palettes.
@@ -472,11 +475,13 @@ class BattleAttackAnimation {
     // Sprite preparation and the separately staged battlefield palette may
     // precede the current effect image. Isolated-body diagnostics may omit them.
     // Effect colors can publish independently in sprite/foreground/overlay order.
+    // Direct row writes can still reach a picture after its image transfers.
     void compose(RasterScene& scene, std::span<const BattleActorSpriteGroup> actors = {},
                  const BattleAttackAnimation* prepared_sprites = nullptr,
                  const BattleEffectDisplay* visible_display = nullptr,
                  std::span<const std::array<Rgb555, 16>> visible_battlefield_colors = {},
-                 std::span<const std::array<Rgb555, 16>> visible_effect_colors = {}) const;
+                 std::span<const std::array<Rgb555, 16>> visible_effect_colors = {},
+                 const BattleAttackAnimation* direct_writes = nullptr) const;
     // The actor owner publishes this independently of effect task execution.
     void update_draw_order(const std::array<BattleDrawTarget, 10>& order);
     // Live actor coordinates used by depth decisions. Existing task targets
@@ -497,10 +502,10 @@ class BattleAttackAnimation {
     void update_presentation_tick(std::uint16_t tick) {
         context_.presentation_tick = tick;
     }
-    void update_effect_clock(BattleEffectClock clock, BattleEffectActorWork work,
-                             const BattleCharacterLayout& layout) {
-        context_.effect_clock = clock;
-        context_.actor_work = work;
+    void update_effect_clock(const BattleEffectContext& current, const BattleCharacterLayout& layout) {
+        context_.effect_clock = current.effect_clock;
+        context_.actor_work = current.actor_work;
+        context_.drawn_characters = current.drawn_characters;
         for (unsigned i = 0; i < context_.characters.size(); ++i)
             context_.characters[i].counter = layout.poses[i].counter;
     }
@@ -686,10 +691,18 @@ class BattleAttackAnimation {
     static constexpr unsigned wave_line = 1100, wave_boundary = 225 * wave_line;
     unsigned wave_work_ = 0, wave_remaining_ = 0;
     bool copied_mask_ = false, hp_transfer_pending_ = false;
+    bool after_task_wait_ = false;
+    std::uint8_t picture_transfer_ = 0;
     void begin_wave_picture();
     void begin_display_work();
+    struct PostWaitWork {
+        unsigned clocks = 0;
+        bool hp_transfer = false, counter_visit = false;
+    };
+    PostWaitWork post_wait_work() const;
     void charge_post_wait_work();
     std::span<const BattleEffectPiece> sprite_pieces(unsigned index) const;
+    unsigned character_refresh_work() const;
     unsigned wave_display_work(bool copy_mask, bool pending = false) const;
     void charge_wave_work(unsigned clocks);
     bool interrupt_wave_work();
@@ -706,7 +719,7 @@ class BattleAttackAnimation {
     void publish_backgrounds();
     void finish_supplemental_load();
     void raster_event(BattleEffectRasterOperation operation);
-    void publish_gradient();
+    void publish_gradient(std::span<const BattleGradientRowWork> narrow, unsigned start);
     bool resume_gradient();
     void publish_mask();
     bool command(std::size_t task, BattleEffectLayer execution_layer);

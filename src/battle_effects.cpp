@@ -2049,6 +2049,7 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
                 auto& pose = context_.characters[i];
                 if (extension == 0x7b) {
                     pose.action = 0;
+                    pose.appearance.flip_x = !pose.appearance.flip_x;
                     pose.facing ^= 1U;
                     if (context_.character_hand_swaps)
                         (*context_.character_hand_swaps)[i] = !(*context_.character_hand_swaps)[i];
@@ -3973,6 +3974,44 @@ bool BattleAttackAnimation::resume_gradient() {
 void BattleAttackAnimation::begin_gradient(std::uint8_t operation, std::uint8_t parameter,
                                            bool resuming) {
     unsigned minimum_work = 0;
+    // C1/D1E3 writes four interleaved bands directly into the displayed
+    // ramp. Use the existing display work before the first store as a
+    // lower bound. Sampling must never start a wait or charge work twice.
+    const bool sample_blue = operation == 0x39 && !resuming && presentation_timing_ &&
+                             !raster_floor_ && !picture_work_ && !raster_timing_;
+    unsigned start = 0;
+    if (sample_blue) {
+        // C1/022A updates the party readout before the next task pass,
+        // even on a static plane. A running writer already includes it.
+        // Preview the cost without queuing a transfer or advancing a clock.
+        start = wave_work_;
+        if (!start) {
+            start = wave_display_work(copied_mask_) + update_work_floor_;
+            // C1/2995 skips status, body and shadow preparation for an
+            // absent character. The ordinary full-party estimate includes
+            // about seven rows per group (see BATTLE_EFFECT_RASTER.md).
+            // Adjust only direct band sampling, never a writer's waits.
+            if (!context_.hide_characters && !context_.magitek &&
+                context_.drawn_characters) {
+                const auto drawn = *context_.drawn_characters;
+                if (drawn < 4U)
+                    start -= std::min(start, (4U - drawn) * 7U * wave_line);
+            }
+            if (after_task_wait_)
+                start += post_wait_work().clocks;
+        }
+        // C1/0A16 skips hidden party uploads, but C1/0CBC still calls
+        // UpdateCharGfx (C1/369F). Sample those actual refreshes here
+        // without inserting a wave wait or advancing the hidden poses.
+        if (context_.hide_characters) {
+            start += character_refresh_work();
+            // With both drawing and palette updates suspended, the ROM
+            // resumes about six rows earlier than the general wave budget
+            // after accounting for frame preparation (C1/0CBC–0D40).
+            if (context_.freeze_character_palettes)
+                start -= std::min(start, 6U * wave_line);
+        }
+    }
     BattleGradientSourceWork writer;
     if (operation == 0x37) {
         // Clear's 151 stores: five-cycle store, four increments, comparison,
@@ -4003,7 +4042,8 @@ void BattleAttackAnimation::begin_gradient(std::uint8_t operation, std::uint8_t 
                 const unsigned line = row.fast_rom_clocks <= spent ? 0U :
                     (resume + row.fast_rom_clocks - spent) / wave_line;
                 if (line <= row.row)
-                    raster_picture_.write_gradient({row.row, preview.colors[row.row]}, {});
+                    raster_picture_.write_gradient({row.row, preview.colors[row.row]},
+                                                   raster_picture_.gradient_deadline());
             }
         }
         gradient_build_pending_ = std::array{operation, parameter};
@@ -4014,14 +4054,15 @@ void BattleAttackAnimation::begin_gradient(std::uint8_t operation, std::uint8_t 
         gradient_.clear();
     else
         gradient_.update(*library_->gradients, operation, parameter);
-    publish_gradient();
+    publish_gradient(sample_blue ? std::span{writer.rows} : std::span<BattleGradientRowWork>{}, start);
     if (picture_work_) {
         pending_gradient_ = gradient_;
         gradient_ = previous;
     }
     raster_event(BattleEffectRasterOperation::gradient);
 }
-void BattleAttackAnimation::publish_gradient() {
+void BattleAttackAnimation::publish_gradient(std::span<const BattleGradientRowWork> narrow,
+                                              unsigned start) {
     if (!presentation_timing_)
         return;
     if (picture_work_) {
@@ -4041,13 +4082,26 @@ void BattleAttackAnimation::publish_gradient() {
         raster_timeline_->begin_writer_at(plan.start, std::move(steps), plan.tail);
         return;
     }
+    auto deadline = raster_picture_.gradient_deadline();
     for (const auto write : gradient_.writes) {
         // Every supported F7 floor is below the battlefield. Its exact return
         // line is unnecessary to prove that all 151 row deadlines have passed.
-        // Unbarriered work retains the caller's normalized before-picture slot;
-        // precise within-picture scheduling must supply the complete deadlines.
-        BattleRasterDeadline deadline{
-            static_cast<std::uint16_t>(raster_floor_ ? battle_effect_rows : 0)};
+        if (raster_floor_)
+            deadline.first_unread_row = battle_effect_rows;
+        if (!narrow.empty()) {
+            const auto& row = narrow.front();
+            require(row.row == write.row, "Mismatched blue gradient store order");
+            // C1/D1E3's uninterrupted color stores have a different rate
+            // from the mixed display/scroll work that precedes them. Convert
+            // only the store offset, keeping the fractional start row.
+            constexpr unsigned narrow_clocks_per_row = 1140;
+            const auto elapsed = std::uint64_t{row.fast_rom_clocks} * wave_line /
+                                 narrow_clocks_per_row;
+            const auto line = static_cast<unsigned>((start + elapsed) / wave_line);
+            deadline.first_unread_row = static_cast<std::uint16_t>(
+                std::clamp<unsigned>(line, deadline.first_unread_row, battle_effect_rows));
+            narrow = narrow.subspan(1);
+        }
         if (raster_timing_) {
             require(gradient_writes_ < raster_timing_->gradient.size(),
                     "Missing gradient write deadline");

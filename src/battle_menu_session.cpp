@@ -200,7 +200,7 @@ void BattleMenuSession::start_text(BattleTextCanvas destination) {
         published_.text[index(destination)] = std::move(blank);
     }
 }
-void BattleMenuSession::publish(std::uint8_t clock, bool active) {
+void BattleMenuSession::publish(std::uint8_t clock, bool active, bool hide_characters) {
     transfers_.clear();
     append_battle_menu_transfers(transfers_, {style_rows_left_ != 0, text_rows_left_ != 0,
                                               pending_list_row_.has_value(), true});
@@ -226,7 +226,7 @@ void BattleMenuSession::publish(std::uint8_t clock, bool active) {
     }
     published_.mp = work_.mp;
     visible_transition_ = transition_;
-    publish_battle_cursors(cursors_, assets_.cursors, clock, false, active);
+    publish_battle_cursors(cursors_, assets_.cursors, clock, hide_characters, active);
 }
 void BattleMenuSession::wait(BattleMenuPhase next) {
     phase_ = BattleMenuPhase::wait;
@@ -1091,10 +1091,11 @@ void BattleMenuSession::sample_buttons(Buttons first, Buttons second) {
     sample_input(input_, input_settings_, InputContext::battle, first, second,
                  {options_.multiplayer, options_.second_player_characters, active_.value_or(0)});
 }
-void BattleMenuSession::advance_suspended(Buttons first, Buttons second, std::uint8_t clock) {
+void BattleMenuSession::advance_suspended(Buttons first, Buttons second, std::uint8_t clock,
+                                           bool hide_characters) {
     // Already prepared rows may finish publishing. Window tasks, cursor
     // animation, command decisions and sounds retain their active-frame state.
-    publish(clock, false);
+    publish(clock, false, hide_characters);
     sample_buttons(first, second);
 }
 std::vector<MusicPlayerCommand> BattleMenuSession::advance(BattleState& battle,
@@ -1104,7 +1105,7 @@ std::vector<MusicPlayerCommand> BattleMenuSession::advance(BattleState& battle,
     for (const auto request : battle.menu_requests)
         request_battle_menu(order_, request, !battle.menus_disabled);
     battle.menu_requests.clear();
-    publish(display_clock.value_or(context.clock));
+    publish(display_clock.value_or(context.clock), true, context.hide_characters);
     if (active_ && !order_.ranks[*active_])
         closing_ = true;
     // DrawCursorSprites sees the previous menu decision, before UpdateMenuInput.
@@ -1384,7 +1385,7 @@ BattleMenuPreview::BattleMenuPreview(const ContentPack& pack, const BattleEntran
     if (seed_.readout.flashback)
         for (auto& bank : number_assets_.colors)
             filter_battle_flashback(bank);
-    display_clock_ = picture_clock_ = wrap8(seed_.actors.clock);
+    picture_clock_ = wrap8(seed_.actors.clock);
     message_speed_ = options.message_speed;
     victory_assets_ = std::make_shared<BattleVictoryAssets>(load_battle_victory_assets(pack));
 }
@@ -1416,8 +1417,6 @@ BattleEffectContext BattleMenuPreview::effect_context(const BattleState& battle)
         context.shown_character_status[i] = seed_.actors.characters.control[i].shown_status;
     context.monsters = seed_.actors.monsters.positions;
     context.monster_facing = seed_.rules.retained_monster_facing;
-    for (unsigned i = 0; i < 6; ++i)
-        context.monster_facing[i] = battle.status.targets[i + 4].reversed_facing ? 1 : 0;
     context.background_monsters = background_monsters_;
     context.control = seed_.actors.animation;
     context.draw_order = seed_.actors.order.staged;
@@ -1660,7 +1659,10 @@ void BattleMenuPreview::advance_selected_action(BattleState& battle, const Battl
         ++completed_actions_;
         action_result_.reset();
         animation_.reset();
-        numbers_.reset();
+        // Single damage numerals can outlive their attack and overlap the
+        // following actor. Reuse the rotating owners until they retire.
+        if (numbers_ && numbers_->complete())
+            numbers_.reset();
         numbers_started_ = false;
         death_.reset();
         outcome_waits_.reset();
@@ -1733,8 +1735,6 @@ void BattleMenuPreview::advance_selected_action(BattleState& battle, const Battl
     std::uint8_t slot = 0;
     bool counter = false;
     if (live_) {
-        if (menus_.complete())
-            menus_.acknowledge_command();
         queue_context_.targets.selectable = battle_target_admission(battle, visible_targets);
         queue_context_.ai.selectable = queue_context_.targets.selectable;
         const auto work = take_battle_queue_work(battle, queue_context_);
@@ -1882,8 +1882,19 @@ void BattleMenuPreview::advance_selected_action(BattleState& battle, const Battl
         counter = work.kind == BattleQueueWorkKind::retaliation;
         slot = *work.participant;
         if (work.kind == BattleQueueWorkKind::advance) {
-            if (prepare_battle_advance(battle, queue_context_, execution_data_.queue, slot) &&
-                begin_battle_jump_advance(battle, execution_context_, slot)) {
+            if (!prepare_battle_advance(battle, queue_context_, execution_data_.queue, slot))
+                return;
+            // C1/9144, ADVANCE_WAIT. A character can ready a command while
+            // another actor is selected. Explicit animation frames and status
+            // poses still take priority over this stance (C1/30B4, C1/3546).
+            if (slot < 4) {
+                const auto& chain = battle.turns[slot].normal;
+                const auto& stances = assets_.actors.view.ready_actions;
+                seed_.actors.characters.control[slot].ready_action =
+                    !chain.empty() && chain.front().command < stances.size()
+                        ? stances[chain.front().command] : 0;
+            }
+            if (begin_battle_jump_advance(battle, execution_context_, slot)) {
                 auto context = effect_context(battle);
                 context.attacker = slot;
                 context.targets = context.hits = std::bitset<10>{1U << slot};
@@ -1955,6 +1966,8 @@ void BattleMenuPreview::advance_selected_action(BattleState& battle, const Battl
         return;
     }
     if (request.disposition != BattleExecutionDisposition::execute) {
+        if (!counter && slot < 4)
+            seed_.actors.characters.control[slot].ready_action = 0;
         if (counter)
             finish_battle_retaliation(next, next_queue, next_execution);
         else
@@ -2871,6 +2884,11 @@ void BattleMenuPreview::finish_selected_action(BattleState& battle) {
         remember_battle_mimic_action(execution_context_, execution_data_, slot, mimic_command_);
         finish_battle_retaliation(battle, queue_context_, execution_context_);
     } else {
+        // The script clears ReadyAction at dispatch, but the drawn status
+        // pose survives the animation waits. Release the visible stance at
+        // the ordinary outcome handoff, before the character steps back.
+        if (slot < 4)
+            seed_.actors.characters.control[slot].ready_action = 0;
         const bool returns = finish_battle_normal_action(battle, queue_context_, execution_context_,
                                                          execution_data_, mimic_command_);
         require(returns || live_, "Selected action preview unexpectedly retained a command chain");
@@ -2946,6 +2964,9 @@ std::vector<MusicPlayerCommand> BattleMenuPreview::advance(BattleState& battle,
                                                            const BattleParty& party,
                                                            Buttons buttons, Buttons second, bool audio_ready,
                                                            std::optional<std::uint16_t> timer) {
+    // C1/0A16 takes the cursor strips and the actor images from the
+    // same pre-draw phase. Scenes can publish while the menu is idle.
+    const auto display_clock = seed_.actors.characters.layout.palette_phase;
     const bool dimmed = paused_; // Brightness is published before CheckPause.
     const auto pause = pause_decision(audio_ready);
     if (pause.music_pause) paused_ = *pause.music_pause;
@@ -2960,7 +2981,7 @@ std::vector<MusicPlayerCommand> BattleMenuPreview::advance(BattleState& battle,
                                                  seed_.rules.hide_characters);
             if (event_) event_->publish_suspended(seed_.actors.publication);
         }
-        menus_.advance_suspended(buttons, second, display_clock_++);
+        menus_.advance_suspended(buttons, second, display_clock, seed_.rules.hide_characters);
         advance_background();
         compose_picture(timer);
         if (dimmed) for (auto& intensity : visible_.intensity) intensity >>= 1U;
@@ -2972,9 +2993,23 @@ std::vector<MusicPlayerCommand> BattleMenuPreview::advance(BattleState& battle,
     if (dance_transition_ && dance_transition_->age == FF6_ROM_VALUE_BATTLE_DANCE_FADE_TOTAL_0 / 2) dance_transition_.reset();
     if (dance_transition_ && dance_transition_->age == FF6_ROM_VALUE_BATTLE_DANCE_FADE_LIMIT_0 / 2)
         assets_.background = dance_backgrounds_[dance_transition_->dance];
-    seed_.rules.run_buttons = escape_held() && !battle.menus_disabled && !animation_active();
-    for (unsigned i = 0; i < 6; ++i)
-        seed_.rules.retained_monster_facing[i] = battle.status.targets[i + 4].reversed_facing ? 1 : 0;
+    // C1/0B73 samples the shoulders globally. DrawCharSprite suppresses
+    // running separately for each attacker and defender.
+    seed_.rules.run_buttons = escape_held() && !battle.menus_disabled && !seed_.rules.battle_time_stopped;
+    // C1/01FB visits MonsterDeathAnim, which copies status facing after
+    // any death fade (C1/94A0). The animation wait at C1/022A keeps the
+    // previous facing even when Control or confusion has already resolved.
+    const auto refresh_monster_facing = [&] {
+        for (unsigned i = 0; i < 6; ++i)
+            seed_.rules.retained_monster_facing[i] = battle.status.targets[i + 4].reversed_facing ? 1 : 0;
+    };
+    if (!animation_active() && !event_)
+        refresh_monster_facing();
+    // C1/022A services CheckMenuReady during other actors' animations.
+    // Confirmation has already submitted the command. Release the closed
+    // menu independently of when the execution queue can take that turn.
+    if (live_ && menus_.complete())
+        menus_.acknowledge_command();
     advance_selected_action(battle, party);
     auto& actor = seed_.actors;
     if (rewards_ && !menus_.active_character() && menus_.phase() == BattleMenuPhase::idle) {
@@ -3032,11 +3067,15 @@ std::vector<MusicPlayerCommand> BattleMenuPreview::advance(BattleState& battle,
         for (unsigned i = 0; i < 6; ++i)
             if (hidden[i])
                 seed_.rules.shown_monsters[i] = false;
+        if (death_->complete())
+            refresh_monster_facing();
     } else if (animation_ && animation_->phase() == BattleActionAnimationPhase::outcomes &&
                outcome_waits_ && *outcome_waits_) {
         --*outcome_waits_;
         if (*outcome_waits_ == 3 && repeated_hit_ + 1 == repeated_count_)
             begin_monster_death(battle);
+        if (!death_ || death_->complete())
+            refresh_monster_facing();
         if (!*outcome_waits_) {
             const auto hidden = pending_hide_ | (death_ ? death_->hidden() : std::bitset<6>{});
             finish_selected_action(battle);
@@ -3050,21 +3089,29 @@ std::vector<MusicPlayerCommand> BattleMenuPreview::advance(BattleState& battle,
     }
     if (numbers_) {
         std::bitset<10> shown;
-        for (unsigned i = 0; i < 10; ++i)
-            shown[i] = i < 4 ? seed_.rules.shown_characters[i] : seed_.rules.shown_monsters[i - 4];
+        // C1/2769 clears stale single numerals when a later animation
+        // hides their target. A temporary BG copy only masks singles.
+        for (unsigned i = 0; i < 4; ++i)
+            shown[i] = seed_.rules.shown_characters[i] && actor.animation.visible[i];
+        for (unsigned i = 0; i < 6; ++i)
+            shown[i + 4] = seed_.rules.shown_monsters[i] && actor.animation.monster_visible[i];
         if (death_) {
             const auto hidden = death_->hidden();
             for (unsigned i = 0; i < 6; ++i)
                 if (hidden[i])
                     shown[i + 4] = false;
         }
-        numbers_->advance(actor.anchors, shown, actor.order.monster_masks);
+        const auto* body = animation_ ? animation_->body() : nullptr;
+        numbers_->advance(actor.anchors, shown, actor.order.monster_masks,
+                          body ? body->background_hidden_monsters() : std::bitset<6>{});
         // After numeral dispatch, the original caller services four ordinary
         // battle frames before STEP_BACK. Its first frame runs monster deaths;
         // the remaining three resume afterward, independently of the
         // still-bouncing numeral tasks.
         if (numbers_started_ && numbers_->dispatch_complete() && !outcome_waits_)
             outcome_waits_ = 4;
+        if (!numbers_started_ && numbers_->complete())
+            numbers_.reset();
     }
     if (row_motion_) {
         auto& motion = *row_motion_;
@@ -3138,7 +3185,8 @@ std::vector<MusicPlayerCommand> BattleMenuPreview::advance(BattleState& battle,
         // Name display and other command waits can advance the menu after
         // the candidate was constructed. Sample its actual WaitFrame phase.
         animation_->update_menu_clock(gauges_.readout_phase, gauges_.phase,
-                                      menus_.active_character().has_value(), hold_hp);
+                                      menus_.active_character().has_value(), hold_hp,
+                                      battle.time.previous_clock);
         const auto frame = animation_->advance(assets_.actors, actor, seed_.rules);
         update_text = !frame.raster_wait;
         attack_sound = frame.sound;
@@ -3155,7 +3203,8 @@ std::vector<MusicPlayerCommand> BattleMenuPreview::advance(BattleState& battle,
         prepare_battle_actor_scene(assets_.actors, seed_.rules, actor);
     // WaitFrame prepares text after the pass. A display inside the pass
     // publishes the existing buffers without rotating the prepared row.
-    advance_battle_gauge_publication(gauges_, counters, update_text, hold_hp);
+    advance_battle_gauge_publication(gauges_, counters, update_text, hold_hp,
+        menus_.text_publications_left() ? std::optional{display_clock} : std::nullopt);
     for (unsigned i = 0; i < 4; ++i)
         if (seed_.readout.characters[i])
             seed_.readout.characters[i]->counters = gauges_.visible[i];
@@ -3171,7 +3220,8 @@ std::vector<MusicPlayerCommand> BattleMenuPreview::advance(BattleState& battle,
     context.magitek = seed_.rules.magitek;
     // The original gates only the selected-character arrow. Menu hands and
     // target eligibility are independent of this temporary drawing state.
-    context.hide_character_indicator = hide_character_indicator_ || seed_.rules.hide_characters;
+    context.hide_characters = seed_.rules.hide_characters;
+    context.hide_character_indicator = hide_character_indicator_ || context.hide_characters;
     unsigned row = 0;
     for (unsigned i = 0; i < 4; ++i) {
         context.shown_status[i] = actor.characters.control[i].shown_status;
@@ -3201,7 +3251,7 @@ std::vector<MusicPlayerCommand> BattleMenuPreview::advance(BattleState& battle,
         if (automatic_roulette_->complete) automatic_roulette_.reset();
     }
     prepare_battle_menu_targets(context, seed_.enemy_character_proxy, battle.entry.approach);
-    auto audio = menus_.advance(battle, context, buttons, second, display_clock_++);
+    auto audio = menus_.advance(battle, context, buttons, second, display_clock);
     refresh_equipment(battle);
     audio.insert(audio.end(), event_audio.begin(), event_audio.end());
     // UpdateSfx gives the one pending animation cue priority over menu sounds.

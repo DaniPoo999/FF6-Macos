@@ -32,6 +32,9 @@ class BattleEffectRaster {
     void reset(const Colors& colors, const Mask& mask);
     void begin_picture();
     void write_gradient(BattleGradientWrite write, BattleRasterDeadline deadline);
+    BattleRasterDeadline gradient_deadline() const {
+        return {last_deadline_[0]};
+    }
     // Separate edges preserve publication interrupted between the two stores.
     void write_mask_edge(unsigned row, bool right, std::uint16_t edge,
                          BattleRasterDeadline deadline);

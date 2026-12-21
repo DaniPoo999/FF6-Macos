@@ -61,7 +61,7 @@ enum class NativeMaterialProjection : std::uint32_t {
     simd_affine_halfword_byte, range_alignment_mask32, halfword_lane_insert64,
     halfword_lane_shift64, halfword_pair_residue64, relative_membership_halfword,
     scaled_quotient_shift, scaled_quotient_mask32, simd_affine_halfword_clear_byte,
-    unsigned_reciprocal_narrow_shift, power_of_two_halfword_left_shift
+    unsigned_reciprocal_narrow_shift, power_of_two_halfword_left_shift, repeated_consecutive_pair
 };
 // Data relocation in an already compiled native word. This describes a
 // bounded arithmetic projection, not an original CPU instruction or scheduler.
