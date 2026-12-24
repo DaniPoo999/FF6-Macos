@@ -33,7 +33,7 @@ class BattleScriptedEvent {
                  const BattleReadoutView& readout, const BattleMessageAssets& font) const;
     BattleActorPaletteOverrides actor_palettes() const;
     void compose_effects(RasterScene& scene, std::span<const BattleActorSpriteGroup> groups) const;
-    void publish_suspended(const BattleActorPublication& actors);
+    void publish_suspended(const BattleActorScene& actors);
     void update_graphics_random_index(std::uint8_t index) {
         animation_->update_graphics_random_index(index);
         if (attack_) attack_->update_graphics_random_index(index);

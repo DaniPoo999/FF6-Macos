@@ -289,6 +289,14 @@ BattleScriptedEvent::BattleScriptedEvent(std::shared_ptr<const BattleEventAssets
 std::vector<MusicPlayerCommand> BattleScriptedEvent::advance(BattleActorScene& actors, BattleActorSceneRules& rules,
     const BattleParty& party, Buttons buttons, const BattleActorSceneAssets& actor_assets) {
     audio_.clear();
+    // DrawSprites (C1/2894) consumes the sorted order with the actor pieces.
+    // A script can move several actors, then hold them through a dialogue.
+    // Use the order that prepared those pieces, before the next sort publishes.
+    auto& effect = attack_ ? *attack_ : *animation_;
+    effect.update_draw_order(actors.order.published);
+    // TfrCharGfx consumes the extra slot once, unless an armor transfer
+    // defers it. A held script pose must not request it again on every pass.
+    effect.update_forced_character_frame(actors.animation.force_character_frame);
     // Ordinary palette preparation continues between event-animation visits.
     // Retain it across script waits and batches, including costume reloads.
     const auto colors = battle_character_colors(actors, actor_assets);
@@ -533,10 +541,11 @@ void BattleScriptedEvent::advance_script(BattleActorScene& actors, BattleActorSc
 BattleActorPaletteOverrides BattleScriptedEvent::actor_palettes() const {
     return attack_ ? attack_->actor_palettes() : animation_->actor_palettes();
 }
-void BattleScriptedEvent::publish_suspended(const BattleActorPublication& actors) {
+void BattleScriptedEvent::publish_suspended(const BattleActorScene& actors) {
     auto& effect = attack_ ? *attack_ : *animation_;
-    effect.update_character_frames(actors.character_frames);
-    effect.update_status_tiles(actors.status_tiles);
+    effect.update_draw_order(actors.order.published);
+    effect.update_character_frames(actors.publication.character_frames);
+    effect.update_status_tiles(actors.publication.status_tiles);
     effect.publish_suspended();
 }
 void BattleScriptedEvent::compose_effects(RasterScene& scene, std::span<const BattleActorSpriteGroup> groups) const {

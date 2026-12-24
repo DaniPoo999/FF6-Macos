@@ -847,8 +847,13 @@ void BattleAttackAnimation::copy_target_background(TargetBackgroundCopy kind) {
         copied_background_base_ = context_.character_colors[target];
     }
     copied_background_colors_ = copied_background_base_;
-    if (images_[1] && copied_background_colors_)
+    // MonstersToBG1 copies the target palette even when the script provides
+    // only a BG3 mask. The display and subsequent fades read the BG1 bank
+    // independently of whether a separate foreground image was loaded.
+    if (images_[1])
         images_[1]->colors = images_[1]->base_colors = *copied_background_colors_;
+    else
+        imageless_colors_[1] = imageless_base_colors_[1] = *copied_background_colors_;
     if (monster_only && context_.attacker < 4)
         context_.characters[context_.attacker].appearance.priority = 3;
     if (death) {
@@ -2284,9 +2289,9 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
             const auto parameter = read(), count = read(), offset = read();
             require(count == 16 && offset == 0,
                     "Partial boss palette range needs a separate color owner");
-            // Relative per-channel subtraction shares the retained monster
-            // fade offsets and the animation-start palette snapshot.
-            palette_command(0xbc, parameter);
+            // The extended command visits three separate banks. BC instead
+            // requests one contiguous 48-color change.
+            palette_command(extension, parameter);
         } else if (extension == 0x7c) {
             // C2/B281: Engulf transfers this task's movement ownership to
             // the swallowed character. Other image tasks, hit flags and

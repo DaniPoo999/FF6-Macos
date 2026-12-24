@@ -2990,7 +2990,7 @@ std::vector<MusicPlayerCommand> BattleMenuPreview::advance(BattleState& battle,
         else {
             publish_suspended_battle_actor_scene(seed_.actors, assets_.actors,
                                                  seed_.rules.hide_characters);
-            if (event_) event_->publish_suspended(seed_.actors.publication);
+            if (event_) event_->publish_suspended(seed_.actors);
         }
         menus_.advance_suspended(buttons, second, display_clock, seed_.rules.hide_characters);
         advance_background();

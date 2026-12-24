@@ -101,6 +101,10 @@ bool BattleAttackAnimation::palette_command(std::uint8_t command, std::uint8_t p
         owner = 3;
         relative = subtract = true;
         break;
+    case 0x80: // Extended 80/80, relative subtraction in three DecPal calls.
+        owner = 5;
+        relative = subtract = true;
+        break;
     case 0xb9:
     case 0xba:
     case 0xbb:
@@ -129,10 +133,17 @@ bool BattleAttackAnimation::palette_command(std::uint8_t command, std::uint8_t p
     // writes still cost work even when no current image uses that second bank.
     constexpr std::array<unsigned, 6> color_counts{16, 24, 4, 48, 64, 48};
     const unsigned colors = owner == 4 && subtract ? 48U : color_counts[owner];
-    const unsigned batches = owner == 1 ? 2U : owner == 4 ? 4U : 1U;
+    const bool separate_monster_banks = command == 0x80;
+    const unsigned batches = owner == 1 ? 2U : owner == 4 ? 4U : separate_monster_banks ? 3U : 1U;
+    const auto write_monsters = [&](const BattleEffectColorOffset& change, unsigned banks) {
+        for (unsigned bank = 0; bank < banks; ++bank)
+            for (unsigned i = 0; i < 16; ++i)
+                context_.monster_colors[bank][i] = change.apply(base_monster_colors_[bank][i]);
+    };
     if (!resuming) {
         if (colors >= 48)
             begin_display_work();
+        const auto start = std::max(wave_work_, unsigned{raster_floor_} * wave_line);
         accrue_update_work(colors * 142U - batches, colors * 34U);
         if (wave_work_) {
             // C1/FCAC and FD13 take a shorter path when a channel
@@ -172,6 +183,17 @@ bool BattleAttackAnimation::palette_command(std::uint8_t command, std::uint8_t p
         // A bank can still be in preparation at the
         // next display. Do not apply a relative adjustment twice on resume.
         if (interrupt_wave_work()) {
+            // C1/CA62 (Rev 1) calls DecPal separately for banks 8, 9 and
+            // 10. Show each bank as a unit once its write starts. The ROM
+            // can display a partially updated bank mid-fade. Keep the
+            // retained relative offset unchanged until the command resumes.
+            if (separate_monster_banks && start < wave_boundary) {
+                const auto elapsed = wave_boundary - start;
+                const auto started = 1U + (elapsed - 1U) * batches / (wave_work_ - start);
+                auto next = offset;
+                next.update(parameter, relative, subtract);
+                write_monsters(next, started);
+            }
             palette_build_pending_ = std::array{command, parameter};
             return true;
         }
@@ -204,12 +226,10 @@ bool BattleAttackAnimation::palette_command(std::uint8_t command, std::uint8_t p
                 context_.character_colors[bank][i] = offset.apply(base_character_colors_[bank][i]);
     }
     if (owner == 5) {
-        // B9..BC always write all 48 colors from CopyPal's snapshot. Palette
+        // All three banks use CopyPal's snapshot. Palette
         // aliases follow each monster's selected bank, independently of targets
         // and of the temporary effect-palette substitution (bank 11).
-        for (unsigned bank = 0; bank < 3; ++bank)
-            for (unsigned i = 0; i < 16; ++i)
-                context_.monster_colors[bank][i] = offset.apply(base_monster_colors_[bank][i]);
+        write_monsters(offset, 3);
     }
     return true;
 }

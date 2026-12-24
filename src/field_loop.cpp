@@ -1070,6 +1070,11 @@ FieldLoopResult FieldLoop::advance_impl(Buttons first, Buttons second, std::size
     move_objects();
     updates_.prepare(assets_.map, field_map_centers(owned_.actions.scroll));
     updates_.prepare_scroll(assets_.map, owned_.actions.scroll);
+    // DrawOverlaySprites (C0/CC95) uses the moving rate to align a positive
+    // scroll at the tile boundary. Capture it before settling the camera.
+    latch_field_object_poses(owned_.state.field);
+    retain_drawing();
+    drawing_ready_ = true;
     // A timer or contact can take the next player visit. Retire the last
     // step's camera velocity after preparing its scroll edges, even if the
     // normal stop command never runs. Scripted and background rates persist.
@@ -1078,9 +1083,6 @@ FieldLoopResult FieldLoop::advance_impl(Buttons first, Buttons second, std::size
             for (auto& axis : layer)
                 axis.follow_rate = 0;
     }
-    latch_field_object_poses(owned_.state.field);
-    retain_drawing();
-    drawing_ready_ = true;
     if (check_party_request()) {
         phase_ = Phase::stopped;
         stopped_ = FieldLoopBoundary::menu_or_party;
