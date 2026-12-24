@@ -14,7 +14,7 @@ struct RenderSettings {
     Settings profile;
     Mode requested{}, effective{};
     float current{1}, gain{1};
-    bool active{}, edr{}, paced{};
+    bool active{}, edr{}, paced{}, track_phase{};
     int width{}, height{};
     unsigned source_width{}, source_height{};
     bool operator==(const RenderSettings&) const = default;
@@ -32,6 +32,7 @@ struct Shared {
     bool ready{}, stop{};
     std::array<bool,2> busy{};
     PresentationCadence cadence;
+    PresentationPhase phase;
     std::uint64_t presented{}, coalesced{};
     std::array<double,2048> timings{};
     std::size_t timing_count{}, timing_next{};
@@ -49,7 +50,7 @@ class MetalBackend final : public Backend {
     Status status_;
     RenderSettings previous_;
     std::shared_ptr<const std::vector<std::uint32_t>> pixels_;
-    std::uint64_t generation_{}, time_{};
+    std::uint64_t generation_{}, time_{}, last_queued_tick_{};
     float gain_{1};
     std::string overlay_;
 
@@ -124,21 +125,28 @@ class MetalBackend final : public Backend {
                         // a deadline. An untimed or expired request stays immediate.
                         const auto timing = cadence.timing(packet.present_at,CACurrentMediaTime());
                         const double target = packet.present_at;
+                        const bool track = s.track_phase && timing == PresentationCadence::Timing::absolute;
+                        double advance;
+                        {
+                            std::lock_guard lock(shared_->mutex);
+                            advance = shared_->phase.advance(track ? target : 0);
+                        }
                         if (timing == PresentationCadence::Timing::relative)
                             [commands presentDrawable:drawable afterMinimumDuration:presentation_period];
                         else if (timing == PresentationCadence::Timing::draining)
                             [commands presentDrawable:drawable afterMinimumDuration:presentation_period/2];
                         else if (timing == PresentationCadence::Timing::absolute)
-                            [commands presentDrawable:drawable atTime:target];
+                            [commands presentDrawable:drawable atTime:target - advance];
                         else
                             [commands presentDrawable:drawable];
                         auto shared = shared_;
-                        if (timing == PresentationCadence::Timing::relative ||
+                        if ((track && advance == 0) || timing == PresentationCadence::Timing::relative ||
                             timing == PresentationCadence::Timing::draining) {
                             [drawable addPresentedHandler:^(id<MTLDrawable> shown) {
                                 const double when = shown.presentedTime;
                                 std::lock_guard lock(shared->mutex);
-                                shared->cadence.displayed(target,when);
+                                if (track) shared->phase.displayed(target,when);
+                                else shared->cadence.displayed(target,when);
                             }];
                         }
                         [commands addCompletedHandler:^(id<MTLCommandBuffer> completed) {
@@ -264,6 +272,8 @@ class MetalBackend final : public Backend {
                               width > 0 && height > 0 && !(flags & (SDL_WINDOW_MINIMIZED|SDL_WINDOW_HIDDEN)),
                               requested == Mode::hdr && status_.potential > 1,
                               paced_display(fastest,slowest),
+                              paced_display(fastest,slowest) && frame.height == 224 &&
+                                  std::abs(fastest - presentation_period / 2) < presentation_period / 200,
                               width,height,
                               static_cast<unsigned>(frame.width),static_cast<unsigned>(frame.height)};
             // Request EDR even before current headroom rises above one.
@@ -282,10 +292,11 @@ class MetalBackend final : public Backend {
             // Animation with an idle drawable even while the game is running.
             // Keep presenting the retained image while HDR is requested on an
             // EDR screen (including warmup); hidden/minimized windows stay idle.
-            // Keep the movie's own cadence through solid black and repeated
-            // pictures. After a long idle Metal can drop the first visible
-            // frame. Reuse the texture and skip intermediate SDR refreshes.
-            const bool refresh = settings.active && (settings.edr || new_movie_sample);
+            // Movies keep their own sample cadence through repeated pictures.
+            // For a still game image, keep the paced layer responsive without
+            // uploading the texture again or redrawing it every tick.
+            const bool refresh = settings.active && (settings.edr || new_movie_sample ||
+                idle_refresh_due(settings.paced, next_tick_ns, last_queued_tick_));
             if (changed || settings != previous_ || refresh) {
                 // Anchor each packet to the game clock, independent of CPU/GPU
                 // completion jitter. A newer packet replaces its target too.
@@ -293,6 +304,7 @@ class MetalBackend final : public Backend {
                 std::lock_guard lock(shared_->mutex);
                 if (shared_->ready) ++shared_->coalesced;
                 shared_->pending = {pixels_,generation_,settings,present_at};
+                last_queued_tick_ = next_tick_ns;
                 shared_->ready = true;
                 shared_->wake.notify_one();
             }

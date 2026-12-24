@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.20 battle timing preview (2026-12-24). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.21 display timing preview (2026-12-24). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
       "image_size": 8286992,
       "signed_prefix_size": 8270560,
-      "masked_prefix_sha256": "3b5200ef0e85a0aff99433fee7469faa2b933120db35fd0bebab44725f60d2fe",
-      "restored_prefix_sha256": "272af4fbd6639190d6acfb9397a9ed611f6fca2a341004c7c6b816ddfb84fd0e",
+      "masked_prefix_sha256": "af058a67ec01904d096c23126ec09349945005f3d6464197c7406b7ba6e34bb8",
+      "restored_prefix_sha256": "4b4dabcb175321984cc4fa5b36aec62bd4d2999295bcd367aa25966eea7b2def",
       "fields": {
-        "uuid": "c65c06b5a34b3025bed73124c513a7db",
+        "uuid": "55a4ca28d63f3ea0b86ec970720b7dc1",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

@@ -25,6 +25,11 @@ inline bool paced_display(double fastest, double slowest) {
     return fastest > 0 && fastest < 1.0 / 60.0 && fastest < slowest;
 }
 inline constexpr double presentation_period = 1.0 / 60.0;
+// On fast variable-refresh displays a dormant layer can lose the first
+// moving pictures. Reuse its last texture at 3 Hz while ticks are running.
+inline bool idle_refresh_due(bool paced, std::uint64_t next_tick_ns, std::uint64_t last_tick_ns) {
+    return paced && next_tick_ns > last_tick_ns && next_tick_ns - last_tick_ns >= 1'000'000'000 / 3;
+}
 inline double presentation_delay(std::uint64_t next_tick_ns, std::uint64_t now_ns,
                                  double fastest, double slowest) {
     if (!paced_display(fastest, slowest) || next_tick_ns <= now_ns)
@@ -36,6 +41,34 @@ inline double presentation_delay(std::uint64_t next_tick_ns, std::uint64_t now_n
     // Always offset the game deadline, never the preceding presentation.
     return left + std::min(fastest / 4, presentation_period / 8);
 }
+
+// A 60 Hz deadline can slowly drift across a fast display's refresh
+// boundary even when every picture is ready. If several presentations
+// land right on that edge, spend half the handoff margin once. Keep the
+// game clock as the reference so display jitter never feeds back into it.
+struct PresentationPhase {
+    double previous{}, sampled{};
+    unsigned consecutive{};
+    static constexpr unsigned threshold = 4;
+    double advance(double target) {
+        const double delta = target - previous;
+        if (target <= 0 || delta < presentation_period * 0.9 || delta > presentation_period * 1.1) {
+            consecutive = 0;
+            sampled = target - presentation_period / 2;
+        }
+        previous = target;
+        return consecutive == threshold ? presentation_period / 16 : 0;
+    }
+    void displayed(double target, double shown) {
+        if (previous <= 0 || target <= sampled || target > previous ||
+            previous - target > 2.5 * presentation_period || consecutive == threshold) return;
+        if (target - sampled > 1.5 * presentation_period) consecutive = 0;
+        sampled = target;
+        constexpr double edge = presentation_period / 32;
+        consecutive = shown > 0 && shown >= target - edge && shown <= target + edge ?
+                      consecutive + 1 : 0;
+    }
+};
 
 // All timestamps are seconds on Metal's host clock. Re-space the three
 // drawable slots after a miss, then allow up to two buffers to drain.

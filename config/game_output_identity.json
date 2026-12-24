@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.20 battle timing preview (2026-12-24). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.21 display timing preview (2026-12-24). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "bundles": {
     "Final Fantasy VI.app": {
       "Contents/Helpers/Final Fantasy VI.app/Contents/Info.plist": "7ff1abf67186f9184c73a035a85a87570dde94656bb96cefdfb58120289f2347",
-      "Contents/Helpers/Final Fantasy VI.app/Contents/MacOS/ff6-game": "ca95431f3cdbc1aa971d8073290ea917969c9f450e25a809c110518199185bc3",
+      "Contents/Helpers/Final Fantasy VI.app/Contents/MacOS/ff6-game": "c495131037de3f378268854becb209fe70152fea896f858236a0d0de38eb9b27",
       "Contents/Helpers/Final Fantasy VI.app/Contents/Resources/GameIcon.icns": "4b29a99f34cc56b05eacd1511d905a72db87d12446673f52b43f294bb160bb9a",
       "Contents/Helpers/Final Fantasy VI.app/Contents/_CodeSignature/CodeResources": "5f7b1fe24c28d69fefd589c1051fa7c7e5dbe17acf8b2bc00469182662243cb2",
       "Contents/Info.plist": "a1a3448a78a9a1596d399b818d089d31bde641adc0c00b3ed5754ed611e366a8",
-      "Contents/MacOS/ff6-game": "75ef9a46fd261a79e23d0435e29ce1d99beda3667d7afe26971bff388d8d293e",
+      "Contents/MacOS/ff6-game": "6ec3c6ff0d0222ac6759a404805ec8a0e0b968eef144739aed755f7669055b21",
       "Contents/Resources/GameIcon.icns": "4b29a99f34cc56b05eacd1511d905a72db87d12446673f52b43f294bb160bb9a",
       "Contents/Resources/LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
       "Contents/Resources/SDL-LICENSE.txt": "1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd",
@@ -16,7 +16,7 @@
       "Contents/Resources/content-manifest.json": "9d9901819125d07cb81fd1467c1d34e3044d2a437d78c5ef29254ca89a1c5a10",
       "Contents/Resources/content.ff6pack": "dd5f1c026c50ed01f35846d89a3127f15593ef9ad85e0fa88f24ba7527135474",
       "Contents/Resources/crt.metallib": "2348de6fc87470f42379ebbd85487a3dd4c19e26255519ae0372cc28a572489f",
-      "Contents/_CodeSignature/CodeResources": "cb893a1a68e8cc7776edc150a4aa1d23e556fdd719befa1892c0f0f5416af863"
+      "Contents/_CodeSignature/CodeResources": "a86851e5e4e5b5da1a69c7128e64a7c6b4182c26b8cab6f526899586028eb4a9"
     }
   }
 }
