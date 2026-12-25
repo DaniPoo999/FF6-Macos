@@ -4,18 +4,15 @@ A native C++20 port of the SNES game for **Apple Silicon and macOS 13 or later**
 using SDL3 for input, audio and display. It runs native game logic rather than a
 SNES emulator. This is an unofficial fan project, not affiliated with Square Enix.
 
-**Version 0.6.21 is a prerelease.** Bugs and audiovisual differences remain.
+**Version 0.6.22 is a prerelease.** Bugs and audiovisual differences remain.
 Keep backups of your saves.
 
-**New in 0.6.21**
+**New in 0.6.22**
 
-On fast variable-refresh displays, walking after a pause could skip
-the first visible steps. The game now keeps the display ready while the
-picture is still. On 120 Hz variable-refresh displays it also adjusts
-when it sends frames to reduce a timing jump during scrolling.
-
-Walking speed, terrain rendering and saves are unchanged. Occasional
-uneven frames can still occur during scrolling.
+The mouse pointer hides after two seconds of inactivity over the active
+game window, including during movies. Move the mouse, click or scroll to
+show it again. The pointer also returns when you leave the window or
+switch apps. Keyboard and controller input keep working while it's hidden.
 
 To update, quit the game, open Builder and choose **Existing game…**.
 Select your game, keep the same options and choose **Rebuild game…**.
@@ -24,8 +21,8 @@ so both copies take up disk space until you remove the backup.
 
 ## Build your game
 
-1. Download **FFVI-Builder-0.6.21-macOS-arm64.zip** from the
-   [0.6.21 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.21).
+1. Download **FFVI-Builder-0.6.22-macOS-arm64.zip** from the
+   [0.6.22 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.22).
 2. Unzip it and open **FFVI Builder.app**.
 3. Select your legally obtained **Final Fantasy III (USA) (Rev 1)** SNES ROM.
 4. Choose **Original SNES**, **All Features** or **Custom**. Supply the

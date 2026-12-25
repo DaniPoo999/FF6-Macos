@@ -2,6 +2,7 @@
 #include "ff6/io.hpp"
 #include "ff6/video.hpp"
 #include "game_activity.hpp"
+#include "game_cursor.hpp"
 #include "game_presenter.hpp"
 #ifdef __APPLE__
 #include "macos_settings.hpp"
@@ -105,7 +106,9 @@ int main(int argc, char** argv) {
         auto settings = presentation::make_settings_window(presenter);
         auto power = make_power_monitor();
 #endif
-        GameActivity activity(SDL_GetWindowID(window.get()));
+        const auto window_id = SDL_GetWindowID(window.get());
+        GameActivity activity(window_id);
+        GameCursor cursor(window_id);
         auto host = std::make_unique<FieldSessionHost>(pack, std::nullopt, soundtrack);
         host->set_save_folder(save_folder);
 #ifdef __APPLE__
@@ -122,7 +125,10 @@ int main(int argc, char** argv) {
             SDL_Event event{};
             while (SDL_PollEvent(&event)) {
                 host->output.handle_event(event);
-                if (interactive) activity.handle(event);
+                if (interactive) {
+                    activity.handle(event);
+                    cursor.handle(event);
+                }
                 else if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
                     running = false;
             }
@@ -130,9 +136,11 @@ int main(int argc, char** argv) {
 #ifdef __APPLE__
             power_change = power->poll();
 #endif
-            const bool active = !interactive ||
-                activity.update(*host, SDL_GetWindowFlags(window.get()), power_change);
+            const auto flags = SDL_GetWindowFlags(window.get());
+            const bool active = !interactive || activity.update(*host, flags, power_change);
             if (!running || activity.quit) break;
+            if (interactive)
+                cursor.update(SDL_GetTicks(), flags, power_change.sleeping || power_change.woke);
 #ifdef __APPLE__
             const auto action = activity.controls.fresh();
             const auto& end = host->session.the_end();
