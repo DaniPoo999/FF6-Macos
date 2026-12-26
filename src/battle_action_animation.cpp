@@ -593,10 +593,16 @@ void BattleActionAnimation::publish_picture(const BattleActorSceneAssets& assets
     // TfrBG1Tiles publishes the first sixteen rows, then the remaining three.
     // A preceding target leaves a complementary one-pixel band offset, so an
     // edge of this copied image can show before the ordinary sprite is hidden.
-    if (visible_sliced_image_ && slice_stage_ == SliceStage::copy && waits_ == 3)
+    if (visible_sliced_image_ && slice_stage_ == SliceStage::copy && waits_ == 3) {
+        auto& image=visible_sliced_image_->image;
         for (unsigned cell = 16 * 32; cell < 19 * 32; ++cell)
-            visible_sliced_image_->image.cells[cell].tile =
-                static_cast<std::uint32_t>(visible_sliced_image_->image.tiles.size() - 1);
+            image.cells[cell].tile=static_cast<std::uint32_t>(image.tiles.size()-1);
+        if(image.adaptive_ground_art&&image.adaptive_ground_art->enemy_side){
+            auto side=std::make_shared<AdaptiveGroundArt>(*image.adaptive_ground_art);
+            for(unsigned cell=16*64;cell<19*64;++cell)side->cells[cell].available=false;
+            image.adaptive_ground_art=std::move(side);
+        }
+    }
     visible_slice_age_ = slice_age_;
     visible_slice_scroll_initialized_ = slice_scroll_initialized_;
     // BattleNMI first publishes the preceding UpdateBattleBG snapshot; that

@@ -28,13 +28,23 @@ class GameActivity {
              event.type == SDL_EVENT_WINDOW_MINIMIZED || event.type == SDL_EVENT_WINDOW_RESTORED ||
              event.type == SDL_EVENT_WINDOW_HIDDEN) && event.window.windowID == window_)
             interrupted_ = true;
+        if (event.type == SDL_EVENT_TEXT_INPUT && event.text.windowID != window_) return;
         if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) {
             if (event.key.windowID != window_) return;
             if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
                 switch (event.key.key) {
                 case SDLK_ESCAPE: escape_ = true; break;
-                case SDLK_P: pause_ = !pause_; break;
-                case SDLK_M: mute_ = !mute_; break;
+                // P and M are ordinary letters in a name. Use Cmd/Ctrl plus
+                // the shortcut while typing; unmodified shortcuts are unchanged
+                // elsewhere, and Escape/F10 always retain their old meaning.
+                case SDLK_P:
+                    if (!controls.name_entry() || (event.key.mod & (SDL_KMOD_GUI | SDL_KMOD_CTRL)))
+                        pause_ = !pause_;
+                    break;
+                case SDLK_M:
+                    if (!controls.name_entry() || (event.key.mod & (SDL_KMOD_GUI | SDL_KMOD_CTRL)))
+                        mute_ = !mute_;
+                    break;
                 case SDLK_F10: logging_ = !logging_; break;
                 }
             }

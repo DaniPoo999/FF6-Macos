@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.22 cursor update (2026-12-25). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed public game for 0.6.23 experimental presentation (2026-12-26). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8287248,
-      "signed_prefix_size": 8270816,
-      "masked_prefix_sha256": "958ebabce5fb5e9ef0b7fce074695a50bb1944fd08d73fe0740a489fe6e7f7ba",
-      "restored_prefix_sha256": "a56d42c0b870227fc9bf4b712588f012182a1dbd7fe9fe4fe4143eb87275813e",
+      "image_size": 8598896,
+      "signed_prefix_size": 8581856,
+      "masked_prefix_sha256": "a7ea47339195ce469092545f426a4a38355b1c9af05e6024bd6d0fc18c8c357a",
+      "restored_prefix_sha256": "1cddca1c71ed379e7adcbc1eb057a52f0034fbeab8a6bbad229ba38d2cc09bea",
       "fields": {
-        "uuid": "9a64bc0def58348d9ce701605c1290e9",
+        "uuid": "8ba0d0c4c0dc3e53bbf1f21470127f42",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

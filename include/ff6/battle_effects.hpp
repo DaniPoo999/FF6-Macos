@@ -642,9 +642,8 @@ class BattleAttackAnimation {
     std::array<BattleAnimationPoint, 2> background_positions_{};
     std::array<std::optional<BattleAnimationPoint>, 2> background_anchors_;
     std::array<BattleAnimationPoint, 2> background_views_{};
-    std::array<bool, 2> background_flipped_{};
-    std::array<std::uint8_t, 2> sprite_task_counts_{
-        FF6_ROM_VALUE_EFFECT_INITIAL_DRAW_COUNT_0, FF6_ROM_VALUE_EFFECT_INITIAL_DRAW_COUNT_0};
+    std::array<bool, 2> background_flipped_{}, background_hidden_{};
+    std::array<std::uint8_t, 2> sprite_task_counts_{FF6_ROM_VALUE_EFFECT_INITIAL_DRAW_COUNT_0, FF6_ROM_VALUE_EFFECT_INITIAL_DRAW_COUNT_0};
     bool alternate_sprite_count_ = false;
     bool esper_behind_actors_ = false;
     std::uint8_t operand_layers_ = 0, blended_layers_ = 0;

@@ -26,6 +26,7 @@ class OpeningPresentation {
     const std::optional<RasterScene>& visible() const {
         return visible_;
     }
+    std::optional<RasterScene> adaptive_visible() const;
 
   private:
     OpeningAnimation animation_;

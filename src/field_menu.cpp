@@ -215,7 +215,8 @@ void FieldMenu::move_character(Buttons repeat, FieldMenuUpdate& out) {
     }
     out.sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
 }
-FieldMenuUpdate FieldMenu::advance(Buttons buttons) {
+FieldMenuUpdate FieldMenu::advance(Buttons buttons, bool quick_fade) {
+    const unsigned fade_step=quick_fade?3U:2U;
     FieldMenuUpdate out;
     if (complete())
         throw std::logic_error("Closed field menu cannot accept input");
@@ -227,14 +228,13 @@ FieldMenuUpdate FieldMenu::advance(Buttons buttons) {
         --invalid_ticks_;
     if (fade_in_) {
         intensity_ =
-            static_cast<std::uint8_t>(std::min(unsigned{FF6_ROM_VALUE_FIELD_MENU_FULL_INTENSITY_0}, unsigned{intensity_} +
-                (intensity_ ? 2U : unsigned{FF6_ROM_VALUE_FIELD_MENU_FADE_START_0})));
+            static_cast<std::uint8_t>(std::min(unsigned{FF6_ROM_VALUE_FIELD_MENU_FULL_INTENSITY_0}, unsigned{intensity_} + (intensity_ ? fade_step : quick_fade?3U:unsigned{FF6_ROM_VALUE_FIELD_MENU_FADE_START_0})));
         if (intensity_ == FF6_ROM_VALUE_FIELD_MENU_FULL_INTENSITY_0)
             fade_in_ = false;
         return out;
     }
     if (transitioning_) {
-        intensity_ = static_cast<std::uint8_t>(intensity_ >= 2 ? intensity_ - 2 : 0);
+        intensity_ = static_cast<std::uint8_t>(intensity_ >= fade_step ? intensity_ - fade_step : 0);
         if (!intensity_) {
             page_ = next_page_;
             transitioning_ = false;

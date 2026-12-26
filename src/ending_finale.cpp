@@ -257,6 +257,9 @@ void TheEnd::move(Star& star) {
     const int y = int(star.y) + (star.y < FF6_ROM_VALUE_ENDING_FINAL_STAR_LIMITS_0 ? -int(star.vy) : int(star.vy));
     if (y < 0 || y >= 224) { star.valid = false; return; }
     star.y = static_cast<unsigned>(y);
+    grow(star);
+}
+void TheEnd::grow(Star& star){
     star.size = std::min(255U, star.size + star.growth);
     if (star.size < FF6_ROM_VALUE_ENDING_FINAL_STAR_LIMITS_1) return;
     star.tile = star.size < FF6_ROM_VALUE_ENDING_FINAL_STAR_LIMITS_2 ? FF6_ROM_VALUE_ENDING_FINAL_STAR_TILES_2
@@ -269,13 +272,29 @@ void TheEnd::move(Star& star) {
         star.vx += (star.vx + 1) / 2; star.vy += (star.vy + 1) / 2;
     }
 }
+void TheEnd::move_departed(DepartedStar& star){
+    auto& p=star.state;
+    star.x+=star.x<128?-int(p.vx):int(p.vx);
+    const int y=int(p.y)+(p.y<112?-int(p.vy):int(p.vy));
+    if(star.x<-136||star.x>=384||y<0||y>=224){p.valid=false;return;}
+    p.y=static_cast<unsigned>(y);
+    grow(p);
+}
 std::vector<MusicPlayerCommand> TheEnd::advance(std::optional<std::uint8_t> cue, bool song_finished) {
     std::vector<MusicPlayerCommand> audio;
-    // The source selects one rotating group per update. Keep that authored
-    // schedule in ROM data, independent of the native Star record layout.
-    const unsigned group = (updates_ % (FF6_ROM_VALUE_ENDING_FINAL_STAR_GROUP_MASK_0 + 1))
-        * FF6_ROM_VALUE_ENDING_FINAL_STAR_GROUP_SIZE_0;
-    for (unsigned i = group; i < group + FF6_ROM_VALUE_ENDING_FINAL_STAR_GROUP_SIZE_0; ++i) move(stars_[i]);
+    const unsigned group = (updates_ % (FF6_ROM_VALUE_ENDING_FINAL_STAR_GROUP_MASK_0+1U))*FF6_ROM_VALUE_ENDING_FINAL_STAR_GROUP_SIZE_0;
+    for(auto& star:departed_)if(star.group==group)move_departed(star);
+    std::erase_if(departed_,[](const auto& star){return !star.state.valid;});
+    for (unsigned i = group; i < group + FF6_ROM_VALUE_ENDING_FINAL_STAR_GROUP_SIZE_0; ++i){
+        auto& star=stars_[i];
+        const int next_x=int(star.x)+(star.x<128?-int(star.vx):int(star.vx));
+        if(star.valid&&(next_x<0||next_x>=256)){
+            DepartedStar exit{star,int(star.x),group};
+            move_departed(exit);
+            if(exit.state.valid&&departed_.size()<384)departed_.push_back(exit);
+        }
+        move(star);
+    }
     if (phase_ != TheEndPhase::reveal)
         for (unsigned i = FF6_ROM_VALUE_ENDING_FINAL_STAR_EXTENT_0 / 4; i; --i) if (!stars_[i - 1].valid) initialize(stars_[i - 1]);
     ++updates_; ++age_;
@@ -357,6 +376,18 @@ RasterScene TheEnd::scene() const {
                 if (sprite.y + y >= FF6_ROM_VALUE_ENDING_FINAL_WINDOW_CYCLE_ORIGIN_0 && sprite.y + y < FF6_ROM_VALUE_ENDING_FINAL_WINDOW_CYCLE_ORIGIN_0 + FF6_ROM_VALUE_ENDING_FINAL_WINDOW_HEIGHT_0 &&
                     sprite.x + x >= FF6_ROM_VALUE_ENDING_FINAL_WINDOW_LEFT_0 && sprite.x + x < FF6_ROM_VALUE_ENDING_FINAL_WINDOW_LEFT_0 + FF6_ROM_VALUE_ENDING_FINAL_WINDOW_SPAN_0 + 1)
                     sprite.pixels[std::size_t(y * 8 + x)] = 0;
+        out.objects->sprites.push_back(std::move(sprite));
+    }
+    for(const auto& star:departed_){
+        // Classic sees a transparent piece. Adaptive reveals only the part
+        // beyond the original screen, following its true outward trajectory.
+        RasterSprite sprite;sprite.x=star.x;sprite.y=int(star.state.y)-1;
+        sprite.width=sprite.height=8;sprite.depth=4;sprite.colors=colors;
+        sprite.pixels.assign(64,0);
+        const auto& tile=assets_.tiles[star.state.tile];
+        sprite.adaptive_pixels=Bytes(tile.begin(),tile.end());
+        for(unsigned y=0;y<8;++y)for(unsigned x=0;x<8;++x)
+            if(sprite.x+int(x)>=0&&sprite.x+int(x)<256)(*sprite.adaptive_pixels)[y*8+x]=0;
         out.objects->sprites.push_back(std::move(sprite));
     }
     return out;

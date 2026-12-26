@@ -19,7 +19,7 @@ void prepare_world_vehicle_picture(WorldState& world) {
         static_cast<std::int16_t>(world_vehicle_camera_lean(v)),
         static_cast<std::uint8_t>(world_vehicle_ground_rows(v)), v.arrow_clock,
         v.arrows, v.left, v.lift_speed != 0, v.heading, v.altitude, v.sprite_frame,
-        v.lift_offset, world.clock};
+        v.lift_offset, world.clock,v.fraction_x,v.fraction_y};
     // The panorama, terrain split and gradient sprites share the displayed
     // ground height ($87). The two camera moves override free-flight pitch.
     using Phase = WorldAirshipTransition::Phase;

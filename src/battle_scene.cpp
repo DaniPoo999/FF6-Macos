@@ -46,6 +46,7 @@ RasterScene compose_battle_scene(const BattleBackground& background,
     RasterScene scene;
     scene.intensity.assign(224, 15);
     auto layer = make_battle_background_plane(background, viewport);
+    layer.adaptive_battle_ground=background.identity;
     layer.lines.resize(224);
     for (unsigned y = viewport.height; y < 224; ++y)
         layer.lines[y].enabled = false;

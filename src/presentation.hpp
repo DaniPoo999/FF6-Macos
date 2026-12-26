@@ -19,6 +19,12 @@ struct Settings {
     bool aspect_4_3{true};
     float curvature_strength{0.25F}, sharpness{0.6F}, scanlines{0.85F};
     float phosphor_size{1}, phosphor_strength{0.85F}, glow{0.04F}, brightness{1};
+    bool adaptive{false}; // A distinct unfiltered display mode.
+    bool improved_smoothness{false}; // Independent visual interpolation, any display mode.
+    bool blurred_menu{false}; // Optional frozen exploration backdrop, unfiltered modes.
+    bool effective_blurred_menu() const { return blurred_menu&&!enabled; }
+    unsigned world_resolution{1}; // 1× original, 2–4× genuine terrain render resolution.
+    unsigned effective_world_resolution() const { return enabled ? 1U : world_resolution; }
     Mode mode() const { return enabled ? shader : Mode::off; }
     bool operator==(const Settings&) const = default;
 };
@@ -30,6 +36,10 @@ void save_preference(const std::filesystem::path& folder, Mode mode);
 
 struct Viewport { float x{}, y{}, width{}, height{}; };
 Viewport fit(int width, int height, bool aspect_4_3 = false);
+// The original 4:3 image has non-square logical pixels (7:6).
+std::uint16_t adaptive_width(int width, int height);
+std::uint16_t adaptive_height(int width, int height);
+Viewport fit_frame(int width, int height, Settings profile, int source_width, int source_height);
 float detail(float scale);
 float headroom(float value);
 Mode effective(Mode requested, bool metal, float potential, float current);

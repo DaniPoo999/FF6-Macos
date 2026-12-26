@@ -15,6 +15,7 @@ const Tile& battle_actor_background_tile(const BattlePublishedCharacterFrames& f
 struct BattleMonsterBackgroundSource {
     std::array<Tile, 256> tiles{};
     std::array<std::optional<std::uint8_t>, 6> first_tiles;
+    std::array<std::shared_ptr<const BattleMonsterSideImage>,6> sides;
 };
 BattleMonsterBackgroundSource
 make_battle_monster_background_source(const BattleActorSceneAssets& assets,

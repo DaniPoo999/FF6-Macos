@@ -8,6 +8,7 @@
 #include "ff6/advance_den_treasures.hpp"
 #include "ff6/advance_den.hpp"
 #include "ff6/field_loop.hpp"
+#include "ff6/field_adaptive.hpp"
 #include "ff6/advance_learning.hpp"
 #include "ff6/advance_events.hpp"
 #include "ff6/advance.hpp"
@@ -695,9 +696,11 @@ void FieldLoop::publish_frame(bool advance_palette, std::optional<std::uint8_t> 
     if (display_.displaying())
         display_.finish();
     updates_.publish_frame();
+    display_.set_committed_map_edits(updates_.visible_edits());
     publish_field_objects(owned_.state.field, assets_.objects, publication_);
     owned_.dialogue.publish();
     display_.commit(advance_field_fade(owned_.transition.fade), updates_.visible());
+    published_brightness_=owned_.transition.fade.brightness;
     const auto origins = field_scroll_origins(drawn_scroll_);
     // BattleMosaic resets the scroll clock, independently of object animation.
     const auto phase = battle_mosaic ? transition_clock_++ : owned_.vblank;
@@ -705,6 +708,16 @@ void FieldLoop::publish_frame(bool advance_palette, std::optional<std::uint8_t> 
     const bool text_only = owned_.dialogue.text_only_visible();
     dialogue_backgrounds_ = text_only;
     published_origins_ = origins;
+    if(owned_.state.field.current_map==54&&display_.map().adaptive_castle){
+        // This is a snapshot of the actual script/scroll publication, not
+        // elapsed-time guesses. The sink keeps its phase after scroll stops.
+        if(drawn_scroll_.layers[0][1].background_rate!=0)
+            published_castle_phase_=AdaptiveCastlePhase::sinking;
+        else if(published_castle_phase_!=AdaptiveCastlePhase::sinking)
+            published_castle_phase_=field_map_tile(display_.map(),0,16,19)!=0?
+                AdaptiveCastlePhase::right_wing:AdaptiveCastlePhase::left_wing;
+    }else published_castle_phase_=AdaptiveCastlePhase::left_wing;
+    for(unsigned axis=0;axis<2;++axis)published_bg3_fraction_[axis]=drawn_scroll_.layers[2][axis].background_rate?static_cast<std::uint8_t>(drawn_scroll_.layers[2][axis].position&255U):0;
     published_flash_ = owned_.flash;
     published_mosaic_ = mosaic_size;
     if (owned_.flashlight.active) {
@@ -714,7 +727,7 @@ void FieldLoop::publish_frame(bool advance_palette, std::optional<std::uint8_t> 
             static_cast<std::uint8_t>(static_cast<std::int32_t>(object.x >> 8) - origins[0].x + FF6_ROM_VALUE_FIELD_WINDOW_ANCHOR_X_0),
             static_cast<std::uint8_t>(static_cast<std::int32_t>(object.y >> 8) - origins[0].y - FF6_ROM_VALUE_FIELD_FLASHLIGHT_ANCHOR_Y_0));
     }
-    published_window_ = {owned_.flashlight.active, owned_.flashlight.spans};
+    published_window_ = {owned_.flashlight.active, owned_.flashlight.spans,owned_.flashlight.wide_spans};
     if (owned_.pyramid.object) {
         const auto& object = owned_.state.field.objects.at(*owned_.pyramid.object);
         owned_.pyramid.advance(
@@ -723,7 +736,7 @@ void FieldLoop::publish_frame(bool advance_palette, std::optional<std::uint8_t> 
             assets_.window_sine);
         // FieldMain writes the pyramid after the flashlight. These producers
         // share an aperture; their masks must not be intersected together.
-        published_window_ = {true, owned_.pyramid.spans};
+        published_window_ = {true, owned_.pyramid.spans,std::nullopt};
     }
     const bool light = published_window_.active;
     // Text-only bands reveal both underlying backgrounds even when the map
@@ -732,6 +745,7 @@ void FieldLoop::publish_frame(bool advance_palette, std::optional<std::uint8_t> 
                                 published_scroll_);
     // LoadMap clears the sprite list. Initial pose/graphics publication does
     // not draw actors; the first ordinary DrawObjSprites produces that list.
+    adaptive_object_publication_.reset();
     if (drawing_ready_) {
         auto overlay = overlay_view(drawn_scroll_);
         overlay.shake_y = owned_.shake.offsets[3];
@@ -747,11 +761,38 @@ void FieldLoop::publish_frame(bool advance_palette, std::optional<std::uint8_t> 
                                                  assets_.map.composition.objects,
                                                  drawn_vblank_, drawn_stride_pose_},
                                                 &masks);
+        // Presentation-only expansion has to happen here, not after the next
+        // movement/pose/event visit. Keep original publication independent.
+        try {
+            adaptive_object_publication_ = make_field_object_layer(
+                drawn_, assets_.objects, publication_, {{origins[0], origins[1]},
+                owned_.shake.offsets[3], drawn_terrain_.low_priority,
+                owned_.object_colors, assets_.map.composition.objects,
+                drawn_vblank_, drawn_stride_pose_, adaptive_field_sprite_margin,
+                (owned_.state.field.current_map>=104&&owned_.state.field.current_map<=107)?128:0}, &masks);
+        } catch (const std::invalid_argument&) {
+            // An unresolved offscreen sprite must never stop Classic gameplay.
+            // Fall back to the published canonical object list for this frame.
+        }
     }
-    if (owned_.timers[0].visible_field)
+    published_field_timer_=owned_.timers[0].visible_field;
+    if (published_field_timer_) {
         draw_field_event_timer(scene, assets_.timer_graphics, owned_.timers[0].remaining,
                                owned_.object_colors[0]);
+        if (adaptive_object_publication_) {
+            auto timer=scene.objects->sprites.front();
+            timer.x+=adaptive_field_sprite_margin;
+            adaptive_object_publication_->sprites.insert(adaptive_object_publication_->sprites.begin(),std::move(timer));
+        }
+    }
     owned_.flash.apply(scene);
+    if (adaptive_object_publication_ && owned_.flash.rate)
+        for (auto& sprite : adaptive_object_publication_->sprites) sprite.mix = {};
+    adaptive_unmasked_field_.reset();
+    if(published_window_.active){
+        adaptive_unmasked_field_=scene;
+        if(mosaic_size!=1)apply_field_mosaic(*adaptive_unmasked_field_,mosaic_size);
+    }
     published_window_.apply(scene, assets_.map.definition.window_mode);
     if (mosaic_size != 1)
         apply_field_mosaic(scene, mosaic_size);

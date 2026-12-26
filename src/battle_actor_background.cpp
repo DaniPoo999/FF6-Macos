@@ -30,6 +30,16 @@ make_battle_monster_background_source(const BattleActorSceneAssets& assets,
     for (unsigned slot = 0; slot < 6; ++slot)
         if (!assets.monster_pieces[0][slot].empty())
             result.first_tiles[slot] = assets.monster_pieces[0][slot].front().first_tile;
+    for(const auto& item:publication.visible)
+        if(const auto* piece=std::get_if<BattleMonsterScenePiece>(&item);piece&&piece->side)
+            result.sides[piece->slot]=piece->side->image;
+    if(publication.visible.empty()&&assets.monster_graphics_selection&&assets.monster_graphics_data)
+        for(unsigned slot=0;slot<6;++slot){
+            const auto& selected=*assets.monster_graphics_selection;
+            if(selected.imp[slot])continue;
+            if(selected.identities[slot]==262)result.sides[slot]=assets.monster_graphics_data->train_side;
+            if(selected.identities[slot]==297)result.sides[slot]=assets.monster_graphics_data->poltergeist_side;
+        }
     return result;
 }
 BattleMonsterBackground
@@ -50,6 +60,10 @@ copy_battle_monsters_to_background(const BattleMonsterBackgroundSource& source,
         image.cells[cell].tile = 256;
         image.cells[cell].available = cell < 32 * 19;
     }
+    auto side_art=std::make_shared<AdaptiveGroundArt>();
+    side_art->enemy_side=true;
+    side_art->cells.resize(64*32);
+    for(auto& c:side_art->cells)c.available=false;
     for (unsigned slot = 0; slot < 6; ++slot) {
         if (!result.copied[slot])
             continue;
@@ -72,6 +86,31 @@ copy_battle_monsters_to_background(const BattleMonsterBackgroundSource& source,
                 image.cells[(y + row) * 32 + x + column] = {
                     tile, static_cast<std::uint32_t>(image.palettes.size() - 1), 8, flip, false};
             }
+        if(const auto& side=source.sides[slot]){
+            const int origin=flip?int(x+width):int(x)-int(side->width/8);
+            for(unsigned row=0;row<std::min(side->height/8,19U-y);++row)
+                for(unsigned col=0;col<side->width/8;++col){
+                    const int logical=origin+int(col);
+                    // Signed view has at most 128 extra dots on each side.
+                    if(logical< -16||logical>=48)continue;
+                    Tile tile{};
+                    for(unsigned py=0;py<8;++py)for(unsigned px=0;px<8;++px){
+                        const unsigned ax=col*8+px;
+                        tile[py*8+px]=side->pixels[std::size_t{row*8+py}*side->width+
+                            (flip?side->width-1-ax:ax)];
+                    }
+                    if(std::ranges::none_of(tile,[](auto index){return index!=0;}))continue;
+                    const auto page=static_cast<unsigned>((logical+64)%64);
+                    side_art->cells[(y+row)*64+page]={
+                        static_cast<std::uint32_t>(side_art->tiles.size()),
+                        static_cast<std::uint32_t>(image.palettes.size()-1),8,false,false,true};
+                    side_art->tiles.push_back(tile);
+                }
+        }
+    }
+    if(!side_art->tiles.empty()){
+        image.adaptive_ground_art=std::move(side_art);
+        image.adaptive_battle_preference=AdaptiveTileMode::finite_effect;
     }
     return result;
 }

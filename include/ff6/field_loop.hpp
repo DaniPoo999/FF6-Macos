@@ -1,4 +1,5 @@
 #pragma once
+#include "ff6/field_adaptive.hpp"
 #include "ff6/advance_auction.hpp"
 #include "ff6/advance_events.hpp"
 #include "ff6/actor_names.hpp"
@@ -190,6 +191,11 @@ class FieldLoop {
     const std::optional<RasterScene>& visible() const {
         return visible_ ? visible_ : dialogue_underlay_;
     }
+    std::optional<RasterScene> adaptive_scene(const RasterScene& canonical, std::uint16_t width,std::uint16_t height=224) const;
+    std::optional<RasterScene> adaptive_tall_scene(const RasterScene& canonical, std::uint16_t height) const;
+    bool smooth_parallax(RasterScene& scene) const;
+    FieldOrigin published_field_origin() const { return published_origins_[0]; }
+    std::uint8_t published_field_brightness() const { return published_brightness_; }
     std::uint64_t frames() const {
         return frames_;
     }
@@ -237,12 +243,19 @@ class FieldLoop {
     // window. Opening/closing bands can change in the current field visit;
     // glyph transfers and actor drawing retain their existing publication.
     std::optional<RasterScene> dialogue_underlay_;
+    // Expanded object list at the same publication boundary as the canonical
+    // field. Drawn poses/scroll mutate during the following event visit.
+    std::optional<SpriteLayer> adaptive_object_publication_;
+    std::optional<RasterScene> adaptive_unmasked_field_;
+    bool published_field_timer_=false;
     std::array<FieldOrigin, 3> published_origins_{};
+    AdaptiveCastlePhase published_castle_phase_=AdaptiveCastlePhase::left_wing;
+    std::array<std::uint8_t,2> published_bg3_fraction_{};
     FieldRowScroll published_scroll_{};
     std::uint8_t transition_clock_ = 0;
     FieldColorEffect published_flash_;
     FieldWindowMask published_window_;
-    std::uint8_t published_mosaic_ = 1;
+    std::uint8_t published_mosaic_ = 1, published_brightness_ = 0;
     bool dialogue_backgrounds_ = false;
     std::vector<FieldAudioCommand> audio_;
     bool close_title_ = false, drawing_ready_ = false;

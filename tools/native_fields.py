@@ -47,7 +47,7 @@ PROJECTIONS = {'sum': 0, 'repeated_bit16': 1, 'bit_indices32': 2, 'packed_bytes'
                'halfword_lane_insert64': 75, 'halfword_lane_shift64': 76,
                'halfword_pair_residue64': 77, 'relative_membership_halfword': 78,
                'scaled_quotient_shift': 79, 'scaled_quotient_mask32': 80, 'simd_affine_halfword_clear_byte': 81, 'unsigned_reciprocal_narrow_shift': 82,
-               'power_of_two_halfword_left_shift': 83, 'repeated_consecutive_pair': 84}
+               'power_of_two_halfword_left_shift': 83, 'repeated_consecutive_pair': 84, 'simd_affine_word_shift8_byte': 85, 'caption_palette_stack_bank': 86, 'caption_palette_stack_color': 87, 'negative_fixed8_magnitude_shift': 88, 'low_mask_period_left_shift32': 89}
 
 
 def load_profiles(path, specs):
@@ -146,6 +146,8 @@ def load_profiles(path, specs):
                     (field['projection'] == 'structure_load_opcode' and
                      (field['count'],field['multiplier'],field['addend'],field['divisor_shift'],field['destination_shift'],field['width']) !=
                      (1,1,0,0,12,4)) or
+                    (field['projection'] == 'low_mask_period_left_shift32' and
+                     (field['count'],field['multiplier'],field['addend'],field['divisor_shift'],field['destination_shift'],field['width']) != (1,1,0,0,10,12)) or
                     (field['projection'] == 'zero_register' and
                      ((field['count'], field['width']) != (1,5) or field['destination_shift'] not in (0,5,16))) or
                     (field['projection'] == 'packed_bytes' and field['count'] > 4) or
@@ -159,7 +161,7 @@ def load_profiles(path, specs):
                     (field['projection'] == 'simd_difference_byte' and
                      (field['multiplier'], field['addend'], field['divisor_shift'],
                       field['destination_shift'], field['width']) != (1,0,0,5,14)) or
-                    (field['projection'] in ('simd_affine_byte', 'simd_affine_halfword_byte', 'simd_affine_halfword_clear_byte') and
+                    (field['projection'] in ('simd_affine_byte', 'simd_affine_halfword_byte', 'simd_affine_halfword_clear_byte', 'simd_affine_word_shift8_byte') and
                      (field['count'], field['destination_shift'], field['width']) != (1,5,14)) or
                     (field['projection'] in ('byte_reciprocal_low16', 'byte_reciprocal_high16',
                                               'byte_min_reciprocal_multiplier', 'byte_min_reciprocal_shift',
@@ -307,7 +309,7 @@ def load_profiles(path, specs):
                     raise ValueError('Generated block does not consume the declared ROM inputs')
                 if spec['transform'] == 'arm64_particle_pairs' and (
                         len(block['inputs'])!=2 or source['native_width']!=4 or
-                        source['count']!=1 or source['groups'][:1]!=spec['groups'] or
+                        source['count']!=1 or source['groups'][:1]!=spec['groups'][:1] or
                         any(by_id[key]['transform']!='particle_pair_value' or
                             len(by_id[key]['groups'])!=2 for key in block['inputs']) or
                         {by_id[key]['groups'][1] for key in block['inputs']}!={0,1}):
@@ -514,7 +516,10 @@ def material_field_coverage(specs, profiles, binary=None):
             records = {tuple(by_id[identity]['groups'][5:7]) for identity in block['material'].values()}
             if len(kinds) != 1 or len(records) != 1:
                 raise ValueError('Particle operations differ across executables')
-            used = {0:(0,1,2,3), 1:(0,1,2), 2:(0,3), 3:(0,1,2,3)}[kinds.pop()]
+            formats = {len(by_id[identity]['groups']) for identity in block['material'].values()}
+            if len(formats)!=1:
+                raise ValueError('Particle formats differ across executables')
+            used = (0,1,2,3) if formats.pop()==19 else {0:(0,1,2,3), 1:(0,1,2), 2:(0,3), 3:(0,1,2,3)}[kinds.pop()]
             for identity in block['inputs']:
                 coverage[identity].update(used)
         if all(by_id[identity]['transform'] == 'arm64_strided_row_fragment'
@@ -522,7 +527,7 @@ def material_field_coverage(specs, profiles, binary=None):
             operations = {by_id[identity]['groups'][4] for identity in block['material'].values()}
             if len(operations) != 1:
                 raise ValueError('Row fragment operations differ across executables')
-            used = {0: (0,2), 1: (3,4,5), 2: (0,2,3)}[operations.pop()]
+            used = {0: (0,2), 1: (3,4,5), 2: (0,2,3), 3:(0,2,3,4,5)}[operations.pop()]
             for identity in block['inputs']:
                 coverage[identity].update(used)
         if all(by_id[identity]['transform'] == 'arm64_number_choice'
@@ -798,7 +803,7 @@ def field_value(data, element_width, field):
         if value >= 1 << field['width']:
             raise ValueError('Shifted word bound exceeds its native field')
         return value << field['destination_shift']
-    if projection in ('simd_affine_byte', 'simd_affine_halfword_byte', 'simd_affine_halfword_clear_byte'):
+    if projection in ('simd_affine_byte', 'simd_affine_halfword_byte', 'simd_affine_halfword_clear_byte', 'simd_affine_word_shift8_byte'):
         if (len(values),field['destination_shift'],field['width']) != (1,5,14):
             raise ValueError('Invalid affine SIMD byte field')
         if not 0 < field['multiplier'] <= 65536 or not 0 <= field['divisor_shift'] <= 16:
@@ -808,7 +813,7 @@ def field_value(data, element_width, field):
         if value < 0 or value % divisor or value // divisor > 255:
             raise ValueError('Affine SIMD result is not exactly one byte')
         value //= divisor
-        mode = 1056 if projection == 'simd_affine_halfword_byte' else 1184 if projection == 'simd_affine_halfword_clear_byte' else 32
+        mode = 1056 if projection == 'simd_affine_halfword_byte' else 1184 if projection == 'simd_affine_halfword_clear_byte' else 288 if projection == 'simd_affine_word_shift8_byte' else 32
         return ((value & 31) | ((value >> 5) << 11) | mode) << 5
     if projection == 'byte_mask_add_logical64':
         if ((len(values),field['multiplier'],field['addend'],field['divisor_shift'],
@@ -862,6 +867,28 @@ def field_value(data, element_width, field):
         if projection == 'difference_scale_subtract_shift':
             return low << 10
         return (((32-high) << 6) | (31-high)) << 10
+    if projection == 'caption_palette_stack_bank':
+        if ((len(values),field['multiplier'],field['addend'],field['divisor_shift'],field['destination_shift'],field['width'])!=(1,1,0,3,10,12) or
+                not 0x3049<=values[0]<0x3049+4*32 or (values[0]-0x3049)%32):
+            raise ValueError('Caption bank has no spilled pointer in reviewed native ABI')
+        return ((96-8*((values[0]-0x3049)//32))//8)<<10
+    if projection == 'caption_palette_stack_color':
+        if ((len(values),field['multiplier'],field['divisor_shift'],field['destination_shift'],field['width'])!=(2,1,1,10,12) or
+                not 0<=field['addend']<=512 or field['addend']%2 or any(v>65535 for v in values) or
+                ((values[0]>>10)&7)>=4 or ((values[0]>>10)&7)!=((values[1]>>10)&7)):
+            raise ValueError('Caption colors disagree or exceed palette')
+        return ((field['addend']+((values[0]>>10)&7)*8)//2)<<10
+    if projection == 'low_mask_period_left_shift32':
+        if ((len(values),field['multiplier'],field['addend'],field['divisor_shift'],field['destination_shift'],field['width']) != (1,1,0,0,10,12) or
+                not 0 < values[0] < 0xffffffff or values[0] & (values[0]+1)):
+            raise ValueError('Invalid native low-mask period')
+        bits=values[0].bit_length()
+        return (((32-bits)<<6)|(31-bits))<<10
+    if projection == 'negative_fixed8_magnitude_shift':
+        if ((len(values),field['multiplier'],field['addend'],field['divisor_shift'],field['destination_shift'],field['width'])!=(1,1,0,0,10,6) or
+                not 65280<=values[0]<=65535 or (65536-values[0])&(65535-values[0])):
+            raise ValueError('Invalid negative fixed-eight magnitude')
+        return ((65536-values[0]).bit_length()-1)<<10
     if projection == 'power_of_two_plus_one_shift':
         if ((len(values),field['multiplier'],field['addend'],field['divisor_shift'],
              field['destination_shift'],field['width']) != (1,1,0,0,10,6) or

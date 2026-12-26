@@ -52,7 +52,8 @@ FieldSpriteAppearance appearance(const FieldAppearance& value) {
     require(!value.tile_bank, "Ordinary field character uses an unresolved graphics bank");
     return {value.palette, value.priority, value.flip_x, value.flip_y};
 }
-std::int32_t vertical(std::uint32_t value) {
+std::int32_t project_field_y(std::uint32_t value,int margin) {
+    if(margin)return signed16(wrap16(value));
     const auto byte = wrap8(value);
     return byte >= 224 ? std::int32_t{byte} - 256 : std::int32_t{byte};
 }
@@ -91,11 +92,12 @@ RasterSprite quad(const std::array<Tile, 4>& tiles, FieldSpriteAppearance appear
 }
 Pieces magitek(const FieldObject& object, const FieldSpriteTiles& tiles,
                const FieldObjectViewAssets& assets, const FieldObjectView& view) {
+    const auto vertical=[&](std::uint32_t value){return project_field_y(value,view.margin);};
     require(object.facing < 4, "Invalid Magitek facing");
     const auto px = pixel(object.x), py = pixel(object.y);
     const auto x = signed16(
         wrap16(unsigned{px} + 65536U - wrap16(static_cast<std::uint32_t>(view.origins[0].x))));
-    if (x < -32 || x >= 288)
+    if (x < -32 - view.margin || x >= 288 + view.margin)
         return {};
     const auto baseline =
         wrap16(unsigned{py} + 3U * 65536U - wrap16(static_cast<std::uint32_t>(view.origins[0].y)) -
@@ -149,6 +151,7 @@ RasterSprite vehicle_piece(std::uint16_t descriptor, const FieldObjectViewAssets
 }
 Pieces raft(const FieldObject& object, const FieldSpriteTiles& rider_tiles,
             const FieldObjectViewAssets& assets, const FieldObjectView& view) {
+    const auto vertical=[&](std::uint32_t value){return project_field_y(value,view.margin);};
     require(object.facing < 4, "Invalid raft facing");
     const auto x = signed16(wrap16(unsigned{pixel(object.x)} + 65536U -
                                    wrap16(static_cast<std::uint32_t>(view.origins[0].x))));
@@ -158,7 +161,7 @@ Pieces raft(const FieldObject& object, const FieldSpriteTiles& rider_tiles,
     const auto bottom = subtract(baseline, FF6_ROM_VALUE_FIELD_SPRITE_BASELINE_0);
     const auto top = subtract(bottom.value, 16, bottom.no_borrow);
     const auto rider = subtract(top.value, FF6_ROM_VALUE_FIELD_RAFT_RIDER_HEIGHT_0, top.no_borrow);
-    if (x < -32 || x >= 288 || wrap16(unsigned{rider.value} + FF6_ROM_VALUE_FIELD_VEHICLE_CLIP_BIAS_0) >= 256)
+    if (x < -32 - view.margin || x >= 288 + view.margin || wrap16(unsigned{rider.value} + FF6_ROM_VALUE_FIELD_VEHICLE_CLIP_BIAS_0) >= 256)
         return {};
     // DrawRaft reserves three entries in each ordering band. The rider's two
     // pieces precede the hull's upper-left piece; facing selects hull imagery,
@@ -185,6 +188,7 @@ Pieces raft(const FieldObject& object, const FieldSpriteTiles& rider_tiles,
 }
 Pieces chocobo(const FieldObject& object, const FieldSpriteTiles& rider_tiles,
                const FieldObjectViewAssets& assets, const FieldObjectView& view) {
+    const auto vertical=[&](std::uint32_t value){return project_field_y(value,view.margin);};
     require(object.facing < 4, "Invalid chocobo facing");
     const auto px = pixel(object.x), py = pixel(object.y);
     const auto x = signed16(
@@ -195,7 +199,7 @@ Pieces chocobo(const FieldObject& object, const FieldSpriteTiles& rider_tiles,
     const auto bottom = subtract(baseline, FF6_ROM_VALUE_FIELD_SPRITE_BASELINE_0);
     const auto top = subtract(bottom.value, 16, bottom.no_borrow);
     const auto rider = subtract(top.value, FF6_ROM_VALUE_FIELD_CHOCOBO_RIDER_HEIGHT_0, top.no_borrow);
-    if (x + FF6_ROM_VALUE_FIELD_OBJECT_CENTER_X_0 < -32 || x + FF6_ROM_VALUE_FIELD_OBJECT_CENTER_X_0 >= 288 || wrap16(unsigned{rider.value} + FF6_ROM_VALUE_FIELD_CHOCOBO_CLIP_BIAS_0) >= 256)
+    if (x + FF6_ROM_VALUE_FIELD_OBJECT_CENTER_X_0 < -32 - view.margin || x + FF6_ROM_VALUE_FIELD_OBJECT_CENTER_X_0 >= 288 + view.margin || wrap16(unsigned{rider.value} + FF6_ROM_VALUE_FIELD_CHOCOBO_CLIP_BIAS_0) >= 256)
         return {};
     const unsigned phase = ((object.velocity_x ? px : py) / 8) % 4;
     const unsigned direction = object.facing == 0   ? 0
@@ -247,6 +251,7 @@ Pieces chocobo(const FieldObject& object, const FieldSpriteTiles& rider_tiles,
 }
 Pieces special(const FieldObjects& field, const FieldObject& object,
                const FieldObjectViewAssets& assets, const FieldObjectView& view) {
+    const auto vertical=[&](std::uint32_t value){return project_field_y(value,view.margin);};
     require(object.interaction_data <= 0x3ffffU, "Invalid special NPC graphics link");
     const auto link = object.interaction_data;
     const bool linked = (link & 0x20000U) != 0;
@@ -262,7 +267,7 @@ Pieces special(const FieldObjects& field, const FieldObject& object,
     const auto y = wrap16(unsigned{pixel(anchor.y)} + (shift_y ? offset : 0U) + 4U * 65536U -
                           wrap16(static_cast<std::uint32_t>(origin.y)) - 1U - view.shake_y -
                           anchor.jump_y - FF6_ROM_VALUE_FIELD_SPRITE_BASELINE_0);
-    if (x < -32 || x >= 256 || wrap16(unsigned{y} + 32U) >= 256)
+    if (x < -32 - view.margin || x >= 256 + view.margin || wrap16(unsigned{y} + 32U) >= 256)
         return {};
     const unsigned cycle =
         object.special_pose ? static_cast<unsigned>(object.special_pose->cycle) : 0;
@@ -302,10 +307,10 @@ Pieces special(const FieldObjects& field, const FieldObject& object,
     // upper entry. Reserve its empty lower entry for later actors and party fixup.
     return {{std::move(sprite)}, {std::nullopt}};
 }
-void relocate_party_piece(Piece& piece) {
+void relocate_party_piece(Piece& piece, bool adaptive) {
     if (!piece)
         return;
-    piece->x = wrap8(static_cast<std::uint32_t>(piece->x));
+    if (!adaptive) piece->x = wrap8(static_cast<std::uint32_t>(piece->x));
     if (piece->width == 32) {
         // FixPlayerSpritePriority copies only low descriptor bytes. Its reserved
         // slot keeps the cleared size flag, so even a special party piece is 16x16.
@@ -316,8 +321,8 @@ void relocate_party_piece(Piece& piece) {
         piece->width = piece->height = 16;
     }
 }
-Piece take_party_piece(Piece& piece) {
-    if (piece && piece->height == 32) {
+Piece take_party_piece(Piece& piece,bool adaptive) {
+    if (!adaptive && piece && piece->height == 32) {
         // The source hides with selected low coordinates, leaving size and high X intact.
         // This is fully outside for ordinary 16-pixel pieces, but a large piece
         // still wraps into the top edge. Keep that defined rare caller behavior.
@@ -502,6 +507,7 @@ SpriteLayer make_field_object_layer(const FieldObjects& field, const FieldObject
                                     const FieldOverlaySprites* overlays) {
     require(field.update_count <= field.update_order.size(), "Invalid field update count");
     std::array<Pieces, 3> groups;
+    bool adaptive_party_contributed=false;
     for (std::size_t i = 0; i < frame_object_count(field); ++i) {
         const auto& object = field.objects[ordered_object(field, i)];
         if (!object.membership.visible)
@@ -530,7 +536,7 @@ SpriteLayer make_field_object_layer(const FieldObjects& field, const FieldObject
                     {pixel(object.x), pixel(object.y), wrap16(static_cast<std::uint32_t>(origin.x)),
                      wrap16(static_cast<std::uint32_t>(origin.y)), view.shake_y, object.jump_y},
                     appearance(object.upper), appearance(object.lower), view.colors,
-                    view.style.mix);
+                    view.style.mix, view.margin,view.vertical_margin);
                 if (!ordinary.empty()) {
                     pieces.upper.push_back(std::move(ordinary[0]));
                     pieces.lower.push_back(std::move(ordinary[1]));
@@ -551,7 +557,8 @@ SpriteLayer make_field_object_layer(const FieldObjects& field, const FieldObject
         }
         auto& target = groups[static_cast<std::size_t>(group)];
         const auto capacity = group == FieldObject::DrawGroup::normal ? 40U : 8U;
-        require(target.upper.size() + pieces.upper.size() <= capacity,
+        if(view.margin && i==0 && group==FieldObject::DrawGroup::normal && !pieces.upper.empty()) adaptive_party_contributed=true;
+        require(view.margin || target.upper.size() + pieces.upper.size() <= capacity,
                 "Field sprite ordering band overflow");
         // The bands grow in reverse object order, but each object's pieces
         // stay in drawing order. Transfer their pixel buffers exactly once.
@@ -566,12 +573,13 @@ SpriteLayer make_field_object_layer(const FieldObjects& field, const FieldObject
     auto& normal = groups[0];
     if (field.update_count != 0) {
         const auto& party = field.objects[ordered_object(field, 0)];
-        if (party.membership.visible && party.ride == FieldRide::none && !normal.upper.empty()) {
+        if (party.membership.visible && party.ride == FieldRide::none && !normal.upper.empty() &&
+            (!view.margin || adaptive_party_contributed)) {
             // The source relocates these reserved entries, not an identity search.
-            party_upper = take_party_piece(normal.upper.back());
-            party_lower = take_party_piece(normal.lower.back());
-            relocate_party_piece(party_upper);
-            relocate_party_piece(party_lower);
+            party_upper = take_party_piece(normal.upper.back(),view.margin!=0);
+            party_lower = take_party_piece(normal.lower.back(),view.margin!=0);
+            relocate_party_piece(party_upper,view.margin!=0);
+            relocate_party_piece(party_lower,view.margin!=0);
         }
     }
     std::vector<RasterSprite> result;
@@ -600,6 +608,6 @@ SpriteLayer make_field_object_layer(const FieldObjects& field, const FieldObject
         result.push_back(std::move(*party_lower));
     append(groups[2].upper);
     append(groups[2].lower);
-    return make_field_sprite_layer(std::move(result), view.style);
+    return make_field_sprite_layer(std::move(result), view.style, view.margin);
 }
 } // namespace ff6

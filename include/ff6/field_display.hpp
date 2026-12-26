@@ -24,12 +24,18 @@ struct FieldShake {
                  std::uint8_t& random_index);
 };
 using FieldWindowSpans = std::array<std::array<std::uint16_t, 2>, 208>;
+// Signed, unclipped physical aperture spans, including the former scanline
+// overscan. Only Adaptive consumes this presentation-only geometry.
+using FieldWideWindowSpans = std::array<std::array<std::int16_t, 2>, 224>;
 // Shared field aperture: the map selects which layers it reveals. Circle and
 // pyramid producers supply half-open intervals, not hardware window programs.
 struct FieldWindowMask {
     bool active = false;
     FieldWindowSpans spans{};
+    std::optional<FieldWideWindowSpans> wide_spans{};
     void apply(RasterScene& scene, std::uint8_t mode) const;
+    void apply_adaptive(RasterScene& scene,std::uint8_t mode,int anchor,
+                        std::uint16_t left,std::uint16_t right) const;
 };
 // Event 63 / UpdateFlashlight: a retained radius, moving by two pixels per
 // field display. Rows use the original integer circle construction; the scene
@@ -38,6 +44,7 @@ struct FieldFlashlight {
     bool active = false;
     std::uint8_t radius = 0, target = 0;
     FieldWindowSpans spans{};
+    FieldWideWindowSpans wide_spans{};
     void advance(std::uint8_t center_x, std::uint8_t center_y);
     // Requires all three background layers in source order.
     void apply(RasterScene& scene, std::uint8_t mode) const;
@@ -122,6 +129,9 @@ class FieldDisplay {
     // Intensity belongs to the separate game fade owner, not this presentation.
     void commit(std::uint8_t intensity);
     void commit(std::uint8_t intensity, const FieldMapView& view);
+    // Expanded presentation samples only edits that have become visible in
+    // FieldMapUpdates. The original picture continues to use its ring view.
+    void set_committed_map_edits(const FieldTileEdits& edits) { map_.tile_edits=edits; }
     RasterScene scene(const std::array<FieldOrigin, 3>& logical_origins,
                       std::array<bool, 3> include_inactive = {}, const FieldRowScroll& scroll = {}) const;
     // Caller has consumed the visible frame before this updates graphics for the

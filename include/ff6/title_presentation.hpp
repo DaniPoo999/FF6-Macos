@@ -27,7 +27,15 @@ class TitlePresentation {
         return phase_ == TitlePresentationPhase::complete;
     }
     bool skipped() const;
+    bool adaptive_town_scene() const {
+        return animation_ && !animation_->state().row_effects &&
+               (phase_==TitlePresentationPhase::animation || phase_==TitlePresentationPhase::restarting);
+    }
     std::uint32_t visits() const;
+    std::optional<RasterScene> smooth_visible() const {
+        if(animation_&&visible_&&(phase_==TitlePresentationPhase::animation||phase_==TitlePresentationPhase::restarting||phase_==TitlePresentationPhase::stopping))return animation_->scene(true);
+        return visible_;
+    }
     const std::optional<RasterScene>& visible() const {
         return visible_;
     }

@@ -46,9 +46,9 @@
         }
       ],
       "producers": {
-        "tools/build_ffmpeg.py": "86d25fd92fcd655d4c4cdb6f0f87d656dfa1c1e2781bf114e77406e0ff317f54"
+        "tools/build_ffmpeg.py": "2e69b30eb1f02c1dc11150f471aa06d73985a61ae6ea4b2514725119ed87949c"
       },
-      "evidence": "Unmodified FFmpeg 9.0.2 upstream source archive, SHA-256 authenticated by config/ffmpeg.json. Four incidental three-byte matches are in XZ-compressed data. Complete corresponding source is distributed for LGPL compliance. The archive is downloaded directly from ffmpeg.org; no project or game data is added."
+      "evidence": "Unmodified FFmpeg 9.0.2 upstream source archive, SHA-256 authenticated by config/ffmpeg.json. Four incidental three-byte matches are in XZ-compressed data. Complete corresponding source is distributed for LGPL compliance. The archive is downloaded directly from ffmpeg.org; no project or game data is added. Clean rebuild using -idirafter for private FFmpeg include roots to avoid case-insensitive VERSION/libc++ <version> collision reproduced the reviewed artifact byte-for-byte; every material probe was rechecked."
     },
     "Contents/Helpers/ffmpeg": {
       "alternate_sha256": "32308834dd8841c6a3387415f8147857a5810b808283db944476f9bfcd705222",
@@ -426,9 +426,9 @@
         }
       ],
       "producers": {
-        "tools/build_ffmpeg.py": "86d25fd92fcd655d4c4cdb6f0f87d656dfa1c1e2781bf114e77406e0ff317f54"
+        "tools/build_ffmpeg.py": "2e69b30eb1f02c1dc11150f471aa06d73985a61ae6ea4b2514725119ed87949c"
       },
-      "evidence": "The main and public builds independently produced the same standalone LGPL FFmpeg 9.0.2 executable from the pinned unmodified upstream archive, without game inputs. With the STR/MDEC/XA and MOV conversion recipe, 70 eight-byte matches and one four-byte match are in __const, and three eight-byte matches are in __eh_frame. The Xcode 27.2 and 27.3 builds differ only in load commands, compiler version text and signature. Both exact digests require the same 74 matches and offsets. Changes require fresh review."
+      "evidence": "The main and public builds independently produced the same standalone LGPL FFmpeg 9.0.2 executable from the pinned unmodified upstream archive, without game inputs. With the STR/MDEC/XA and MOV conversion recipe, 70 eight-byte matches and one four-byte match are in __const, and three eight-byte matches are in __eh_frame. The Xcode 27.2 and 27.3 builds differ only in load commands, compiler version text and signature. Both exact digests require the same 74 matches and offsets. Changes require fresh review. Clean rebuild using -idirafter for private FFmpeg include roots to avoid case-insensitive VERSION/libc++ <version> collision reproduced the reviewed artifact byte-for-byte; every material probe was rechecked."
     },
     "Contents/Frameworks/ff6-hca.dylib": {
       "sha256": "21f9f8fcf205718e8ba7def5a154a469890c559c65b4f0d11b4919bbcb256ece",
@@ -710,11 +710,11 @@
         }
       ],
       "producers": {
-        "tools/build_ffmpeg.py": "86d25fd92fcd655d4c4cdb6f0f87d656dfa1c1e2781bf114e77406e0ff317f54",
+        "tools/build_ffmpeg.py": "2e69b30eb1f02c1dc11150f471aa06d73985a61ae6ea4b2514725119ed87949c",
         "src/hca_decoder.cpp": "2b7d274f6d4840164b8c63b9eccb5e22cf76a59940ab45564b34b55498f5ef1e",
         "include/ff6/hca_decoder.hpp": "dfe1d40c4e41679f5ce01fe4de3293a65d8ac7926e1069a88c6e5656122b55c8"
       },
-      "evidence": "Independent main and public builds produced the identical decoder from pinned FFmpeg 9.0.2 and the reviewed bridge without game inputs. One eight-byte match at offset 92 is Mach-O segment metadata. The constant sections account for 51 eight-byte matches and one four-byte match. Two eight-byte matches are unwind metadata in __eh_frame. All positions, producer hashes and the exact binary are pinned."
+      "evidence": "Independent main and public builds produced the identical decoder from pinned FFmpeg 9.0.2 and the reviewed bridge without game inputs. One eight-byte match at offset 92 is Mach-O segment metadata. The constant sections account for 51 eight-byte matches and one four-byte match. Two eight-byte matches are unwind metadata in __eh_frame. All positions, producer hashes and the exact binary are pinned. Clean rebuild using -idirafter for private FFmpeg include roots to avoid case-insensitive VERSION/libc++ <version> collision reproduced the reviewed artifact byte-for-byte; every material probe was rechecked."
     }
   }
 }

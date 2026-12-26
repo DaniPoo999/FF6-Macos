@@ -386,11 +386,34 @@ void prepare_battle_actor_scene_in_place(const BattleActorSceneAssets& assets,
             if (!rules.shown_monsters[slot] || !next.animation.monster_entry_visible[slot] ||
                 !next.animation.monster_visible[slot] || rules.invisible_monsters[slot])
                 continue;
-            for (const auto& piece :
-                 project_battle_monster(assets.monster_pieces, slot, next.monsters.positions[slot],
-                                        rules.retained_monster_facing[slot],
-                                        next.monster_styles[slot], next.order.monster_masks[slot]))
-                pieces.emplace_back(BattleMonsterScenePiece{slot, piece});
+            const auto publish_monster=[&](BattleMonsterPosition position,std::uint8_t facing,
+                                           BattleMonsterStyle style) {
+                const auto draws=project_battle_monster(assets.monster_pieces,slot,position,facing,
+                                                        style,next.order.monster_masks[slot]);
+                std::shared_ptr<const BattleMonsterSideImage> side;
+                const auto selection=next.monster_images
+                    ? std::optional{next.monster_images->selection}:assets.monster_graphics_selection;
+                if(assets.monster_graphics_data&&selection&&!selection->imp[slot]) {
+                    if(selection->identities[slot]==262)side=assets.monster_graphics_data->train_side;
+                    else if(selection->identities[slot]==297)side=assets.monster_graphics_data->poltergeist_side;
+                }
+                const auto dimensions=assets.monsters.dimensions[slot];
+                const bool mirrored=((position.flip^facing)&1U)!=0;
+                for(unsigned i=0;i<draws.size();++i) {
+                    BattleMonsterScenePiece piece{slot,draws[i],{}};
+                    // Only the first description owns the continuation; every
+                    // subsequent piece shares the same actor publication.
+                    if(i==0&&side){
+                        const int origin_x=signed16(position.x),origin_y=signed16(position.y);
+                        const int side_x=mirrored?origin_x+dimensions.width*8:origin_x-int(side->width);
+                        piece.side=BattleMonsterSidePlacement{side,side_x,origin_y,
+                                                             draws[i].style.flip_x,draws[i].style.flip_y};
+                    }
+                    pieces.emplace_back(std::move(piece));
+                }
+            };
+            publish_monster(next.monsters.positions[slot],rules.retained_monster_facing[slot],
+                            next.monster_styles[slot]);
             if (next.animation.reflected_monsters & (1U << slot)) {
                 auto position = next.monsters.positions[slot];
                 position.y = wrap16(unsigned{position.y} + assets.monsters.dimensions[slot].height * 8U);
@@ -400,9 +423,7 @@ void prepare_battle_actor_scene_in_place(const BattleActorSceneAssets& assets,
                 // The original pre-combines facing, sets vertical, then the
                 // ordinary projector applies its retained facing once more.
                 position.flip = static_cast<std::uint8_t>((position.flip ^ facing) | 2U);
-                for (const auto& piece : project_battle_monster(assets.monster_pieces, slot,
-                         position, facing, style, next.order.monster_masks[slot]))
-                    pieces.emplace_back(BattleMonsterScenePiece{slot, piece});
+                publish_monster(position,facing,style);
             }
         }
     }
@@ -485,6 +506,36 @@ make_battle_actor_sprite_groups(const BattleActorSceneAssets& assets,
                             publication.monster_colors
                                 ? (*publication.monster_colors)[piece.draw.style.palette]
                                 : *colors)));
+                    if(piece.side&&piece.side->image){
+                        const auto& placement=*piece.side;
+                        const auto& image=*placement.image;
+                        // Only retain the part capable of appearing in the widest
+                        // supported view, not a many-screen transparent sprite.
+                        const int left=std::max(-128,placement.x);
+                        const int right=std::min(384,placement.x+int(image.width));
+                        const auto base=out.back();
+                        for(int bx=left;bx<right;bx+=64)
+                            for(unsigned by=0;by<image.height;by+=64){
+                            RasterSprite side=base;
+                            side.x=bx;side.y=placement.y+int(by);
+                            side.width=static_cast<std::uint16_t>(std::min(64,right-bx));
+                            side.height=static_cast<std::uint16_t>(std::min(64U,image.height-by));
+                            side.flip_x=side.flip_y=false;
+                            side.pixels.assign(std::size_t{side.width}*side.height,0);
+                            side.adaptive_pixels=side.pixels;
+                            for(unsigned y=0;y<side.height;++y)for(unsigned x=0;x<side.width;++x){
+                                const unsigned offset=static_cast<unsigned>(bx-placement.x)+x;
+                                const unsigned sx=placement.flip_x?image.width-1-offset:offset;
+                                const unsigned sy=placement.flip_y?image.height-1-by-y:by+y;
+                                // Side obeys the same battlefield vertical aperture.
+                                if(side.y+int(y)>=0&&side.y+int(y)<151)
+                                    (*side.adaptive_pixels)[std::size_t{y}*side.width+x]=
+                                        image.pixels[std::size_t{sy}*image.width+sx];
+                            }
+                            if(std::ranges::any_of(*side.adaptive_pixels,[](auto index){return index!=0;}))
+                                out.push_back(std::move(side));
+                        }
+                    }
                 }
                 const bool color_math =
                     std::is_same_v<T, BattleArmorScenePiece> || std::is_same_v<T, BattleStatusScenePiece> ||

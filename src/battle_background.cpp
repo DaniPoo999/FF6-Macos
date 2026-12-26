@@ -85,6 +85,98 @@ BattleBackgroundLayout load_battle_background_layout(const ContentPack& pack,
     return decode_battle_background_layout(
         compressed(pack.get("battle_background_battle_bg_tiles_scr_lz"), pointer - 0x1928U, 2048));
 }
+namespace {
+bool same_scenery_cell(const BattleBackgroundCell& a,const BattleBackgroundCell& b){
+    return a.character==b.character&&a.palette==b.palette&&a.flip_x==b.flip_x&&a.flip_y==b.flip_y;
+}
+std::shared_ptr<const AdaptiveGroundArt> make_special_ground(const ContentPack& pack,const BattleBackground& bg){
+    const bool stairs=bg.identity==4||bg.identity==43;
+    const bool ship=bg.identity==37||bg.identity==41||bg.identity==48;
+    if((!stairs&&!ship)||!bg.layouts[0]||bg.layouts[0]!=bg.layouts[1])return {};
+    const auto& own=*bg.layouts[0];
+    auto art=std::make_shared<AdaptiveGroundArt>();
+    art->laid_floor=ship;
+    art->tiles.resize(bg.characters.size());
+    for(unsigned t=0;t<bg.characters.size();++t)if(bg.characters[t])art->tiles[t]=*bg.characters[t];
+    const auto get=[&](unsigned y,int x){return own[y*32+wrapped(x,32)];};
+    BattleBackgroundLayout clouds{},whole{};
+    if(ship){
+        // The real cloud map is a source layout identity, not a battle
+        // background ID. Its ten-row cycle below is measured by matching
+        // each original airship row's decoded cell identities.
+        clouds=load_battle_background_layout(pack,31);
+        const auto definitions=pack.get("background_tables_properties");
+        const auto whole_def=decode_battle_background_definition(slice(definitions,37U*6U,6));
+        if(!whole_def.layouts[0])return {};
+        whole=load_battle_background_layout(pack,*whole_def.layouts[0]);
+    }
+    constexpr std::array<unsigned,10> cloud_rows{7,8,9,10,29,2,3,4,5,6};
+    const int cloud_shift=bg.identity==37?0:5;
+    const auto cloud_at=[&](unsigned y,int x,int shift){
+        return clouds[cloud_rows[y%cloud_rows.size()]*32+wrapped(x+shift,32)];
+    };
+    const auto deck=[&](unsigned y,int x){
+        if(bg.identity!=37&&y==19)return get(19,x);
+        const unsigned last=bg.identity==37?18:19;
+        const unsigned step=(y-19+(bg.identity==37?0U:3U))%4;
+        auto cell=get(step<2?last-step:last-3+step,x);
+        if(step<2)cell.flip_y=!cell.flip_y;
+        return cell;
+    };
+    const auto street_side=[&](unsigned y,int x){
+        if(x<0){auto c=get(y,-x-1);c.flip_x=!c.flip_x;return c;}
+        // The staircase exits the right edge diagonally, so a mirrored
+        // continuation creates a pointed, floating roof. Complete it with
+        // the verified local six-tile staircase sequence and brick art.
+        constexpr std::array<unsigned,6> steps{178,177,171,170,177,178};
+        const int position=x-static_cast<int>(y)-28;
+        if(y<=7&&position>=0&&position<static_cast<int>(steps.size())&&
+           (y<7||(position>0&&position<5))){
+            const bool turned=position>=4;
+            return BattleBackgroundCell{static_cast<std::uint16_t>(steps[static_cast<unsigned>(position)]),
+                                        6,false,!turned,turned};
+        }
+        if(y>=7)return get(y,30+(x-32)%2);
+        return BattleBackgroundCell{static_cast<std::uint16_t>(y==6?161:160),6,false,false,false};
+    };
+    for(unsigned y=0;y<32;++y)for(int x=-16;x<48;++x){
+        BattleBackgroundCell raw{};
+        if(stairs){
+            raw=x>=0&&x<32?get(y,x):street_side(y,x);
+        }else if(y<19&&x>=0&&x<32){
+            raw=get(y,x);
+        }else{
+            raw=cloud_at(y,x,cloud_shift);
+            if(y<19&&x>=32&&x<40&&bg.identity!=37){
+                const int aligned=x-11;
+                const auto bow=whole[y*32+static_cast<unsigned>(aligned)];
+                if(!same_scenery_cell(bow,cloud_at(y,aligned,0)))raw=bow;
+            }else if(y>=19){
+                if(x>=0&&x<32&&!same_scenery_cell(get(19,x),cloud_at(19,x,cloud_shift)))
+                    raw=deck(y,x);
+                else if(x>=32&&x<40&&bg.identity!=37){
+                    const int inner=53-x;
+                    if(!same_scenery_cell(get(19,inner),cloud_at(19,inner,cloud_shift))){
+                        raw=deck(y,inner);raw.flip_x=!raw.flip_x;
+                    }
+                }
+            }
+        }
+        RasterCell cell{raw.character,raw.palette>=5?unsigned(raw.palette)-5U:0U,
+            static_cast<std::uint16_t>(raw.priority?7:4),raw.flip_x,raw.flip_y,false};
+        if(raw.character<bg.characters.size()&&bg.characters[raw.character]){
+            const auto& tile=*bg.characters[raw.character];
+            if(raw.palette>=5||std::ranges::all_of(tile,[](auto px){return px==0;}))cell.available=true;
+        }
+        // Unknown retained data must not replace original art. If the unique
+        // decoration needs an unavailable tile, retain the previous generic
+        // overscan policy for this background rather than breaking Classic.
+        if(!cell.available&&(x<0||x>=32||(ship&&y>=19)))return {};
+        art->cells.push_back(cell);
+    }
+    return art;
+}
+} // namespace
 BattleBackground load_battle_background(const ContentPack& pack, std::uint8_t identity,
                                         std::span<const std::optional<Tile>> retained_terrain) {
     const auto definitions = pack.get("background_tables_properties");
@@ -129,6 +221,8 @@ BattleBackground load_battle_background(const ContentPack& pack, std::uint8_t id
             result.colors[p][c] =
                 read16(palettes, std::size_t{result.definition.palette} * 96 + p * 32 + c * 2) &
                 0x7fffU;
+    try {result.adaptive_art=make_special_ground(pack,result);}
+    catch(const std::invalid_argument&) { /* optional scenery must not break canonical data */ }
     return result;
 }
 TileLayer make_battle_background_layer(const BattleBackground& background,
@@ -176,6 +270,7 @@ TileLayer make_battle_background_plane(const BattleBackground& background,
     require(view.width > 0 && view.width <= 512 && view.height > 0 && view.height <= 256,
             "Invalid battle background viewport");
     TileLayer result;
+    result.adaptive_ground_art=background.adaptive_art;
     const bool repeated = background.layouts[0] && background.layouts[1] &&
                           background.layouts[0] == background.layouts[1];
     result.columns = repeated ? 32 : 64;

@@ -22,6 +22,11 @@ struct BattleEffectStudy {
     bool paused = false;
     enum class Target { monster, character, party };
     Target target = Target::monster;
+    // Explicit isolated-study actor fixtures. Defaults retain the inspector's
+    // normal Terra/Locke/Cyan party and original caster.
+    std::uint8_t caster = 0;
+    std::optional<std::array<std::uint8_t,4>> study_party{};
+    std::optional<std::uint16_t> study_sketch{};
     unsigned cues = 0;
     unsigned appearance_tail = 0, ambient_frames = 0;
     // All requests in the last update, before the shared final-cue dispatch.
@@ -82,7 +87,8 @@ struct BattleEffectStudy {
         try {
             ff6::BattleEffectContext context;
             context.battlefield_colors.assign(background.colors.begin(), background.colors.end());
-            context.attacker = 0;
+            context.attacker = caster;
+            context.sketch_monster=study_sketch;
             // Explicit study targets are independent of the selected attack.
             // Precasts, weapon/esper setup and varied target layouts have their
             // own owners and must never be implied by this preview.
@@ -98,7 +104,9 @@ struct BattleEffectStudy {
             actor_rules.shown_characters = {true, true, true, false};
             actors.animation.visible = {true, true, true, false};
             ff6::BattleCharacterLayoutRequest request;
-            request.graphics = request.characters = {0, 1, 2, 255};
+            request.graphics = request.characters = study_party.value_or(std::array<std::uint8_t,4>{0,1,2,255});
+            if(study_party)for(unsigned i=0;i<4;++i)
+                if((*study_party)[i]!=255)context.character_identities[i]=(*study_party)[i];
             request.magitek = context.magitek;
             std::uint8_t phase = 0;
             ff6::initialize_battle_character_presentation(actor_assets.view, actor_assets.graphics,

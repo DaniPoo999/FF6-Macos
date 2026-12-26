@@ -60,6 +60,15 @@ CutscenePresentationTick OpeningPresentation::advance(bool held_a, bool audio_re
     result.image_changed = true;
     return result;
 }
+std::optional<RasterScene> OpeningPresentation::adaptive_visible() const {
+    if(!visible_)return std::nullopt;
+    auto picture=*visible_;
+    if(phase_==OpeningPresentationPhase::animation){
+        const unsigned elapsed=opening_publication_intervals-1U-held_intervals_;
+        animation_.interpolate_landscape(picture,elapsed,opening_publication_intervals);
+    }
+    return picture;
+}
 bool OpeningPresentation::skipped() const {
     if (!complete())
         throw std::logic_error("Opening result is not ready");

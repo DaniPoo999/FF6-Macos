@@ -4,15 +4,41 @@ A native C++20 port of the SNES game for **Apple Silicon and macOS 13 or later**
 using SDL3 for input, audio and display. It runs native game logic rather than a
 SNES emulator. This is an unofficial fan project, not affiliated with Square Enix.
 
-**Version 0.6.22 is a prerelease.** Bugs and audiovisual differences remain.
+**Version 0.6.23 is a prerelease.** Bugs and audiovisual differences remain.
 Keep backups of your saves.
 
-**New in 0.6.22**
+**New in 0.6.23: Experimental graphics and presentation upgrades**
 
-The mouse pointer hides after two seconds of inactivity over the active
-game window, including during movies. Move the mouse, click or scroll to
-show it again. The pointer also returns when you leave the window or
-switch apps. Keyboard and controller input keep working while it's hidden.
+Open **Settings → Graphics** to try these optional enhancements:
+
+- **Adaptive widescreen (experimental):** renders additional real scenery
+  without stretching the image. Supports field maps, world map, battle effects,
+  cinematics, titles and narrow/tall adaptive views. Shared room visibility,
+  sprite culling, dialogue, transitions and numerous special scenes have
+  received dedicated fixes. CRT and Adaptive are mutually exclusive.
+- **Improved Smoothness (experimental):** interpolates supported scrolling,
+  camera motion, particles, fades, airship scaling, water and other presentation
+  updates at the original gameplay speeds. Independent of display mode,
+  including CRT; also improves supported field and battle input presentation.
+- **Mode 7 resolution (experimental):** 1× (original), 2×, 3× or 4× rendering
+  for supported worlds, Serpent Trench, intro, ending, scripted flight, mine
+  carts and affine effects. 3× is recommended; 4× costs more GPU/CPU time.
+  CRT retains the original resolution.
+- **Blurred Field Menus (experimental):** animated blur of the actual field or
+  world behind the original sharp menu panels. The reverse transition
+  preserves the exploration animation phase. Available outside CRT.
+
+All optional graphics enhancements default to off/original. Authentic Classic
+and CRT paths remain available, and saves are compatible. Some scenes and
+unusual aspect ratios may still have visual glitches; these features have not
+had a complete manual playthrough. Reports with screenshots and location help.
+
+Native name entry also supports direct keyboard typing, backspace and confirm;
+extended enemy artwork, battle escape, mosaic and fixed-room transitions have
+been improved. The previous mouse-pointer hiding behavior remains.
+
+Comparative widescreen research was informed by [jeff-strutb/ff6](https://github.com/jeff-strutb/ff6) and [nativeshvc](https://github.com/jeff-strutb/nativeshvc). This port implements the presentation changes in its own native C++ renderer and loads artwork from the user-supplied game data.
+
 
 To update, quit the game, open Builder and choose **Existing game…**.
 Select your game, keep the same options and choose **Rebuild game…**.
@@ -21,8 +47,8 @@ so both copies take up disk space until you remove the backup.
 
 ## Build your game
 
-1. Download **FFVI-Builder-0.6.22-macOS-arm64.zip** from the
-   [0.6.22 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.22).
+1. Download **FFVI-Builder-0.6.23-macOS-arm64.zip** from the
+   [0.6.23 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.23).
 2. Unzip it and open **FFVI Builder.app**.
 3. Select your legally obtained **Final Fantasy III (USA) (Rev 1)** SNES ROM.
 4. Choose **Original SNES**, **All Features** or **Custom**. Supply the

@@ -88,6 +88,10 @@ class BattleMenuSession {
                            bool hide_characters = false);
     std::vector<TileLayer> layers(std::optional<std::uint16_t> timer = {}) const;
     BattleCursorSprites cursor_sprites() const;
+    // In a fully open command window, replace only the published hand
+    // with its current already-admitted navigation decision.
+    bool responsive_command_hand_pending() const;
+    bool responsive_command_hand(RasterScene& picture) const;
     std::optional<RasterSprite> roulette_sprite(std::uint8_t target,
         const BattleSceneAnchors& anchors, const BattleMonsterPositions& positions) const {
         return make_battle_roulette_sprite(target, anchors, positions, assets_.cursors);
@@ -307,6 +311,7 @@ class BattleMenuPreview {
     const RasterScene& visible() const {
         return visible_;
     }
+    std::optional<RasterScene> responsive_command_picture() const;
     const BattleActorScene& actor_scene() const { return seed_.actors; }
     const BattleActorSceneRules& actor_rules() const { return seed_.rules; }
     std::uint8_t background_identity() const { return assets_.background.identity; }
@@ -415,6 +420,10 @@ class BattleMenuPreview {
     std::optional<BattleActionAnimation> animation_;
     bool status_animation_ = false;
     std::bitset<4> departing_characters_, jumping_characters_;
+    struct EscapePictureTrack { int anchor=0,left=0,right=0; };
+    // Persist through the final prepared/publication lag when the semantic
+    // actor is already departed. Only adaptive rendering observes the track.
+    std::array<std::optional<EscapePictureTrack>,4> escape_picture_tracks_{};
     std::bitset<6> jumping_monsters_;
     BattleDamageNumberAssets number_assets_;
     std::optional<BattleDamageNumbers> numbers_;

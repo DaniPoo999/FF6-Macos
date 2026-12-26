@@ -111,8 +111,9 @@ class MetalBackend final : public Backend {
                         if (frame.raw.width != s.source_width || frame.raw.height != s.source_height)
                             frame = pipeline_.make_frame(s.source_width,s.source_height);
                         pipeline_.upload(frame,*packet.pixels,packet.generation);
-                        const auto viewport = fit(static_cast<int>(drawable.texture.width),
-                                                   static_cast<int>(drawable.texture.height),packet.settings.profile.aspect_4_3);
+                        const auto viewport = fit_frame(static_cast<int>(drawable.texture.width),
+                                                   static_cast<int>(drawable.texture.height),s.profile,
+                                                   static_cast<int>(s.source_width),static_cast<int>(s.source_height));
                         const float source_height = static_cast<float>(s.source_height);
                         const float scale = viewport.height/source_height;
                         const float gain = std::min(packet.settings.gain,target_gain(scale,packet.settings.current,packet.settings.profile));
@@ -258,7 +259,7 @@ class MetalBackend final : public Backend {
             status_.effective = effective(requested,true,status_.potential,status_.current);
             int width = 0, height = 0;
             SDL_GetWindowSizeInPixels(window_,&width,&height);
-            const auto viewport = fit(width,height,profile.aspect_4_3);
+            const auto viewport = fit_frame(width,height,profile,frame.width,frame.height);
             const auto now = SDL_GetTicksNS();
             const float seconds = time_ == 0 ? 0 : static_cast<float>(now-time_)/1e9F;
             time_ = now;
@@ -272,7 +273,7 @@ class MetalBackend final : public Backend {
                               width > 0 && height > 0 && !(flags & (SDL_WINDOW_MINIMIZED|SDL_WINDOW_HIDDEN)),
                               requested == Mode::hdr && status_.potential > 1,
                               paced_display(fastest,slowest),
-                              paced_display(fastest,slowest) && frame.height == 224 &&
+                              paced_display(fastest,slowest) && (frame.height % 224 == 0 || profile.adaptive) &&
                                   std::abs(fastest - presentation_period / 2) < presentation_period / 200,
                               width,height,
                               static_cast<unsigned>(frame.width),static_cast<unsigned>(frame.height)};

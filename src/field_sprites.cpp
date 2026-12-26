@@ -156,7 +156,7 @@ std::vector<RasterSprite>
 make_field_character(const FieldSpriteAssets& assets, const FieldSpriteTiles& tiles,
                      std::uint8_t latched_pose, const FieldSpritePosition& position,
                      FieldSpriteAppearance upper, FieldSpriteAppearance lower,
-                     const std::array<std::array<Rgb555, 16>, 8>& colors, CompositeBlend mix) {
+                     const std::array<std::array<Rgb555, 16>, 8>& colors, CompositeBlend mix, int margin,int vertical_margin) {
     valid_pose(latched_pose);
     require(upper.palette < 8 && lower.palette < 8 && upper.priority < 4 && lower.priority < 4,
             "Invalid field character appearance");
@@ -167,10 +167,13 @@ make_field_character(const FieldSpriteAssets& assets, const FieldSpriteTiles& ti
     // subtractions explicitly clear it. Keep the resulting extra -1 pixel.
     const auto bottom = wrap16(unsigned{position.y} + 4U * 65536U - position.scroll_y - 1U -
                                position.shake_y - position.jump_y);
-    if (wrap16(unsigned{x} + FF6_ROM_VALUE_FIELD_CHARACTER_X_ORIGIN_0) >= 256 ||
-        wrap16(unsigned{bottom} + FF6_ROM_VALUE_FIELD_CHARACTER_Y_CULL_0) >= 256)
-        return {};
     const auto screen_x = x >= 32768 ? std::int32_t{x} - 65536 : std::int32_t{x};
+    const bool outside = margin ? screen_x + 16 <= -margin || screen_x >= 256 + margin
+                                : wrap16(unsigned{x} + FF6_ROM_VALUE_FIELD_CHARACTER_X_ORIGIN_0) >= 256;
+    const int signed_bottom=static_cast<int>(signed16(bottom));
+    const bool outside_y=vertical_margin?(signed_bottom+8<=-vertical_margin||signed_bottom-16>=224+vertical_margin):
+        wrap16(unsigned{bottom}+FF6_ROM_VALUE_FIELD_CHARACTER_Y_CULL_0)>=256;
+    if(outside||outside_y)return {};
     const std::array appearances{upper, lower};
     const std::array flips{assets.upper_flip[latched_pose], assets.lower_flip[latched_pose]};
     constexpr std::array<std::uint16_t, 4> depths{2, 3, 6, 9};
@@ -185,9 +188,9 @@ make_field_character(const FieldSpriteAssets& assets, const FieldSpriteTiles& ti
                 sprite.pixels[y * 16 + x_pixel] =
                     tiles[part * 4 + y / 8 * 2 + x_pixel / 8][y % 8 * 8 + x_pixel % 8];
         sprite.x = screen_x;
-        const auto raw_y = wrap8(unsigned{bottom} + 256U -
-            (part == 0 ? static_cast<unsigned>(FF6_ROM_VALUE_FIELD_CHARACTER_UPPER_Y_0) : 0U));
-        sprite.y = raw_y >= 224 ? std::int32_t{raw_y} - 256 : std::int32_t{raw_y};
+        const auto raw_y = wrap8(unsigned{bottom} + 256U - (part == 0 ? static_cast<unsigned>(FF6_ROM_VALUE_FIELD_CHARACTER_UPPER_Y_0) : 0U));
+        sprite.y = margin ? signed16(wrap16(unsigned{bottom}+65536U-(part==0?static_cast<unsigned>(FF6_ROM_VALUE_FIELD_CHARACTER_UPPER_Y_0):0U)))
+                          : raw_y >= 224 ? std::int32_t{raw_y} - 256 : std::int32_t{raw_y};
         sprite.colors = colors[appearance.palette];
         sprite.depth = depths[appearance.priority];
         sprite.flip_x = appearance.flip_x || flips[part];
@@ -198,16 +201,17 @@ make_field_character(const FieldSpriteAssets& assets, const FieldSpriteTiles& ti
     }
     return result;
 }
-SpriteLayer make_field_sprite_layer(std::vector<RasterSprite> sprites, FieldLayerStyle style) {
+SpriteLayer make_field_sprite_layer(std::vector<RasterSprite> sprites, FieldLayerStyle style, int margin) {
     SpriteLayer layer;
+    if (margin) for (auto& sprite : sprites) sprite.x += margin;
     layer.sprites = std::move(sprites);
     layer.visible = style.visible;
     layer.operand = style.operand;
     layer.clip_operand = false;
     layer.lines.resize(224);
     for (std::size_t y = 0; y < 224; ++y) {
-        layer.lines[y].left = FF6_ROM_VALUE_FIELD_VIEWPORT_BOUNDS_0;
-        layer.lines[y].right = FF6_ROM_VALUE_FIELD_VIEWPORT_BOUNDS_1 + 1;
+        layer.lines[y].left = margin ? 0 : FF6_ROM_VALUE_FIELD_VIEWPORT_BOUNDS_0;
+        layer.lines[y].right = margin ? static_cast<std::uint16_t>(256+2*margin) : FF6_ROM_VALUE_FIELD_VIEWPORT_BOUNDS_1+1;
         layer.lines[y].enabled = y >= FF6_ROM_VALUE_FIELD_VIEWPORT_BOUNDS_3 && y < FF6_ROM_VALUE_FIELD_VIEWPORT_BOUNDS_2;
     }
     return layer;

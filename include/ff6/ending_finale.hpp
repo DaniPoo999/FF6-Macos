@@ -67,10 +67,16 @@ class TheEnd {
     TheEndAssets assets_;
     // Capacity of the sprite format; active traversals use the extracted extent.
     std::array<Star, 128> stars_{};
+    // Presentation-only trajectories of stars that already left the original
+    // horizontal field. No additional RNG consumption or native respawn delay.
+    struct DepartedStar {Star state;int x=0;unsigned group=0;};
+    std::vector<DepartedStar> departed_;
     std::uint8_t random_ = 0;
     TheEndPhase phase_ = TheEndPhase::first_cue;
     unsigned updates_ = 0, age_ = 0, scroll_ = FF6_ROM_VALUE_ENDING_FINAL_SCROLL_ORIGIN_0, text_fade_ = 0, star_fade_ = 0;
     void initialize(Star& star);
     void move(Star& star);
+    static void grow(Star& star);
+    static void move_departed(DepartedStar& star);
 };
 } // namespace ff6

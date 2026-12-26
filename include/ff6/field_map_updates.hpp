@@ -46,6 +46,9 @@ class FieldMapUpdates {
         return edges_;
     }
     FieldMapView visible() const;
+    // Logical-coordinate snapshot for extra presentation columns. Never sample
+    // event-edited live terrain directly; publish with the original page flip.
+    const FieldTileEdits& visible_edits() const { return visible_edits_; }
     bool operator==(const FieldMapUpdates&) const = default;
 
   private:
@@ -59,6 +62,14 @@ class FieldMapUpdates {
     std::array<std::uint8_t, 3> active_{};
     std::array<std::array<FieldMapWindow, 2>, 3> views_;
     FieldMapWorkspace workspace_;
+    FieldTileEdits visible_edits_, prepared_edits_;
+    std::array<std::array<std::uint8_t,8>,3> prepared_first_rows_{};
+    struct LogicalEdgeCell {
+        std::uint16_t key=0;
+        std::optional<std::uint8_t> edit;
+        bool operator==(const LogicalEdgeCell&) const = default;
+    };
+    std::array<std::array<std::array<LogicalEdgeCell,16>,2>,3> prepared_edge_edits_{};
     std::array<Destination, 3> row_targets_{}, column_targets_{};
     void prepare_edge(const FieldMap& map, const FieldScroll& scroll, std::uint8_t layer,
                       std::uint8_t axis);

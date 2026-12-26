@@ -68,7 +68,7 @@ int lift_haze_slope(const WorldAssets& a, const WorldAirshipTransition& t,
 
 } // namespace
 
-void apply_lift_haze(const WorldAssets& a, const WorldState& w, AffineLayer& layer) {
+void apply_lift_haze(const WorldAssets& a, const WorldState& w, AffineLayer& layer, bool absolute) {
     if (!w.vehicle) return;
     const auto& t = *w.airship_transition;
     const auto& picture = w.vehicle->picture;
@@ -81,9 +81,9 @@ void apply_lift_haze(const WorldAssets& a, const WorldState& w, AffineLayer& lay
         auto& line = layer.lines[y];
         const int slope = lift_haze_slope(a, t, start - y, a.sine.at(90));
         line.step_x = line.step_y = 0;
-        line.source_x = (center + picture->x % 16) * 256 + anchor(-t.center_y * slope) +
+        line.source_x = (absolute ? int(picture->x) : center + picture->x % 16) * 256 + anchor(-t.center_y * slope) +
                         anchor((int(y) + 1) * slope);
-        line.source_y = (center + picture->y % 16) * 256;
+        line.source_y = (absolute ? int(picture->y) : center + picture->y % 16) * 256;
     }
 }
 

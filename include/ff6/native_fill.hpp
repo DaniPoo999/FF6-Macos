@@ -7,7 +7,7 @@ namespace ff6 {
 // native optional-task copies/publications for the pinned C++ ABI.
 std::array<std::uint32_t, 2> native_particle_pair_layout(ByteView operands,
                                                        unsigned group_stride);
-Bytes make_native_particle_pairs(ByteView operands, unsigned group_stride);
+Bytes make_native_particle_pairs(ByteView operands, unsigned group_stride, unsigned abi=0);
 // Lower first + index * (second - first) for two selected byte coordinates.
 // Format: native input, scratch and output W registers. Emits the complete
 // arithmetic expression, including the omission of an add when first is zero.
@@ -165,6 +165,7 @@ Bytes make_native_number_choice(ByteView operands, std::span<const std::uint32_t
 // VM offsets have the same page-relative displacement in the reviewed image.
 struct NativeFillLayout {
     std::uint32_t code, patterns, fill_helper;
+    unsigned abi = 0;
 };
 // Rebuild a compiler-lowered RGB555 row fill from data, not from original CPU
 // instructions. This bounded ARM64/Clang profile uses the native scene ABI:
@@ -182,7 +183,7 @@ Bytes make_native_inline_gray_fill(ByteView bands);
 std::array<std::uint32_t, 8> native_tile_run_layout(ByteView rows);
 // Reviewed compiler lowering for the native RasterCell loop. The complete
 // fragment, including unrolled stores and branches, depends on the row data.
-Bytes make_native_tile_runs(ByteView rows);
+Bytes make_native_tile_runs(ByteView rows, unsigned blank_register = 19);
 // A word copy extent followed by source/destination/clear word addresses and
 // a byte empty-cell identity per row. Decode the rectangular image operation;
 // the input contains selected operands, never executable instructions.
@@ -197,13 +198,13 @@ std::array<std::uint32_t, 2> native_trail_layout(ByteView operands);
 // Pinned native compiler lowerings for publication/search and drawing. Counts
 // and repeated operations come from ROM data; linkage/registers are native ABI
 // metadata. No original CPU instructions are decoded or executed.
-Bytes make_native_trail_update(ByteView operands, std::uint32_t spawn_bytes);
-Bytes make_native_trail_draw(ByteView operands, std::uint32_t code, std::uint32_t draw_helper);
+Bytes make_native_trail_update(ByteView operands, std::uint32_t spawn_bytes, unsigned abi = 0);
+Bytes make_native_trail_draw(ByteView operands, std::uint32_t code, std::uint32_t draw_helper, unsigned trail_base = 0xd90);
 // Clear the complement of extracted rectangular apertures in a native cell
 // canvas. Origins are little-endian native indices, not original instructions.
 // The pinned lowering uses RasterCell's 16-byte stride and a native blank tile.
 Bytes make_native_cell_apertures(ByteView origins, unsigned columns, unsigned rows,
-                                unsigned width, unsigned height, unsigned blank_tile);
+                                unsigned width, unsigned height, unsigned blank_tile, unsigned abi = 0);
 // Two-store lowering for a short uniform-byte fill. The extent is a selected
 // little-endian word; registers describe the reviewed native caller ABI.
 // Supports strictly between one and two eight-byte stores, including a precise

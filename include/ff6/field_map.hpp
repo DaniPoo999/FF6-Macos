@@ -63,6 +63,14 @@ FieldComposition decode_field_composition(ByteView record);
 FieldParallax decode_field_parallax(ByteView record);
 FieldCamera initialize_field_camera(const FieldMapDefinition& definition,
                                     const FieldParallax& parallax, std::uint8_t x, std::uint8_t y);
+using FieldTileEdits = std::array<std::map<std::uint16_t, std::uint8_t>, 3>;
+struct AdaptiveOperaCurtain {
+    std::array<Tile,8> tiles; // Two folds, then the three gold hem rows.
+    std::array<Rgb555,16> colors;
+};
+struct AdaptiveCastleScenery {
+    std::array<Bytes,2> dive, everyday; // Original decoded layouts, never live event edits.
+};
 struct FieldMap {
     FieldComposition composition;
     FieldParallax parallax;
@@ -72,7 +80,7 @@ struct FieldMap {
     std::array<Bytes, 3> layouts;
     // Native edits keyed by (y * 256 + x). Base storage remains immutable;
     // defining one previously unknown cell does not invent its surrounding tail.
-    std::array<std::map<std::uint16_t, std::uint8_t>, 3> tile_edits;
+    FieldTileEdits tile_edits;
     std::array<MapMetatiles, 2> metatiles;
     std::array<std::array<std::uint8_t, 2>, 256> tile_properties;
     std::array<Rgb555, 128> colors;
@@ -81,6 +89,8 @@ struct FieldMap {
     std::array<std::optional<Tile>, 1024> characters;
     std::array<Tile, 256> background3;
     std::array<std::uint8_t, 64> background3_controls;
+    std::shared_ptr<const AdaptiveCastleScenery> adaptive_castle;
+    std::optional<AdaptiveOperaCurtain> adaptive_opera_curtain; // Render-only local artwork, never in the native map cells.
 };
 // Prepared native scene cells retain formations independently of logical terrain
 // and later table changes. Current character graphics and palettes remain live.

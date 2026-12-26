@@ -547,16 +547,25 @@ int EndingCharacters::scroll() const {
         std::min<unsigned>(updates_ - fade_start(), FF6_ROM_VALUE_ENDING_BOOK_SCROLL_DURATION_0) / background_scroll_period : 0;
     return static_cast<int>(initial + final) + (kind == Kind::cyan ? static_cast<int>(FF6_ROM_VALUE_ENDING_CHARACTER_SCROLL_ORIGINS_0) - 65536 : kind == Kind::locke_celes ? static_cast<int>(FF6_ROM_VALUE_ENDING_CHARACTER_SCROLL_ORIGINS_1) - 65536 : 0);
 }
-RasterScene EndingCharacters::scene() const {
+RasterScene EndingCharacters::scene(bool smooth) const {
     RasterScene result;
     result.layers = {assets_.background.illustration, assets_.background.shading};
+    const auto kind=assets_.kind;const bool continuous=kind==Kind::cyan||kind==Kind::gogo||kind==Kind::setzer;
+    const unsigned elapsed=std::min<unsigned>(updates_,continuous?FF6_ROM_VALUE_ENDING_CHARACTER_SCROLL_LIMITS_0:FF6_ROM_VALUE_ENDING_CHARACTER_SCROLL_LIMITS_1)+(!continuous&&updates_>fade_start()?std::min<unsigned>(updates_-fade_start(),FF6_ROM_VALUE_ENDING_BOOK_SCROLL_DURATION_0):0U);
+    const auto pan=static_cast<std::uint8_t>(smooth&&kind!=Kind::brothers&&kind!=Kind::strago?(elapsed%background_scroll_period)*256U/background_scroll_period:0U);
+    result.layers[0].presentation_x=pan;
     for (unsigned layer = 0; layer < 2; ++layer) {
         for (unsigned p = 0; p < 8; ++p) result.layers[layer].palettes[p] = background_[p].colors;
+        if(smooth){auto& tween=result.layers[layer].presentation_palettes;tween.resize(8);
+            for(unsigned p=0;p<8;++p)tween[p]=background_[p].fade.tween(background_[p].colors,background_[p].target);}
         if (!layer) for (auto& line : result.layers[layer].lines) line.offset_x = scroll();
     }
     const unsigned caption = paired() && updates_ > caption_second_in ? 1 : 0;
     auto player = assets_.names[caption].player;
     for (unsigned c = 0; c < 4; ++c) player.palettes[0][c] = background_[caption_background_palette].colors[caption_first_color + c];
+    if(smooth){auto t=background_[caption_background_palette].fade.tween(background_[caption_background_palette].colors,background_[caption_background_palette].target);
+        player.presentation_palettes.resize(player.palettes.size());
+        for(unsigned c=0;c<4;++c)player.presentation_palettes[0].next[c]=t.next[caption_first_color+c];player.presentation_palettes[0].weight=t.weight;}
     const unsigned caption_start = caption ? caption_second_out : caption_first_out;
     const unsigned down = updates_ > caption_start ? std::min<unsigned>(updates_ - caption_start, FF6_ROM_VALUE_ENDING_CHARACTER_CAPTION_SCROLL_DURATION_0) / caption_scroll_period : 0;
     for (auto& line : player.lines) line.offset_y -= static_cast<int>(down);
@@ -570,6 +579,7 @@ RasterScene EndingCharacters::scene() const {
             image.y = wrap8(static_cast<unsigned>(image.y + y)) - 1;
             if (image.y >= 224) image.y -= 256;
             image.colors = objects_[piece.palette].colors;
+            if(smooth)image.presentation_palette=objects_[piece.palette].fade.tween(objects_[piece.palette].colors,objects_[piece.palette].target);
             if (piece.palette >= 4) image.mix = {ending_composition.covered, ending_composition.uncovered};
             result.objects->sprites.push_back(std::move(image));
         }
@@ -578,8 +588,10 @@ RasterScene EndingCharacters::scene() const {
         for (const auto& object : decorations_) {
             if (!object.alive || object.priority != priority) continue;
             const auto& stream = assets_.animations[index(object.animation)];
+            const auto before=result.objects->sprites.size();
             draw(stream.groups.at(stream.frames.at(object.cursor.frame).resource),
                  static_cast<int>(object.x / 256) - (object.scroll ? scroll() : 0), object.y / 256);
+            if(smooth&&object.scroll)for(std::size_t i=before;i<result.objects->sprites.size();++i){auto& sprite=result.objects->sprites[i];sprite.presentation_x=pan;sprite.presentation_dx=-1;}
         }
     };
     // Original task priorities select these groups; the compositor stays native.
@@ -592,10 +604,13 @@ RasterScene EndingCharacters::scene() const {
             std::min(elapsed > delay + lettering_second_start ?
                      elapsed - delay - lettering_second_start : 0U, lettering_move_out);
         if (elapsed < delay + lettering_lifetime) {
+            const auto before=result.objects->sprites.size();
             for (unsigned part = 0; part < 2; ++part)
                 draw(assets_.names[name].full[part], assets_.names[name].x[part],
                      FF6_ROM_VALUE_ENDING_LARGE_TEXT_VERTICAL_ORIGIN_0 -
                      static_cast<int>((motion + lettering_pixel_period - 1U) / lettering_pixel_period));
+            if(smooth)for(std::size_t i=before;i<result.objects->sprites.size();++i)
+                result.objects->sprites[i].presentation_y=static_cast<std::uint8_t>(((lettering_pixel_period-motion%lettering_pixel_period)%lettering_pixel_period)*256U/lettering_pixel_period);
         }
     }
     decorations(FF6_ROM_VALUE_ENDING_CHARACTER_SECONDARY_PRIORITY_0);

@@ -2,6 +2,7 @@
 #include "sdl_input.hpp"
 #include <memory>
 #include <string>
+#include <string_view>
 
 // Buffer quick taps until the session actually samples input. The keyboard
 // and each controller own their own edges, even when both drive player one.
@@ -48,6 +49,44 @@ class GameControls {
     };
     std::array<Pad, 2> pads_;
     Source keyboard_;
+    bool name_entry_ = false, solo_shift_ = false;
+    std::string name_keyboard_;
+    static constexpr auto name_directions = ff6::button(ff6::Button::up) | ff6::button(ff6::Button::down) |
+                                            ff6::button(ff6::Button::left) | ff6::button(ff6::Button::right);
+    void push_name_key(char key) {
+        // Enough for a pasted name and editing commands; bound stale host input.
+        if (name_keyboard_.size() < 64) name_keyboard_.push_back(key);
+    }
+    void name_event(const SDL_Event& event) {
+        if (event.type == SDL_EVENT_TEXT_INPUT) {
+            if (!event.text.text) return;
+            solo_shift_ = false;
+            for (const char* p = event.text.text; *p; ++p)
+                if (*p >= 32 && *p <= 126) push_name_key(*p);
+            return;
+        }
+        if (event.type != SDL_EVENT_KEY_DOWN && event.type != SDL_EVENT_KEY_UP) return;
+        const bool down = event.type == SDL_EVENT_KEY_DOWN;
+        const auto key = event.key.scancode;
+        if (key == SDL_SCANCODE_RSHIFT) {
+            // Right Shift is normally Start. In naming, a standalone press and
+            // release retains that shortcut, but capital-letter chords cannot
+            // accidentally confirm a partly entered name.
+            if (down && !event.key.repeat)
+                solo_shift_ = !(event.key.mod & (SDL_KMOD_GUI | SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_LSHIFT));
+            else if (!down) {
+                if (solo_shift_) push_name_key('\t');
+                solo_shift_ = false;
+            }
+            return;
+        }
+        if (down) {
+            solo_shift_ = false;
+            if (key == SDL_SCANCODE_BACKSPACE) push_name_key('\b');
+            else if ((key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER) && !event.key.repeat)
+                push_name_key('\r');
+        }
+    }
 
     void add(SDL_JoystickID id) {
         Pad* slot = nullptr;
@@ -82,6 +121,17 @@ class GameControls {
         }
     }
     SDL_JoystickID device(std::size_t player) const { return pads_.at(player).id; }
+    void set_name_entry(bool value) {
+        if (value == name_entry_) return;
+        name_entry_ = value;
+        name_keyboard_.clear();
+        solo_shift_ = false;
+        // Keys already held across the boundary must be released before they
+        // can act in the next scene, independently of each gamepad.
+        keyboard_ = {};
+    }
+    bool name_entry() const { return name_entry_; }
+    std::string_view name_keyboard() const { return name_keyboard_; }
     void begin_frame() {
         keyboard_.pressed = 0;
         for (auto& pad : pads_) pad.buttons.pressed = 0;
@@ -108,17 +158,28 @@ class GameControls {
                         pad.buttons.edge(binding.button, event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN);
             }
             break;
+        case SDL_EVENT_TEXT_INPUT:
+            if (name_entry_) name_event(event);
+            break;
         case SDL_EVENT_KEY_DOWN:
         case SDL_EVENT_KEY_UP:
+            if (name_entry_) name_event(event);
             if (!event.key.repeat)
                 for (const auto& binding : scene_bindings)
-                    if (event.key.scancode == binding.key)
+                    if (event.key.scancode == binding.key &&
+                        (!name_entry_ || (ff6::button(binding.button) & name_directions)))
                         keyboard_.edge(binding.button, event.type == SDL_EVENT_KEY_DOWN);
             break;
         }
     }
     void sample(bool active) {
-        keyboard_.sample(mapped_buttons(nullptr, scene_bindings), active);
+        auto keyboard = mapped_buttons(nullptr, scene_bindings);
+        if (name_entry_) keyboard &= name_directions;
+        keyboard_.sample(keyboard, active);
+        if (!active) {
+            name_keyboard_.clear();
+            solo_shift_ = false;
+        }
         for (auto& pad : pads_)
             pad.buttons.sample(mapped_buttons(pad.handle.get(), scene_bindings, false), active);
     }
@@ -132,10 +193,13 @@ class GameControls {
                                          pads_[1].buttons.pressed);
     }
     void consumed() {
+        name_keyboard_.clear();
         keyboard_.taps = 0;
         for (auto& pad : pads_) pad.buttons.taps = 0;
     }
     void suppress_held() {
+        name_keyboard_.clear();
+        solo_shift_ = false;
         keyboard_.suppress();
         for (auto& pad : pads_) pad.buttons.suppress();
     }

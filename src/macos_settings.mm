@@ -11,15 +11,15 @@
 
 @implementation FFVISettingsController {
     presentation::GamePresenter* presenter_;
-    NSButton *enabled_, *curvature_, *advanced_, *reset_;
-    NSPopUpButton *shader_, *aspect_;
+    NSButton *curvature_, *smoothness_, *blurredMenu_, *advanced_, *reset_;
+    NSPopUpButton *displayMode_, *shader_, *aspect_, *worldResolution_;
     NSView* advancedView_;
-    NSTextField *heading_, *shaderLabel_, *advancedLabel_, *help_;
+    NSTextField *heading_, *shaderLabel_, *advancedLabel_, *help_, *worldResolutionLabel_;
     NSSlider* sliders_[7];
     NSTextField* values_[7];
 }
 - (instancetype)initWithPresenter:(presentation::GamePresenter*)presenter {
-    NSWindow* window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,480,280)
+    NSWindow* window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,480,388)
         styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
         backing:NSBackingStoreBuffered defer:NO];
     self=[super initWithWindow:window];
@@ -33,8 +33,24 @@
         NSView* content=window.contentView;
         heading_=[NSTextField labelWithString:@"Graphics"];
         heading_.font=[NSFont boldSystemFontOfSize:14];
-        enabled_=[NSButton checkboxWithTitle:@"Enable shaders" target:self action:@selector(changeSettings:)];
-        enabled_.identifier=@"ffvi.shaders.enabled";
+        displayMode_=[[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+        displayMode_.identifier=@"ffvi.display.mode";
+        [displayMode_ setAccessibilityLabel:@"Display mode"];
+        [displayMode_ addItemsWithTitles:@[@"Classic (unfiltered)",@"Adaptive widescreen (experimental)",@"CRT"]];
+        displayMode_.target=self; displayMode_.action=@selector(changeSettings:);
+        smoothness_=[NSButton checkboxWithTitle:@"Improved Smoothness" target:self action:@selector(changeSettings:)];
+        smoothness_.identifier=@"ffvi.graphics.smoothness";
+        smoothness_.toolTip=@"Smooth supported animations at their original speed, in any display mode.";
+        blurredMenu_=[NSButton checkboxWithTitle:@"Blurred Field Menus" target:self action:@selector(changeSettings:)];
+        blurredMenu_.identifier=@"ffvi.graphics.blurred-menus";
+        blurredMenu_.toolTip=@"Blur the actual field or world map behind the original menu panels. Available in Classic and Adaptive widescreen; CRT retains authentic menu transitions.";
+        worldResolutionLabel_=[NSTextField labelWithString:@"Mode 7 resolution:"];
+        worldResolution_=[[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
+        worldResolution_.identifier=@"ffvi.graphics.mode7-resolution";
+        [worldResolution_ setAccessibilityLabel:@"Mode 7 resolution"];
+        [worldResolution_ addItemsWithTitles:@[@"Original (1×)",@"2×",@"3× (recommended)",@"4× (experimental)"]];
+        worldResolution_.toolTip=@"Render supported world maps, cinematics and affine battle effects at higher resolution. Available in Classic and Adaptive widescreen; CRT retains the original resolution.";
+        worldResolution_.target=self; worldResolution_.action=@selector(changeSettings:);
         shaderLabel_=[NSTextField labelWithString:@"CRT shader:"];
         shader_=[[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
         shader_.identifier=@"ffvi.shaders.preset";
@@ -52,7 +68,7 @@
         help_=[NSTextField wrappingLabelWithString:
             @"Changes apply immediately and are saved automatically. HDR uses SDR when your display cannot provide HDR."];
         help_.font=[NSFont systemFontOfSize:12]; help_.textColor=NSColor.secondaryLabelColor;
-        for (NSView* view in @[heading_,enabled_,shaderLabel_,shader_,curvature_,advanced_,advancedLabel_,help_]) [content addSubview:view];
+        for (NSView* view in @[heading_,displayMode_,smoothness_,blurredMenu_,worldResolutionLabel_,worldResolution_,shaderLabel_,shader_,curvature_,advanced_,advancedLabel_,help_]) [content addSubview:view];
         advancedView_=[[NSView alloc] initWithFrame:NSMakeRect(24,70,432,352)];
         [content addSubview:advancedView_];
         auto* label=[NSTextField labelWithString:@"Aspect ratio:"];
@@ -90,24 +106,34 @@
 }
 - (void)layoutSettings {
     const bool expanded=advanced_.state==NSControlStateValueOn;
-    const CGFloat h=expanded ? 632 : 280;
+    const CGFloat h=expanded ? 740 : 388;
     NSRect old=self.window.frame;
     [self.window setContentSize:NSMakeSize(480,h)];
     [self.window setFrameTopLeftPoint:NSMakePoint(old.origin.x,NSMaxY(old))];
     heading_.frame=NSMakeRect(24,h-46,432,22);
-    enabled_.frame=NSMakeRect(24,h-86,432,24);
-    shaderLabel_.frame=NSMakeRect(24,h-126,100,22);
-    shader_.frame=NSMakeRect(150,h-130,300,28);
-    curvature_.frame=NSMakeRect(24,h-166,432,24);
-    advanced_.frame=NSMakeRect(24,h-204,18,18);
-    advancedLabel_.frame=NSMakeRect(48,h-206,150,22);
+    displayMode_.frame=NSMakeRect(24,h-90,432,28);
+    smoothness_.frame=NSMakeRect(24,h-126,432,24);
+    blurredMenu_.frame=NSMakeRect(24,h-162,432,24);
+    worldResolutionLabel_.frame=NSMakeRect(24,h-198,158,22);
+    worldResolution_.frame=NSMakeRect(184,h-202,272,28);
+    shaderLabel_.frame=NSMakeRect(24,h-234,100,22);
+    shader_.frame=NSMakeRect(150,h-238,300,28);
+    curvature_.frame=NSMakeRect(24,h-274,432,24);
+    advanced_.frame=NSMakeRect(24,h-312,18,18);
+    advancedLabel_.frame=NSMakeRect(48,h-314,150,22);
     advancedView_.hidden=!expanded;
     help_.frame=NSMakeRect(24,16,432,48);
 }
 - (void)syncControls {
     const auto s=presenter_->settings();
-    enabled_.state=s.enabled ? NSControlStateValueOn : NSControlStateValueOff;
+    [displayMode_ selectItemAtIndex:s.enabled ? 2 : s.adaptive ? 1 : 0];
     [shader_ selectItemAtIndex:s.shader==presentation::Mode::hdr ? 1 : 0];
+    smoothness_.state=s.improved_smoothness ? NSControlStateValueOn : NSControlStateValueOff;
+    smoothness_.enabled=YES;
+    blurredMenu_.state=s.blurred_menu ? NSControlStateValueOn : NSControlStateValueOff;
+    blurredMenu_.enabled=!s.enabled;
+    [worldResolution_ selectItemAtIndex:static_cast<NSInteger>(s.world_resolution-1U)];
+    worldResolution_.enabled=!s.enabled;
     shader_.enabled=s.enabled; curvature_.enabled=s.enabled;
     curvature_.state=s.curvature ? NSControlStateValueOn : NSControlStateValueOff;
     [aspect_ selectItemAtIndex:s.aspect_4_3 ? 1 : 0];
@@ -130,7 +156,11 @@
 - (void)changeSettings:(id)sender {
     (void)sender;
     auto s=presenter_->settings();
-    s.enabled=enabled_.state==NSControlStateValueOn;
+    s.enabled=displayMode_.indexOfSelectedItem==2;
+    s.adaptive=displayMode_.indexOfSelectedItem==1;
+    s.improved_smoothness=smoothness_.state==NSControlStateValueOn;
+    s.blurred_menu=blurredMenu_.state==NSControlStateValueOn;
+    s.world_resolution=static_cast<unsigned>(worldResolution_.indexOfSelectedItem)+1U;
     s.shader=shader_.indexOfSelectedItem==1 ? presentation::Mode::hdr : presentation::Mode::sdr;
     s.curvature=curvature_.state==NSControlStateValueOn; s.aspect_4_3=aspect_.indexOfSelectedItem==1;
     s.curvature_strength=sliders_[0].floatValue; s.sharpness=sliders_[1].floatValue;
@@ -172,7 +202,7 @@ bool launch_power_host() {
             NSURL* outer = outer_bundle();
             NSURL* other = helper ? outer : [outer URLByAppendingPathComponent:
                 [NSString stringWithUTF8String:macos_game::low_power_app] isDirectory:YES];
-            NSString* identifier = helper ? @"org.ff6native.game" :
+            NSString* identifier = helper ? [NSString stringWithUTF8String:macos_game::normal_id] :
                 [NSString stringWithUTF8String:macos_game::low_power_id];
             if (![[NSBundle bundleWithURL:other].bundleIdentifier isEqualToString:identifier]) return false;
 

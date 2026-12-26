@@ -28,11 +28,18 @@ MonsterGraphicsAllocations decode_monster_graphics_allocations(ByteView bytes);
 MonsterGraphic decode_monster_graphic(ByteView property, ByteView graphics, ByteView small_stencils,
                                       ByteView large_stencils, ByteView palettes);
 MonsterGraphic load_battle_monster_graphic(const ContentPack& pack, unsigned identity);
+// Indexed, render-only continuation of a monster's left-hand cut. The
+// source palette is the original monster palette, not a second palette bank.
+struct BattleMonsterSideImage {
+    unsigned width = 0, height = 0;
+    Bytes pixels;
+};
 struct BattleMonsterGraphicsData {
     std::array<MonsterGraphic, 416> records;
     MonsterGraphicsAllocations allocations;
     std::array<std::uint16_t, 17> imp_offset_x{}, imp_offset_y{};
     std::array<Tile, 256> train_tiles{};
+    std::shared_ptr<const BattleMonsterSideImage> train_side, poltergeist_side;
 };
 BattleMonsterGraphicsData load_battle_monster_graphics_data(const ContentPack& pack);
 struct BattleMonsterGraphicsRequest {

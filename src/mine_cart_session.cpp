@@ -8,7 +8,7 @@ FieldSessionTick FieldSession::advance_mine_cart(const ContentPack& pack) {
     append_field_audio(tick.audio);
     mine_cart_->advance();
     if (mine_cart_->take_battle_sound()) tick.audio.push_back(GameSoundEffect{FF6_ROM_VALUE_AUDIO_LOADING_CHOICES_10, 128});
-    visible_ = render_scene(mine_cart_->scene());
+    publish_picture(mine_cart_->scene(), PictureKind::terrain_cinematic);
     advance_game_time(scene_.owned_.menu.time, scene_.owned_.menu.time_frames);
     ++ticks_;
     tick.complete = tick.input_sampled = true;

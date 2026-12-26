@@ -1,6 +1,7 @@
 #pragma once
 #include "ff6/codecs.hpp"
 #include <optional>
+#include <memory>
 
 namespace ff6 {
 // Canonical colors precede display scaling and RGB8 conversion. Bit 15 is invalid.
@@ -38,6 +39,7 @@ struct RasterLine {
     // adding this row's scroll offsets; objects have independent sampling.
     std::uint8_t sample_width = 1;
     std::optional<std::int32_t> sample_row = std::nullopt;
+    std::optional<std::array<std::int16_t,2>> adaptive_clip{}; // actual signed effect aperture
 };
 struct RasterCell {
     std::uint32_t tile = 0, palette = 0;
@@ -46,6 +48,22 @@ struct RasterCell {
     // A retained resource may not have an owner yet. Reject when sampled;
     // keeping an off-screen unknown is distinct from inventing a blank tile.
     bool available = true;
+};
+// A genuine next palette anchor with a fractional phase (1/128). Only
+// presentation reads this metadata; the native indexed color stays intact.
+struct PaletteTween {
+    std::array<Rgb555,16> next{};
+    std::uint8_t weight=0;
+};
+struct ColorTween { Rgb555 next=0; std::uint8_t weight=0; };
+enum class AdaptiveTileMode { none, clipped, continued, mirrored, mirrored_full, periodic_full, finite_effect };
+// Optional presentation-only terrain assembled from locally decoded scene art.
+// Center starts at column 16; the ordinary 256-wide source stays authoritative.
+struct AdaptiveGroundArt {
+    std::vector<RasterCell> cells; // 64 x 32
+    std::vector<Tile> tiles;
+    bool laid_floor=false;
+    bool enemy_side=false; // Side-only copied-monster cells in a signed 512-dot page.
 };
 struct TileLayer {
     std::uint16_t columns = 0, rows = 0;
@@ -57,6 +75,23 @@ struct TileLayer {
     bool visible = true, operand = false;
     bool clip_operand = true; // False keeps operand coverage outside visible row clips.
     CompositeBlend mix;
+    // Presentation-only horizontal remapping. Original renderer uses none.
+    AdaptiveTileMode adaptive_mode = AdaptiveTileMode::none;
+    int adaptive_margin = 0;
+    std::optional<std::array<std::uint8_t,16>> adaptive_menu_pattern;
+    std::optional<AdaptiveTileMode> adaptive_battle_preference{};
+    std::optional<std::uint8_t> adaptive_battle_ground{};
+    std::shared_ptr<const AdaptiveGroundArt> adaptive_ground_art{};
+    // Optional fraction of one vertical texel, in 1/128 steps. Only the
+    // opening town requests this. The alternate composite is presented at
+    // RGB8 precision, so palette index zero and color math stay correct.
+    std::uint8_t adaptive_vertical_fraction = 0;
+    std::optional<std::vector<std::array<Rgb555,16>>> adaptive_next_palettes{}; // actual next caption palette
+    std::vector<PaletteTween> presentation_palettes{};
+    std::uint8_t presentation_horizontal_fraction=0;
+    std::uint8_t presentation_x=0,presentation_y=0;
+    std::int8_t presentation_dx=1,presentation_dy=1;
+    std::optional<std::vector<RasterCell>> presentation_next_cells{};
 };
 struct AffineLine {
     // Source position at destination x=0, followed by the per-pixel increment.
@@ -66,6 +101,10 @@ struct AffineLine {
     bool enabled = true;
     std::optional<RasterCoverage> coverage = std::nullopt;
     std::uint8_t sample_width = 1;
+    std::int32_t sample_origin_x = 0; // Preserve original mosaic phase in a wider viewport.
+    // Optional midpoint between two actual affine source rows, used only
+    // for the held 60 Hz interval of adaptive Mode 7 credits.
+    std::optional<std::array<std::int32_t,2>> adaptive_vertical_blend_y{};
 };
 struct AffineLayer {
     // Ordinary row-major tile identities and eight-bit indexed texels. Neither
@@ -78,6 +117,23 @@ struct AffineLayer {
     bool wrap_x = true, wrap_y = true;
     bool visible = true, operand = false, clip_operand = true;
     CompositeBlend mix;
+    bool adaptive_battle_effect=false;
+    std::array<PaletteTween,16> presentation_palettes{};
+    // Translation of the already published camera only; never filter static
+    // subtexel projection coefficients. A genuine neighboring source sample.
+    std::uint8_t presentation_x=0,presentation_y=0;
+    std::int8_t presentation_dx=1,presentation_dy=1;
+    std::optional<std::array<std::uint8_t,16>> presentation_water_phase{};
+};
+struct ParticleMotion {
+    std::uint16_t x=0,y=0,dx=0,dy=0; // original 8.8 coordinates and per-visit velocity
+};
+// Render-only escape trajectory. The native object coordinate still wraps
+// at its nine-bit boundary. The shared displacement and bounds describe the
+// complete fleeing participant, including its armor/shadow.
+struct AdaptiveEscapeMotion {
+    std::int32_t unwrapped_x=0, displacement=0, initial_left=0, initial_right=0;
+    std::uint16_t native_distance=0;
 };
 struct RasterSprite {
     std::int32_t x = 0, y = 0;
@@ -87,6 +143,13 @@ struct RasterSprite {
     bool flip_x = false, flip_y = false;
     CompositeBlend mix;
     bool allow_color_effect = true;
+    std::optional<Bytes> adaptive_pixels{}; // uncut horizontally, presentation only
+    std::uint16_t adaptive_repeat_x=0; // environmental particle period; zero for finite artwork
+    std::optional<ParticleMotion> adaptive_particle_motion{};
+    std::optional<AdaptiveEscapeMotion> adaptive_escape{};
+    PaletteTween presentation_palette{};
+    std::uint8_t presentation_x=0,presentation_y=0;
+    std::int8_t presentation_dx=1,presentation_dy=1;
 };
 // Replace ordinary layer/composite blending with a fixed color effect on a
 // completed row. Transparent backdrop participation is explicitly selected.
@@ -128,13 +191,35 @@ struct RasterScene {
     // Visibility and operand coverage remain independent of this effect mask.
     std::vector<std::array<std::uint16_t, 2>> blend_spans{};
     std::vector<std::optional<RasterColorEffect>> color_effect_rows{};
+    // Optional high-precision brightness (0..240, sixteen steps per
+    // canonical level) requested only by enhanced presentation.
+    std::vector<std::uint8_t> presentation_intensity{};
+    ColorTween presentation_backdrop{};
+    // Only the battle entrance owns this scanline reveal. Extra battlefield
+    // art must follow the reveal's screen row, not reflected texture rows.
+    bool adaptive_battle_opening=false;
+};
+struct PresentationBlend {
+    std::uint8_t weight = 0; // 1..127 of 128, prefix rows only
+    std::vector<Rgb555> next;
+    std::uint8_t palette_weight=0; // separately held native text fade
+    std::vector<Rgb555> palette_next{};
+    std::vector<Rgb555> combined_next{};
+    std::vector<std::uint32_t> next_precise{},palette_next_precise{},combined_next_precise{};
+    unsigned scale=128;
 };
 struct CanonicalFrame {
     std::uint16_t width, height;
     std::vector<Rgb555> colors;
     std::vector<std::uint8_t> intensity;
+    std::optional<PresentationBlend> presentation_blend{};
+    std::vector<std::uint8_t> presentation_intensity{};
+    // Fully composed RGB8 precise pixels; zero means use canonical color.
+    std::vector<std::uint32_t> presentation_rgba{};
 };
 // Semantic layers/coordinates/effects only. No register or device-memory inputs.
 // Palette index zero is transparent; backdrop is explicit. Validate before drawing.
 CanonicalFrame render_scene(const RasterScene& scene);
+// As above, plus the exact visible layer/sprite ownership (before backdrop).
+CanonicalFrame render_scene_with_coverage(const RasterScene& scene, std::vector<std::uint8_t>& coverage);
 } // namespace ff6

@@ -56,9 +56,15 @@ struct BattleArmorScenePiece {
     std::uint8_t slot = 0;
     BattleArmorDraw draw;
 };
+struct BattleMonsterSidePlacement {
+    std::shared_ptr<const BattleMonsterSideImage> image;
+    int x=0,y=0;
+    bool flip_x=false,flip_y=false;
+};
 struct BattleMonsterScenePiece {
     std::uint8_t slot = 0;
     BattleMonsterDrawPiece draw;
+    std::optional<BattleMonsterSidePlacement> side;
 };
 struct BattleStatusScenePiece {
     std::uint8_t slot = 0, tile = 0;

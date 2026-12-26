@@ -66,7 +66,7 @@ class FieldMenu {
   public:
     FieldMenu(const ContentPack& pack, FieldMenuValues values, Buttons held_buttons = 0,
               std::optional<std::uint8_t> inspected_character = {});
-    FieldMenuUpdate advance(Buttons buttons);
+    FieldMenuUpdate advance(Buttons buttons, bool quick_fade=false);
     RasterScene scene();
     const FieldMenuValues& values() const {
         return values_;

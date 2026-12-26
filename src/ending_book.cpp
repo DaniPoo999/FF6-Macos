@@ -228,13 +228,15 @@ bool EndingBook::advance() {
     ++updates_;
     return true;
 }
-RasterScene EndingBook::scene() const {
+RasterScene EndingBook::scene(bool smooth) const {
     RasterScene out;
     out.layers = {assets_.illustration, assets_.shading};
     const bool opening = segment_ == EndingBookSegment::opening;
     const unsigned fade_start = opening ? book_opening_fade : book_closing_fade;
     for (auto& layer : out.layers) {
         std::copy(colors_.begin(), colors_.end(), layer.palettes.begin());
+        if(smooth){layer.presentation_palettes.resize(8);for(unsigned p=0;p<8;++p)
+            layer.presentation_palettes[p]=fades_[p].tween(colors_[p],updates_<=fade_start?assets_.colors[p]:CutscenePalette{});}
         for (unsigned y = 0; y < layer.lines.size(); ++y) {
             auto& line = layer.lines[y];
             if (updates_ > fade_start) {
@@ -249,6 +251,7 @@ RasterScene EndingBook::scene() const {
         for (auto& line : out.layers[0].lines)
             line.offset_x = static_cast<int>(std::min(updates_ - fade_start, unsigned{FF6_ROM_VALUE_ENDING_BOOK_SCROLL_DURATION_0}) /
                 (FF6_ROM_VALUE_ENDING_BOOK_SCROLL_MASK_0 + 1U));
+    if(smooth&&opening&&updates_>fade_start)out.layers[0].presentation_horizontal_fraction=static_cast<std::uint8_t>((std::min(updates_-fade_start,unsigned{FF6_ROM_VALUE_ENDING_BOOK_SCROLL_DURATION_0})%(FF6_ROM_VALUE_ENDING_BOOK_SCROLL_MASK_0+1U))*128U/(FF6_ROM_VALUE_ENDING_BOOK_SCROLL_MASK_0+1U));
     out.objects.emplace();
     out.objects->lines.resize(224);
     if (!opening) {
@@ -267,6 +270,8 @@ RasterScene EndingBook::scene() const {
             // Original sprites wrap at the bottom of the 256-row object space.
             if (image.y >= 224) image.y -= 256;
             image.colors = piece.palette == 0 ? text_colors_ : CutscenePalette{};
+            if(smooth)image.presentation_y=static_cast<std::uint8_t>(((lettering_pixel_period-motion%lettering_pixel_period)%lettering_pixel_period)*256U/lettering_pixel_period);
+            if(smooth&&piece.palette==0)image.presentation_palette=text_fade_.tween(text_colors_,updates_<=fade_start+FF6_ROM_VALUE_ENDING_BOOK_PHASE_WAITS_3?assets_.lettering:CutscenePalette{});
             out.objects->sprites.push_back(std::move(image));
         }
     }

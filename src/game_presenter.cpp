@@ -23,16 +23,66 @@ void copy_game_pixels(const ff6::CanonicalFrame& source, ff6::FrameBuffer& outpu
         }
         return rows;
     }();
+    if(source.presentation_blend){
+        const auto& blend=*source.presentation_blend;
+        const auto valid=[&](const auto& v){return !v.empty()&&v.size()<=source.colors.size()&&
+                                                source.width&&v.size()%source.width==0;};
+        if((blend.scale!=128&&blend.scale!=256)||blend.weight>=blend.scale||blend.palette_weight>=blend.scale||(!blend.weight&&!blend.palette_weight)||
+           (blend.weight?!valid(blend.next):!blend.next.empty())||
+           (blend.palette_weight?!valid(blend.palette_next):!blend.palette_next.empty())||
+           (blend.weight&&blend.palette_weight?(!valid(blend.combined_next)||
+               blend.combined_next.size()!=blend.next.size()||
+               blend.combined_next.size()!=blend.palette_next.size()):!blend.combined_next.empty()))
+            throw std::invalid_argument("Invalid fractional presentation extent");
+    }
+    if(!source.presentation_rgba.empty()&&source.presentation_rgba.size()!=source.colors.size())throw std::invalid_argument("Invalid precise color extent");
+    if(!source.presentation_intensity.empty()&&source.presentation_intensity.size()!=source.height)
+        throw std::invalid_argument("Invalid fractional brightness extent");
     std::size_t pixel = 0;
     for (const auto level : source.intensity) {
         if (level >= channels.size()) throw std::runtime_error("Invalid raster intensity");
-        const auto& channel = channels[level];
+        // Interpolate neighbouring original brightness levels at RGB8
+        // precision, preserving every authored integer-light anchor exactly.
+        const unsigned fixed=source.presentation_intensity.empty()?unsigned{level}*16U:
+                             source.presentation_intensity[pixel/source.width];
+        if(fixed>240)throw std::runtime_error("Invalid fractional brightness");
+        const auto& channel = channels[fixed/16U];
+        const auto& upper=channels[std::min(15U,fixed/16U+1U)];
+        const unsigned fraction=fixed%16U;
+        const auto sample=[&](unsigned index){
+            return (channel[index]*(16U-fraction)+upper[index]*fraction+8U)/16U;
+        };
         for (unsigned x = 0; x < source.width; ++x, ++pixel) {
             const auto c = source.colors[pixel];
             if (c > 0x7fff) throw std::runtime_error("Canonical color exceeds RGB555");
-            output.rgba[pixel] = (channel[c & 31U] << 24U) |
-                                 (channel[(c >> 5U) & 31U] << 16U) |
-                                 (channel[c >> 10U] << 8U) | 255U;
+            output.rgba[pixel] = (sample(c & 31U) << 24U) |
+                                 (sample((c >> 5U) & 31U) << 16U) |
+                                 (sample(c >> 10U) << 8U) | 255U;
+            if(!source.presentation_rgba.empty()&&source.presentation_rgba[pixel])output.rgba[pixel]=source.presentation_rgba[pixel];
+            if(source.presentation_blend){
+                const auto& blend=*source.presentation_blend;
+                const auto a=pixel<blend.next.size()?blend.next[pixel]:c;
+                const auto b=pixel<blend.palette_next.size()?blend.palette_next[pixel]:c;
+                const auto d=pixel<blend.combined_next.size()?blend.combined_next[pixel]:c;
+                if(a>0x7fff||b>0x7fff||d>0x7fff)throw std::runtime_error("Invalid fractional color");
+                if(a!=c||b!=c||d!=c||(!source.presentation_rgba.empty()&&source.presentation_rgba[pixel])||
+                   (pixel<blend.next_precise.size()&&blend.next_precise[pixel])||
+                   (pixel<blend.palette_next_precise.size()&&blend.palette_next_precise[pixel])||
+                   (pixel<blend.combined_next_precise.size()&&blend.combined_next_precise[pixel])){
+                    const unsigned wx=blend.weight,wy=blend.palette_weight;
+                    const auto mix=[&](unsigned shift){
+                        const auto get=[&](auto v){return sample((v>>shift)&31U);};
+                        const unsigned packed_shift=24U-(shift/5U)*8U;
+                        const unsigned c0=!source.presentation_rgba.empty()&&source.presentation_rgba[pixel]?(source.presentation_rgba[pixel]>>packed_shift)&255U:get(c);
+                        const unsigned c1=pixel<blend.next_precise.size()&&blend.next_precise[pixel]?(blend.next_precise[pixel]>>packed_shift)&255U:get(a);
+                        const unsigned c2=pixel<blend.palette_next_precise.size()&&blend.palette_next_precise[pixel]?(blend.palette_next_precise[pixel]>>packed_shift)&255U:get(b);
+                        const unsigned c3=pixel<blend.combined_next_precise.size()&&blend.combined_next_precise[pixel]?(blend.combined_next_precise[pixel]>>packed_shift)&255U:get(d);
+                        const unsigned n=blend.scale;
+                        return (c0*(n-wx)*(n-wy)+c1*wx*(n-wy)+c2*(n-wx)*wy+c3*wx*wy+n*n/2U)/(n*n);
+                    };
+                    output.rgba[pixel]=(mix(0)<<24U)|(mix(5)<<16U)|(mix(10)<<8U)|255U;
+                }
+            }
         }
     }
 }
@@ -57,11 +107,19 @@ class SDLBackend final : public Backend {
             texture_.reset(SDL_CreateTexture(renderer_.get(),SDL_PIXELFORMAT_RGBA8888,
                                              SDL_TEXTUREACCESS_STREAMING,frame.width,frame.height));
             check(texture_ != nullptr);
-            check(SDL_SetTextureScaleMode(texture_.get(),frame.height == 240 ?
+            check(SDL_SetTextureScaleMode(texture_.get(),frame.width == 320 && frame.height == 240 ?
                                           SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST));
         }
-        check(SDL_SetRenderLogicalPresentation(renderer_.get(),settings.aspect_4_3 ? 896 : 768,672,
-                                               SDL_LOGICAL_PRESENTATION_LETTERBOX));
+        if (settings.adaptive && !settings.enabled) {
+            int w=0,h=0;
+            check(SDL_GetRenderOutputSize(renderer_.get(),&w,&h));
+            const auto v=fit_frame(w,h,settings,frame.width,frame.height);
+            check(SDL_SetRenderLogicalPresentation(renderer_.get(),frame.width*7,frame.height*6,
+                v.x<0 || v.y<0 ? SDL_LOGICAL_PRESENTATION_OVERSCAN : SDL_LOGICAL_PRESENTATION_LETTERBOX));
+        } else {
+            check(SDL_SetRenderLogicalPresentation(renderer_.get(),settings.aspect_4_3 ? 896 : 768,672,
+                                                    SDL_LOGICAL_PRESENTATION_LETTERBOX));
+        }
         check(SDL_UpdateTexture(texture_.get(),nullptr,frame.rgba.data(),frame.width*4));
         check(SDL_SetRenderDrawColor(renderer_.get(),0,0,0,255));
         check(SDL_RenderClear(renderer_.get()));
@@ -83,6 +141,7 @@ GamePresenter::GamePresenter(SDL_Window* window, const std::filesystem::path& li
       settings_(persist ? load_settings(preferences_) : Settings{}), persist_(persist) {
     if (initial) {
         settings_.enabled = *initial != Mode::off;
+        settings_.adaptive = false;
         if (settings_.enabled) settings_.shader = *initial;
     }
     requested_ = settings_.mode();
@@ -108,6 +167,7 @@ void GamePresenter::fallback(const std::string& error) {
 void GamePresenter::select(Mode mode, bool save) {
     auto settings = settings_;
     settings.enabled = mode != Mode::off;
+    settings.adaptive = false;
     if (settings.enabled) settings.shader = mode;
     configure(settings, save);
 }
@@ -149,14 +209,28 @@ void GamePresenter::present_movie(const ff6::FrameBuffer& frame, std::uint64_t n
         throw std::invalid_argument("Expected a complete 320x240 movie frame");
     // Both square-pixel and TV presentation of the movies are 4:3.
     auto profile = settings_;
+    profile.adaptive = false;
     profile.aspect_4_3 = true;
     backend_->overlay({});
     render(frame,profile,next_refresh_ns,new_sample);
 }
 void GamePresenter::present(const ff6::FrameBuffer& frame, const std::string& notice,
-                            std::uint64_t next_tick_ns) {
-    if (frame.width != 256 || frame.height != 224 || frame.rgba.size() != 256U*224U)
-        throw std::invalid_argument("Expected a complete 256x224 presentation frame");
+                            std::uint64_t next_tick_ns,bool menu_composite) {
+    const bool wide = settings_.adaptive && !settings_.enabled;
+    int resolution=frame.height/224;
+    bool taller=false;
+    if(wide&&frame.width%256==0){
+        const int scale=frame.width/256;
+        taller=scale>=1&&scale<=4&&frame.height%scale==0&&
+            frame.height/scale>224&&frame.height/scale<=262&&frame.height/scale%2==0;
+        if(taller)resolution=scale;
+    }
+    if (resolution<1||resolution>4||(!taller&&frame.height!=224*resolution)||
+        (resolution>1&&settings_.effective_world_resolution()!=static_cast<unsigned>(resolution)&&
+         !(menu_composite&&settings_.effective_blurred_menu()&&static_cast<unsigned>(resolution)==std::max(2U,settings_.effective_world_resolution())))||
+        frame.width < 256*resolution || frame.width > (wide ? 512 : 256)*resolution ||
+        frame.width%resolution||frame.rgba.size() != static_cast<std::size_t>(frame.width)*static_cast<unsigned>(frame.height))
+        throw std::invalid_argument("Unexpected game presentation dimensions");
     render(frame,settings_,next_tick_ns,false);
     const auto state = backend_->status();
     if (state.effective != effective_) {
@@ -166,7 +240,8 @@ void GamePresenter::present(const ff6::FrameBuffer& frame, const std::string& no
     std::string message = notice;
     if (SDL_GetTicks() < notice_until_) {
         if (!message.empty()) message += '\n';
-        message += requested_ == Mode::off ? "CRT Off" : requested_ == Mode::sdr ? "CRT SDR" : "CRT HDR";
+        message += settings_.adaptive ? "Adaptive widescreen (experimental)" :
+                   requested_ == Mode::off ? "CRT Off" : requested_ == Mode::sdr ? "CRT SDR" : "CRT HDR";
         if (requested_ != Mode::off && !state.metal) message += " - unavailable; unfiltered";
         else if (requested_ == Mode::hdr && effective_ != Mode::hdr) message += " - SDR until HDR is available";
     }

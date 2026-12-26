@@ -13,6 +13,7 @@ struct CutscenePaletteFade {
     std::uint8_t period = 1, wait = 0, threshold = 31;
     bool initialized = false, finished = false;
     void advance(CutscenePalette& current, const CutscenePalette& target);
+    PaletteTween tween(const CutscenePalette& current,const CutscenePalette& target) const;
 };
 struct TitleAssets {
     std::array<TileLayer, 3> backgrounds;

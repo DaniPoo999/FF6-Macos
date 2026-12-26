@@ -31,6 +31,7 @@ struct BattleBackground {
     std::array<std::optional<BattleBackgroundLayout>, 2> layouts;
     std::array<std::array<Rgb555, 16>, 3> colors;
     std::array<std::int16_t, 32> wave_samples{};
+    std::shared_ptr<const AdaptiveGroundArt> adaptive_art{};
 };
 BattleBackgroundDefinition decode_battle_background_definition(ByteView record);
 BattleBackgroundLayout decode_battle_background_layout(ByteView bytes);

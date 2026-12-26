@@ -344,7 +344,7 @@ def load_specs(path):
             if (any(type(row[k]) is not int for k in
                     ('source_count','count','source_width','native_width')) or
                     row['source_width']!=1 or row['native_width']!=(1 if native else 4) or
-                    len(g)!=(18 if native else 5) or any(type(v) is not int for v in g) or
+                    len(g) not in ((18,19) if native else (5,)) or any(type(v) is not int for v in g) or
                     not 6<=g[0]<=255 or any(not 1<=v<=32 for v in g[1:5]) or
                     row['source_count']!=2*g[1]+sum(g[2:5]) or
                     row['native_representation']!=('generated_native_block' if native else 'generated_block_input') or
@@ -352,29 +352,45 @@ def load_specs(path):
                 raise ValueError('Invalid particle strip representation')
             if native:
                 f=g[5:]; kind=f[2]
-                if (kind not in (0,1,2,3) or not 1<=f[0]<=254 or f[1]!=g[0] or
-                        f[0]*f[1]+5>4095 or any(not 0<=v<=2**32-1 or v%4 for v in f[3:10]) or
-                        f[3]>2**32-1-148 or row['count']!=(148,116,28,144)[kind] or
-                        not 0<=f[10]<=32760 or f[10]%8 or not 0<=f[11]<=32752 or f[11]%8 or
-                        not 0<=f[12]<=4095 or
-                        (kind==2 and any(f[i]!=0 for i in (*range(4,9),10,11,12))) or
-                        (kind in (0,3) and f[5]!=0) or (kind!=0 and (f[7]!=0 or f[8]!=0)) or
-                        (kind==0 and f[6]!=f[3]+112)):
-                    raise ValueError('Invalid native particle strip ABI')
+                if len(f)==14:
+                    if (kind not in (0,1,3) or not 1<=f[0]<=254 or f[1]!=g[0] or
+                            f[0]*f[1]+5>4095 or any(not 0<=v<=2**32-1 or v%4 for v in f[3:10]) or
+                            f[3]>2**32-1-152 or row['count']!=(152 if kind==0 else 148) or
+                            not 0<=f[10]<=32760 or f[10]%8 or not 0<=f[11]<=32752 or f[11]%8 or
+                            not 0<=f[12]<=4095 or not 0<=f[13]<=32760 or f[13]%8 or f[5]!=0 or
+                            (kind==0 and (f[6]!=f[3]+116 or not f[7] or not f[8])) or
+                            (kind!=0 and (f[7]!=0 or f[8]!=0))):
+                        raise ValueError('Invalid stack particle strip ABI')
+                else:
+                    if (kind not in (0,1,2,3) or not 1<=f[0]<=254 or f[1]!=g[0] or
+                            f[0]*f[1]+5>4095 or any(not 0<=v<=2**32-1 or v%4 for v in f[3:10]) or
+                            f[3]>2**32-1-148 or row['count']!=(148,116,28,144)[kind] or
+                            not 0<=f[10]<=32760 or f[10]%8 or not 0<=f[11]<=32752 or f[11]%8 or
+                            not 0<=f[12]<=4095 or
+                            (kind==2 and any(f[i]!=0 for i in (*range(4,9),10,11,12))) or
+                            (kind in (0,3) and f[5]!=0) or (kind!=0 and (f[7]!=0 or f[8]!=0)) or
+                            (kind==0 and f[6]!=f[3]+112)):
+                        raise ValueError('Invalid native particle strip ABI')
         elif row['transform'] in ('palette_cycle_layout', 'arm64_palette_cycle'):
             g=row['groups']; native=row['transform']=='arm64_palette_cycle'
             if (any(type(row[k]) is not int for k in
                     ('source_count','count','source_width','native_width')) or
                     row['source_width']!=2 or row['native_width']!=(1 if native else 4) or
-                    len(g)!=(6 if native else 2) or any(type(v) is not int for v in g) or
+                    len(g) not in ((6,7) if native else (2,)) or any(type(v) is not int for v in g) or
                     not 2<=g[1]<=128 or not 0<=g[0]<=65536-2*g[1] or g[0]%2 or
                     not 5<=row['source_count']<=2*g[1]+1 or row['source_count']%2!=1 or
                     (not native and row['count']!=3) or
-                    (native and (row['native_representation']!='generated_native_block' or
-                        not 32<=row['count']<=4096 or row['count']%4 or
-                        not 0<=g[2]<=16380 or g[2]%4 or not 0<=g[3]<=16380 or g[3]%4 or
-                        not 0<=g[4]<=32760 or g[4]%8 or not 0<=g[5]<=8192-2*g[1] or g[5]%2))):
+                    (native and row['native_representation']!='generated_native_block')):
                 raise ValueError('Invalid palette cycle representation')
+            if native:
+                if len(g)==7:
+                    if (row['count']!=96 or g[2:4]!=[11,0] or g[6]!=1 or
+                            not 0<=g[4]<=32760 or g[4]%8 or not 0<=g[5]<=8192-2*g[1] or g[5]%2):
+                        raise ValueError('Invalid 64-bit palette cycle ABI')
+                elif (not 32<=row['count']<=4096 or row['count']%4 or
+                        not 0<=g[2]<=16380 or g[2]%4 or not 0<=g[3]<=16380 or g[3]%4 or
+                        not 0<=g[4]<=32760 or g[4]%8 or not 0<=g[5]<=8192-2*g[1] or g[5]%2):
+                    raise ValueError('Invalid palette cycle ABI')
         elif row['transform'] in ('strided_row_layout', 'arm64_strided_row_fragment'):
             g = row['groups']; native = row['transform'] == 'arm64_strided_row_fragment'
             if (any(type(row[k]) is not int for k in
@@ -386,10 +402,10 @@ def load_specs(path):
                     row['source_count'] != 10 + 2*g[1] + g[2] + g[3] or
                     (not native and row['count'] != 6) or
                     (native and (row['native_representation'] != 'generated_native_block' or
-                        g[4] not in (0,1,2) or any(not 0 <= v < 31 for v in g[5:8]) or g[8] != 0 or
-                        row['count'] != (4 if g[4] == 0 else 8) or
+                        g[4] not in (0,1,2,3) or any(not 0 <= v < 31 for v in g[5:8]) or g[8] != 0 or
+                        row['count'] != (4 if g[4] == 0 else 12 if g[4] == 3 else 8) or
                         (g[4] == 0 and (g[9] != 0 or g[6] == g[7])) or
-                        (g[4] == 1 and (not 0 <= g[9] <= 16380 or g[9]%4 or g[6] == g[7])) or
+                        (g[4] in (1,3) and (not 0 <= g[9] <= 16380 or g[9]%4 or g[6] == g[7])) or
                         (g[4] == 2 and (not 0 < g[9] <= 4095 or g[5] == g[6]))))):
                 raise ValueError('Invalid strided-row representation')
         elif row['transform'] == 'offset_span_duration':
@@ -414,7 +430,7 @@ def load_specs(path):
             if (any(type(row[k]) is not int for k in ('source_width', 'native_width', 'count', 'source_count')) or
                     row['source_width'] != 2 or row['native_width'] != 1 or
                     row['native_representation'] != 'generated_native_block' or
-                    row['count'] > 4096 or row['count'] % 4 or len(groups) != 7 or
+                    row['count'] > 4096 or row['count'] % 4 or (len(groups) != 7 and not (len(groups)==8 and groups[7]==1)) or
                     any(type(n) is not int for n in groups) or
                     not 0 <= groups[0] <= 65535 or not 1 <= groups[1] <= 4 or
                     not 1 <= groups[2] <= 32 or not 2 <= groups[3] <= 8 or
@@ -607,8 +623,8 @@ def load_specs(path):
                     row['source_width'] != 1 or row['source_count'] != 5 or
                     row['native_width'] != (1 if generated else 4) or
                     row['native_representation'] != ('generated_native_block' if generated else 'generated_block_input') or
-                    len(row['groups']) != group_count or
-                    any(type(n) is not int or not 0 <= n < 2**32 or n % 4 for n in row['groups']) or
+                    (len(row['groups']) != group_count and not (group_count==2 and len(row['groups'])==3 and row['groups'][2]==0xfc8) and not (group_count==1 and len(row['groups'])==2 and row['groups'][1]==1)) or
+                    any(type(n) is not int or not 0 <= n < 2**32 or (n % 4 and not (group_count==1 and j==1 and n==1)) for j,n in enumerate(row['groups'])) or
                     (group_count == 1 and not 0 < row['groups'][0] <= 4096) or
                     (generated and (row['count'] > 4096 or row['count'] % 4)) or
                     (not generated and row['count'] != 2)):
@@ -671,11 +687,11 @@ def load_specs(path):
                     row['source_width']!=2 or row['native_width']!=(1 if native else 4) or
                     row['native_representation']!=('generated_native_block' if native else 'generated_block_input') or
                     (native and (row['count']>4096 or row['count']%4)) or (not native and row['count']!=3) or
-                    len(g)!=(8 if copy else 5) or any(type(v) is not int for v in g) or
+                    (len(g)!=(8 if copy else 5) and not (native and len(g)==(9 if copy else 6) and g[-1]==1)) or any(type(v) is not int for v in g) or
                     not 0<=g[0]<=65535 or not 1<=g[1]<=4 or any(not 1<=v<=256 for v in g[2:4]) or
                     not 1<=g[4]<=32 or g[2]*g[1]*(g[3]+1)>65536-g[0] or
                     not 3<=row['source_count']-g[4]<=96 or (row['source_count']-g[4])%3 or
-                    (copy and (not 18<=g[5]<31 or any(v<0 or v>32760 or v%8 for v in g[6:])))):
+                    (copy and (not 18<=g[5]<31 or any(v<0 or v>32760 or v%8 for v in g[6:8])))):
                 raise ValueError('Invalid text-region representation/format')
         elif row['transform'] == 'label_region_extent':
             # Variable-width stance popups use scalar loop bounds. Both
@@ -733,7 +749,7 @@ def load_specs(path):
             generated = row['transform'] == 'arm64_tile_runs'
             if (any(type(row[k]) is not int for k in ('source_count', 'count', 'source_width', 'native_width')) or
                     row['source_width'] != 1 or not 20 <= row['source_count'] <= 256 or
-                    row['source_count'] % 4 or row['groups'] or
+                    row['source_count'] % 4 or (row['groups'] and not (generated and row['groups']==[27])) or
                     row['native_width'] != (1 if generated else 4) or
                     row['native_representation'] != ('generated_native_block' if generated else 'generated_block_input') or
                     (generated and (row['count'] > 4096 or row['count'] % 4)) or
@@ -781,15 +797,15 @@ def load_specs(path):
         elif row['transform'] == 'arm64_palette_initialization':
             g = row['groups']
             if (any(type(row[k]) is not int for k in ('source_count','count','source_width','native_width')) or
-                    (row['source_count'],row['count'],row['source_width'],row['native_width']) != (18,88,2,1) or
+                    (row['source_count'],row['count'],row['source_width'],row['native_width']) != (18,96 if len(g)==8 else 88,2,1) or
                     row['native_representation'] != 'generated_native_block' or
-                    len(g) != 7 or any(type(value) is not int for value in g) or
+                    (len(g) != 7 and not (len(g)==8 and g[7]==1)) or any(type(value) is not int for value in g) or
                     not 0 <= g[0] <= 65536-512 or not 1 <= g[2] <= 16 or
                     not 0 <= g[1] <= 65536-g[2]*32 or not 0 <= g[3] <= 65535 or
                     g[1] <= g[3] < g[1]+g[2]*32 or
                     not 0 <= g[4] <= 4095-15*32 or g[4] % 2 or
-                    not 0 <= g[5] <= 1024-g[2]*32 or g[5] % 16 or
-                    not 0 <= g[6] <= 992 or g[6] % 16):
+                    not 0 <= g[5] <= (1504 if len(g)==8 else 1024)-g[2]*32 or g[5] % 16 or
+                    not 0 <= g[6] <= (1472 if len(g)==8 else 992) or g[6] % 16):
                 raise ValueError('Invalid native palette initialization format')
             spans = [(g[4],512),(g[5],g[2]*32),(g[6],32)]
             if any(a < b+m and b < a+n for i,(a,n) in enumerate(spans) for b,m in spans[i+1:]):
@@ -1001,8 +1017,8 @@ def load_specs(path):
             if (any(type(row[k]) is not int for k in ('source_count','count','source_width','native_width')) or
                     (row['source_count'],row['source_width'],row['native_width'])!=(6,1,1 if native else 4) or
                     row['native_representation']!=('generated_native_block' if native else 'generated_block_input') or
-                    len(g)!=(1 if native else 2) or any(type(v) is not int for v in g) or not 0<g[0]<=65535 or
-                    (not native and g[1] not in (0,1)) or
+                    len(g) not in ((1,2) if native else (2,)) or any(type(v) is not int for v in g) or not 0<g[0]<=65535 or
+                    (native and len(g)==2 and g[1]!=1) or (not native and g[1] not in (0,1)) or
                     row['count'] not in (range(348,1289,188) if native else (1,))):
                 raise ValueError('Invalid paired-particle representation')
         elif row['transform'] in ('paired_tile_copy_layout', 'arm64_paired_tile_copy'):
@@ -1010,7 +1026,7 @@ def load_specs(path):
             if (any(type(row[k]) is not int for k in ('source_count','count','source_width','native_width')) or
                     (row['source_count'],row['source_width'],row['native_width'])!=(14,1,1 if native else 4) or
                     row['native_representation']!=('generated_native_block' if native else 'generated_block_input') or
-                    len(g)!=(6 if native else 2) or any(type(v) is not int for v in g) or
+                    (len(g)!=(6 if native else 2) and not (native and len(g)==7 and g[6]==28)) or any(type(v) is not int for v in g) or
                     not 0<=g[0]<65536 or g[0]%16 or not 1<=g[1]<=512 or g[1]*16>65536-g[0] or
                     (not native and row['count']!=5)):
                 raise ValueError('Invalid paired tile-copy representation')
@@ -1027,7 +1043,7 @@ def load_specs(path):
                     (row['source_count'],row['source_width']) != (2,2) or
                     row['native_width'] != (1 if generated else 4) or
                     row['native_representation'] != ('generated_native_block' if generated else 'generated_block_input') or
-                    len(g) != (7 if generated else 4) or any(type(x) is not int for x in g) or
+                    (len(g) != (7 if generated else 4) and not (generated and len(g)==8 and g[7]==1)) or any(type(x) is not int for x in g) or
                     not 0 <= g[0] < 65536 or g[0] % 2 or not 0 < g[1] <= 65536-g[0] or
                     not 2 <= g[2] <= 128 or g[2] & (g[2]-1) or g[1] % g[2] or
                     (not generated and (row['count'] != 1 or g[3] not in (0,1))) or
@@ -1067,7 +1083,7 @@ def load_specs(path):
                     row['source_width'] != 1 or row['native_width'] != 1 or
                     row['source_count'] % 2 or row['source_count'] > 448 or
                     row['count'] > 4096 or row['count'] % 4 or
-                    len(row['groups']) != 3 or
+                    (len(row['groups']) != 3 and not (len(row['groups'])==4 and row['groups'][3]==1)) or
                     any(type(n) is not int or not 0 <= n < 2**32 for n in row['groups']) or
                     any(n % alignment for n, alignment in zip(row['groups'], (4, 16, 4))) or
                     row['sites']):

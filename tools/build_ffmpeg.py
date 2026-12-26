@@ -163,7 +163,9 @@ def main():
             if src.resolve() != (output / name).resolve():
                 shutil.copyfile(src, output / name)
         subprocess.run(['/usr/bin/clang++', *flags.split(), '-O2', '-std=c++20', '-dynamiclib',
-                        '-I', str(build), '-I', str(source), str(output / 'hca_decoder.cpp'),
+                        # FFmpeg's VERSION file shadows libc++ <version> on case-insensitive macOS.
+                        # Search the system C++ headers first; FFmpeg's private headers remain available.
+                        '-idirafter', str(build), '-idirafter', str(source), str(output / 'hca_decoder.cpp'),
                         'libavcodec/libavcodec.a', 'libswresample/libswresample.a', 'libavutil/libavutil.a',
                         '-Wl,-dead_strip', '-Wl,-exported_symbol,_ff6_hca_v1',
                         '-Wl,-install_name,@rpath/ff6-hca.dylib',

@@ -108,7 +108,7 @@ bool FloatingContinentRise::advance() {
     ++updates_;
     return true;
 }
-RasterScene FloatingContinentRise::scene() const {
+RasterScene FloatingContinentRise::scene(bool smooth) const {
     RasterScene result;
     result.backdrop = colors_[0];
     result.intensity.assign(result.height, intensity_);
@@ -116,6 +116,7 @@ RasterScene FloatingContinentRise::scene() const {
     result.affine_layers.push_back(assets_.terrain);
     auto& terrain = result.affine_layers.back();
     std::copy(colors_.begin(), colors_.end(), terrain.colors.begin());
+    if(smooth){auto t=fade_.tween(colors_,assets_.palette);terrain.presentation_palettes[0]=t;result.presentation_backdrop={t.next[0],t.weight};}
     if (tint_enabled_) terrain.mix = {
         static_cast<ColorBlend>(FF6_ROM_VALUE_CONTINENT_BLEND_MODE_0),
         static_cast<ColorBlend>(FF6_ROM_VALUE_CONTINENT_BLEND_MODE_0)};

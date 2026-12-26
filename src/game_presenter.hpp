@@ -129,7 +129,7 @@ class GamePresenter {
     Settings settings() const { return settings_; }
     void configure(Settings settings, bool save = true);
     void present(const ff6::FrameBuffer& frame, const std::string& notice = {},
-                 std::uint64_t next_tick_ns = 0);
+                 std::uint64_t next_tick_ns = 0, bool menu_composite=false);
     void present_movie(const ff6::FrameBuffer& frame, std::uint64_t next_refresh_ns = 0,
                        bool new_sample = false);
     double movie_presentation_time(std::uint64_t next_refresh_ns) const {

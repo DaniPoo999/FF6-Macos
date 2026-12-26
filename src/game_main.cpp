@@ -4,6 +4,7 @@
 #include "game_activity.hpp"
 #include "game_cursor.hpp"
 #include "game_presenter.hpp"
+#include "menu_backdrop_session.hpp"
 #ifdef __APPLE__
 #include "macos_settings.hpp"
 #include "movie_player.hpp"
@@ -31,7 +32,8 @@ int main(int argc, char** argv) {
         std::filesystem::path save_folder;
         std::filesystem::path preferences_folder;
         std::optional<presentation::Mode> crt_mode;
-        bool cycle_crt = false;
+        bool cycle_crt = false, force_adaptive = false, force_smoothness = false, force_blurred_menus=false;
+        unsigned force_world_resolution=0;
         for (int i = 1; i < argc; ++i) {
             const std::string_view option(argv[i]);
             if (option == "--smoke-test")
@@ -42,14 +44,26 @@ int main(int argc, char** argv) {
                 preferences_folder = argv[++i];
             else if (option == "--crt" && i + 1 < argc)
                 crt_mode = presentation::parse(argv[++i]);
-            else if (option == "--smoke-cycle-crt")
+            else if (option == "--adaptive")
+                force_adaptive = true;
+            else if (option == "--improved-smoothness")
+                force_smoothness = true;
+            else if(option=="--blurred-field-menus")
+                force_blurred_menus=true;
+            else if (option == "--world-resolution" && i+1<argc){
+                const std::string_view value(argv[++i]);
+                if(value.size()!=1||value[0]<'1'||value[0]>'4')throw std::invalid_argument("World resolution must be 1–4");
+                force_world_resolution=static_cast<unsigned>(value[0]-'0');
+            }else if (option == "--smoke-cycle-crt")
                 cycle_crt = true;
             else
                 throw std::invalid_argument("Usage: ff6-game [--smoke-test] [--save-folder PATH] "
-                    "[--preferences-folder PATH] [--crt off|sdr|hdr] [--smoke-cycle-crt]");
+                    "[--preferences-folder PATH] [--crt off|sdr|hdr] [--adaptive] [--improved-smoothness] [--blurred-field-menus] [--world-resolution 1|2|3|4] [--smoke-cycle-crt]");
         }
         if (!interactive && save_folder.empty())
             throw std::invalid_argument("Smoke tests require an isolated --save-folder");
+        if (force_adaptive && (crt_mode || cycle_crt))
+            throw std::invalid_argument("Adaptive and CRT options are mutually exclusive");
         if (cycle_crt && interactive)
             throw std::invalid_argument("--smoke-cycle-crt requires --smoke-test");
 #ifdef __APPLE__
@@ -90,18 +104,38 @@ int main(int argc, char** argv) {
         if (!save_folder.empty() && preferences_folder.empty())
             preferences_folder = save_folder.string() + ".preferences";
         if (save_folder.empty() || preferences_folder.empty()) {
+#if defined(FF6_ADAPTIVE_EXPERIMENT)
+            char* path = SDL_GetPrefPath("FFVI Native", "Final Fantasy VI Adaptive Experiment");
+#else
             char* path = SDL_GetPrefPath("FFVI Native", "Final Fantasy VI");
+#endif
             check(path != nullptr);
             if (save_folder.empty()) save_folder = std::filesystem::path(path) / "Saves";
             if (preferences_folder.empty()) preferences_folder = path;
             SDL_free(path);
         }
-        SDL_Window* raw_window = SDL_CreateWindow("Final Fantasy VI",768,672,
+#if defined(FF6_ADAPTIVE_EXPERIMENT)
+        if(interactive && !crt_mode && !std::filesystem::exists(preferences_folder/"presentation.cfg")) {
+            force_adaptive=true;
+            // Preserve the experimental preview's first-launch experience.
+            force_smoothness=true;
+        }
+#endif
+        const bool start_wide = force_adaptive || (!crt_mode && interactive && presentation::load_settings(preferences_folder).adaptive);
+        SDL_Window* raw_window = SDL_CreateWindow("Final Fantasy VI",start_wide?1280:768,start_wide?720:672,
             SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
         check(raw_window != nullptr);
         std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(raw_window, SDL_DestroyWindow);
         presentation::GamePresenter presenter(window.get(),base/"crt.metallib",
                                                preferences_folder,crt_mode,interactive);
+        if (force_adaptive || force_smoothness || force_world_resolution || force_blurred_menus) {
+            auto profile = presenter.settings();
+            if(force_adaptive){profile.enabled = false; profile.adaptive = true;}
+            if(force_smoothness)profile.improved_smoothness=true;
+            if(force_blurred_menus)profile.blurred_menu=true;
+            if(force_world_resolution)profile.world_resolution=force_world_resolution;
+            presenter.configure(profile,false);
+        }
 #ifdef __APPLE__
         auto settings = presentation::make_settings_window(presenter);
         auto power = make_power_monitor();
@@ -118,9 +152,26 @@ int main(int argc, char** argv) {
         if (interactive) movie = ff6::open_movie(movies / ff6::opening_movie);
 #endif
         ff6::FrameBuffer frame(256, 224, 0x000000ffU);
+        presentation::FieldMenuPresentation menu_presentation;
+        bool menu_composite=false, prior_blurred=presenter.settings().effective_blurred_menu();
+        std::uint16_t prior_width = 256, prior_height=224, widest_frame = 256;
+        bool prior_smoothness=presenter.settings().improved_smoothness;
+        unsigned prior_world_resolution=presenter.settings().effective_world_resolution();
+        std::string adaptive_notice;
         std::string current_title;
         bool running = true;
         while (running) {
+            const auto input_flags = SDL_GetWindowFlags(window.get());
+            const auto& naming = host->session.name_menu();
+            const bool name_entry = interactive && naming &&
+                naming->phase() != ff6::NameMenuPhase::complete && !host->paused && !host->halted() &&
+                (input_flags & SDL_WINDOW_INPUT_FOCUS) &&
+                !(input_flags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED));
+            if (name_entry != activity.controls.name_entry()) {
+                activity.controls.set_name_entry(name_entry);
+                if (name_entry) SDL_StartTextInput(window.get());
+                else SDL_StopTextInput(window.get());
+            }
             activity.begin_frame();
             SDL_Event event{};
             while (SDL_PollEvent(&event)) {
@@ -193,10 +244,25 @@ int main(int argc, char** argv) {
             unsigned completed = 0;
             for (unsigned work = 0;
                  active && work < 64 && completed < 8 && host->clock.due(); ++work) {
-                if (host->tick(pack, activity.controls.buttons(0), activity.controls.buttons(1))) {
+                host->session.quick_field_menu_fade(presenter.settings().effective_blurred_menu());
+                if (host->tick(pack, activity.controls.buttons(0), activity.controls.buttons(1),
+                               activity.controls.name_keyboard())) {
                     host->clock.consume();
                     ++completed;
                 }
+                // Capture the request publication before a catch-up loop can
+                // advance into the original fade or replace it with a menu.
+                try {
+                    const auto settings=presenter.settings();
+                    auto width=prior_width;auto height=prior_height;
+                    if(host->session.field_menu_fade()==15){
+                        int w{},h{};SDL_GetWindowSizeInPixels(window.get(),&w,&h);
+                        width=settings.adaptive&&!settings.enabled?presentation::adaptive_width(w,h):std::uint16_t{256};
+                        height=settings.adaptive&&!settings.enabled?presentation::adaptive_height(w,h):std::uint16_t{224};
+                    }
+                    menu_presentation.observe(host->session,settings,width,height);
+                }
+                catch(const std::exception&){menu_presentation.clear();}
                 if (host->input_sampled) activity.controls.consumed();
                 if (host->halted() || (!interactive && host->session.ticks() >= 420))
                     break;
@@ -206,15 +272,54 @@ int main(int argc, char** argv) {
                 throw std::runtime_error(host->notice());
             // Metal still receives the current picture while the game is
             // paused. Only a completed game tick can publish a new image.
-            if (completed) {
-                if (const auto& visible = host->session.visible()) {
-                    presentation::copy_game_pixels(*visible, frame);
-                } else {
-                    std::ranges::fill(frame.rgba, 0x000000ffU);
-                }
-            }
             if (cycle_crt)
                 presenter.select(static_cast<presentation::Mode>((host->session.ticks()/70U)%3U));
+            int drawable_w{}, drawable_h{};
+            SDL_GetWindowSizeInPixels(window.get(),&drawable_w,&drawable_h);
+            const auto profile=presenter.settings();
+            const auto wanted=profile.adaptive && !profile.enabled ?
+                presentation::adaptive_width(drawable_w,drawable_h) : std::uint16_t{256};
+            const auto wanted_height=profile.adaptive&&!profile.enabled?
+                presentation::adaptive_height(drawable_w,drawable_h):std::uint16_t{224};
+            const auto world_resolution=profile.effective_world_resolution();
+            if (completed || wanted != prior_width || wanted_height!=prior_height || profile.improved_smoothness != prior_smoothness || world_resolution!=prior_world_resolution || profile.effective_blurred_menu()!=prior_blurred) {
+                prior_blurred=profile.effective_blurred_menu();
+                menu_composite=false;
+                prior_width=wanted;prior_height=wanted_height;
+                prior_smoothness=profile.improved_smoothness;
+                prior_world_resolution=world_resolution;
+                adaptive_notice.clear();
+                try{
+                    if(auto composed=menu_presentation.compose(host->session,profile,wanted,wanted_height)){
+                        frame=std::move(*composed);menu_composite=true;
+                        widest_frame=std::max(widest_frame,static_cast<std::uint16_t>(frame.width));
+                    }
+                }catch(const std::exception& e){menu_presentation.clear();adaptive_notice=std::string("Menu backdrop fallback: ")+e.what();}
+                if(!menu_composite){
+                    std::optional<ff6::CanonicalFrame> expanded;
+                    if ((profile.adaptive && !profile.enabled) || profile.improved_smoothness || world_resolution>1) {
+                        try {
+                            if (profile.improved_smoothness) {
+                                expanded=host->session.responsive_field_picture(wanted,wanted_height);
+                                if (!expanded)
+                                    expanded=host->session.responsive_battle_picture(wanted,wanted_height);
+                            }
+                            if (!expanded)
+                                expanded=host->session.adaptive_picture(wanted,profile.improved_smoothness,world_resolution,wanted_height);
+                        }
+                        catch (const std::exception& e) { adaptive_notice=std::string("Adaptive scene fallback: ")+e.what(); }
+                    }
+                    const auto& visible=expanded ? expanded : host->session.visible();
+                    if (visible) {
+                        if (frame.width != visible->width || frame.height != visible->height)
+                            frame=ff6::FrameBuffer(visible->width,visible->height,0);
+                        presentation::copy_game_pixels(*visible,frame);
+                        widest_frame=std::max(widest_frame,visible->width);
+                    } else {
+                        frame=ff6::FrameBuffer(256,224,0x000000ffU);
+                    }
+                }
+            }
             const auto title = host->halted() ? "Final Fantasy VI — stopped"
                 : host->paused ? "Final Fantasy VI — paused"
                 : !host->output.device() ? "Final Fantasy VI — retrying audio" : "Final Fantasy VI";
@@ -229,11 +334,12 @@ int main(int argc, char** argv) {
             }
             if (!host->halted() && music_notice_until && SDL_GetTicks() < music_notice_until)
                 overlay = "Some tracks need SNES music.\nRebuild the app to restore them.";
+            if (!adaptive_notice.empty()) overlay += (overlay.empty() ? "" : "\n") + adaptive_notice;
             if (const auto logging = host->logging_notice(); !logging.empty())
                 overlay += (overlay.empty() ? "" : "\n") + logging;
             const auto now_ns = SDL_GetTicksNS();
             const auto remaining = completed ? host->clock.time_until_tick(now_ns) : 0;
-            presenter.present(frame, overlay, remaining ? now_ns + remaining : 0);
+            presenter.present(frame, overlay, remaining ? now_ns + remaining : 0,menu_composite);
             if (!interactive && host->session.ticks() >= 420)
                 running = false;
             else if (!active || host->halted())
@@ -242,6 +348,8 @@ int main(int argc, char** argv) {
                 SDL_DelayPrecise(wait);
         }
         if (!interactive) {
+            std::cout << "Widest rendered frame: " << widest_frame << "\n";
+            if(force_adaptive && widest_frame<=256) throw std::runtime_error("Adaptive smoke did not render a wide scene");
             if (host->session.ticks() != 420)
                 throw std::runtime_error("Game smoke test interrupted before completion");
             std::cout << "Game startup: ticks=" << host->session.ticks()

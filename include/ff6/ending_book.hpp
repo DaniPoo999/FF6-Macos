@@ -34,7 +34,7 @@ class EndingBook {
     bool advance();
     bool complete() const;
     unsigned updates() const { return updates_; }
-    RasterScene scene() const;
+    RasterScene scene(bool smooth=false) const;
   private:
     EndingBookAssets assets_;
     EndingBookSegment segment_;

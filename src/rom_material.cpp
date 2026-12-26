@@ -34,7 +34,15 @@ void validate_field(const NativeMaterialField& field, std::size_t count) {
                 field.divisor_shift <= 16 && field.width > 0 && field.width <= 24 &&
                 field.destination_shift <= 32 - field.width,
             "Invalid native material field");
-    require(((field.projection == NativeMaterialProjection::scaled_quotient_shift ||
+    require((field.projection == NativeMaterialProjection::low_mask_period_left_shift32 &&
+                 field.count==1 && field.multiplier==1 && field.addend==0 && field.divisor_shift==0 && field.destination_shift==10 && field.width==12) ||
+                (field.projection == NativeMaterialProjection::caption_palette_stack_bank &&
+                 field.count==1 && field.multiplier==1 && field.addend==0 && field.divisor_shift==3 && field.destination_shift==10 && field.width==12) ||
+                (field.projection == NativeMaterialProjection::caption_palette_stack_color &&
+                 field.count==2 && field.multiplier==1 && field.addend>=0 && field.addend<=512 && field.addend%2==0 && field.divisor_shift==1 && field.destination_shift==10 && field.width==12) ||
+                (field.projection == NativeMaterialProjection::negative_fixed8_magnitude_shift &&
+                 field.count==1 && field.multiplier==1 && field.addend==0 && field.divisor_shift==0 && field.destination_shift==10 && field.width==6) ||
+                ((field.projection == NativeMaterialProjection::scaled_quotient_shift ||
                   field.projection == NativeMaterialProjection::scaled_quotient_mask32) &&
                  field.count == 2 && field.multiplier == 1 && field.addend == 0 &&
                  field.divisor_shift == 0 &&
@@ -108,7 +116,8 @@ void validate_field(const NativeMaterialField& field, std::size_t count) {
                  field.destination_shift == 5 && field.width == 14) ||
                 ((field.projection == NativeMaterialProjection::simd_affine_byte ||
                   field.projection == NativeMaterialProjection::simd_affine_halfword_byte ||
-                  field.projection == NativeMaterialProjection::simd_affine_halfword_clear_byte) && field.count == 1 &&
+                  field.projection == NativeMaterialProjection::simd_affine_halfword_clear_byte ||
+                  field.projection == NativeMaterialProjection::simd_affine_word_shift8_byte) && field.count == 1 &&
                  field.destination_shift == 5 && field.width == 14) ||
                 ((field.projection == NativeMaterialProjection::byte_reciprocal_low16 ||
                   field.projection == NativeMaterialProjection::byte_reciprocal_high16 ||
@@ -317,7 +326,7 @@ Bytes derive_rom_material(ByteView source, unsigned source_width, unsigned nativ
                 transform == "clamped_phase_value" || transform == "arm64_clamped_phase" ||
                 transform == "particle_strip_layout" || transform == "arm64_particle_strip" ||
                 transform == "palette_cycle_layout" || transform == "arm64_palette_cycle" ||
-                transform == "arm64_gray_fill" || transform == "arm64_trail_update" ||
+                transform == "arm64_gray_fill" || transform == "arm64_tile_runs" || transform == "arm64_trail_update" ||
                 transform == "arm64_trail_draw" || transform == "attribute_rectangle_words" ||
                 transform == "scaled_le_values" || transform == "unsigned_bit_fields" ||
                 transform == "equal_bit_field" || transform == "grouped_equal_bit_fields" ||
@@ -415,7 +424,7 @@ Bytes derive_rom_material(ByteView source, unsigned source_width, unsigned nativ
     } else if (transform == "particle_strip_layout" || transform == "arm64_particle_strip") {
         const bool native=transform=="arm64_particle_strip";
         require(source_width==1 && native_width==(native?1U:4U) &&
-                    groups.size()==(native?18U:5U) && (native || output_count==4),
+                    (native?(groups.size()==18U || groups.size()==19U):groups.size()==5U) && (native || output_count==4),
                 "Invalid particle strip representation");
         const auto layout=native_particle_strip_layout(source,groups.first(5));
         if (native) {
@@ -428,7 +437,7 @@ Bytes derive_rom_material(ByteView source, unsigned source_width, unsigned nativ
     } else if (transform == "palette_cycle_layout" || transform == "arm64_palette_cycle") {
         const bool native=transform=="arm64_palette_cycle";
         require(source_width==2 && native_width==(native?1U:4U) &&
-                    groups.size()==(native?6U:2U) && (native || output_count==3),
+                    (native?(groups.size()==6U || groups.size()==7U):groups.size()==2U) && (native || output_count==3),
                 "Invalid palette cycle representation");
         if (native) {
             wide=make_native_palette_cycle(source,groups);
@@ -1446,7 +1455,7 @@ Bytes derive_rom_material(ByteView source, unsigned source_width, unsigned nativ
         }
         if (sum) append32(wide, total);
     } else if (transform == "arm64_cell_apertures") {
-        require(source_width == 2 && native_width == 1 && groups.size() == 7 &&
+        require(source_width == 2 && native_width == 1 && (groups.size() == 7 || (groups.size()==8 && groups[7]==1)) &&
                     groups[4] > 0 && groups[4] <= 32 && source.size() % 2 == 0 &&
                     groups[5] < source.size() / 2 &&
                     (source.size() / 2 - groups[5]) % groups[4] == 0,
@@ -1455,7 +1464,7 @@ Bytes derive_rom_material(ByteView source, unsigned source_width, unsigned nativ
         const auto origins = derive_rom_material(source, 2, 4, "cell_run_origins", count,
                                                 groups.first(6));
         wide = make_native_cell_apertures(origins, groups[2], groups[3], groups[4],
-                                         groups[5], groups[6]);
+                                         groups[5], groups[6], groups.size()==8 ? groups[7] : 0U);
         require(wide.size() == output_count, "Native apertures no longer match reviewed extent");
         return wide;
     } else if (transform == "cell_run_origins") {
@@ -1726,10 +1735,10 @@ Bytes derive_rom_material(ByteView source, unsigned source_width, unsigned nativ
         for (const auto value : native_trail_layout(source)) append32(wide,value);
     } else if (transform == "arm64_trail_update" || transform == "arm64_trail_draw") {
         const bool draw = transform == "arm64_trail_draw";
-        require(source_width == 1 && native_width == 1 && groups.size() == (draw ? 2 : 1),
+        require(source_width == 1 && native_width == 1 && (draw ? (groups.size()==2 || groups.size()==3) : (groups.size()==1 || (groups.size()==2 && groups[1]==1))),
                 "Invalid native trail fragment representation");
-        wide = draw ? make_native_trail_draw(source,groups[0],groups[1])
-                    : make_native_trail_update(source,groups[0]);
+        wide = draw ? make_native_trail_draw(source,groups[0],groups[1],groups.size()==3 ? groups[2] : 0xd90U)
+                    : make_native_trail_update(source,groups[0],groups.size()==2 ? groups[1] : 0U);
         require(wide.size() == output_count, "Native trail fragment no longer matches reviewed extent");
         return wide;
     } else if (transform == "affine_copy_layout") {
@@ -1747,7 +1756,8 @@ Bytes derive_rom_material(ByteView source, unsigned source_width, unsigned nativ
         for (const auto value : native_tile_run_layout(source)) append32(wide, value);
     } else if (transform == "arm64_tile_runs") {
         require(source_width == 1 && native_width == 1, "Invalid native tile-run representation");
-        wide = make_native_tile_runs(source);
+        require(groups.empty() || (groups.size()==1 && groups[0]==27), "Invalid native tile-run ABI");
+        wide = make_native_tile_runs(source,groups.empty() ? 19U : groups[0]);
         require(wide.size() == output_count, "Native tile runs no longer match their reviewed extent");
         return wide;
     } else if (transform == "number_choice_values") {
@@ -1775,7 +1785,7 @@ Bytes derive_rom_material(ByteView source, unsigned source_width, unsigned nativ
         require(wide.size() == output_count*native_width, "Row-band output extent changed");
         return wide;
     } else if (transform == "arm64_palette_initialization") {
-        require(source_width == 2 && native_width == 1 && output_count == 88,
+        require(source_width == 2 && native_width == 1 && (output_count == 88 || output_count==96),
                 "Invalid native palette initialization representation");
         wide = make_native_palette_initialization(source, groups);
         require(wide.size() == output_count, "Native palette initialization changed reviewed extent");
@@ -1885,10 +1895,10 @@ Bytes derive_rom_material(ByteView source, unsigned source_width, unsigned nativ
         return wide;
     } else if (transform == "particle_pair_value" || transform == "arm64_particle_pairs") {
         const bool generated=transform=="arm64_particle_pairs";
-        require(source_width==1 && native_width==(generated?1U:4U) && groups.size()==(generated?1U:2U) &&
+        require(source_width==1 && native_width==(generated?1U:4U) && (generated?(groups.size()==1U || (groups.size()==2U && groups[1]==1)):groups.size()==2U) &&
                     (generated || (output_count==1 && groups[1]<2)), "Invalid paired-particle representation");
         if(generated) {
-            wide=make_native_particle_pairs(source,groups[0]);
+            wide=make_native_particle_pairs(source,groups[0],groups.size()==2?groups[1]:0);
             require(wide.size()==output_count,"Paired particles changed reviewed extent");
             return wide;
         }
@@ -1933,9 +1943,9 @@ Bytes derive_rom_material(ByteView source, unsigned source_width, unsigned nativ
         require(wide.size() == output_count, "Inline fill no longer matches its reviewed extent");
         return wide;
     } else if (transform == "arm64_gray_fill") {
-        require(source_width == 1 && native_width == 1 && groups.size() == 3,
+        require(source_width == 1 && native_width == 1 && (groups.size() == 3 || groups.size()==4),
                 "Invalid native gray-fill projection");
-        wide = make_native_gray_fill(source, {groups[0], groups[1], groups[2]});
+        wide = make_native_gray_fill(source, {groups[0], groups[1], groups[2], groups.size()==4 ? groups[3] : 0U});
         require(wide.size() == output_count, "Native fill no longer matches its reviewed extent");
         return wide;
     } else if (transform == "attribute_rectangle_words") {
@@ -2351,7 +2361,8 @@ std::uint32_t native_material_field(ByteView values, unsigned element_width,
     }
     if (field.projection == NativeMaterialProjection::simd_affine_byte ||
         field.projection == NativeMaterialProjection::simd_affine_halfword_byte ||
-        field.projection == NativeMaterialProjection::simd_affine_halfword_clear_byte) {
+        field.projection == NativeMaterialProjection::simd_affine_halfword_clear_byte ||
+        field.projection == NativeMaterialProjection::simd_affine_word_shift8_byte) {
         const auto at = std::size_t{field.first} * element_width;
         const auto source = element_width == 1 ? std::uint32_t{values[at]} : read32(values, at);
         const auto numerator = static_cast<std::int64_t>(std::uint64_t{source} * field.multiplier) + field.addend;
@@ -2361,7 +2372,8 @@ std::uint32_t native_material_field(ByteView values, unsigned element_width,
         const auto value = static_cast<std::uint32_t>(numerator / divisor);
         // Arithmetic acts on the data before splitting the native immediate.
         const auto mode = field.projection == NativeMaterialProjection::simd_affine_halfword_byte
-            ? 1056U : field.projection == NativeMaterialProjection::simd_affine_halfword_clear_byte ? 1184U : 32U;
+            ? 1056U : field.projection == NativeMaterialProjection::simd_affine_halfword_clear_byte ? 1184U :
+              field.projection == NativeMaterialProjection::simd_affine_word_shift8_byte ? 288U : 32U;
         // MOVI word/halfword and BIC halfword use different fixed lane modes.
         return ((value & 31U) | ((value >> 5U) << 11U) | mode) << 5U;
     }
@@ -2662,6 +2674,30 @@ std::uint32_t native_material_field(ByteView values, unsigned element_width,
         // N=0, imms=30 for 31 one-bits, rotated around a 32-bit element.
         const auto bit = static_cast<unsigned>(std::countr_zero(difference));
         return (30U | ((31U - bit) << 6U)) << field.destination_shift;
+    }
+    if(field.projection==NativeMaterialProjection::low_mask_period_left_shift32) {
+        const auto at=std::size_t{field.first}*element_width;
+        const auto mask=element_width==1?std::uint32_t{values[at]}:read32(values,at);
+        require(mask>0U && mask<0xffffffffU && (mask&(mask+1U))==0U,"Invalid native low-mask period");
+        const auto bits=static_cast<unsigned>(std::bit_width(mask));
+        return ((32U-bits)*64U+31U-bits)<<10U;
+    }
+    if (field.projection==NativeMaterialProjection::caption_palette_stack_bank ||
+        field.projection==NativeMaterialProjection::caption_palette_stack_color ||
+        field.projection==NativeMaterialProjection::negative_fixed8_magnitude_shift) {
+        const auto item=[&](unsigned index) -> std::uint32_t {const auto at=(std::size_t{field.first}+std::size_t{index}*field.source_stride)*element_width;return element_width==1?values[at]:read32(values,at);};
+        const auto first=item(0);
+        if(field.projection==NativeMaterialProjection::caption_palette_stack_bank) {
+            require(first>=0x3049U && first<0x3049U+4U*32U && (first-0x3049U)%32U==0,"Caption bank has no spilled pointer in reviewed native ABI");
+            return ((96U-8U*((first-0x3049U)/32U))/8U)<<10U;
+        }
+        if(field.projection==NativeMaterialProjection::caption_palette_stack_color) {
+            const auto group=(first>>10U)&7U;
+            require(first<=65535 && item(1)<=65535 && group<4 && ((item(1)>>10U)&7U)==group,"Caption colors disagree or exceed palette");
+            return ((static_cast<unsigned>(field.addend)+group*8U)/2U)<<10U;
+        }
+        require(first>=65280U && first<=65535U && std::has_single_bit(65536U-first),"Invalid negative fixed-eight magnitude");
+        return static_cast<unsigned>(std::countr_zero(65536U-first))<<10U;
     }
     const bool color_math = field.projection == NativeMaterialProjection::color_math_layers ||
                             field.projection == NativeMaterialProjection::color_math_mode;

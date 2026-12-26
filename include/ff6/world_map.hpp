@@ -45,6 +45,7 @@ struct WorldVehiclePicture {
     std::uint16_t altitude = 0;
     std::uint8_t sprite_frame = 0, lift_offset = 0;
     std::uint32_t clock = 0;
+    std::uint8_t fraction_x=0,fraction_y=0; // captured with the integer picture origin
     bool operator==(const WorldVehiclePicture&) const = default;
 };
 struct WorldVehicle {
@@ -240,6 +241,9 @@ struct WorldPresentation {
     bool pigeon = false;
     bool falcon_graphics = false;
     std::uint8_t pigeon_phase = 0, pigeon_wait = 1;
+    // Render-only phase carry from a normal enhanced menu return. A full
+    // cycle of the water texture (256 ticks) and palette (48) is 768 ticks.
+    std::uint16_t water_phase_offset = 0;
 };
 struct WorldScriptState {
     std::uint32_t position = 0;
@@ -305,5 +309,10 @@ select_world_encounter(const WorldAssets& assets, const WorldState& world,
 RasterScene compose_world_scene(const WorldAssets& assets, const WorldState& state,
                                 std::uint8_t graphics, std::uint8_t palette,
                                 std::uint8_t brightness = 15, std::uint16_t camera_scale = FF6_ROM_VALUE_WORLD_ONFOOT_CAMERA_SCALE_0,
-                                const WorldPresentation& presentation = {});
+                                const WorldPresentation& presentation = {}, std::uint16_t view_width = 256,
+                                bool smooth=false,bool free_motion=true);
+RasterScene compose_world_scene(const WorldAssets&, const WorldState&, std::uint8_t graphics,
+                                std::uint8_t palette, std::uint8_t brightness, std::uint16_t camera_scale,
+                                const WorldPresentation&, std::uint16_t view_width,
+                                bool smooth,bool free_motion,std::uint16_t view_height);
 } // namespace ff6

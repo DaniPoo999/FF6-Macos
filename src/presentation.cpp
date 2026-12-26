@@ -35,6 +35,8 @@ Settings sanitized(Settings s) {
     s.phosphor_strength = bounded(s.phosphor_strength,0,1,.85F);
     s.glow = bounded(s.glow,0,.15F,.04F);
     s.brightness = bounded(s.brightness,.5F,1.5F,1);
+    if (s.enabled) s.adaptive = false;
+    if(s.world_resolution<1||s.world_resolution>4)s.world_resolution=1;
     return s;
 }
 Settings load_settings(const std::filesystem::path& folder) {
@@ -53,11 +55,27 @@ Settings load_settings(const std::filesystem::path& folder) {
             (enabled != "on" && enabled != "off")) return {};
         Settings s{enabled == "on",shader};
         if (header == "FFVI presentation 2" && !std::getline(input,extra)) return s;
-        if (header != "FFVI presentation 3") return {};
+        if (header != "FFVI presentation 3" && header != "FFVI presentation 4" &&
+            header != "FFVI presentation 5" && header != "FFVI presentation 6" && header != "FFVI presentation 7") return {};
         unsigned curved{}, aspect{};
         if (!(input >> curved >> aspect >> s.curvature_strength >> s.sharpness >> s.scanlines >>
               s.phosphor_size >> s.phosphor_strength >> s.glow >> s.brightness) ||
-            curved > 1 || aspect > 1 || (input >> extra)) return {};
+            curved > 1 || aspect > 1) return {};
+        if (header == "FFVI presentation 4" || header == "FFVI presentation 5" || header == "FFVI presentation 6" || header == "FFVI presentation 7") {
+            unsigned adaptive{};
+            if (!(input >> adaptive) || adaptive > 1) return {};
+            s.adaptive = adaptive != 0;
+            // Old adaptive previews always used improved intro smoothing.
+            s.improved_smoothness = s.adaptive && !s.enabled;
+        }
+        if (header == "FFVI presentation 5" || header == "FFVI presentation 6" || header == "FFVI presentation 7") {
+            unsigned smooth{};
+            if (!(input >> smooth) || smooth > 1) return {};
+            s.improved_smoothness = smooth != 0;
+        }
+        if((header == "FFVI presentation 6"||header == "FFVI presentation 7") && (!(input >> s.world_resolution)||s.world_resolution<1||s.world_resolution>4))return {};
+        if(header == "FFVI presentation 7"){unsigned blur{};if(!(input>>blur)||blur>1)return {};s.blurred_menu=blur!=0;}
+        if (input >> extra) return {};
         s.curvature = curved != 0; s.aspect_4_3 = aspect != 0;
         return sanitized(s);
     } catch (const std::invalid_argument&) {}
@@ -67,6 +85,7 @@ Mode load_preference(const std::filesystem::path& folder) { return load_settings
 void save_preference(const std::filesystem::path& folder, Mode mode) {
     auto settings = load_settings(folder);
     settings.enabled = mode != Mode::off;
+    settings.adaptive = false;
     if (settings.enabled) settings.shader = mode;
     save_settings(folder, settings);
 }
@@ -82,12 +101,13 @@ void save_settings(const std::filesystem::path& folder, Settings settings) {
         out.exceptions(std::ios::badbit | std::ios::failbit);
         out.imbue(std::locale::classic());
         out << std::setprecision(std::numeric_limits<float>::max_digits10);
-        out << "FFVI presentation 3\n" << name(settings.shader) << '\n'
+        out << "FFVI presentation 7\n" << name(settings.shader) << '\n'
             << (settings.enabled ? "on" : "off") << '\n'
             << settings.curvature << ' ' << settings.aspect_4_3 << '\n'
             << settings.curvature_strength << ' ' << settings.sharpness << ' ' << settings.scanlines << ' '
             << settings.phosphor_size << ' ' << settings.phosphor_strength << ' '
-            << settings.glow << ' ' << settings.brightness << '\n';
+            << settings.glow << ' ' << settings.brightness << ' ' << settings.adaptive << ' '
+            << settings.improved_smoothness << ' ' << settings.world_resolution << ' ' << settings.blurred_menu << '\n';
         out.close();
         std::filesystem::rename(temporary, folder / "presentation.cfg");
     } catch (...) {
@@ -104,6 +124,41 @@ Viewport fit(int width, int height, bool aspect_4_3) {
     const float w = static_cast<float>(source_width*scale), h = static_cast<float>(224.0*scale);
     return {std::max(0.0F,(static_cast<float>(width)-w)*0.5F),
             std::max(0.0F,(static_cast<float>(height)-h)*0.5F),w,h};
+}
+std::uint16_t adaptive_width(int width, int height) {
+    if (width <= 0 || height <= 0) return 256;
+    const double ratio = static_cast<double>(width) / height;
+    const auto margin = std::clamp(static_cast<long>(std::ceil((ratio * 0.75 - 1.0) * 128.0 - 1e-9)), 0L, 128L);
+    return static_cast<std::uint16_t>(256 + 2 * margin);
+}
+std::uint16_t adaptive_height(int width, int height) {
+    if (width <= 0 || height <= 0) return 224;
+    const auto margin = std::clamp(static_cast<long>(std::ceil((224.0*4.0/3.0*height/width-224.0)/2.0-1e-9)),0L,19L);
+    return static_cast<std::uint16_t>(224+2*margin);
+}
+Viewport fit_frame(int width, int height, Settings profile, int source_width, int source_height) {
+    if (!profile.adaptive || profile.enabled) return fit(width,height,profile.aspect_4_3);
+    if (width <= 0 || height <= 0 || source_width <= 0 || source_height <= 0) return {};
+    const double physical_width=static_cast<double>(source_width)*7.0/6.0;
+    const double height_scale=static_cast<double>(height)/source_height;
+    // Adaptive dimensions are rounded upward to an even source width. Clip
+    // only the sub-two-pixel overscan at the drawable edges, rather than
+    // exposing black presentation bars when a window is resized. A genuine
+    // 256-wide fallback or capped ultrawide retains its authored aspect.
+    const int resolution=source_height%224==0?source_height/224:1;
+    const bool rounded_wide=source_height==224*resolution && source_width>256*resolution &&
+        source_width==adaptive_width(width,height)*resolution &&
+        physical_width*height_scale>=width &&
+        physical_width*height_scale-width <= 2.0*resolution*(7.0/6.0)*height_scale+.001;
+    const int vertical_resolution=source_width%256==0?source_width/256:0;
+    const double width_scale=width/physical_width;
+    const bool rounded_tall=vertical_resolution>0 && source_height>224*vertical_resolution &&
+        source_height==adaptive_height(width,height)*vertical_resolution &&
+        source_height*width_scale>=height &&
+        source_height*width_scale-height<=2.0*vertical_resolution*width_scale+.001;
+    const double scale=rounded_wide?height_scale:rounded_tall?width_scale:std::min(width_scale,height_scale);
+    const auto w=static_cast<float>(physical_width*scale), h=static_cast<float>(source_height*scale);
+    return {(static_cast<float>(width)-w)*.5F,(static_cast<float>(height)-h)*.5F,w,h};
 }
 float detail(float scale) {
     const float t = std::clamp((scale - 1.5F) / 1.5F, 0.0F, 1.0F);

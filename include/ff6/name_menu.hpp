@@ -1,6 +1,8 @@
 #pragma once
 #include "ff6/main_menu.hpp"
 #include "ff6/input.hpp"
+#include <optional>
+#include <string_view>
 
 namespace ff6 {
 struct NameMenuAssets {
@@ -21,7 +23,10 @@ enum class NameMenuPhase { fading_in, editing, fading_out, complete };
 class NameMenu {
   public:
     NameMenu(std::array<std::uint8_t, 6> name, std::uint8_t portrait);
-    std::vector<std::uint8_t> advance(const NameMenuAssets& assets, Buttons pressed, Buttons repeating);
+    // Keyboard input is an ordered, optional sequence: printable ASCII, Backspace, Return,
+    // and a solo Right Shift (encoded as tab) for the original Start action.
+    std::vector<std::uint8_t> advance(const NameMenuAssets& assets, Buttons pressed, Buttons repeating,
+                                      std::string_view keyboard = {});
     RasterScene scene(const NameMenuAssets& assets, const MenuWindowAppearance& window,
                       Rgb555 font_color) const;
     const auto& name() const { return name_; }
@@ -33,6 +38,7 @@ class NameMenu {
     std::array<std::uint8_t, 6> name_;
     std::uint8_t portrait_, position_ = 0, row_ = 0, column_ = 0, intensity_ = 0;
     bool edited_ = false;
+    std::optional<unsigned> keyboard_position_;
     unsigned ticks_ = 0, invalid_ticks_ = 0;
     NameMenuPhase phase_ = NameMenuPhase::fading_in;
 };

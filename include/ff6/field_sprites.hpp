@@ -73,6 +73,6 @@ std::vector<RasterSprite>
 make_field_character(const FieldSpriteAssets& assets, const FieldSpriteTiles& tiles,
                      std::uint8_t latched_pose, const FieldSpritePosition& position,
                      FieldSpriteAppearance upper, FieldSpriteAppearance lower,
-                     const std::array<std::array<Rgb555, 16>, 8>& colors, CompositeBlend mix);
-SpriteLayer make_field_sprite_layer(std::vector<RasterSprite> sprites, FieldLayerStyle style);
+                     const std::array<std::array<Rgb555, 16>, 8>& colors, CompositeBlend mix, int margin = 0,int vertical_margin=0);
+SpriteLayer make_field_sprite_layer(std::vector<RasterSprite> sprites, FieldLayerStyle style, int margin = 0);
 } // namespace ff6

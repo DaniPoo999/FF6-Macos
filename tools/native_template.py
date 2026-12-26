@@ -466,6 +466,7 @@ def chained_fixup_segment_metadata(data, *, rebase_tails=None):
     commands, command_bytes = struct.unpack_from('<II', data, 16)
     cursor, segments, fixups = 32, [], None
     image_info = set()
+    cstrings = []
     for _ in range(commands):
         command, length = struct.unpack_from('<II', data, cursor)
         if command == 0x19:
@@ -475,6 +476,14 @@ def chained_fixup_segment_metadata(data, *, rebase_tails=None):
             if file_size and (file > limit or file_size > limit-file):
                 raise ValueError('Fixup owner segment exceeds signed image')
             segments.append((name,vm,vm_size,file,file_size))
+            if rebase_tails is not None and name == b'__TEXT':
+                for index in range(struct.unpack_from('<I',data,cursor+64)[0]):
+                    section = cursor+72+80*index
+                    if data[section:section+16].rstrip(b'\0') == b'__cstring':
+                        extent,pos = struct.unpack_from('<QI',data,section+40)
+                        flags = struct.unpack_from('<I',data,section+64)[0]
+                        if flags&0xff==2 and file<=pos<=pos+extent<=file+file_size:
+                            cstrings.append((pos,pos+extent))
             if rebase_tails is not None and name == b'__DATA_CONST':
                 for index in range(struct.unpack_from('<I', data, cursor+64)[0]):
                     section = cursor + 72 + 80*index
@@ -546,10 +555,20 @@ def chained_fixup_segment_metadata(data, *, rebase_tails=None):
                 if step < 8:
                     raise ValueError('Overlapping chained pointers')
                 target = word & ((1 << 36) - 1)
+                # These three SDL-owned C strings are dependency metadata,
+                # not extracted game data. Prove an actual chain target at a
+                # string boundary in the declared __cstring section.
+                dependency_string = any(
+                    begin<=target<end and (target==begin or data[target-1]==0) and
+                    any(target+len(value)<=end and data[target:target+len(value)]==value
+                        for value in (b'software\0',b'libMoltenVK.dylib\0',
+                                      b'VK_LAYER_KHRONOS_validation\0'))
+                    for begin,end in cstrings)
+                data_target = target%4==0 and any(
+                    segment==b'__DATA' and base<=texts[0][1]+target<base+length
+                    for segment,base,_,_,length in segments)
                 if (slot % 8 == 0 and step == 16 and slot + 16 <= stop and
-                        (word >> 36) == (4 << 15) and target % 4 == 0 and
-                        any(segment == b'__DATA' and base <= texts[0][1]+target < base+length
-                            for segment, base, _, _, length in segments) and
+                        (word >> 36) == (4 << 15) and (data_target or dependency_string) and
                         (data[slot+8:slot+16] == bytes(8) or
                          (slot+8 in image_info and data[slot+8:slot+12] == bytes(4)))):
                     rebase_tails.add(slot+2)
@@ -750,7 +769,7 @@ def check_extraction_group_matches(data, matches, specs, symbols):
                 raise ValueError('Invalid palette-group extraction metadata')
         elif row['transform'] == 'arm64_banked_word_copy':
             g = groups
-            if (len(g) != 7 or any(type(n) is not int for n in g) or
+            if ((len(g) != 7 and not (len(g) == 8 and g[7] == 1)) or any(type(n) is not int for n in g) or
                     any(type(row[k]) is not int for k in ('source_count','source_width','native_width','count')) or
                     (row['source_count'],row['source_width'],row['native_width']) != (2,2,1) or
                     row['native_representation'] != 'generated_native_block' or

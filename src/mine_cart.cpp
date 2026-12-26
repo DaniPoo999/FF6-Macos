@@ -17,6 +17,7 @@
 #include "rom-materials/mine_cart_camera_projection.macros.inc"
 #include "rom-materials/mine_cart_sample_window.macros.inc"
 #include <algorithm>
+#include <numeric>
 
 namespace ff6 {
 namespace {
@@ -188,6 +189,7 @@ void MineCartRide::resume_after_battle() {
 }
 void MineCartRide::draw_tunnel() {
     picture_.fill(0);
+    presented_stamps_.clear();hd_tiles_.reset();
     std::array<std::uint8_t, 64> centers_x{}, centers_y{};
     const auto start_height = wrap8(unsigned{pitch_[sample_]} + FF6_ROM_VALUE_MINE_CART_TUNNEL_VERTICAL_1);
     const int tilt = signed_byte(wrap8(unsigned{FF6_ROM_VALUE_MINE_CART_TUNNEL_VERTICAL_0} - start_height));
@@ -224,6 +226,7 @@ void MineCartRide::draw_tunnel() {
             const int x = int(centers_x[at]) + scaled(signed_byte(wrap8(unsigned{stamp.x} - centers_x[at])), scale);
             const int y = int(centers_y[at]) + scaled(signed_byte(wrap8(unsigned{stamp.y} - centers_y[at])), scale);
             const auto& image = assets_.images[stamp.image / 24][size_id];
+            presented_stamps_.push_back({x-int((size-1U)/2U),y,size,unsigned{stamp.image}/24U});
             require(image.size() == size * size, "Missing mine-cart depth image");
             for (unsigned row = 0; row < size; ++row)
                 for (unsigned col = 0; col < size; ++col) {
@@ -263,6 +266,37 @@ RasterScene MineCartRide::scene() const {
         line.sample_width = static_cast<std::uint8_t>(block);
     }
     result.affine_layers.push_back(std::move(image));
+    return result;
+}
+RasterScene MineCartRide::hd_scene() const {
+    // The original train paints the selected 3–16-pixel stamps into a
+    // 128-square intermediate and expands each pixel into an 8-square
+    // Mode 7 texel block. Build that true 1024-square plane directly from
+    // the largest authored 16-square stamp, at the exact same original
+    // destination extent and depth order. No enlarged/filtered final frame.
+    auto result=scene();
+    auto& layer=result.affine_layers.front();
+    if(!hd_tiles_){
+        hd_tiles_.emplace(128U*128U);
+        for(const auto& stamp:presented_stamps_){
+            const auto& image=assets_.images[stamp.image][0];
+            require(image.size()==256U,"Missing largest mine-cart stamp");
+            const unsigned size=stamp.size*8U;
+            const int left=stamp.left*8,bottom=(stamp.bottom+1)*8-1;
+            for(unsigned y=0;y<size;++y){
+                const int py=bottom-int(y);if(py<22*8||py>=100*8)continue;
+                const auto sy=y*16U/size;
+                for(unsigned x=0;x<size;++x){
+                    const int px=left+int(x);if(px<24*8||px>=104*8)continue;
+                    const auto color=image[sy*16U+x*16U/size];if(!color)continue;
+                    auto& tile=(*hd_tiles_)[std::size_t(py/8)*128U+static_cast<unsigned>(px/8)];
+                    tile[static_cast<unsigned>(py%8)*8U+static_cast<unsigned>(px%8)]=color;
+                }
+            }
+        }
+    }
+    layer.tiles=*hd_tiles_;
+    std::iota(layer.cells.begin(),layer.cells.end(),std::uint32_t{0});
     return result;
 }
 FieldBattleRequest select_mine_cart_battle(const FieldBattleData& data, std::uint8_t group,

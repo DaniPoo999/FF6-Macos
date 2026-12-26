@@ -37,7 +37,7 @@ FieldMapCenters field_map_centers(const FieldScroll& scroll) {
 }
 FieldMapUpdates::FieldMapUpdates(const FieldMap& map, const FieldMapCenters& centers,
                                  FieldMapWorkspace retained)
-    : workspace_(std::move(retained)) {
+    : workspace_(std::move(retained)), visible_edits_(map.tile_edits), prepared_edits_(map.tile_edits) {
     for (std::uint8_t layer = 0; layer < 3; ++layer) {
         sample_rows(views_[layer][0], map, layer, centers[layer], false, 16);
         // Initial construction prepares/publishes sixteen rows, leaving only
@@ -80,6 +80,29 @@ void FieldMapUpdates::prepare(const FieldMap& map, const FieldMapCenters& center
         if (stage == FieldMapUpdate::prepare_first || stage == FieldMapUpdate::prepare_second) {
             const bool second = stage == FieldMapUpdate::prepare_second;
             sample_rows(next.workspace_.rows[layer], map, layer, centers[layer], second, 8);
+            // Mirror the two preparation visits in logical coordinates. A
+            // second-half edit must not retroactively alter the first half's
+            // extra columns. Side-only rows outside the prepared ring use the
+            // latest accepted snapshot at the joint flip, not live edits.
+            const auto height=map.definition.layouts[layer].height;
+            const unsigned top=(unsigned{centers[layer][1]}+(second?1U:249U)) & (height-1U);
+            auto& prepared=next.prepared_edits_[layer];
+            if(!second) {
+                prepared=map.tile_edits[layer];
+                for(unsigned row=0;row<8;++row)
+                    next.prepared_first_rows_[layer][row]=static_cast<std::uint8_t>((top+row)&(height-1U));
+            } else {
+                auto latest=map.tile_edits[layer];
+                const auto retain_first=[&](std::uint16_t key){
+                    const unsigned y=key/256U;
+                    const bool first=std::ranges::find(next.prepared_first_rows_[layer],y)!=next.prepared_first_rows_[layer].end();
+                    const bool later=((y+height-top)&(height-1U))<8U;
+                    return first&&!later;
+                };
+                std::erase_if(latest,[&](const auto& cell){return retain_first(cell.first);});
+                for(const auto& [key,identity]:prepared) if(retain_first(key)) latest[key]=identity;
+                prepared=std::move(latest);
+            }
             next.row_targets_[layer] = {static_cast<std::uint8_t>(next.active_[layer] ^ 1U), 0};
             stage = second ? FieldMapUpdate::publish_first : FieldMapUpdate::prepare_second;
         }
@@ -101,6 +124,12 @@ void FieldMapUpdates::prepare_edge(const FieldMap& map, const FieldScroll& scrol
             workspace_.columns[layer][position & 15U] = sample(map, layer, edge, position);
         else
             workspace_.rows[layer][position & 15U] = sample(map, layer, position, edge);
+        const auto layout=map.definition.layouts[layer];
+        const unsigned x=(axis==0?edge:position)&(layout.width-1U);
+        const unsigned y=(axis==0?position:edge)&(layout.height-1U);
+        const auto key=static_cast<std::uint16_t>(y*256U+x);
+        const auto edit=map.tile_edits[layer].find(key);
+        prepared_edge_edits_[layer][axis][i]={key,edit==map.tile_edits[layer].end()?std::nullopt:std::optional{edit->second}};
     }
     auto& target = axis == 0 ? column_targets_[layer] : row_targets_[layer];
     target = {active_[layer], static_cast<std::uint8_t>(edge & 15U)};
@@ -160,11 +189,20 @@ void FieldMapUpdates::publish() {
         for (std::size_t layer = 0; layer < 3; ++layer)
             if (next.completed_[layer]) {
                 next.active_[layer] ^= 1U;
+                next.visible_edits_[layer]=next.prepared_edits_[layer];
                 next.completed_[layer] = false;
             }
     *this = std::move(next);
 }
 void FieldMapUpdates::publish_edge(std::uint8_t layer, std::uint8_t axis) {
+    // A scroll edge samples its actual logical data at prepare time even
+    // while event edits are deferred. Only its published cells become visible.
+    const auto destination=axis==0?column_targets_[layer]:row_targets_[layer];
+    if(destination.page==active_[layer])
+        for(const auto& cell:prepared_edge_edits_[layer][axis]) {
+            if(cell.edit) visible_edits_[layer][cell.key]=*cell.edit;
+            else visible_edits_[layer].erase(cell.key);
+        }
     if (axis == 1)
         copy_rows(layer, 0, 1);
     else {

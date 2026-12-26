@@ -25,7 +25,7 @@ class FloatingContinentRise {
     bool complete() const { return phase_ == ContinentRisePhase::complete; }
     ContinentRisePhase phase() const { return phase_; }
     unsigned updates() const { return updates_; }
-    RasterScene scene() const;
+    RasterScene scene(bool smooth=false) const;
 
   private:
     FloatingContinentAssets assets_;

@@ -3,6 +3,8 @@
 #include "ff6/optional_mods.hpp"
 #include "rom-materials/battle_monster_imp_graphic.macros.inc"
 #include "rom-materials/battle_train_dimensions.macros.inc"
+#include "ff6/field_map.hpp"
+#include "ff6/field_animation.hpp"
 #include <algorithm>
 #include <bit>
 
@@ -23,6 +25,98 @@ std::vector<Tile> decode_monster_tiles(ByteView source, bool three_bit) {
             expanded[i * 32 + 16 + row * 2] = source[i * 24 + 16 + row];
     }
     return decode_tiles(expanded, 4);
+}
+// Map 138 contains the whole Phantom Train; the battle image is the
+// locomotive, reflected relative to the field map. Column 35 is immediately
+// past its cut; the seven metatile rows coincide with the battle's 112 rows.
+// Use the decoded field graphics, including the stationary wheel pose.
+BattleMonsterSideImage train_side_image(const ContentPack& pack,
+                                        const std::array<Rgb555,16>& palette) {
+    auto map = load_field_map(pack,138);
+    const auto animation=load_field_animation(pack,map.definition);
+    for(unsigned group=0;group<animation.backgrounds.size();++group)
+        for(unsigned tile=0;tile<4;++tile)
+            map.characters[640+group*4+tile]=animation.backgrounds[group].frames[1][tile];
+    const auto distance=[](Rgb555 a,Rgb555 b) {
+        int sum=0;
+        for(unsigned shift:{0U,5U,10U}){
+            const int d=int((a>>shift)&31U)-int((b>>shift)&31U);
+            sum+=d*d;
+        }
+        return sum;
+    };
+    std::array<std::uint8_t,128> indices{};
+    for(unsigned i=0;i<indices.size();++i){
+        if(i%16==0)continue;
+        auto best=std::uint8_t(i%16);
+        for(std::uint8_t j=1;j<16;++j)
+            if(distance(palette[j],map.colors[i])<distance(palette[best],map.colors[i]))best=j;
+        indices[i]=best;
+    }
+    BattleMonsterSideImage image;
+    image.width=(map.definition.layouts[0].width-35U)*16U;
+    image.height=112;
+    image.pixels.resize(std::size_t{image.width}*image.height);
+    for(unsigned y=0;y<image.height;++y)for(unsigned x=0;x<image.width;++x){
+        const auto sx=image.width-1-x;
+        const auto metatile=field_map_tile(map,0,35+sx/16,5+y/16);
+        const auto quad=map.metatiles[0][metatile][(y/8%2)*2+sx/8%2];
+        const auto& tile=map.characters.at(quad.character);
+        if(!tile)continue;
+        const auto index=(*tile)[(quad.flip_y?7-y%8:y%8)*8+(quad.flip_x?7-sx%8:sx%8)];
+        image.pixels[std::size_t{y}*image.width+x]=indices[quad.palette*16+index];
+    }
+    return image;
+}
+// Poltergeist contains no complete alternate source. Recover the small
+// silhouette beyond its straight cut from the already-owned edge pixels.
+// A pair of rounded lobes (haunch and foot) avoids repeating bright highlights.
+BattleMonsterSideImage poltergeist_side_image(const MonsterGraphic& graphic) {
+    const unsigned width=graphic.dimensions.width*8U,height=graphic.dimensions.height*8U;
+    BattleMonsterSideImage image{16,height,Bytes(std::size_t{16}*height)};
+    Bytes pixels(std::size_t{width}*height);
+    unsigned packed=0;
+    for(unsigned row=0;row<graphic.dimensions.height;++row)
+        for(unsigned col=0;col<graphic.dimensions.width;++col){
+            if(!(graphic.stencil[row]&(0x8000U>>col)))continue;
+            const auto& tile=graphic.packed_tiles.at(packed++);
+            for(unsigned y=0;y<8;++y)for(unsigned x=0;x<8;++x)
+                pixels[std::size_t{row*8+y}*width+col*8+x]=tile[y*8+x];
+        }
+    std::array<std::uint8_t,16> shaded{};
+    const auto& palette=graphic.colors;
+    for(unsigned i=1;i<16;++i){
+        int best=100000;
+        for(unsigned j=1;j<16;++j){
+            int d=0;
+            for(unsigned shift:{0U,5U,10U}){
+                const int a=int((palette[i]>>shift)&31U)*3/4;
+                const int diff=a-int((palette[j]>>shift)&31U);
+                d+=diff*diff;
+            }
+            if(d<best){best=d;shaded[i]=static_cast<std::uint8_t>(j);}
+        }
+    }
+    // The clipped haunch occupies source rows 66..90, and its foot 91..101.
+    // Use the source cut's actual opacity as the gate. The side is a rounded
+    // approximation, not purported recovered original pixels.
+    for(unsigned y=66;y<std::min(height,102U);++y){
+        const unsigned edge=pixels[std::size_t{y}*width];
+        if(!edge)continue;
+        const unsigned first=y<91?66U:91U,last=y<91?91U:102U;
+        const unsigned peak=y<91?10U:7U;
+        const int twice=int(2*(y-first)+1)-int(last-first);
+        const int span=int(last-first);
+        const unsigned length=std::max(1U,peak*unsigned(span*span-twice*twice)/unsigned(span*span));
+        for(unsigned out=0;out<length;++out){
+            const unsigned sy=std::min(last-1,y+(out+1)/2);
+            auto dot=pixels[std::size_t{sy}*width+out];
+            if(!dot)dot=static_cast<std::uint8_t>(edge);
+            image.pixels[std::size_t{y}*image.width+image.width-1-out]=
+                out+1==length?1:out?shaded[dot]:dot;
+        }
+    }
+    return image;
 }
 } // namespace
 MonsterGraphicsAllocations decode_monster_graphics_allocations(ByteView bytes) {
@@ -139,6 +233,14 @@ BattleMonsterGraphicsData load_battle_monster_graphics_data(const ContentPack& p
         result.imp_offset_y[i] = static_cast<std::uint16_t>(y / 32);
     }
     result.train_tiles = load_battle_train_graphics(pack).tiles;
+    // Full installed packs contain the field map resources; specialized
+    // graphics-only diagnostic packs need not contain them.
+    if(std::ranges::any_of(pack.resources,[](const auto& resource){
+        return resource.id=="field_structure_map_prop_bin";
+    }))result.train_side=std::make_shared<const BattleMonsterSideImage>(
+        train_side_image(pack,result.records[262].colors));
+    result.poltergeist_side=std::make_shared<const BattleMonsterSideImage>(
+        poltergeist_side_image(result.records[297]));
     return result;
 }
 BattleMonsterGraphics

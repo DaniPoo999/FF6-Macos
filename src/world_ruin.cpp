@@ -162,13 +162,16 @@ bool WorldRuin::advance() {
     ++updates_;
     return true;
 }
-RasterScene WorldRuin::scene() const {
+RasterScene WorldRuin::scene(bool smooth) const {
     RasterScene out;
     out.backdrop = colors_[0][0];
     out.intensity.assign(224, static_cast<std::uint8_t>(complete() ? 0 :
                          updates_ > ruin_brightness_fade_start ? ruin_complete - updates_ : 15));
     out.layers.push_back(assets_.terrain);
     out.layers[0].palettes[0] = colors_[0];
+    const auto tween=[&](unsigned p){return fades_[p].tween(colors_[p],updates_>1260?CutscenePalette{}:assets_.palettes[p?p+1:0]);};
+    if(smooth){out.layers[0].presentation_palettes.resize(out.layers[0].palettes.size());auto t=tween(0);
+        out.layers[0].presentation_palettes[0]=t;out.presentation_backdrop={t.next[0],t.weight};}
     out.objects.emplace();
     out.objects->lines.resize(224);
     // Publish particles before the land plates, preserving the original task
@@ -183,6 +186,7 @@ RasterScene WorldRuin::scene() const {
                 image.y += effect.y / 256 - 1;
                 image.colors = colors_[piece.palette ==
                     ((FF6_ROM_VALUE_RUIN_OBJECT_PALETTE_BANKS_0 - 0x3100) / 32) ? 1 : 2];
+                if(smooth)image.presentation_palette=tween(piece.palette==((FF6_ROM_VALUE_RUIN_OBJECT_PALETTE_BANKS_0-0x3100)/32)?1U:2U);
                 image.mix = {static_cast<ColorBlend>(FF6_ROM_VALUE_RUIN_OBJECT_ARITHMETIC_0),
                              ColorBlend::none};
                 out.objects->sprites.push_back(std::move(image));

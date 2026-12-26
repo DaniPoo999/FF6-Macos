@@ -22,6 +22,7 @@ void FieldFlashlight::advance(std::uint8_t center_x, std::uint8_t center_y) {
     if (radius < target) radius += 2;
     else if (radius > target) radius -= 2;
     spans.fill({0, 0});
+    wide_spans.fill({0, 0});
     if (!radius) { active = false; return; }
     // C0/UpdateFlashlight uses two fixed-point accumulators and a truncated
     // reciprocal. A Euclidean circle would change the authored pixel contour.
@@ -38,6 +39,11 @@ void FieldFlashlight::advance(std::uint8_t center_x, std::uint8_t center_y) {
         y += widths[row] * inverse;
     }
     auto put = [&](int row, unsigned width) {
+        // Retain the same integer-produced contour before the old SNES
+        // rectangle clips it. The wide renderer can now show the real arc.
+        if(row+7>=0 && row+7<224)wide_spans[static_cast<std::size_t>(row+7)]={
+            static_cast<std::int16_t>(int{center_x}-static_cast<int>(width)),
+            static_cast<std::int16_t>(int{center_x}+static_cast<int>(width)+1)};
         if (row < 0 || row >= static_cast<int>(spans.size())) return;
         spans[static_cast<std::size_t>(row)] = {
             static_cast<std::uint16_t>(std::max(0, int{center_x} - static_cast<int>(width))),
@@ -51,7 +57,7 @@ void FieldFlashlight::advance(std::uint8_t center_x, std::uint8_t center_y) {
         put(int{center_y} - 1 + static_cast<int>(i), widths[i]);
 }
 void FieldFlashlight::apply(RasterScene& scene, std::uint8_t mode) const {
-    FieldWindowMask{active, spans}.apply(scene, mode);
+    FieldWindowMask{active, spans,wide_spans}.apply(scene, mode);
 }
 void FieldWindowMask::apply(RasterScene& scene, std::uint8_t mode) const {
     if (!active) return;
@@ -94,6 +100,43 @@ void FieldWindowMask::apply(RasterScene& scene, std::uint8_t mode) const {
         if (mode == 2 && scene.objects)
             for (std::size_t row = 0; row < scene.objects->lines.size(); ++row)
                 intersect(scene.objects->lines[row], interval(row));
+    }
+}
+void FieldWindowMask::apply_adaptive(RasterScene& scene,std::uint8_t mode,int anchor,
+                                     std::uint16_t left,std::uint16_t right) const {
+    if(!active)return;
+    if(mode>3||scene.layers.size()<3||scene.height!=224||left>right||right>scene.width)
+        throw std::invalid_argument("Invalid adaptive field window scene");
+    const auto interval=[&](std::size_t row){
+        std::array<int,2> raw{};
+        if(wide_spans){const auto& pair=(*wide_spans)[row];raw={pair[0],pair[1]};}
+        else if(row>=7&&row<215){const auto& pair=spans[row-7];raw={pair[0],pair[1]};}
+        if(raw[0]>=raw[1])return std::array<std::uint16_t,2>{left,left};
+        return std::array<std::uint16_t,2>{
+            static_cast<std::uint16_t>(std::clamp(raw[0]+anchor,int(left),int(right))),
+            static_cast<std::uint16_t>(std::clamp(raw[1]+anchor,int(left),int(right)))};
+    };
+    const auto intersect=[](auto& line,std::array<std::uint16_t,2> span){
+        line.left=std::max(line.left,span[0]);
+        line.right=std::max(line.left,std::min(line.right,span[1]));
+    };
+    scene.blend_spans.resize(scene.height);
+    for(std::size_t y=0;y<scene.height;++y)scene.blend_spans[y]=interval(y);
+    if(mode==0)return;
+    if(mode==1){
+        auto split=scene.layers[1];split.operand=false;
+        for(std::size_t y=0;y<scene.height;++y){
+            if(split.lines[y].coverage)split.lines[y].coverage->operand=false;
+            const auto span=interval(y);
+            intersect(scene.layers[1].lines[y],{left,span[0]});
+            intersect(split.lines[y],{span[1],right});
+        }
+        scene.layers.push_back(std::move(split));
+    }else{
+        for(unsigned layer=mode==3?2U:0U;layer<3;++layer)
+            for(std::size_t y=0;y<scene.height;++y)intersect(scene.layers[layer].lines[y],interval(y));
+        if(mode==2&&scene.objects)
+            for(std::size_t y=0;y<scene.height;++y)intersect(scene.objects->lines[y],interval(y));
     }
 }
 void FieldColorEffect::flash(std::uint8_t colors) {

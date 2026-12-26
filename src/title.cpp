@@ -112,6 +112,17 @@ void CutscenePaletteFade::advance(CutscenePalette& current, const CutscenePalett
     // The original byte counter treats a zero period as 256 visits.
     wait = wrap8(unsigned{wait} + 255U);
 }
+PaletteTween CutscenePaletteFade::tween(const CutscenePalette& current,const CutscenePalette& target) const {
+    PaletteTween out;
+    if(!initialized||finished||threshold==31)return out;
+    const unsigned span=period?period:256U;
+    if(wait>=span)return out;
+    out.weight=static_cast<std::uint8_t>((span-1U-wait)*128U/span);
+    if(!out.weight)return out;
+    for(unsigned i=0;i<16;++i)out.next[i]=step_cutscene_fade(current[i],target[i],threshold);
+    if(out.next==current)out.weight=0;
+    return out;
+}
 TitleAssets load_title_assets(const ContentPack& pack) {
     TitleAssets assets{};
     const auto data = decompress_lzss(pack.get("cutscene_assets_title_opening_bin_lz"));

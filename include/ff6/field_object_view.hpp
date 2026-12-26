@@ -57,6 +57,8 @@ struct FieldObjectView {
     std::uint8_t vblank_count = 0;
     // A fast manual stride belongs to this drawing, outside the rotating NPC slots.
     std::optional<std::uint8_t> stride_pose{};
+    int margin = 0; // Presentation only; simulation and published pose selection are unchanged.
+    int vertical_margin=0; // Fixed small-room camera may expose actors above/below original OAM window.
 };
 struct FieldOverlaySprites;
 // Produces character, vehicle and special pieces in the game's draw order. Unsupported visible

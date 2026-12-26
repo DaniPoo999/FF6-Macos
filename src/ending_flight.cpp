@@ -330,12 +330,13 @@ bool EndingFlight::advance() {
     ++updates_;
     return true;
 }
-RasterScene EndingFlight::scene() const {
+RasterScene EndingFlight::scene(bool smooth) const {
     RasterScene out;
     const auto kind = assets_.kind;
     auto terrain = assets_.terrain;
     for (unsigned p = 0; p < 8; ++p)
         std::copy(background_[p].colors.begin(), background_[p].colors.end(), terrain.colors.begin() + p * 16);
+    if(smooth)for(unsigned p=0;p<8;++p)terrain.presentation_palettes[p]=background_[p].fade.tween(background_[p].colors,background_[p].target);
     if (kind == Kind::above_clouds) terrain.cells[FF6_ROM_VALUE_ENDING_FLIGHT_ANIMATION_CELLS_0] = updates_ % (FF6_ROM_VALUE_ENDING_FLIGHT_CLOUD_TILES_MASK_0 + 1)
         ? FF6_ROM_VALUE_ENDING_FLIGHT_ANIMATED_TILES_0 : FF6_ROM_VALUE_ENDING_FLIGHT_ANIMATED_TILES_1;
     if (kind == Kind::jet) {
@@ -368,16 +369,23 @@ RasterScene EndingFlight::scene() const {
         if (assets_.sky && y < FF6_ROM_VALUE_ENDING_CREDIT_HORIZON_0) row.enabled = false;
         terrain.lines[y] = row;
     }
+    // Big-airship moves both center and scroll together: the projection's
+    // relative anchor is unchanged, and the next sample is exactly -1 texel.
+    if(smooth&&kind==Kind::big_airship){terrain.presentation_y=static_cast<std::uint8_t>((updates_+1U)%(FF6_ROM_VALUE_ENDING_FLIGHT_AIRSHIP_SCROLL_MASK_0+1U)*256U/(FF6_ROM_VALUE_ENDING_FLIGHT_AIRSHIP_SCROLL_MASK_0+1U));terrain.presentation_dy=-1;}
     out.affine_layers.push_back(std::move(terrain));
     if (assets_.sky) {
         auto sky = *assets_.sky;
         for (unsigned p = 0; p < 8; ++p) sky.palettes[p] = background_[p].colors;
         // Both original sky owners choose the same vertical origin.
         static_assert(FF6_ROM_VALUE_ENDING_FLIGHT_SEA_SKY_ORIGIN_0 == FF6_ROM_VALUE_ENDING_FLIGHT_LAND_SKY_ORIGIN_0);
+        if(smooth){sky.presentation_palettes.resize(8);for(unsigned p=0;p<8;++p)sky.presentation_palettes[p]=background_[p].fade.tween(background_[p].colors,background_[p].target);}
         for (auto& line : sky.lines) {
             line.offset_x = kind == Kind::sea_airship ? -int((updates_ + FF6_ROM_VALUE_ENDING_FLIGHT_SEA_SCROLL_MASK_0) / (FF6_ROM_VALUE_ENDING_FLIGHT_SEA_SCROLL_MASK_0 + 1)) :
                             kind == Kind::land_birds ? int((updates_ + FF6_ROM_VALUE_ENDING_FLIGHT_LAND_SCROLL_MASK_0) / (FF6_ROM_VALUE_ENDING_FLIGHT_LAND_SCROLL_MASK_0 + 1)) : 0;
             line.offset_y = kind == Kind::big_airship ? FF6_ROM_VALUE_ENDING_FLIGHT_PROJECTION_ORIGINS_2 + int((updates_ + FF6_ROM_VALUE_ENDING_FLIGHT_SKY_PERIOD_MASK_0) / (FF6_ROM_VALUE_ENDING_FLIGHT_SKY_PERIOD_MASK_0 + 1)) : FF6_ROM_VALUE_ENDING_FLIGHT_SEA_SKY_ORIGIN_0;
+        }
+        if(smooth&&(kind==Kind::sea_airship||kind==Kind::land_birds)){
+            sky.presentation_x=static_cast<std::uint8_t>((updates_+1U)%((kind==Kind::sea_airship?FF6_ROM_VALUE_ENDING_FLIGHT_SEA_SCROLL_MASK_0:FF6_ROM_VALUE_ENDING_FLIGHT_LAND_SCROLL_MASK_0)+1U)*256U/((kind==Kind::sea_airship?FF6_ROM_VALUE_ENDING_FLIGHT_SEA_SCROLL_MASK_0:FF6_ROM_VALUE_ENDING_FLIGHT_LAND_SCROLL_MASK_0)+1U));sky.presentation_dx=kind==Kind::sea_airship?-1:1;
         }
         out.layers.push_back(std::move(sky));
         out.operand_fallback_rows.resize(224);
@@ -415,6 +423,7 @@ RasterScene EndingFlight::scene() const {
             image.y = wrap8(static_cast<unsigned>(image.y + y)) - 1;
             if (image.y >= 224) image.y -= 256;
             image.colors = objects_[piece.palette].colors;
+            if(smooth)image.presentation_palette=objects_[piece.palette].fade.tween(objects_[piece.palette].colors,objects_[piece.palette].target);
             out.objects->sprites.push_back(std::move(image));
         }
     };
@@ -423,9 +432,11 @@ RasterScene EndingFlight::scene() const {
     for (const auto& page : assets_.pages)
         if (updates_ > page.start && updates_ <= page.start + FF6_ROM_VALUE_ENDING_CREDIT_WORD_DURATION_0) {
             const unsigned age = updates_ - page.start;
+            const auto before=out.objects->sprites.size();
             draw(page.lettering, 0, FF6_ROM_VALUE_ENDING_CREDIT_WORD_OFFSET_0 -
                  int(std::min(age, unsigned{FF6_ROM_VALUE_ENDING_CREDIT_WORD_DEADLINES_0}) /
                      (256U / (65536U - FF6_ROM_VALUE_ENDING_CREDIT_WORD_SPEED_0))));
+            if(smooth&&kind!=Kind::big_airship)for(std::size_t i=before;i<out.objects->sprites.size();++i){auto& sprite=out.objects->sprites[i];sprite.presentation_y=static_cast<std::uint8_t>(std::min(age,unsigned{FF6_ROM_VALUE_ENDING_CREDIT_WORD_DEADLINES_0})% (256U/(65536U-FF6_ROM_VALUE_ENDING_CREDIT_WORD_SPEED_0))* (65536U-FF6_ROM_VALUE_ENDING_CREDIT_WORD_SPEED_0));sprite.presentation_dy=-1;}
         }
     for (unsigned priority : {1U, 2U, 3U})
         for (const auto& actor : actors_) {

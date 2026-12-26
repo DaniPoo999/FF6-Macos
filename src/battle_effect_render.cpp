@@ -210,6 +210,7 @@ void BattleAttackAnimation::compose(
         backdrop.tiles.emplace_back().fill(1);
         backdrop.palettes.emplace_back()[1] = scene.backdrop;
         backdrop.mix = mix(32);
+        backdrop.adaptive_battle_preference=AdaptiveTileMode::continued;
         backdrop.lines.resize(scene.height);
         for (unsigned y = 0; y < scene.height; ++y) {
             auto& line = backdrop.lines[y];
@@ -229,6 +230,7 @@ void BattleAttackAnimation::compose(
         layer.visible = (visible_layers_ & 1U) != 0;
         layer.operand = (operand_layers_ & 1U) != 0;
         layer.clip_operand = false;
+        layer.adaptive_battle_effect=!background_hidden_[0];
         layer.mix = mix(1);
         for (unsigned y = 0; y < scene.height; ++y) {
             auto line = project_battle_effect_affine(*affine_, background_views_[0], y);
@@ -326,7 +328,13 @@ void BattleAttackAnimation::compose(
             if (y < mask_.rows.size() && masked_backgrounds_[layer_index - 1]) {
                 const auto edge = presentation_timing_ ? raster_picture_.mask()[y] : mask_.rows[y];
                 line.left = std::max<std::uint16_t>(FF6_ROM_VALUE_BATTLEFIELD_HORIZONTAL_WINDOW_0, edge.left);
-                line.right = std::max(line.left, std::min<std::uint16_t>(FF6_ROM_VALUE_BATTLEFIELD_HORIZONTAL_WINDOW_1 + 1, edge.right));
+                line.right = std::max(line.left, std::min<std::uint16_t>(FF6_ROM_VALUE_BATTLEFIELD_HORIZONTAL_WINDOW_1+1, edge.right));
+                // The old clipped left/right edge is not the true contour.
+                // The full-screen open command, unlike a circle, fills the view.
+                const bool open=edge.left<=FF6_ROM_VALUE_BATTLEFIELD_HORIZONTAL_WINDOW_0&&edge.right>=FF6_ROM_VALUE_BATTLEFIELD_HORIZONTAL_WINDOW_1+1&&!edge.wide_left&&!edge.wide_right;
+                line.adaptive_clip=std::array<std::int16_t,2>{
+                    edge.wide_left.value_or(open?std::int16_t{-512}:static_cast<std::int16_t>(edge.left)),
+                    edge.wide_right.value_or(open?std::int16_t{768}:static_cast<std::int16_t>(edge.right))};
             }
             line.offset_x = signed_word(origin.x);
             // The overlay writes its vertical origin directly. Unlike the
@@ -375,6 +383,39 @@ void BattleAttackAnimation::compose(
         layer.clip_operand = false;
         layer.visible = (visible_layers_ & bit) != 0;
         layer.mix = mix(bit);
+        if(background_hidden_[layer_index-1]){
+            // Explicit task termination moves the old retained plane
+            // out of sight. Do not expose it again in the new margins.
+            layer.adaptive_battle_preference=AdaptiveTileMode::clipped;
+        }else if(battlefield)layer.adaptive_battle_preference=AdaptiveTileMode::mirrored_full;
+        else if(masked_backgrounds_[layer_index-1])layer.adaptive_battle_preference=AdaptiveTileMode::continued;
+        else if(layer.columns>=32) {
+            // Finite large-tile attacks use their actual retained 512-wide
+            // map and scroll (Fire Beam, Ice Beam, etc). A small one-page
+            // image is displayed once rather than repeating at the sides.
+            layer.adaptive_battle_preference=layer.columns>32?
+                AdaptiveTileMode::continued:AdaptiveTileMode::finite_effect;
+            // Infer a screen-filling tiled effect from the actual published
+            // page occupancy, not its name. Local artwork stays finite.
+            if(!copied_monsters&&layer.columns>32){
+                std::array<unsigned,2> left{},right{},occupied{};
+                for(unsigned row=0;row<layer.rows;++row)for(unsigned column=0;column<layer.columns;++column){
+                    const auto& cell=layer.cells[row*layer.columns+column];
+                    if(!cell.available||!std::ranges::any_of(layer.tiles[cell.tile],[](auto pixel){return pixel!=0;}))continue;
+                    const auto half=column/32;
+                    ++occupied[half];
+                    if(column%32==0)++left[half];
+                    if(column%32==31)++right[half];
+                }
+                // Only repeat a genuinely filled page when the opposite page
+                // is vacant, and its scroll remains near that page's origin.
+                const int signed_origin=signed_word(origin.x);
+                const int near=((signed_origin+128)%256+256)%256-128;
+                const auto half=static_cast<unsigned>((signed_origin-near)/256)&1U;
+                if(std::abs(near)<=24&&left[half]>=10&&right[half]>=10&&!occupied[1-half])
+                    layer.adaptive_battle_preference=AdaptiveTileMode::periodic_full;
+            }
+        }
         mosaic(layer, display, layer_index == 1 ? 0 : 2);
         scene.layers.push_back(std::move(layer));
     }
@@ -456,6 +497,23 @@ void BattleAttackAnimation::compose(
                     x = next_x;
                 }
                 y = next_y;
+            }
+            // The original scanout only demanded tiles inside 8..247. Decode
+            // additional horizontal quadrants for the wide picture separately,
+            // so an unowned hidden tile never changes Classic or its errors.
+            const int wide_top=std::max(0,-sprite.y);
+            if((sprite.x<8||sprite.x+16>248||wide_top<top)&&
+               sprite.x+16>-128&&sprite.x<384&&wide_top<bottom){
+                auto wide=sprite.pixels;
+                for(int yy=wide_top;yy<bottom;++yy)for(int xx=0;xx<16;++xx){
+                    if(yy>=top&&xx>=left&&xx<right)continue;
+                    try{
+                        const auto& tile=piece_tile(image,piece,unsigned(xx/8),unsigned(yy/8),live.context_,selected.character_image);
+                        const unsigned ty=static_cast<unsigned>(piece.flip_y?7-yy%8:yy%8),tx=static_cast<unsigned>(piece.flip_x?7-xx%8:xx%8);
+                        wide[static_cast<unsigned>(yy*16+xx)]=tile[ty*8+tx];
+                    }catch(const std::invalid_argument&){ /* genuinely unowned hidden tile */ }
+                }
+                sprite.adaptive_pixels=std::move(wide);
             }
             if (i < 80 && layered_particles && task.advance_program && !task.behind_actor &&
                 selected.priority == 3)

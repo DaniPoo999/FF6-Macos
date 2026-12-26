@@ -54,14 +54,15 @@ class FieldSessionHost {
         }
         logging_notice_until_ = SDL_GetTicks() + 5000;
     }
-    bool tick(const ff6::ContentPack& pack, ff6::Buttons buttons, ff6::Buttons second = 0) {
+    bool tick(const ff6::ContentPack& pack, ff6::Buttons buttons, ff6::Buttons second = 0,
+              std::string_view name_keyboard = {}) {
         input_sampled = false;
         if (halted())
             return false;
         try {
             const auto result = session.advance(pack, buttons | taps, 1024, music.commands_ready(),
                                                 second | second_taps, music.music_finished(),
-                                                music.music_position());
+                                                music.music_position(), name_keyboard);
             if (session.stopped()) {
                 report_failure();
                 activate(false);

@@ -1,4 +1,5 @@
 #include "ff6/raster.hpp"
+#include "affine_hd.hpp"
 #include <algorithm>
 
 namespace ff6 {
@@ -51,6 +52,10 @@ void validate(const RasterScene& scene) {
         scene.layers.size() + scene.affine_layers.size() > 512 ||
         scene.intensity.size() != scene.height)
         throw std::runtime_error("Invalid raster scene dimensions");
+    if(!scene.presentation_intensity.empty()&&
+       (scene.presentation_intensity.size()!=scene.height||
+        std::ranges::any_of(scene.presentation_intensity,[](auto level){return level>240;})))
+        throw std::runtime_error("Invalid fractional intensity extent");
     valid_color(scene.backdrop);
     valid_color(scene.operand_fallback);
     if (!scene.color_effect_rows.empty() && scene.color_effect_rows.size() != scene.height)
@@ -99,7 +104,7 @@ void validate(const RasterScene& scene) {
     }
     if (scene.objects) {
         const auto& layer = *scene.objects;
-        if (layer.sprites.size() > 512 || layer.lines.size() != scene.height)
+        if (layer.sprites.size() > (scene.width > 256 ? 1024U : 512U) || layer.lines.size() != scene.height)
             throw std::runtime_error("Invalid sprite layer dimensions");
         for (const auto& line : layer.lines)
             if (line.left > line.right || line.right > scene.width)
@@ -169,11 +174,15 @@ Rgb555 quantize_intensity_rgb555(Rgb555 color, std::uint8_t intensity) {
         result |= ((((std::uint32_t{color} >> shift) & 31U) * intensity) / 15U) << shift;
     return static_cast<Rgb555>(result);
 }
-CanonicalFrame render_scene(const RasterScene& scene) {
+#include "raster_hd_impl.hpp"
+static CanonicalFrame render_scene_scaled(const RasterScene& scene,unsigned scale,std::vector<std::uint8_t>* coverage=nullptr) {
     validate(scene);
+    if(scale<1||scale>4||scene.width*scale>4096||scene.height*scale>4096)
+        throw std::invalid_argument("Invalid affine presentation scale");
     const auto count = std::size_t{scene.width} * scene.height;
     CanonicalFrame output{scene.width, scene.height, std::vector<Rgb555>(count, scene.backdrop),
                           scene.intensity};
+    output.presentation_intensity=scene.presentation_intensity;
     std::vector<std::uint16_t> depths(count, 0), operand_depths(count, 0);
     std::vector<Rgb555> operands(count, scene.operand_fallback);
     for (std::size_t y = 0; y < scene.operand_fallback_rows.size(); ++y)
@@ -181,9 +190,35 @@ CanonicalFrame render_scene(const RasterScene& scene) {
                     scene.operand_fallback_rows[y]);
     std::vector<CompositeBlend> mixes(count, scene.backdrop_mix);
     std::vector<bool> effect_allowed(count, true);
+    const bool precise=scene.presentation_backdrop.weight||
+        std::ranges::any_of(scene.layers,[](const auto& layer){return std::ranges::any_of(layer.presentation_palettes,[](const auto& p){return p.weight;});})||
+        std::ranges::any_of(scene.affine_layers,[](const auto& layer){return layer.presentation_water_phase.has_value()||std::ranges::any_of(layer.presentation_palettes,[](const auto& p){return p.weight;});})||
+        (scene.objects&&std::ranges::any_of(scene.objects->sprites,[](const auto& sprite){return sprite.presentation_palette.weight;}));
+    std::vector<ColorTween> main_tween,operand_tween;
+    if(precise){main_tween.assign(count,scene.presentation_backdrop);operand_tween.resize(count);}
+    const auto select=[](const PaletteTween& p,unsigned index){return ColorTween{p.next[index],p.weight};};
+    const auto tile_tween=[&](const TileLayer& layer,unsigned group,unsigned index,ColorBlend blend,Rgb555 operand){
+        if(group>=layer.presentation_palettes.size())return ColorTween{};
+        auto t=select(layer.presentation_palettes[group],index);
+        if(t.weight&&blend!=ColorBlend::none)t.next=blend_color(t.next,operand,blend);
+        return t;
+    };
     for (const auto& layer : scene.layers) {
         const std::int64_t width = std::int64_t{layer.columns} * 8;
         const std::int64_t height = std::int64_t{layer.rows} * 8;
+        // A periodic large-tile effect is selected only when exactly one
+        // horizontal page is populated. Wrap the actual source coordinates
+        // into that same page even when wave/scroll crosses its seam.
+        std::optional<std::int64_t> periodic_page;
+        if(layer.adaptive_mode==AdaptiveTileMode::periodic_full &&
+           layer.columns==64 && !layer.adaptive_battle_ground){
+            for(std::size_t i=0;i<layer.cells.size();++i){
+                const auto& cell=layer.cells[i];
+                if(cell.available&&std::ranges::any_of(layer.tiles[cell.tile],[](auto pixel){return pixel!=0;})){
+                    periodic_page=(i%64>=32)?256:0;break;
+                }
+            }
+        }
         for (unsigned y = 0; y < scene.height; ++y) {
             const auto& line = layer.lines[y];
             if (!line.enabled)
@@ -210,6 +245,83 @@ CanonicalFrame render_scene(const RasterScene& scene) {
             // texel to the next screen-aligned block edge, even if the clip
             // starts partway through a block. Scroll follows sampling.
             const unsigned block = line.sample_width;
+            if (layer.adaptive_mode != AdaptiveTileMode::none) {
+                const auto mod = [](std::int64_t n, std::int64_t d) { const auto r=n%d; return r<0?r+d:r; };
+                for (unsigned x=left;x<right;++x) {
+                    const auto logical=std::int64_t{x}-layer.adaptive_margin;
+                    if (layer.adaptive_mode==AdaptiveTileMode::clipped && (logical<0 || logical>=256)) continue;
+                    auto sample=logical-mod(logical,block);
+                    if(layer.adaptive_mode==AdaptiveTileMode::mirrored && (sample<8 || sample>=248)) {
+                        const auto reflected=mod(sample-8,480);
+                        sample=8+(reflected<240?reflected:479-reflected);
+                    }
+                    // Decorative exclusions are applied only in overscan.
+                    // Reflect the locally decoded scenery strip instead of
+                    // repeating a unique tree, statue, or cart into the sides.
+                    if(sample<0 || sample>=256) {
+                        auto mode=layer.adaptive_mode;
+                        const auto id=layer.adaptive_battle_ground;
+                        const auto source_row=static_cast<unsigned>(sy/8);
+                        if(id && *id==44 && source_row>=11 && mode==AdaptiveTileMode::periodic_full)
+                            mode=AdaptiveTileMode::mirrored_full;
+                        if(mode==AdaptiveTileMode::periodic_full)sample=mod(sample,256);
+                        if(mode==AdaptiveTileMode::mirrored_full) {
+                            const auto reflect=[&](std::int64_t n,std::int64_t size) {
+                                const auto r=mod(n,2*size);
+                                return r<size?r:2*size-1-r;
+                            };
+                            // Strip extents calibrated to original tile rows:
+                            // field tree (6), final statues (51-53), town (36).
+                            if(id && sample<0){
+                                const auto past=-sample-1;
+                                switch(*id){
+                                case 6: sample=reflect(past,source_row>=4&&source_row<9?8:256);break;
+                                case 36: sample=mod(sample,256);break;
+                                case 51: sample=reflect(past+(source_row<11?136:240),256);break;
+                                case 52: sample=reflect(past+208,256);break;
+                                case 53: sample=reflect(past,48);break;
+                                default:sample=reflect(sample,256);break;
+                                }
+                            }else if(id && *id==52 && sample>=320){
+                                // Rightmost light strip, without the central figure.
+                                sample=192+mod(sample-320,64);
+                            }else sample=reflect(sample,256);
+                        }
+                    }
+                    const bool finite=layer.adaptive_mode==AdaptiveTileMode::finite_effect;
+                    // A small finite effect occupies one page in the signed
+                    // 9-bit presentation space; no copy at the opposite edge.
+                    const auto near=mod(std::int64_t{line.offset_x}+128,256)-128;
+                    const auto offset=finite&&std::abs(near)<=24?near:line.offset_x;
+                    const auto sx=periodic_page?*periodic_page+mod(sample+offset-*periodic_page,256):
+                        finite?mod(sample+offset,512):coordinate(sample+offset,width,layer.wrap_x);
+                    if(sx<0 || sx>=width)continue;
+                    const auto& cell=layer.cells[cells+static_cast<std::size_t>(sx/8)];
+                    if(!cell.available) {
+                        if(logical>=8 && logical<248) throw std::runtime_error("Adaptive centre samples unavailable retained tile");
+                        continue;
+                    }
+                    const auto tx=static_cast<unsigned>(sx%8);
+                    const auto index=layer.tiles[cell.tile][(cell.flip_y?7-ty:ty)*8+(cell.flip_x?7-tx:tx)];
+                    if(!index)continue;
+                    const auto target=row+x;
+                    const bool visible=coverage.visible && x>=line.left && x<line.right && cell.depth>depths[target];
+                    const bool operand=coverage.operand && cell.depth>operand_depths[target];
+                    if(!visible&&!operand)continue;
+                    auto color=layer.palettes[cell.palette][index];
+                    if(blend!=ColorBlend::none && (scene.blend_spans.empty() || (x>=scene.blend_spans[y][0]&&x<scene.blend_spans[y][1])))
+                        color=blend_color(color,line.operand,blend);
+                    if(precise){
+                        const auto t=tile_tween(layer,cell.palette,index,
+                            (scene.blend_spans.empty()||(x>=scene.blend_spans[y][0]&&x<scene.blend_spans[y][1]))?blend:ColorBlend::none,line.operand);
+                        if(visible)main_tween[target]=t;
+                        if(operand)operand_tween[target]=t;
+                    }
+                    if(visible){output.colors[target]=color;depths[target]=cell.depth;mixes[target]=layer.mix;}
+                    if(operand){operands[target]=color;operand_depths[target]=cell.depth;}
+                }
+                continue;
+            }
             unsigned sample = left - left % block;
             std::int64_t sx = std::int64_t{sample} + line.offset_x;
             if (layer.wrap_x)
@@ -253,6 +365,12 @@ CanonicalFrame render_scene(const RasterScene& scene) {
                     if (blend != ColorBlend::none && (scene.blend_spans.empty() ||
                             (x >= scene.blend_spans[y][0] && x < scene.blend_spans[y][1])))
                         color = blend_color(color, line.operand, blend);
+                    if(precise){
+                        const auto t=tile_tween(layer,cell.palette,index,
+                            (scene.blend_spans.empty()||(x>=scene.blend_spans[y][0]&&x<scene.blend_spans[y][1]))?blend:ColorBlend::none,line.operand);
+                        if(visible)main_tween[target]=t;
+                        if(operand)operand_tween[target]=t;
+                    }
                     if (visible) {
                         output.colors[target] = color;
                         depths[target] = cell.depth;
@@ -271,6 +389,11 @@ CanonicalFrame render_scene(const RasterScene& scene) {
             }
         }
     }
+    if(scale>1){
+        if(scale==2)compose_hd<2>(scene,output,depths,operand_depths,operands,mixes,effect_allowed,main_tween,operand_tween,precise);
+        else if(scale==3)compose_hd<3>(scene,output,depths,operand_depths,operands,mixes,effect_allowed,main_tween,operand_tween,precise);
+        else compose_hd<4>(scene,output,depths,operand_depths,operands,mixes,effect_allowed,main_tween,operand_tween,precise);
+    }else{
     for (const auto& layer : scene.affine_layers) {
         const std::int64_t width = std::int64_t{layer.columns} * 8;
         const std::int64_t height = std::int64_t{layer.rows} * 8;
@@ -284,30 +407,54 @@ CanonicalFrame render_scene(const RasterScene& scene) {
             const unsigned right =
                 coverage.operand && !layer.clip_operand ? scene.width : line.right;
             for (unsigned x = left; x < right; ++x) {
+                const auto relative = std::int64_t{x} - line.sample_origin_x;
+                const auto remainder = ((relative % line.sample_width) + line.sample_width) % line.sample_width;
+                const auto sample = std::int64_t{x} - remainder;
                 const auto sx = coordinate(
-                    whole_texel(std::int64_t{line.source_x} + std::int64_t{x - x % line.sample_width} * line.step_x), width,
+                    whole_texel(std::int64_t{line.source_x} + sample * line.step_x), width,
                     layer.wrap_x);
-                const auto sy = coordinate(
-                    whole_texel(std::int64_t{line.source_y} + std::int64_t{x - x % line.sample_width} * line.step_y),
-                    height, layer.wrap_y);
-                if (sx < 0 || sy < 0)
-                    continue;
-                const auto cell = static_cast<std::size_t>(sy / 8) * layer.columns +
-                                  static_cast<std::size_t>(sx / 8);
-                const auto texel =
-                    static_cast<std::size_t>(sy % 8) * 8 + static_cast<std::size_t>(sx % 8);
-                const auto index = layer.tiles[layer.cells[cell]][texel];
-                if (index == 0)
-                    continue;
+                if(sx<0)continue;
+                unsigned sampled_index=0;
+                ColorTween water{};
+                const auto color_at=[&](std::int32_t origin)->std::optional<Rgb555>{
+                    const auto sy=coordinate(whole_texel(std::int64_t{origin}+sample*line.step_y),
+                                             height,layer.wrap_y);
+                    if(sy<0)return std::nullopt;
+                    const auto cell=static_cast<std::size_t>(sy/8)*layer.columns+
+                                    static_cast<std::size_t>(sx/8);
+                    const auto texel=static_cast<std::size_t>(sy%8)*8+static_cast<std::size_t>(sx%8);
+                    const auto tile=layer.cells[cell];
+                    const auto index=layer.tiles[tile][texel];
+                    sampled_index=index;
+                    if(layer.presentation_water_phase&&(tile==68||tile==69||tile==84||tile==85)){
+                        const unsigned first=tile<84?68U:84U,py=static_cast<unsigned>(sy%8),
+                            px=(tile-first)*8U+static_cast<unsigned>(sx%8),nx=(px+1U)%16U;
+                        const unsigned next=layer.tiles[first+nx/8U][py*8U+nx%8U];
+                        // Both authored water samples are opaque. If a custom
+                        // asset uses index zero here, retain its native edge.
+                        if(index&&next)water={layer.colors[next],static_cast<std::uint8_t>((*layer.presentation_water_phase)[(tile<84?0U:8U)+py]/2U)};
+                    }
+                    return index?std::optional<Rgb555>{layer.colors[index]}:std::nullopt;
+                };
+                auto color=color_at(line.source_y);
+                if(line.adaptive_vertical_blend_y){
+                    const auto& samples=*line.adaptive_vertical_blend_y;
+                    const auto a=color_at(samples[0]),b=color_at(samples[1]);
+                    if(a||b)color=blend_color(a.value_or(scene.backdrop),b.value_or(scene.backdrop),ColorBlend::average);
+                    else color.reset();
+                }
+                if(!color)continue;
                 const auto target = std::size_t{y} * scene.width + x;
                 if (coverage.visible && x >= line.left && x < line.right &&
                     layer.depth > depths[target]) {
-                    output.colors[target] = layer.colors[index];
+                    if(precise)main_tween[target]=water.weight?water:select(layer.presentation_palettes[sampled_index/16U],sampled_index%16U);
+                    output.colors[target] = *color;
                     depths[target] = layer.depth;
                     mixes[target] = layer.mix;
                 }
                 if (coverage.operand && layer.depth > operand_depths[target]) {
-                    operands[target] = layer.colors[index];
+                    if(precise)operand_tween[target]=water.weight?water:select(layer.presentation_palettes[sampled_index/16U],sampled_index%16U);
+                    operands[target] = *color;
                     operand_depths[target] = layer.depth;
                 }
             }
@@ -345,6 +492,7 @@ CanonicalFrame render_scene(const RasterScene& scene) {
                     claimed[target] = true;
                     const bool in_clip = x >= line.left && x < line.right;
                     if (coverage.visible && in_clip && sprite.depth > depths[target]) {
+                        if(precise)main_tween[target]=select(sprite.presentation_palette,index);
                         output.colors[target] = sprite.colors[index];
                         depths[target] = sprite.depth;
                         mixes[target] = sprite.mix;
@@ -352,10 +500,54 @@ CanonicalFrame render_scene(const RasterScene& scene) {
                     }
                     if (coverage.operand && (!layer.clip_operand || in_clip) &&
                         sprite.depth > operand_depths[target]) {
+                        if(precise)operand_tween[target]=select(sprite.presentation_palette,index);
                         operands[target] = sprite.colors[index];
                         operand_depths[target] = sprite.depth;
                     }
                 }
+            }
+        }
+    }
+    if(coverage){
+        coverage->resize(count);
+        for(std::size_t i=0;i<count;++i)(*coverage)[i]=depths[i]?255:0;
+    }
+    if(precise){
+        output.presentation_rgba.resize(count);
+        const auto expand=[](Rgb555 color,unsigned brightness,unsigned shift){
+            const auto v=(color>>shift)&31U;
+            const auto channel=[&](unsigned level){const unsigned n=v*level/15U;return (n<<3U)|(n>>2U);};
+            const unsigned lo=brightness/16U,phase=brightness%16U;
+            return (channel(lo)*(16U-phase)+channel(std::min(15U,lo+1U))*phase+8U)/16U;
+        };
+        for(unsigned y=0;y<scene.height;++y){
+            const unsigned brightness=scene.presentation_intensity.empty()?unsigned{scene.intensity[y]}*16U:scene.presentation_intensity[y];
+            for(unsigned x=0;x<scene.width;++x){
+                const auto i=std::size_t{y}*scene.width+x;
+                const auto main=main_tween[i];auto sub=operand_tween[i];
+                if(!main.weight&&!sub.weight)continue;
+                ColorBlend op=ColorBlend::none;auto operand=operands[i];
+                if(scene.blend_spans.empty()||(x>=scene.blend_spans[y][0]&&x<scene.blend_spans[y][1])){
+                    if(!scene.color_effect_rows.empty()&&scene.color_effect_rows[y]){
+                        const auto& effect=*scene.color_effect_rows[y];
+                        if(effect_allowed[i]&&(depths[i]||effect.include_backdrop)){op=effect.operation;operand=effect.operand;}
+                        sub={};
+                    }else{
+                        const auto mix=scene.blend_rows.empty()?mixes[i]:scene.blend_rows[y].value_or(mixes[i]);
+                        op=operand_depths[i]?mix.covered:mix.uncovered;
+                    }
+                }
+                if(op==ColorBlend::none)sub={};
+                if(!main.weight&&!sub.weight)continue;
+                const auto color=output.colors[i];
+                const auto a=main.weight?main.next:color,b=sub.weight?sub.next:operand;
+                const auto c0=blend_color(color,operand,op),c1=blend_color(a,operand,op),
+                           c2=blend_color(color,b,op),c3=blend_color(a,b,op);
+                const unsigned wx=main.weight,wy=sub.weight;
+                const auto mix=[&](unsigned shift){return (expand(c0,brightness,shift)*(128U-wx)*(128U-wy)+
+                    expand(c1,brightness,shift)*wx*(128U-wy)+expand(c2,brightness,shift)*(128U-wx)*wy+
+                    expand(c3,brightness,shift)*wx*wy+8192U)/16384U;};
+                output.presentation_rgba[i]=(mix(0)<<24U)|(mix(5)<<16U)|(mix(10)<<8U)|255U;
             }
         }
     }
@@ -380,6 +572,112 @@ CanonicalFrame render_scene(const RasterScene& scene) {
                 output.colors[i] = blend_color(output.colors[i], operands[i], operation);
         }
     }
+    }
+    // Two independent presentation axes: fractional town displacement and
+    // the actual next credit-text palette. Render only their affected rows.
+    // When both are active use all four complete composites so transparency,
+    // layer priorities and SNES additive/subtractive color math remain exact.
+    const auto fractional=std::ranges::find_if(scene.layers,[](const auto& layer){
+        return layer.adaptive_vertical_fraction!=0||layer.presentation_horizontal_fraction!=0;
+    });
+    const auto palette=std::ranges::find_if(scene.layers,[](const auto& layer){
+        return layer.adaptive_next_palettes.has_value();
+    });
+    const bool spatial=fractional!=scene.layers.end(), caption=palette!=scene.layers.end();
+    if(spatial||caption){
+        const unsigned weight=spatial?std::max(fractional->adaptive_vertical_fraction,fractional->presentation_horizontal_fraction):0;
+        if(weight>=128)throw std::runtime_error("Invalid subpixel blend weight");
+        unsigned rows=0;
+        const auto inspect=[&](const TileLayer& layer){
+            for(unsigned y=0;y<scene.height;++y)if(layer.lines[y].enabled)rows=std::max(rows,y+1);
+        };
+        if(spatial)inspect(*fractional);
+        if(caption)inspect(*palette);
+        if(rows){
+            auto next=scene;
+            next.height=static_cast<std::uint16_t>(rows);
+            const auto crop=[&](auto& vector){if(!vector.empty())vector.resize(rows);};
+            crop(next.intensity);crop(next.blend_rows);crop(next.blend_spans);
+            crop(next.color_effect_rows);crop(next.operand_fallback_rows);crop(next.presentation_intensity);
+            for(auto& layer:next.layers){
+                crop(layer.lines);layer.adaptive_vertical_fraction=0;layer.presentation_horizontal_fraction=0;layer.adaptive_next_palettes.reset();layer.presentation_next_cells.reset();
+            }
+            for(auto& layer:next.affine_layers)crop(layer.lines);
+            std::erase_if(next.affine_layers,[](const auto& layer){
+                return std::ranges::none_of(layer.lines,[](const auto& row){return row.enabled;});
+            });
+            if(next.objects)crop(next.objects->lines);
+            const auto spatial_index=static_cast<std::size_t>(fractional-scene.layers.begin());
+            const auto palette_index=static_cast<std::size_t>(palette-scene.layers.begin());
+            const auto offset=[&](int delta){
+                for(auto& row:next.layers[spatial_index].lines){
+                    if(fractional->presentation_horizontal_fraction)row.offset_x+=delta;
+                    else row.offset_y+=delta;
+                }
+                if(fractional->presentation_next_cells)next.layers[spatial_index].cells=delta>0?*fractional->presentation_next_cells:fractional->cells;
+            };
+            PresentationBlend result;
+            if(spatial){
+                result.weight=static_cast<std::uint8_t>(weight);
+                offset(1); auto endpoint=render_scene_scaled(next,scale);result.next=std::move(endpoint.colors);
+                result.next_precise=std::move(endpoint.presentation_rgba);offset(-1);
+            }
+            if(caption){
+                result.palette_weight=64;
+                next.layers[palette_index].palettes=*palette->adaptive_next_palettes;
+                result.palette_next=render_scene_scaled(next,scale).colors;
+                if(spatial){offset(1);result.combined_next=render_scene_scaled(next,scale).colors;}
+            }
+            output.presentation_blend=std::move(result);
+        }
+    }
+    // Two fractional world-camera axes, at their original 8-bit precision.
+    // Only the moving terrain shifts; sprites, sky and minimap retain their
+    // published geometry. Compose all endpoints before mixing RGB8, so the
+    // water animation and masked effects remain independent.
+    unsigned wx=0,wy=0;
+    const auto collect=[&](const auto& layer){
+        if(layer.presentation_x){if(wx&&wx!=layer.presentation_x)throw std::runtime_error("Independent X motion phases need separate composition");wx=layer.presentation_x;}
+        if(layer.presentation_y){if(wy&&wy!=layer.presentation_y)throw std::runtime_error("Independent Y motion phases need separate composition");wy=layer.presentation_y;}
+    };
+    for(const auto& l:scene.affine_layers)collect(l);
+    for(const auto& l:scene.layers)collect(l);
+    if(scene.objects)for(const auto& sprite:scene.objects->sprites)collect(sprite);
+    if(wx||wy){
+        if(output.presentation_blend)throw std::runtime_error("Overlapping presentation motion owners");
+        auto next=scene;PresentationBlend blend;blend.scale=256;blend.weight=static_cast<std::uint8_t>(wx);blend.palette_weight=static_cast<std::uint8_t>(wy);
+        const auto endpoint=[&](bool x,bool y){
+            for(std::size_t i=0;i<next.affine_layers.size();++i){
+                auto& dest=next.affine_layers[i];const auto& src=scene.affine_layers[i];
+                dest.presentation_x=dest.presentation_y=0;
+                if(!src.presentation_x&&!src.presentation_y)continue;
+                for(unsigned row=0;row<scene.height;++row){
+                    dest.lines[row].source_x=src.lines[row].source_x+(x&&src.presentation_x?256*src.presentation_dx:0);
+                    dest.lines[row].source_y=src.lines[row].source_y+(y&&src.presentation_y?256*src.presentation_dy:0);
+                }
+            }
+            for(std::size_t i=0;i<next.layers.size();++i){
+                auto& dest=next.layers[i];const auto& src=scene.layers[i];dest.presentation_x=dest.presentation_y=0;
+                if(!src.presentation_x&&!src.presentation_y)continue;
+                for(unsigned row=0;row<scene.height;++row){
+                    dest.lines[row].offset_x=src.lines[row].offset_x+(x&&src.presentation_x?src.presentation_dx:0);
+                    dest.lines[row].offset_y=src.lines[row].offset_y+(y&&src.presentation_y?src.presentation_dy:0);
+                }
+            }
+            if(next.objects)for(std::size_t i=0;i<next.objects->sprites.size();++i){
+                auto& dest=next.objects->sprites[i];const auto& src=scene.objects->sprites[i];dest.presentation_x=dest.presentation_y=0;
+                dest.x=src.x+(x&&src.presentation_x?src.presentation_dx:0);dest.y=src.y+(y&&src.presentation_y?src.presentation_dy:0);
+            }
+            return render_scene_scaled(next,scale);
+        };
+        if(blend.weight){auto a=endpoint(true,false);blend.next=std::move(a.colors);blend.next_precise=std::move(a.presentation_rgba);}
+        if(blend.palette_weight){auto b=endpoint(false,true);blend.palette_next=std::move(b.colors);blend.palette_next_precise=std::move(b.presentation_rgba);}
+        if(blend.weight&&blend.palette_weight){auto d=endpoint(true,true);blend.combined_next=std::move(d.colors);blend.combined_next_precise=std::move(d.presentation_rgba);}
+        output.presentation_blend=std::move(blend);
+    }
     return output;
 }
+CanonicalFrame render_scene(const RasterScene& scene){return render_scene_scaled(scene,1);}
+CanonicalFrame render_scene_with_coverage(const RasterScene& scene,std::vector<std::uint8_t>& coverage){return render_scene_scaled(scene,1,&coverage);}
+CanonicalFrame render_affine_hd(const RasterScene& scene,unsigned scale){return render_scene_scaled(scene,scale);}
 } // namespace ff6

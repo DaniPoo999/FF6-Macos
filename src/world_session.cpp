@@ -110,6 +110,7 @@ void FieldSession::reload_world(const ContentPack& pack) {
     world.forest = world.map < 2 && (world_tile_properties(*world_assets_, world) & 32U) != 0;
     world_brightness_ = 0;
     world.clock = 0;
+    world_water_phase_offset_ = 0;
     world.remaining = world.walk_phase = world.walk_clock = world.poison_flash = 0;
     world.dx = world.dy = 0;
     boundary_ = FieldLoopBoundary::frame;
@@ -123,10 +124,29 @@ RasterScene FieldSession::world_scene() const {
         throw std::logic_error("World has no party leader");
     auto presentation = world_script_ ? world_script_->presentation : WorldPresentation{};
     if (seed.state.flags.story[0x1b9]) presentation.parked_airship = seed.parked_airship;
+    presentation.water_phase_offset=world_water_phase_offset_;
     return compose_world_scene(
         *world_assets_, *seed.world, seed.state.roster.characters[*leader].graphics,
         seed.state.field.objects[*leader].upper.palette, world_brightness_, FF6_ROM_VALUE_WORLD_ONFOOT_CAMERA_SCALE_0,
         presentation);
+}
+void FieldSession::publish_world_picture(std::optional<std::uint8_t> brightness_override) {
+    const auto& seed=scene_.state();
+    const auto leader=seed.state.field.update_order[0];
+    if (!leader || *leader >= 16) throw std::logic_error("World has no party leader");
+    auto presentation=world_script_ ? world_script_->presentation : WorldPresentation{};
+    if (seed.state.flags.story[0x1b9]) presentation.parked_airship=seed.parked_airship;
+    presentation.water_phase_offset=world_water_phase_offset_;
+    PublishedWorld snapshot{*seed.world,std::move(presentation),seed.state.roster.characters[*leader].graphics,
+        seed.state.field.objects[*leader].upper.palette,brightness_override.value_or(world_brightness_)};
+    // The Trench is controlled by an authored route, but its camera uses
+    // the same continuous vehicle coordinates as ordinary free flight.
+    // Fade/exit/battle zoom publications remain intentionally excluded.
+    snapshot.free_motion=!world_exit_&&!world_battle_zoom_&&
+        (!world_script_||(seed.world->map==2&&seed.world->vehicle.has_value()));
+    publish_picture(compose_world_scene(*world_assets_,snapshot.state,snapshot.graphics,snapshot.palette,
+        snapshot.brightness,0x9000,snapshot.presentation),PictureKind::world);
+    published_world_=std::move(snapshot);
 }
 std::optional<std::uint8_t> FieldSession::pending_airship_song() const {
     const auto& seed = scene_.state();
@@ -171,7 +191,7 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
     if (world_exit_) {
         if (world_brightness_)
             --world_brightness_;
-        visible_ = render_scene(world_scene());
+        publish_world_picture();
         if (!world_brightness_) {
             const auto plan = *world_exit_;
             if (plan.dispatch_world) {
@@ -200,7 +220,7 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
     // VehicleBattleEffect fades for forty pictures without advancing travel.
     if (world_battle_zoom_ && world.vehicle) {
         if (world_brightness_) --world_brightness_;
-        visible_ = render_scene(world_scene());
+        publish_world_picture();
         if (!--world_battle_zoom_) enter_battle(pack);
         return tick;
     }
@@ -221,7 +241,7 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
             }
         }
         if (finished) world.airship_transition.reset();
-        visible_ = render_scene(world_scene());
+        publish_world_picture();
         return tick;
     }
     if (world_script_) {
@@ -235,7 +255,7 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
         if (!exit && advance_events_ && seed.advance && world_script_->presentation.ship) {
             if (const auto deck = advance_ferry_encounter(*advance_events_, *seed.advance,
                                                           seed.state.flags, world, *world_script_)) {
-                visible_ = render_scene(world_scene());
+                publish_world_picture();
                 begin_advance_scene(*deck);
                 return tick;
             }
@@ -343,18 +363,21 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
             seed.events = FieldEventRunner::parked(field_program(pack),
                                                    scene_.assets_.player.idle_event);
         }
-        visible_ = render_scene(world_scene());
+        publish_world_picture();
         return tick;
     }
     if (world_battle_zoom_) {
         const auto at = (FF6_ROM_VALUE_WORLD_BATTLE_ZOOM_SPAN_0 / 2U - world_battle_zoom_) * 2U;
         const auto leader = *seed.state.field.update_order[0];
-        auto image = compose_world_scene(
-            *world_assets_, world, seed.state.roster.characters[leader].graphics,
-            seed.state.field.objects[leader].upper.palette, world_assets_->battle_zoom[at + 1],
-            static_cast<std::uint16_t>(unsigned{world_assets_->battle_zoom[at]} * 256));
+        PublishedWorld snapshot{world,{},seed.state.roster.characters[leader].graphics,
+            seed.state.field.objects[leader].upper.palette,world_assets_->battle_zoom[at+1],
+            static_cast<std::uint16_t>(unsigned{world_assets_->battle_zoom[at]}*256),true};
+        snapshot.presentation.water_phase_offset=world_water_phase_offset_;
+        auto image=compose_world_scene(*world_assets_,snapshot.state,snapshot.graphics,snapshot.palette,
+                                      snapshot.brightness,snapshot.camera_scale,snapshot.presentation);
         image.objects.reset(); // BattleZoom disables the object plane.
-        visible_ = render_scene(image);
+        publish_picture(std::move(image),PictureKind::world);
+        published_world_=std::move(snapshot);
         if (!--world_battle_zoom_)
             enter_battle(pack);
         return tick;
@@ -376,7 +399,7 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
                         const auto den = decode_advance_den(pack.get(advance_den_resource));
                         if (const auto site = advance_airship_landing(den, *seed.advance, seed.state, world)) {
                             begin_advance_scene(*site);
-                            visible_ = render_scene(world_scene());
+                            publish_world_picture();
                             return tick;
                         }
                     }
@@ -419,7 +442,7 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
                 ++world.clock;
             }
         }
-        visible_ = render_scene(world_scene());
+        publish_world_picture();
         return tick;
     }
     if (world.chocobo) {
@@ -443,7 +466,7 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
                     ? static_cast<std::uint8_t>(std::max(0, FF6_ROM_VALUE_WORLD_DISMOUNT_FADE_DEADLINE_0 + 15 - int(age))) : 15;
         } else
             world_brightness_ = std::min<std::uint8_t>(15, world_brightness_ + 1);
-        visible_ = render_scene(world_scene());
+        publish_world_picture();
         return tick;
     }
     if (world.remaining && world.poison_flash)
@@ -497,7 +520,7 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
         world.x / 16 == seed.parked_airship->x && world.y / 16 == seed.parked_airship->y) {
         if (!seed.state.flags.story[0x1ba]) {
             begin_airship_liftoff(world);
-            visible_ = render_scene(world_scene());
+            publish_world_picture();
             return tick;
         }
         // World interaction starts a new event invocation, just like Tent.
@@ -505,7 +528,7 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
         // event that originally delivered the party to the world map.
         begin_world_event(pack, seed.events, world_assets_->airship_ground_event);
         world.dx = world.dy = 0;
-        visible_ = render_scene(world_scene());
+        publish_world_picture();
         return tick;
     }
     if (!world_exit_ && !world_battle_zoom_) {
@@ -525,7 +548,7 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
             }
         }
     }
-    visible_ = render_scene(world_scene());
+    publish_world_picture();
     return tick;
 }
 } // namespace ff6

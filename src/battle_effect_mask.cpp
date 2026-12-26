@@ -552,8 +552,10 @@ void BattleAttackAnimation::update_mask() {
             row.center = wrap8(static_cast<unsigned>(int{mask_.x} +
                 scale_battle_effect_sine8(*library_, wave_phase, amplitude)));
         }
-        return {static_cast<std::uint16_t>(std::max(FF6_ROM_VALUE_BATTLE_MASK_LEFT_EDGE_0, int{row.center} - int{row.width})),
-                static_cast<std::uint16_t>(std::min(unsigned{FF6_ROM_VALUE_BATTLE_MASK_RIGHT_EDGE_0}, unsigned{row.center} + row.width) + 1U)};
+        const int left=int{row.center}-int{row.width},right=int{row.center}+int{row.width}+1;
+        return {static_cast<std::uint16_t>(std::max(FF6_ROM_VALUE_BATTLE_MASK_LEFT_EDGE_0,left)),
+                static_cast<std::uint16_t>(std::min(FF6_ROM_VALUE_BATTLE_MASK_RIGHT_EDGE_0+1,right)),
+                static_cast<std::int16_t>(left),static_cast<std::int16_t>(right)};
     };
     for (unsigned y = 0; y < mask_.rows.size(); ++y) {
         // Paired middle rows are y-1 and y, as in the original outline.
@@ -569,8 +571,9 @@ void BattleAttackAnimation::update_mask() {
         // Keep real stored edges for timed publication even when the complete
         // span is empty. A new left edge can expose the retained old right edge.
         mask_publication_rows_[y] = edge == BattleMaskSpan{} ? BattleMaskSpan{255, 1} : edge;
-        if (edge.left > edge.right)
-            edge = {};
+        if (edge.left > edge.right) {
+            edge.left=0;edge.right=0; // keep the separate signed aperture geometry
+        }
     }
 }
 void BattleAttackAnimation::open_mask(std::uint8_t inset) {
@@ -583,7 +586,7 @@ void BattleAttackAnimation::open_mask(std::uint8_t inset) {
     mask_.published = true;
     mask_pending_ = true;
     for (unsigned y = 0; y < mask_.rows.size(); ++y) {
-        mask_.rows[y] = y >= inset && y <= FF6_ROM_VALUE_BATTLE_MASK_APERTURE_HALF_ROWS_0 * 2U - 1U - inset ? BattleMaskSpan{FF6_ROM_VALUE_BATTLE_MASK_LEFT_EDGE_0, FF6_ROM_VALUE_BATTLE_MASK_RIGHT_EDGE_0 + 1U} : BattleMaskSpan{};
+        mask_.rows[y] = y >= inset && y <= FF6_ROM_VALUE_BATTLE_MASK_APERTURE_HALF_ROWS_0 * 2U - 1U - inset ? BattleMaskSpan{FF6_ROM_VALUE_BATTLE_MASK_LEFT_EDGE_0,FF6_ROM_VALUE_BATTLE_MASK_RIGHT_EDGE_0+1U,std::int16_t{-512},std::int16_t{768}} : BattleMaskSpan{};
         mask_publication_rows_[y] =
             mask_.rows[y] == BattleMaskSpan{} ? BattleMaskSpan{255, 1} : mask_.rows[y];
     }

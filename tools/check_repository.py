@@ -46,7 +46,7 @@ def inputs():
         raise ValueError('Missing source inputs: ' + ', '.join(sorted(missing)))
     for name in names:
         p = Path(name)
-        allowed = (name in ROOT_FILES or name == 'src/gaussian_coefficients.inc' or
+        allowed = (name in ROOT_FILES or name in {'src/gaussian_coefficients.inc', 'src/adaptive_room_policies.inc', 'src/adaptive_room_exclusions.inc'} or
                    (len(p.parts) == 2 and p.parts[0] == 'config' and p.name in CONFIG_FILES) or
                    (len(p.parts) == 2 and p.parts[0] == 'tools' and p.name in TOOL_FILES) or
                    (p.parts[0] in {'src', 'include'} and p.suffix in {'.cpp', '.hpp', '.h', '.mm', '.metal'}))

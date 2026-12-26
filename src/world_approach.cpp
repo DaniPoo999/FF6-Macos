@@ -87,8 +87,10 @@ void compose_world_approach(const WorldAssets& assets, const WorldApproach& appr
                             RasterScene& scene) {
     if (assets.approach_cells.size() != 2048 || assets.approach_tiles.empty())
         throw std::invalid_argument("Missing Vector approach skyline");
+    const int margin=(int(scene.width)-256)/2;
     TileLayer skyline;
     skyline.columns = skyline.rows = 32;
+    if(margin){skyline.adaptive_mode=AdaptiveTileMode::mirrored;skyline.adaptive_margin=margin;}
     skyline.tiles = assets.approach_tiles;
     skyline.palettes.resize(8);
     skyline.palettes[FF6_ROM_VALUE_APPROACH_PALETTE_BANK_0] = assets.approach_colors;
@@ -103,11 +105,12 @@ void compose_world_approach(const WorldAssets& assets, const WorldApproach& appr
     // outside the windows it keeps the base color. The lower terrain span
     // subtracts a fixed gradient. These are independent native blend owners.
     AffineLayer lighting;
-    lighting.columns = 32; lighting.rows = 28;
-    lighting.tiles.resize(896); lighting.cells.resize(896); lighting.lines.resize(224);
+    lighting.columns=static_cast<std::uint16_t>((scene.width+7U)/8U);lighting.rows=28;
+    const auto cells=std::size_t{lighting.columns}*lighting.rows;
+    lighting.tiles.resize(cells);lighting.cells.resize(cells);lighting.lines.resize(224);
     lighting.visible = false; lighting.operand = true;
     std::copy(assets.approach_colors.begin(), assets.approach_colors.end(), lighting.colors.begin());
-    for (unsigned i = 0; i < 896; ++i) lighting.cells[i] = i;
+    for (std::size_t i = 0; i < cells; ++i) lighting.cells[i] = static_cast<std::uint32_t>(i);
     scene.operand_fallback_rows.resize(224);
     scene.backdrop_mix = {terrain_arithmetic, terrain_arithmetic};
     // No secondary coverage outside a searchlight means leave the base pixel
@@ -115,17 +118,14 @@ void compose_world_approach(const WorldAssets& assets, const WorldApproach& appr
     skyline.mix = {skyline_arithmetic, ColorBlend::none};
     for (unsigned y = 0; y < 224; ++y) {
         auto& row = skyline.lines[y];
-        row.enabled = y < FF6_ROM_VALUE_APPROACH_SPOTLIGHT_HEIGHT_0;
-        row.left = FF6_ROM_VALUE_APPROACH_VIEWPORT_0;
-        row.right = FF6_ROM_VALUE_APPROACH_VIEWPORT_1 + 1;
+        row.enabled = y < FF6_ROM_VALUE_APPROACH_SPOTLIGHT_HEIGHT_0; row.left = margin ? 0 : FF6_ROM_VALUE_APPROACH_VIEWPORT_0; row.right = margin ? scene.width : FF6_ROM_VALUE_APPROACH_VIEWPORT_1+1;
         // Arithmetic floor for a negative initial signed scroll byte.
         row.offset_y = (approach.skyline_scroll < 0
                            ? -((-approach.skyline_scroll + 255) / 256)
                            : approach.skyline_scroll / 256) + 1;
         lighting.lines[y].enabled = y < FF6_ROM_VALUE_APPROACH_SPOTLIGHT_HEIGHT_0;
         lighting.lines[y].source_y = static_cast<int>(y * 256);
-        lighting.lines[y].left = FF6_ROM_VALUE_APPROACH_VIEWPORT_0;
-        lighting.lines[y].right = FF6_ROM_VALUE_APPROACH_VIEWPORT_1 + 1;
+        lighting.lines[y].left=static_cast<std::uint16_t>(FF6_ROM_VALUE_APPROACH_VIEWPORT_0+margin); lighting.lines[y].right=static_cast<std::uint16_t>(FF6_ROM_VALUE_APPROACH_VIEWPORT_1+1+margin);
         const auto& windows = approach.windows[y];
         for (unsigned x = FF6_ROM_VALUE_APPROACH_VIEWPORT_0;
              y < FF6_ROM_VALUE_APPROACH_SPOTLIGHT_HEIGHT_0 && x < FF6_ROM_VALUE_APPROACH_VIEWPORT_1 + 1;
@@ -136,7 +136,8 @@ void compose_world_approach(const WorldAssets& assets, const WorldApproach& appr
             const auto& cell = skyline.cells[sy / 8 * 32 + x / 8];
             const unsigned px = cell.flip_x ? 7 - x % 8 : x % 8;
             const unsigned py = cell.flip_y ? 7 - sy % 8 : sy % 8;
-            lighting.tiles[y / 8 * 32 + x / 8][y % 8 * 8 + x % 8] =
+            const auto dest=static_cast<unsigned>(int(x)+margin);
+            lighting.tiles[y / 8 * lighting.columns + dest / 8][y % 8 * 8 + dest % 8] =
                 lit ? assets.approach_tiles.at(cell.tile)[py * 8 + px] : 0;
         }
         if (y >= FF6_ROM_VALUE_APPROACH_SPOTLIGHT_HEIGHT_0) {

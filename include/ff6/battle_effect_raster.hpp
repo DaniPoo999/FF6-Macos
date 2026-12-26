@@ -16,7 +16,10 @@ struct BattleGradientWrite {
 };
 struct BattleMaskSpan {
     std::uint16_t left = 0, right = 0; // Half-open; equal/reversed edges cover no pixels.
-    bool operator==(const BattleMaskSpan&) const = default;
+    std::optional<std::int16_t> wide_left{},wide_right{};
+    // The original mask's equality is intentionally independent of the
+    // optional presentation-only unclipped geometry.
+    bool operator==(const BattleMaskSpan& other) const {return left==other.left&&right==other.right;}
 };
 // First row whose sample has not yet occurred. A write at its row's deadline
 // is visible; one after it is retained for the next picture. This boundary is
@@ -37,7 +40,7 @@ class BattleEffectRaster {
     }
     // Separate edges preserve publication interrupted between the two stores.
     void write_mask_edge(unsigned row, bool right, std::uint16_t edge,
-                         BattleRasterDeadline deadline);
+                         BattleRasterDeadline deadline,std::optional<std::int16_t> wide_edge=std::nullopt);
     std::array<Rgb555, battle_effect_rows> colors() const;
     const Mask& mask() const {
         return sampled_mask_;

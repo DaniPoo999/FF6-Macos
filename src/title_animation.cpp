@@ -344,8 +344,9 @@ void TitleAnimation::advance_stage() {
         if (!state_.remaining) {
             state_.remaining = FF6_ROM_VALUE_TITLE_PHASE_WAITS_10;
             state_.stage = TitleStage::hold_town;
-        } else if ((state_.frame_counter & FF6_ROM_VALUE_TITLE_TOWN_SCROLL_MASK_0) == 0)
-            state_.town_y = wrap16(state_.town_y + 1U);
+        } else if ((state_.frame_counter & FF6_ROM_VALUE_TITLE_TOWN_SCROLL_MASK_0) == 0){
+            state_.town_y = wrap16(state_.town_y + 1U);pan_visit_=state_.visits+1U;
+        }
         break;
     case TitleStage::hold_town:
         if (!state_.remaining)
@@ -388,6 +389,7 @@ bool TitleAnimation::run(Task& task) {
                 return false;
             else if constexpr (std::is_same_v<T, Fade>) {
                 current.task.advance(state_.colors[current.group], current.target);
+                tweens_[current.group]=current.task.tween(state_.colors[current.group],current.target);
                 return !current.task.finished;
             } else if constexpr (std::is_same_v<T, Cloud>) {
                 if (!current.initialized) {
@@ -402,7 +404,7 @@ bool TitleAnimation::run(Task& task) {
                         std::copy_n(assets_.cloud_rows.begin() + row * 32, 32,
                                     assets_.base.backgrounds[0].cells.begin() + row * 64);
                     }
-                    ++state_.town_y;
+                    ++state_.town_y;pan_visit_=state_.visits+1U;
                 }
             } else if constexpr (std::is_same_v<T, PaletteCycle>) {
                 if (current.phase == 0) {
@@ -422,6 +424,7 @@ bool TitleAnimation::run(Task& task) {
                     if (current.cursor.wait == 254)
                         current.phase = 2;
                     animate(current.cursor, assets_.palette_animation);
+                    tweens_[current.group]={};
                     state_.colors[current.group] =
                         assets_.lightning_colors[assets_.palette_animation[current.cursor.frame]
                                                      .resource];
@@ -450,6 +453,10 @@ bool TitleAnimation::run(Task& task) {
                      assets_.lightning_frames[animation[current.cursor.frame].resource]) {
                     sprite.x = wrap8(static_cast<unsigned>(sprite.x) + current.x);
                     sprite.y = wrap8(static_cast<unsigned>(sprite.y) + current.y);
+                    // Lightning is atmospheric, unlike the finite centred
+                    // title/illustration/legal object groups. Preserve its
+                    // source wrap period for the presentation-only side field.
+                    sprite.adaptive_repeat_x=256;
                     sprites_.push_back({std::move(sprite), lightning_palette});
                 }
             } else if constexpr (std::is_same_v<T, Wave>) {
@@ -495,6 +502,7 @@ bool TitleAnimation::run(Task& task) {
                     sprites_.push_back({assets_.base.legal_text[i], caption_palette});
                 }
             } else if constexpr (std::is_same_v<T, TownLights>) {
+                tweens_[town_lights_palette]={};
                 state_.colors[town_lights_palette] =
                     (state_.frame_counter & FF6_ROM_VALUE_OPENING_TOWN_LIGHT_MASK_0) ? assets_.town_dark : assets_.base.palettes[(FF6_ROM_VALUE_TITLE_FADE_PALETTE_SOURCES_12 - 0x7b43U) / 32U];
             } else if constexpr (std::is_same_v<T, Brightness>) {
@@ -539,7 +547,7 @@ bool TitleAnimation::prepare() {
         std::copy_n(artwork_->underline.begin(), underline_columns_,
                     assets_.base.backgrounds[0].cells.begin() + 13 * 64 + 32);
     }
-    sprites_.clear();
+    sprites_.clear();tweens_={};
     for (auto& task : tasks_)
         if (!run(task))
             task = std::monostate{};
@@ -564,7 +572,7 @@ bool TitleAnimation::advance(bool held_a) {
     state_.frame_counter = wrap8(state_.frame_counter + 1U);
     ++state_.visits;
     state_.input.sample(held_a);
-    published_ = state_;
+    published_ = state_;published_tweens_=tweens_;published_pan_visit_=pan_visit_;
     published_sprites_ = sprites_;
     published_layout_ = assets_.base.backgrounds[0].cells;
     // Palettes/objects/layout are committed at the boundary. Tasks then prepare
@@ -578,13 +586,30 @@ std::vector<TitleSoundRequest> TitleAnimation::take_sound_requests() {
     sounds_.clear();
     return result;
 }
-RasterScene TitleAnimation::scene() const {
+RasterScene TitleAnimation::scene(bool smooth) const {
     require(published_.visits && !published_.complete, "Title has no published frame");
     RasterScene scene;
     scene.intensity.assign(224, published_.intensity);
     scene.backdrop = published_.colors[0][0];
     scene.layers.assign(assets_.base.backgrounds.begin(), assets_.base.backgrounds.end());
     scene.layers[0].cells = published_layout_;
+    if(smooth){
+        const auto& t=published_tweens_[0];scene.presentation_backdrop={t.next[0],t.weight};
+        const auto stage=published_.stage;
+        const bool cloud=stage<=TitleStage::town&&published_.town_y<FF6_ROM_VALUE_TITLE_TOWN_VERTICAL_OFFSET_0;
+        const bool scroll=stage==TitleStage::scroll_town&&published_.remaining>=FF6_ROM_VALUE_TITLE_TOWN_SCROLL_MASK_0+1U;
+        if(!published_.row_effects&&!published_.fading&&(cloud||scroll)&&published_pan_visit_){
+            const unsigned elapsed=published_.visits-published_pan_visit_;
+            if(elapsed>0&&elapsed<FF6_ROM_VALUE_TITLE_TOWN_SCROLL_MASK_0+1U){
+                scene.layers[0].adaptive_vertical_fraction=static_cast<std::uint8_t>(elapsed*128U/(FF6_ROM_VALUE_TITLE_TOWN_SCROLL_MASK_0+1U));
+                if(cloud&&published_.town_y<256&&(published_.town_y&7U)==0){
+                    auto cells=published_layout_;const unsigned row=(published_.town_y-8U)/8U;
+                    std::copy_n(assets_.cloud_rows.begin()+row*32,32,cells.begin()+row*64);
+                    scene.layers[0].presentation_next_cells=std::move(cells);
+                }
+            }
+        }
+    }
     for (unsigned layer = 0; layer < 3; ++layer) {
         auto& target = scene.layers[layer];
         require(target.palettes.size() == 8 && target.lines.size() == 224,
@@ -594,6 +619,16 @@ RasterScene TitleAnimation::scene() const {
                 target.palettes[group][color] =
                     layer == 2 ? published_.colors[group / 4][(group % 4) * 4 + color % 4]
                                : published_.colors[group][color];
+        if(smooth){
+            target.presentation_palettes.resize(8);
+            for(unsigned group=0;group<8;++group){
+                if(layer!=2)target.presentation_palettes[group]=published_tweens_[group];
+                else{
+                    const auto& t=published_tweens_[group/4];auto& dest=target.presentation_palettes[group];dest.weight=t.weight;
+                    for(unsigned c=0;c<16;++c)dest.next[c]=t.next[(group%4)*4+c%4];
+                }
+            }
+        }
         for (unsigned row = 0; row < 224; ++row) {
             const auto offset = state_.rows[layer][std::min(row, FF6_ROM_VALUE_TITLE_ROW_SAMPLE_LENGTHS_0 + FF6_ROM_VALUE_TITLE_ROW_SAMPLE_LENGTHS_1 - 1U)];
             target.lines[row].offset_x = published_.row_effects ? offset.x : 0;
@@ -608,6 +643,7 @@ RasterScene TitleAnimation::scene() const {
     for (const auto& sprite : published_sprites_) {
         auto image = sprite.image;
         image.colors = published_.colors[sprite.palette];
+        if(smooth)image.presentation_palette=published_tweens_[sprite.palette];
         scene.objects->sprites.push_back(std::move(image));
     }
     return scene;

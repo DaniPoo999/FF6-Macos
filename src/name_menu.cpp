@@ -111,7 +111,7 @@ NameMenu::NameMenu(std::array<std::uint8_t, 6> name, std::uint8_t portrait)
         ++position_;
 }
 std::vector<std::uint8_t> NameMenu::advance(const NameMenuAssets& assets, Buttons pressed,
-                                          Buttons repeating) {
+                                          Buttons repeating, std::string_view keyboard) {
     require(((pressed | repeating) & ~Buttons{4095}) == 0, "Invalid naming buttons");
     std::vector<std::uint8_t> sounds;
     ++ticks_;
@@ -146,16 +146,23 @@ std::vector<std::uint8_t> NameMenu::advance(const NameMenuAssets& assets, Button
     } else if (held(repeating, Button::right)) {
         column_ = static_cast<std::uint8_t>((column_ + 1) % 10);
     }
-    if (previous_row != row_ || previous_column != column_)
+    if (previous_row != row_ || previous_column != column_) {
         sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
-    // Apply the display alias once. An edited prefix may happen to match
-    // the original name while the player is still entering letters.
-    if (!edited_ && !held(pressed, Button::start) &&
-        (held(pressed, Button::a) || held(pressed, Button::b))) {
-        name_ = assets.shared.actor_names(portrait_, name_);
-        edited_ = true;
+        keyboard_position_.reset();
     }
-    if (held(pressed, Button::start)) {
+    // Keep the six original glyph slots and alphabet authoritative. Only accept
+    // literal known menu-font characters that appear in this ROM's name table;
+    // small_menu_text alone would turn unsupported UTF-8 / punctuation into ?.
+    const auto glyph = [&](char c) -> std::optional<std::uint8_t> {
+        if (!(c >= 'A' && c <= 'Z') && !(c >= 'a' && c <= 'z') &&
+            !(c >= '0' && c <= '9') &&
+            std::string_view(" !?/:\"'-. ,;#+[]%~*=").find(c) == std::string_view::npos)
+            return std::nullopt;
+        const auto value = small_menu_text(std::string_view(&c, 1)).front();
+        if (std::ranges::find(assets.letters, value) == assets.letters.end()) return std::nullopt;
+        return value;
+    };
+    const auto accept = [&] {
         if (std::ranges::all_of(name_, [](auto v) { return v == 0xff; })) {
             sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_BOUND_0);
             invalid_ticks_ = FF6_ROM_VALUE_MENU_MOSAIC_ENVELOPE_0;
@@ -163,20 +170,63 @@ std::vector<std::uint8_t> NameMenu::advance(const NameMenuAssets& assets, Button
             sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 & 255U);
             phase_ = NameMenuPhase::fading_out;
         }
-    } else if (held(pressed, Button::a)) {
+    };
+    const auto begin_edit = [&] {
+        if (!edited_) {
+            name_ = assets.shared.actor_names(portrait_, name_);
+            edited_ = true;
+        }
+    };
+    const auto select = [&] {
+        begin_edit();
+        keyboard_position_.reset();
         sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 & 255U);
         name_[position_] = assets.letters[row_ * 10 + column_];
-        if (position_ < 5)
-            ++position_;
-    } else if (held(pressed, Button::b)) {
+        if (position_ < 5) ++position_;
+    };
+    const auto erase = [&] {
+        begin_edit();
         sounds.push_back(FF6_ROM_VALUE_MENU_ERASE_SOUND_0);
-        if (position_ == 5 && name_[5] != 0xff) {
+        if (keyboard_position_) {
+            if (*keyboard_position_) name_[--*keyboard_position_] = 0xff;
+            position_ = static_cast<std::uint8_t>(std::min(5U, *keyboard_position_));
+        } else if (position_ == 5 && name_[5] != 0xff) {
             name_[5] = 0xff;
         } else if (position_) {
             name_[position_] = 0xff;
             name_[--position_] = 0xff;
         }
+    };
+    // Typing a new name replaces the unedited default. After manual editing it
+    // continues at the current slot; a full six-letter name cannot overflow.
+    // The actual insertion index can reach six, while the arrow stays at five.
+    for (const char c : keyboard) {
+        if (c == '\t' || (c == '\r' && keyboard_position_)) {
+            accept();
+            if (phase_ != NameMenuPhase::editing) return sounds;
+        } else if (c == '\r') {
+            select();
+        } else if (c == '\b') {
+            erase();
+        } else if (const auto value = glyph(c)) {
+            if (!keyboard_position_) {
+                if (!edited_) {
+                    name_.fill(0xff);
+                    edited_ = true;
+                    keyboard_position_ = 0;
+                } else {
+                    keyboard_position_ = position_;
+                }
+            }
+            if (*keyboard_position_ == name_.size()) continue;
+            name_[(*keyboard_position_)++] = *value;
+            position_ = static_cast<std::uint8_t>(std::min(5U, *keyboard_position_));
+            sounds.push_back(0);
+        }
     }
+    if (held(pressed, Button::start)) accept();
+    else if (held(pressed, Button::a)) select();
+    else if (held(pressed, Button::b)) erase();
     return sounds;
 }
 RasterScene NameMenu::scene(const NameMenuAssets& assets, const MenuWindowAppearance& appearance,

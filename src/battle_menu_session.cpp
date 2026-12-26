@@ -1217,6 +1217,37 @@ BattleCursorSprites BattleMenuSession::cursor_sprites() const {
     }
     return result;
 }
+bool BattleMenuSession::responsive_command_hand_pending() const {
+    return phase_ == BattleMenuPhase::command && active_ && !closing_ &&
+           windows_.empty() && !text_rows_left_ && !style_rows_left_ && !pending_list_row_ &&
+           hand_ && cursors_.visible.menu && hand_ != cursors_.visible.menu;
+}
+bool BattleMenuSession::responsive_command_hand(RasterScene& picture) const {
+    // DrawCursorSprites captures hand_ before the command navigation visit,
+    // and the next publication captures that staged hand. Once the user
+    // has already chosen another row, its eventual position is known.
+    // Don't guess ahead of the input owner or reveal menus prematurely.
+    if (!responsive_command_hand_pending() || !picture.objects || picture.objects->sprites.empty())
+        return false;
+    const auto previous = cursor_sprites();
+    if (previous.after_actors.size() != 1) return false;
+    auto& old = picture.objects->sprites.back();
+    const auto& expected = previous.after_actors.front();
+    // Identify the actual appended menu hand, never a look-alike actor or
+    // effect. Only positions change; the same indexed source and draw order
+    // remain. The authoritative published cursor is never mutated.
+    if (old.x != expected.x || old.y != expected.y || old.width != expected.width ||
+        old.height != expected.height || old.depth != expected.depth ||
+        old.pixels != expected.pixels || old.colors != expected.colors ||
+        old.flip_x != expected.flip_x || old.flip_y != expected.flip_y)
+        return false;
+    auto current = cursors_;
+    current.visible.menu = hand_;
+    auto ready = make_battle_cursor_sprites(current, assets_.cursors);
+    if (ready.after_actors.size() != 1) return false;
+    old = std::move(ready.after_actors.front());
+    return true;
+}
 void BattleMenuSession::publish_readout_region(const TileLayer& fresh,
                                                 BattleReadoutRectangle region) {
     const auto copy = [&](TileLayer& text) {
@@ -1814,6 +1845,8 @@ void BattleMenuPreview::advance_selected_action(BattleState& battle, const Battl
                     animation_.emplace(effects_, BattleActionAnimationRequest{
                         BattleActionAnimationKind::escape, FF6_ROM_VALUE_BATTLE_PRESENTATION_ESCAPE_0, true}, context);
                     departing_characters_ = result.departing;
+                    for(unsigned i=0;i<4;++i)
+                        if(result.departing[i])escape_picture_tracks_[i].reset();
                     status_animation_ = true;
                     update_battle_participation(battle);
                 }
@@ -3298,6 +3331,18 @@ std::vector<MusicPlayerCommand> BattleMenuPreview::advance(BattleState& battle,
     if (attack_name_) attack_name_->advance(buttons);
     return audio;
 }
+std::optional<RasterScene> BattleMenuPreview::responsive_command_picture() const {
+    // Unrelated actors, ATB, targets, effects, message and sound timelines
+    // remain at their published clocks. This is only an idle command row
+    // movement; any command that started an action keeps native visibility.
+    if (!menus_.responsive_command_hand_pending() || paused_ || ending() || event_ || animation_active() || command_execution_active() ||
+        message_ || attack_name_ || battle_change_ || dance_transition_ || automatic_roulette_ ||
+        seed_.rules.hide_characters || !visible_.affine_layers.empty())
+        return {};
+    auto picture = visible_;
+    if (!menus_.responsive_command_hand(picture)) return {};
+    return picture;
+}
 void BattleMenuPreview::compose_picture(std::optional<std::uint16_t> timer) {
     const auto& actor = seed_.actors;
     const auto clock = picture_clock_;
@@ -3305,6 +3350,47 @@ void BattleMenuPreview::compose_picture(std::optional<std::uint16_t> timer) {
                                                   event_       ? event_->actor_palettes()
                                                   : animation_ ? animation_->actor_palettes()
                                                                : BattleActorPaletteOverrides{});
+    // The original OAM projects each piece independently through 9 bits.
+    // Once a rider crosses x=256 but the wider armor is still short of it,
+    // the two pieces wrap at different times. Recover their true signed
+    // position against the participant's unwrapped semantic pose, retaining
+    // a common displacement sampled from the *published* character piece.
+    for(unsigned slot=0;slot<4;++slot){
+        if(!departing_characters_[slot]&&!escape_picture_tracks_[slot])continue;
+        const auto& pose=actor.characters.layout.poses[slot];
+        const int position=static_cast<std::int16_t>(wrap16(unsigned{pose.x}+pose.offset_x+pose.animation_x));
+        const auto unwrap=[&](int x){
+            while(x<position-256)x+=512;
+            while(x>position+255)x-=512;
+            return x;
+        };
+        std::optional<int> anchor;
+        for(const auto& item:actor.publication.visible)
+            if(const auto* piece=std::get_if<BattleCharacterScenePiece>(&item);piece&&piece->slot==slot){
+                anchor=unwrap(piece->draw[0].position.x);break;
+            }
+        if(!anchor)continue;
+        int left=32767,right=-32768;
+        for(const auto& group:groups)if(group.participant==slot)
+            for(const auto& piece:group.sprites){
+                const int x=unwrap(piece.image.x);
+                left=std::min(left,x);right=std::max(right,x+int(piece.image.width));
+            }
+        if(left>=right)continue;
+        auto& track=escape_picture_tracks_[slot];
+        if(!track)track=EscapePictureTrack{*anchor,left,right};
+        const int displacement=*anchor-track->anchor;
+        // The extracted Run Away definition 303 travels 43 three-dot
+        // steps on foot or 139 single-dot steps in Magitek. Preserve its
+        // duration and native speed whenever that distance clears the view.
+        const auto distance=static_cast<std::uint16_t>(seed_.rules.magitek?139U:129U);
+        for(auto& group:groups)if(group.participant==slot)
+            for(auto& piece:group.sprites){
+                auto& image=piece.image;
+                image.adaptive_escape=AdaptiveEscapeMotion{
+                    unwrap(image.x),displacement,track->left,track->right,distance};
+            }
+    }
     if (death_)
         death_->apply_to(groups);
     if (numbers_)
@@ -3350,9 +3436,14 @@ void BattleMenuPreview::compose_picture(std::optional<std::uint16_t> timer) {
                     sprite.x + static_cast<int>(sprite.flip_x ? sprite.width - 1 - x : x);
                 const auto dy =
                     sprite.y + static_cast<int>(sprite.flip_y ? sprite.height - 1 - y : y);
-                if (dx < FF6_ROM_VALUE_BATTLEFIELD_HORIZONTAL_WINDOW_0 || dx >= FF6_ROM_VALUE_BATTLEFIELD_HORIZONTAL_WINDOW_1 + 1 ||
-                    dy < FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_0 || dy >= (FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_0 + FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_1))
+                if ((dx<FF6_ROM_VALUE_BATTLEFIELD_HORIZONTAL_WINDOW_0||dx>=FF6_ROM_VALUE_BATTLEFIELD_HORIZONTAL_WINDOW_1+1||dy<FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_0)&&dy>=0&&dy<FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_0+FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_1&&
+                    sprite.pixels[y*sprite.width+x]!=0&&!sprite.adaptive_pixels)
+                    sprite.adaptive_pixels=sprite.pixels;
+                if (dy < FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_0 || dy >= FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_0+FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_1) {
                     sprite.pixels[y * sprite.width + x] = 0;
+                    if(sprite.adaptive_pixels&&(dy<0||dy>=151))
+                        (*sprite.adaptive_pixels)[y*sprite.width+x]=0;
+                } else if(dx<8||dx>=248) sprite.pixels[y*sprite.width+x]=0;
             }
     objects.insert(objects.begin(), cursors.before_actors.begin(), cursors.before_actors.end());
     objects.insert(objects.end(), cursors.after_actors.begin(), cursors.after_actors.end());

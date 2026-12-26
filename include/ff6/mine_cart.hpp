@@ -36,6 +36,7 @@ class MineCartRide {
     void advance(); // One 60 Hz display interval; course/drawing advance at 15 Hz.
     void resume_after_battle();
     RasterScene scene() const;
+    RasterScene hd_scene() const; // Optional projection of the retained original stamp artwork.
     bool complete() const { return complete_; }
     bool battle_ready() const;
     std::optional<std::uint8_t> battle_group() const { return battle_; }
@@ -48,6 +49,11 @@ class MineCartRide {
     MineCartAssets assets_;
     std::array<std::uint8_t, 64> rise_{}, pitch_{}, yaw_{}, scenery_{};
     std::array<std::uint8_t, 128 * 128> picture_{};
+    struct PresentedStamp { int left,bottom; unsigned size,image; };
+    std::vector<PresentedStamp> presented_stamps_;
+    // Rebuild lazily only if HD is requested; the native course and its
+    // previously published 128-square frame remain the authoritative state.
+    mutable std::optional<std::vector<Tile>> hd_tiles_;
     std::size_t next_ = 0, transition_ = 0;
     std::uint8_t sample_ = 0, interval_ = 0, brightness_ = 0;
     bool fading_ = false, complete_ = false, battle_sound_ = false;

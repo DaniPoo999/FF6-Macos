@@ -246,6 +246,21 @@ FieldMap load_field_map(const ContentPack& pack, std::uint16_t identity) {
             map.layouts[layer] =
                 compressed(pack, "submap_sub_tilemap_bin_lz", "submap_sub_tilemap_ptr_bin", 350, 3,
                            definition.layouts[layer].resource, 8192);
+    if(identity==54){
+        // The moving castle and ordinary exterior have the same decoded
+        // character selections and palette. Retain their genuine scenery
+        // separately; authored map writes still run on the native layouts.
+        const auto exterior=decode_field_map_definition(slice(records,55U*33U,33U));
+        if(definition.graphics==exterior.graphics&&definition.tilesets==exterior.tilesets&&definition.palette==exterior.palette){
+            auto art=std::make_shared<AdaptiveCastleScenery>();
+            for(unsigned layer=0;layer<2;++layer){
+                art->dive[layer]=map.layouts[layer];
+                art->everyday[layer]=compressed(pack,"submap_sub_tilemap_bin_lz","submap_sub_tilemap_ptr_bin",
+                    350,3,exterior.layouts[layer].resource,8192);
+            }
+            map.adaptive_castle=std::move(art);
+        }
+    }
     for (std::size_t layer = 0; layer < 2; ++layer)
         map.metatiles[layer] = decode_map_metatiles(
             compressed(pack, "map_resource_map_tileset_bin_lz", "map_resource_map_tileset_ptr_bin",
@@ -277,6 +292,24 @@ FieldMap load_field_map(const ContentPack& pack, std::uint16_t identity) {
         for (std::size_t i = 0; i < 256; ++i)
             map.characters[starts[group] + i] =
                 i < tiles.size() ? std::optional{tiles[i]} : std::nullopt;
+    }
+    if(identity==236){
+        // The opera castle is scenery on a stage. Recover the actual theater
+        // curtain from the separately owned map 231 artwork, without writing
+        // into the castle's native character or palette slots.
+        const auto theater=decode_field_map_definition(slice(records,231U*33U,33U));
+        const auto art=read24(pointers,std::size_t{theater.graphics[0]}*3U);
+        AdaptiveOperaCurtain curtain{};
+        const auto folds=load_field_graphics_tiles(pack,art+141U*32U,64);
+        for(unsigned x=0;x<2;++x)for(unsigned row=0;row<8;++row)
+            std::copy_n(folds[x].begin()+5*8,8,curtain.tiles[x].begin()+row*8);
+        for(unsigned row=0;row<3;++row){
+            const auto hem=load_field_graphics_tiles(pack,art+(157U+row*16U)*32U,64);
+            for(unsigned x=0;x<2;++x)curtain.tiles[2U+row*2U+x]=hem[x];
+        }
+        for(unsigned color=0;color<16;++color)
+            curtain.colors[color]=read16(palettes,std::size_t{theater.palette}*256U+(96U+color)*2U)&0x7fffU;
+        map.adaptive_opera_curtain=curtain;
     }
     const auto bg3 =
         compressed(pack, "map_graphics_map_gfx_bg3_2bpp_lz", "map_graphics_map_gfx_bg3_ptr_bin", 18,

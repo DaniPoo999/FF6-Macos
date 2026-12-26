@@ -21,14 +21,16 @@ std::array<std::uint32_t, 2> native_particle_pair_layout(ByteView operands,
     return {groups,interval};
 }
 
-Bytes make_native_particle_pairs(ByteView operands, unsigned group_stride) {
+Bytes make_native_particle_pairs(ByteView operands, unsigned group_stride, unsigned abi) {
+    require(abi<=1,"Unsupported paired particle ABI");
     const auto shape=native_particle_pair_layout(operands,group_stride);
     const unsigned groups=shape[0], interval=shape[1];
     // Pinned C++ ABI: optional task records have a 192-byte payload followed
     // by a presence byte, in a 200-byte record. x10 already points to the
     // source; x19 owns the object. Native member/register positions below
     // contain no original copy count, delay, payload or CPU instructions.
-    constexpr unsigned owner=19, source=10, tasks=6736, record=200, group=record*8;
+    constexpr unsigned owner=19, source=10, record=200, group=record*8;
+    const unsigned tasks=abi?6896U:6736U;
     Bytes code;
     const auto word=[&](std::uint32_t v){append32(code,v);};
     const auto mov=[&](unsigned reg,unsigned value){require(value<=65535,"Particle address overflow");word(0x52800000U|(value<<5U)|reg);};
@@ -49,7 +51,7 @@ Bytes make_native_particle_pairs(ByteView operands, unsigned group_stride) {
     const auto publish=[&](unsigned g,unsigned particle,unsigned member,unsigned reg){
         const unsigned address=tasks+g*group+particle*record+member;
         const unsigned base=g<2?24U:g<5?25U:23U;
-        const unsigned origin=g<2?5113U:g<5?9936U:14739U;
+        const unsigned origin=g<2?5113U:g<5?(abi?10096U:9936U):(abi?14899U:14739U);
         require(address>=origin,"Particle publication precedes native base");
         byte(false,reg,base,address-origin);
     };
@@ -224,7 +226,11 @@ std::array<std::uint32_t, 3> native_text_region_layout(
 }
 
 Bytes make_native_text_region_copy(ByteView operands, std::span<const std::uint32_t> format) {
-    require(format.size()==8,"Invalid native text-copy ABI");
+    require(format.size()==8 || (format.size()==9 && format[8]==1),"Invalid native text-copy ABI");
+    const bool revised = format.size()==9;
+    const unsigned row = revised ? 11U : 8U;
+    const unsigned src = revised ? 4U : 1U;
+    const unsigned dst = src+2;
     const auto region=native_text_region_layout(operands,format.first(5));
     const auto owner=format[5], member=format[6], stack=format[7];
     const auto columns=format[2], stride=columns*16, extent=region[2]*stride;
@@ -236,45 +242,48 @@ Bytes make_native_text_region_copy(ByteView operands, std::span<const std::uint3
                 member<=32760 && member%8==0 && stack<=32760 && stack%8==0,
             "Text copy exceeds native ABI bounds");
     Bytes code; const auto word=[&](std::uint32_t v){append32(code,v);};
-    word(0x92800008U|((extent-1)<<5U)); // negative row displacement in x8
+    word(0x92800000U|row|((extent-1)<<5U)); // negative row displacement in x8
     for (unsigned i=0;i<count;++i) {
-        const auto reg=i<9?9+i:0;
+        const auto reg=revised ? (i<6 ? 12+i : i-6) : (i<9?9+i:0);
         word(0x52800000U|((extent+(region[0]+i)*16)<<5U)|reg);
     }
     const auto body=code.size();
     for (unsigned i=0;i<count;++i) {
-        const auto reg=i<9?9+i:0, offset=extent+(region[0]+i)*16;
-        word(0xf9400001U|((member/8)<<10U)|(owner<<5U));
-        word(0x8b080021U); // source row
-        word(0x8b000022U|(reg<<16U));
-        word(0xf94003e3U|((stack/8)<<10U));
-        word(0x8b080063U); // destination row
-        word(0x8b000064U|(reg<<16U));
-        word(0xf9400021U|((offset/8)<<10U));
-        word(0xf8405042U); word(0xf8005082U); // payload tail at byte five
-        word(0xf9000061U|((offset/8)<<10U));
+        const auto reg=revised ? (i<6 ? 12+i : i-6) : (i<9?9+i:0), offset=extent+(region[0]+i)*16;
+        word(0xf9400000U|src|((member/8)<<10U)|(owner<<5U));
+        word(0x8b000000U|(row<<16U)|(src<<5U)|src); // source row
+        word(0x8b000000U|(src<<5U)|(src+1)|(reg<<16U));
+        word(0xf94003e0U|dst|((stack/8)<<10U));
+        word(0x8b000000U|(row<<16U)|(dst<<5U)|dst); // destination row
+        word(0x8b000000U|(dst<<5U)|(dst+1)|(reg<<16U));
+        word(0xf9400000U|(src<<5U)|src|((offset/8)<<10U));
+        word(0xf8405000U|((src+1)<<5U)|(src+1)); word(0xf8005000U|((dst+1)<<5U)|(src+1)); // payload tail at byte five
+        word(0xf9000000U|(dst<<5U)|src|((offset/8)<<10U));
     }
-    word(0xb1000108U|(stride<<10U));
+    word(0xb1000000U|(row<<5U)|row|(stride<<10U));
     const auto displacement=(static_cast<std::int64_t>(body)-static_cast<std::int64_t>(code.size()))/4;
     word(0x54000001U|((static_cast<std::uint32_t>(displacement)&0x7ffffU)<<5U));
     return code;
 }
 
 Bytes make_native_text_region_clear(ByteView operands, std::span<const std::uint32_t> format) {
-    const auto region=native_text_region_layout(operands,format);
+    require(format.size()==5 || (format.size()==6 && format[5]==1),"Invalid native text-clear ABI");
+    const bool revised = format.size()==6;
+    const unsigned row=revised ? 11U : 8U, pointer=revised ? 15U : 12U, base=revised ? 12U : 9U, value=revised ? 13U : 10U;
+    const auto region=native_text_region_layout(operands,format.first(5));
     const auto stride=format[2]*16, extent=region[2]*stride;
     require(stride<=4095 && extent<=4095,"Text clear exceeds native immediate bounds");
     // x9 owns cells, x8 the row displacement; d0/w10/w11 contain the native
     // blank cell. The caller supplies these values; this block owns geometry.
     Bytes code;const auto word=[&](std::uint32_t v){append32(code,v);};
-    word(0x8b08012cU);
+    word(0x8b000000U|(row<<16U)|(base<<5U)|pointer);
     for (auto x=region[0];x<region[1];++x) {
-        word(0xfd000180U|((x*2)<<10U));
-        word(0xb900018aU|((x*4+2)<<10U));
-        if (x+1==region[1]) word(0x91000108U|(stride<<10U));
-        word(0x3900018bU|((x*16+12)<<10U));
+        word(0xfd000000U|(pointer<<5U)|((x*2)<<10U));
+        word(0xb9000000U|(pointer<<5U)|value|((x*4+2)<<10U));
+        if (x+1==region[1]) word(0x91000000U|(row<<5U)|row|(stride<<10U));
+        word(0x39000000U|(pointer<<5U)|(value+1)|((x*16+12)<<10U));
     }
-    word(0xf100011fU|(extent<<10U));
+    word(0xf100001fU|(row<<5U)|(extent<<10U));
     const auto displacement=-static_cast<std::int64_t>(code.size()/4);
     word(0x54000001U|((static_cast<std::uint32_t>(displacement)&0x7ffffU)<<5U));
     return code;
@@ -322,7 +331,9 @@ std::array<std::uint32_t, 5> native_paired_tile_copy_layout(
 }
 
 Bytes make_native_paired_tile_copy(ByteView operands, std::span<const std::uint32_t> format) {
-    require(format.size()==6,"Invalid native paired tile-copy ABI");
+    require(format.size()==6 || (format.size()==7 && format[6]==28),"Invalid native paired tile-copy ABI");
+    const unsigned destination = format.size()==7 ? format[6] : 24;
+    const unsigned assets = format.size()==7 ? 11U : 27U;
     const auto layout=native_paired_tile_copy_layout(operands,format[0],format[1]);
     const auto begin=format[2], end=format[3], origin=format[4], error=format[5];
     require(begin<=32752 && begin%8==0 && end==begin+8 && origin%4==0 && error%4==0 &&
@@ -355,12 +366,12 @@ Bytes make_native_paired_tile_copy(ByteView operands, std::span<const std::uint3
     const auto store=[&](unsigned tile) {
         for (unsigned component=4;component>0;--component) {
             const unsigned v=component-1;
-            word(0x3d800000U|((tile*4+v)<<10U)|(24U<<5U)|v);
+            word(0x3d800000U|((tile*4+v)<<10U)|(destination<<5U)|v);
         }
     };
     index(12,layout[1]/32);
-    word(0xf940000aU|((end/8)<<10U)|(27U<<5U));
-    word(0xf9400008U|((begin/8)<<10U)|(27U<<5U));
+    word(0xf940000aU|((end/8)<<10U)|(assets<<5U));
+    word(0xf9400008U|((begin/8)<<10U)|(assets<<5U));
     word(0xcb08014aU); // native vector end minus begin
     word(0x9346fd4aU); // signed division by sizeof(Tile)
     checked(12);
@@ -370,7 +381,7 @@ Bytes make_native_paired_tile_copy(ByteView operands, std::span<const std::uint3
     // The first second-run copy uses a materialized destination pointer and
     // paired stores. Subsequent copies use direct, descending vector stores.
     word(0x5280000cU|((layout[4]*64)<<5U));
-    word(0x8b0c030cU);
+    word(0x8b0c000cU|(destination<<5U));
     pointer(11,11); load(11);
     word(0xad010d82U); word(0xad000580U);
     for (unsigned i=1;i<layout[0];++i) {
@@ -462,8 +473,70 @@ std::array<std::uint32_t, 4> native_particle_strip_layout(
     return result;
 }
 
+// 0.6.23 native register contract: presentation=x24, scene=x22, age=w19;
+// asset pointer is reloaded from its authenticated stack slot. The 14-element
+// format preserves the old ABI fields and adds the asset stack displacement.
+// A formerly split draw is contiguous in this lowering; all four ROM layout
+// components are consumed by every complete record.
+static Bytes make_native_particle_strip_stack(std::span<const std::uint32_t> l,
+                                                std::span<const std::uint32_t> f) {
+    const auto valid=[](bool ok) { if(!ok) throw std::invalid_argument("Invalid stack particle strip ABI"); };
+    valid(l.size()==4 && f.size()==14);
+    const unsigned record=f[0],stride=f[1],kind=f[2],origin=f[3];
+    valid(l[0]>=2 && l[0]<=255 && l[1]<=255 && l[2]<=255 && l[3]<=255 &&
+        std::has_single_bit(l[1]+1U) && std::has_single_bit(l[2]+1U) &&
+        record>0 && record<l[0] && stride>=6 && stride<=255 && record*stride+5<=4095 &&
+        (kind==0 || kind==1 || kind==3) && f[5]==0 && origin<=UINT32_MAX-152 &&
+        f[10]<=32760 && f[10]%8==0 && f[11]<=32752 && f[11]%8==0 &&
+        f[12]<=4095 && f[13]<=32760 && f[13]%8==0 &&
+        ((kind==0 && f[6]==origin+116 && f[7] && f[8]) ||
+         (kind!=0 && f[7]==0 && f[8]==0)));
+    for (unsigned i=3;i<10;++i) valid(f[i]%4==0);
+    const unsigned p=record*stride;
+    Bytes out;
+    auto word=[&](std::uint32_t v){append32(out,v);};
+    auto branch=[&](unsigned target,unsigned bits,std::uint32_t opcode,unsigned shift) {
+        const auto delta=std::int64_t{target}-std::int64_t{origin}-static_cast<std::int64_t>(out.size());
+        valid(delta%4==0 && delta/4>=-(std::int64_t{1}<<(bits-1)) && delta/4<(std::int64_t{1}<<(bits-1)));
+        word(opcode|((static_cast<std::uint32_t>(delta/4)&((1U<<bits)-1U))<<shift));
+    };
+    auto byte=[&](unsigned rt,unsigned rn,unsigned off){valid(off<=4095);word(0x39400000U|(off<<10)|(rn<<5)|rt);};
+    auto load=[&](unsigned rt,unsigned rn,unsigned off){valid(off<=32760 && off%8==0);word(0xf9400000U|((off/8)<<10)|(rn<<5)|rt);};
+    auto mask=[&](unsigned r,unsigned m){
+        if(m)word(0x12000000U|((static_cast<unsigned>(std::bit_width(m))-1U)<<10)|(r<<5)|r);
+        else word(0x2a1f03e0U|r);
+    };
+    auto mov=[&](unsigned rd,unsigned rs){word(0xaa0003e0U|(rs<<16)|rd);};
+    const auto counter=origin+(kind==1?60U:80U),accumulate=counter+12U,
+        carry=origin+(kind==1?96U:60U),draw=origin+(kind==0?124U:120U);
+    byte(8,24,f[12]);branch(f[4],14,0x37000008U,5);
+    load(12,31,f[13]);load(9,12,f[10]);byte(8,9,p+2);byte(10,9,p+5);branch(draw,19,0x34000013U,5);
+    byte(16,9,p+3);byte(11,9,p+4);load(13,12,f[11]+8);load(12,12,f[11]);
+    word(0xcb000000U|(12U<<16)|(13U<<5)|13U);word(0x52800000U|(1U<<5)|14U);
+    mov(15,19);branch(accumulate,26,0x14000000U,0);
+    const auto emit_carry=[&](){
+        valid(origin+out.size()==carry);word(0x11000400U|(8U<<5)|8U);mask(8,l[1]);
+        word(0x38606800U|(10U<<16)|(12U<<5)|10U);mask(10,l[2]);mov(16,17);
+    };
+    if(kind!=1)emit_carry();
+    valid(origin+out.size()==counter);
+    word(0x11000400U|(14U<<5)|14U);word(0x71000400U|(15U<<5)|15U);branch(draw,19,0x54000000U,5);
+    valid(origin+out.size()==accumulate);
+    word(0x0b000000U|(11U<<16)|(16U<<5)|16U);word(0x71040000U|(16U<<5)|17U);branch(counter,19,0x54000003U,5);
+    word(0x92401c00U|(14U<<5)|10U);word(0xeb00001fU|(10U<<16)|(13U<<5));
+    branch(kind==1?f[6]:carry,19,kind==1?0x54000009U:0x54000008U,5);
+    if(kind==1){emit_carry();branch(counter,26,0x14000000U,0);}
+    else if(kind==0){valid(origin+out.size()==f[6]);branch(f[7],26,0x94000000U,0);branch(f[8],26,0x14000000U,0);}
+    else branch(f[6],26,0x14000000U,0);
+    valid(origin+out.size()==draw);
+    byte(11,9,p);byte(4,9,p+1);word(0x11000000U|(l[3]<<10)|(8U<<5)|2U);
+    word(0x0b000000U|(11U<<16)|(10U<<5)|3U);load(0,31,f[13]);mov(1,22);branch(f[9],26,0x94000000U,0);
+    return out;
+}
+
 Bytes make_native_particle_strip(std::span<const std::uint32_t> layout,
                                 std::span<const std::uint32_t> format) {
+    if(format.size()==14)return make_native_particle_strip_stack(layout,format);
     const auto valid=[](bool ok) {
         if (!ok) throw std::invalid_argument("Invalid native particle strip ABI");
     };
@@ -597,7 +670,46 @@ std::array<std::uint32_t, 3> native_palette_cycle_layout(
     return {first,count,period};
 }
 
+// 64-bit picture clock in x11, three-way rotation and direct halfword stores.
+// The reviewed compiler lowering only applies to the aligned three-color
+// case. Other membership/period choices reject instead of guessing a shape.
+static Bytes make_native_palette_cycle_clock64(ByteView operands,
+                                                 std::span<const std::uint32_t> f) {
+    auto valid=[](bool ok){if(!ok)throw std::invalid_argument("Invalid 64-bit palette rotation ABI");};
+    valid(f.size()==7 && f[6]==1 && f[2]==11 && f[3]==0);
+    const auto l=native_palette_cycle_layout(operands,f[0],f[1]);
+    const unsigned first=l[0],count=l[1],period=l[2],pointer=f[4],dest=f[5];
+    valid(count==3 && period>=4 && std::has_single_bit(period) && first>0 && ((first-1)&3U)==0 &&
+          first+count<=f[1] && pointer<=32760 && pointer%8==0 && dest<=8192 && dest%2==0 &&
+          dest+2*(first+count)<=8192 &&
+          (dest+2*(first+count)<=pointer || pointer+8<=dest+2*first));
+    // ceil(2^64/3)=(2^64-1)/3+1. With >=2 clock bits discarded,
+    // multiplication's quotient error is <= 1/12, hence no remainder can
+    // cross the next integer. Emit the repeated 01 logical immediate + MOVK.
+    const auto recip=UINT64_MAX/count+1U;
+    valid(recip-1U==0x5555555555555555ULL);
+    Bytes out;auto w=[&](std::uint32_t v){append32(out,v);};
+    auto mov=[&](unsigned rd,unsigned v){valid(v<=65535);w(0x52800000U|(v<<5)|rd);};
+    auto add=[&](unsigned rd,unsigned rn,unsigned v){valid(v<=4095);w(0x11000000U|(v<<10)|(rn<<5)|rd);};
+    auto cmp=[&](unsigned rn,unsigned v){w(0xf100001fU|(v<<10)|(rn<<5));};
+    auto store=[&](unsigned rt,unsigned i){w(0x790003e0U|((dest/2+first+i)<<10)|rt);};
+    w(0xd340fc00U|(static_cast<unsigned>(std::countr_zero(period))<<16)|(11U<<5)|8U);
+    w(0xb2000000U|(60U<<10)|(31U<<5)|9U);w(0xf2800000U|(static_cast<std::uint32_t>(recip&65535U)<<5)|9U);
+    w(0x9bc07c00U|(9U<<16)|(8U<<5)|9U);
+    w(0x8b000000U|(9U<<16)|((static_cast<unsigned>(std::bit_width(count-1U))-1U)<<10)|(9U<<5)|9U);
+    w(0xcb000000U|(9U<<16)|(8U<<5)|8U);
+    cmp(8,count-2);w(0x12800000U|((count-2)<<5)|9U);w(0x5a800000U|(9U<<16)|(8U<<12)|(9U<<5)|9U);
+    w(0x0b000000U|(8U<<16)|(9U<<5)|9U);
+    w(0xf94003e0U|((pointer/8)<<10)|11U);w(0x8b000000U|(8U<<16)|(1U<<10)|(11U<<5)|10U);
+    w(0x79400000U|(first<<10)|(10U<<5)|10U);store(10,0);
+    add(9,9,first);w(0x78605800U|(9U<<16)|(11U<<5)|9U);store(9,1);
+    mov(9,first-1);w(0xaa000000U|(9U<<16)|(8U<<5)|9U);mov(10,first+count-1);cmp(8,0);
+    w(0x9a800000U|(9U<<16)|(10U<<5)|8U);w(0x78607800U|(8U<<16)|(11U<<5)|8U);store(8,2);
+    return out;
+}
+
 Bytes make_native_palette_cycle(ByteView operands, std::span<const std::uint32_t> format) {
+    if(format.size()==7)return make_native_palette_cycle_clock64(operands,format);
     const auto valid = [](bool ok) {
         if (!ok) throw std::invalid_argument("Invalid native palette rotation ABI");
     };
@@ -696,7 +808,13 @@ Bytes make_native_strided_row_fragment(std::span<const std::uint32_t> layout,
     valid(rows>0 && rows<=65535 && split<rows && tail_row<rows && step>0 && step<=255 &&
           layout[4]<=255 && layout[5]<=256U-variant_count);
     const auto op=format[0], a=format[1], b=format[2], c=format[3], extra=format[5];
-    valid(op<=2 && a<31 && b<31 && c<31 && format[4]==0);
+    valid(op<=3 && a<31 && b<31 && c<31 && format[4]==0);
+    if (op==3) {
+        const std::array<std::uint32_t,6> tail{0,a,b,c,0,0}, variant{1,a,b,c,0,extra};
+        auto bytes=make_native_strided_row_fragment(layout,tail,variant_count);
+        auto suffix=make_native_strided_row_fragment(layout,variant,variant_count);
+        bytes.insert(bytes.end(),suffix.begin(),suffix.end());return bytes;
+    }
     const bool last = tail_row+1U==rows;
     Bytes out;
     if (op==0) {
@@ -814,7 +932,8 @@ Bytes make_native_palette_initialization(ByteView operands,
     const auto valid = [](bool condition) {
         if (!condition) throw std::invalid_argument("Invalid native palette initialization");
     };
-    valid(operands.size() == 36 && format.size() == 7);
+    valid(operands.size() == 36 && (format.size() == 7 || (format.size()==8 && format[7]==1)));
+    const bool revised = format.size()==8;
     const auto destination_origin = format[0], source_origin = format[1];
     const auto source_count = format[2], neutral_address = format[3];
     const auto destination_member = format[4], source_member = format[5];
@@ -823,8 +942,8 @@ Bytes make_native_palette_initialization(ByteView operands,
     valid(source_origin <= 65536U - source_count * 32U && neutral_address <= 65535);
     valid(neutral_address < source_origin || neutral_address >= source_origin + source_count * 32U);
     valid(destination_member <= 4095U - 15U * 32U && destination_member % 2 == 0);
-    valid(source_member % 16 == 0 && source_member <= 1024U - source_count * 32U);
-    valid(neutral_member % 16 == 0 && neutral_member <= 992);
+    valid(source_member % 16 == 0 && source_member <= (revised ? 1504U : 1024U) - source_count * 32U);
+    valid(neutral_member % 16 == 0 && neutral_member <= (revised ? 1472U : 992U));
     const auto disjoint = [](unsigned a, unsigned n, unsigned b, unsigned m) {
         return a + n <= b || b + m <= a;
     };
@@ -870,6 +989,19 @@ Bytes make_native_palette_initialization(ByteView operands,
     const auto store = [&](unsigned first, unsigned second, unsigned pointer) {
         word(0xad000000U | (second << 10U) | (pointer << 5U) | first);
     };
+    if (revised) {
+        valid(transfers[0].source==transfers[1].source+32 && transfers[1].source==repeated[0].source+32);
+        const auto single=[&](unsigned reg,unsigned offset){valid(offset%16==0);word(0x3dc00000U|((offset/16U)<<10U)|reg);};
+        address(8,repeated[0].destination);
+        single(0,transfers[0].source+16); address(9,transfers[0].destination);
+        load(2,1,transfers[0].source-16); store(1,0,9);
+        address(9,transfers[1].destination); load(1,0,transfers[1].source-16); store(0,2,9);
+        address(9,transfers[3].destination); single(0,transfers[3].source); single(2,transfers[3].source+16); store(0,2,9);
+        load(0,2,repeated[0].source); single(3,repeated[0].source); store(0,2,8);
+        for (unsigned i=1;i+1<repeated.size();++i) {address(8,repeated[i].destination);store(i==1?0U:3U,i==1?2U:1U,8);}
+        address(10,repeated.back().destination);
+        return code;
+    }
     // Register reuse and interleaving describe this native compiler profile;
     // every source/destination selection comes from the transfer records.
     address(8, repeated[0].destination);
@@ -999,10 +1131,10 @@ class FillWriter {
     }
 public:
     explicit FillWriter(NativeFillLayout layout) : layout_(layout) {
-        require(layout.code % 4 == 0 && layout.patterns % 16 == 0 && layout.fill_helper % 4 == 0,
+        require(layout.code % 4 == 0 && layout.patterns % 16 == 0 && layout.fill_helper % 4 == 0 && layout.abi <= 1,
                 "Unaligned native fill linkage");
         // Native std::vector<Rgb555> data member at scene offset 0xb8.
-        word(0xf9400000U | ((0xb8U / 8U) << 10U) | (28U << 5U) | 19U);
+        word(0xf9400000U | ((0xb8U / 8U) << 10U) | ((layout.abi ? 26U : 28U) << 5U) | 19U);
     }
     void zero(unsigned offset, unsigned size) {
         require(size >= 16, "Zero fill is outside the reviewed lowering profile");
@@ -1013,7 +1145,7 @@ public:
         }
         // The reviewed native lowering schedules a large memset in two groups.
         // These are compiler store-width/scheduling rules, not game row counts.
-        if (size >= 160) {
+        if (size >= 160 && !layout_.abi) {
             zero_chunk(offset, 96);
             zero_chunk(offset + 96, size - 96);
         } else zero_chunk(offset, size);
@@ -1291,7 +1423,8 @@ std::array<std::uint32_t, 8> native_tile_run_layout(ByteView source) {
             rows[split].first, second_stride};
 }
 
-Bytes make_native_tile_runs(ByteView source) {
+Bytes make_native_tile_runs(ByteView source, unsigned blank_register) {
+    require(blank_register == 19 || blank_register == 27, "Invalid native tile-run blank register");
     const auto shape = native_tile_run_layout(source);
     const auto rows = shape[0], blank = shape[1], columns = shape[2], stride = shape[3];
     const auto rows2 = shape[4], columns2 = shape[5], first2 = shape[6], stride2 = shape[7];
@@ -1328,7 +1461,7 @@ Bytes make_native_tile_runs(ByteView source) {
         if (column + 1 == columns) {
             shared_tail = code.size(); word(0x8b09000cU);
         }
-        immediate(0xb9000193U, column * 4 + 2, 10);
+        immediate(0xb9000180U | blank_register, column * 4 + 2, 10);
         immediate(0x39000196U, column * 16 + 12, 10);
     }
     word(0x9100054aU); word(0x91080129U);
@@ -1422,7 +1555,8 @@ public:
     Bytes finish() { return std::move(bytes_); }
 };
 }
-Bytes make_native_trail_update(ByteView source, std::uint32_t spawn_bytes) {
+Bytes make_native_trail_update(ByteView source, std::uint32_t spawn_bytes, unsigned abi) {
+    require(abi<=1, "Invalid native trail update ABI");
     const auto [count, phases] = native_trail_layout(source);
     require(spawn_bytes > 0 && spawn_bytes <= 4096 && spawn_bytes % 4 == 0,
             "Invalid native trail continuation extent");
@@ -1441,6 +1575,59 @@ Bytes make_native_trail_update(ByteView source, std::uint32_t spawn_bytes) {
             "Native trail reciprocal is inexact");
     // Native layout: twenty bytes per semantic Trail, two update banks and a
     // published bank. The following fields and asset prefix are native ABI.
+    if (abi) {
+        require(count==5,"Revised native trail profile requires five live pointers");
+        constexpr unsigned trail_base=0xfc8, stride=20;
+        const unsigned published=trail_base+count*stride*2, first=trail_base+count*stride*3+48;
+        TrailWriter w;
+        w.add(13,0,trail_base,true); w.scalar(11,published);
+        w.word(0x8b0b000eU); w.load(11,0,first); w.scalar(16,stride); w.multiply_add(12,11,16,13);
+        const std::array<unsigned,5> pointers{12,14,16,17,13};
+        for(unsigned i=0;i<count;++i) {
+            const unsigned base=pointers[i], phase=i==0?15U:i==1?16U:1U,
+                           temp=i<2?17U:2U, scratch=i<2?1U:3U;
+            if(i==1) {w.add(14,11,i);w.multiply_add(14,14,16,13);}
+            else if(i==2) {w.add(16,11,i);w.scalar(17,stride);w.multiply_add(16,16,17,13);}
+            else if(i==3) {w.add(1,11,i);w.multiply_add(17,1,17,13);}
+            else if(i==4) {w.add(1,11,i);w.scalar(2,stride);w.multiply_add(13,1,2,13);}
+            w.load(phase,base);
+            const auto inactive=w.branch(0x34000000U|phase);
+            w.load(temp,base,8);w.word(0x71000400U|(temp<<5U)|temp);w.store(temp,base,8);
+            const auto waiting=w.branch(0x54000001U);
+            w.add(phase,phase,1);
+            w.scalar(temp,static_cast<unsigned>(multiplier&65535U));
+            w.immediate(0x72a00000U|temp,static_cast<unsigned>(multiplier>>16U),5,65535);
+            w.word(0x9ba07c00U|(temp<<16U)|(phase<<5U)|temp);
+            w.word(0xd360fc00U|(temp<<5U)|temp);
+            w.word(0x4b000000U|(temp<<16U)|(phase<<5U)|scratch);
+            w.word(0x0b400400U|(scratch<<16U)|(temp<<5U)|temp);
+            w.word(0x53007c00U|((k-1)<<16U)|(temp<<5U)|temp);
+            w.word(0x4b000000U|(temp<<16U)|(k<<10U)|(temp<<5U)|temp);
+            w.word(0x0b000000U|(temp<<16U)|(phase<<5U)|phase);
+            w.store(phase,base);w.load(phase,base,4);w.store(phase,base,8);
+            w.link(inactive,w.size());w.link(waiting,w.size());
+            if(i==0)w.load(15,0,first+4);
+            const unsigned px=i==0?17U:i==1?16U:1U, py=i==0?1U:i==1?17U:2U, result=i+1==count?15U:px;
+            w.word(0x29400000U|(3U<<15U)|(py<<10U)|(base<<5U)|px);
+            w.word(0x0b0001e0U|(px<<16U)|result);
+            w.word(0x12003c00U|(result<<5U)|result);
+            w.store(result,base,12);
+            w.access(0x3dc00000U,0,base,0,4);
+            const unsigned dest=published+i*stride;
+            if(i==0){w.access(0x3d800000U,0,14,0,4);w.store(py,14,16);}
+            else if(i+1==count){w.store(py,0,dest+16);w.access(0x3d800000U,0,0,dest,4);}
+            else {w.scalar(px,dest);w.word(0x3ca06800U|(px<<16U));w.store(py,0,dest+16);}
+        }
+        w.access(0x39400000U,15,9,0x130,0);w.add(1,15,1);w.access(0x39000000U,1,9,0x130,0);
+        std::vector<unsigned> branches;
+        for(unsigned i=0;i<count;++i){
+            const unsigned phase=i<2?1U:14U;w.load(phase,pointers[i]);
+            if(i)w.move(12,pointers[i]);
+            branches.push_back(w.branch((i+1==count?0x35000000U:0x34000000U)|phase));
+        }
+        for(unsigned i=0;i<branches.size();++i)w.link(branches[i],w.size()+(i+1==count?spawn_bytes:0),spawn_bytes);
+        return w.finish();
+    }
     constexpr unsigned trail_base = 0xd90, stride = 20;
     const unsigned published = trail_base + count * stride * 2;
     const unsigned first = trail_base + count * stride * 3 + 48;
@@ -1508,11 +1695,12 @@ Bytes make_native_trail_update(ByteView source, std::uint32_t spawn_bytes) {
         w.link(branches[i],w.size() + (i+1 == count ? spawn_bytes : 0),spawn_bytes);
     return w.finish();
 }
-Bytes make_native_trail_draw(ByteView source, std::uint32_t code, std::uint32_t draw_helper) {
+Bytes make_native_trail_draw(ByteView source, std::uint32_t code, std::uint32_t draw_helper, unsigned trail_base) {
+    require(trail_base == 0xd90 || trail_base == 0xfc8,"Invalid native trail base");
     const auto count = native_trail_layout(source)[0];
     require(code % 4 == 0 && draw_helper % 4 == 0, "Unaligned native trail draw linkage");
     TrailWriter w;
-    const unsigned published = 0xd90 + count * 20 * 2;
+    const unsigned published = trail_base + count * 20 * 2;
     for (unsigned i = 0; i < count; ++i) {
         const unsigned record = published + i * 20;
         w.load(8,20,record);
@@ -1529,7 +1717,8 @@ Bytes make_native_trail_draw(ByteView source, std::uint32_t code, std::uint32_t 
     return w.finish();
 }
 Bytes make_native_cell_apertures(ByteView origins, unsigned columns, unsigned rows,
-                                unsigned width, unsigned height, unsigned blank_tile) {
+                                unsigned width, unsigned height, unsigned blank_tile, unsigned abi) {
+    require(abi<=1, "Invalid native aperture ABI");
     require(columns > 0 && columns <= 32 && rows > 1 && rows <= 8 &&
                 width > 0 && width <= columns && height > 0 && height <= rows &&
                 blank_tile <= 65535 && !origins.empty() && origins.size() % 4 == 0 &&
@@ -1555,12 +1744,14 @@ Bytes make_native_cell_apertures(ByteView origins, unsigned columns, unsigned ro
     Bytes code;
     append32(code, 0x52800008U | (blank_tile << 5U));
     for (unsigned y = 0; y < rows; ++y) {
-        if (y) append32(code, 0xf85283a9U); // ldur x9,[x29,#-216]
-        if (y + 1 == rows) append32(code, 0xf85703a0U); // ldur x0,[x29,#-144]
+        const unsigned base=abi && y>=2 ? 10U : 9U;
+        if (y) append32(code, abi ? (0xf940d3e0U|base) : 0xf85283a9U);
+        if (abi) {if (y==1) append32(code,0xf940f7e0U); if (y==2) append32(code,0xf940ffe9U);}
+        else if (y + 1 == rows) append32(code, 0xf85703a0U);
         for (unsigned x = 0; x < columns; ++x) {
             const auto cell = y * columns + x;
             if (!aperture[cell])
-                append32(code, 0xb9000000U | ((cell * 4U) << 10U) | (9U << 5U) | 8U);
+                append32(code, 0xb9000000U | ((cell * 4U) << 10U) | (base << 5U) | 8U);
         }
     }
     return code;
@@ -1581,7 +1772,7 @@ std::array<std::uint32_t, 2> native_banked_word_copy_layout(
 }
 
 Bytes make_native_banked_word_copy(ByteView operands, std::span<const std::uint32_t> format) {
-    require(format.size() == 7, "Invalid native word-copy format");
+    require(format.size() == 7 || (format.size() == 8 && format[7] == 1), "Invalid native word-copy format");
     const auto layout = native_banked_word_copy_layout(operands,format.first(3));
     const auto source = format[3], destination = format[4], scratch = format[5], stack = format[6];
     require(source < 31 && destination < 31 && scratch < 31 && source != destination &&
@@ -1595,7 +1786,7 @@ Bytes make_native_banked_word_copy(ByteView operands, std::span<const std::uint3
         const auto store = width == 8 ? 0xf8000000U : width == 4 ? 0xb8000000U : 0x78000000U;
         append32(code, load | (at/width << 10U) | (source << 5U) | scratch);
         if (at == 0)
-            append32(code, 0x910003e0U | (stack << 10U) | destination); // add destination,sp,#offset
+            append32(code, (format.size()==8 ? 0xd10003a0U : 0x910003e0U) | (stack << 10U) | destination); // add destination,sp,#offset
         // The unscaled store preserves an arbitrary even within-bank offset.
         // Every load/store stays wholly inside the requested extent; no padding
         // or overlapping tail can read unrelated source colors.

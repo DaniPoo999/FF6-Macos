@@ -36,7 +36,7 @@ void BattleEffectRaster::write_gradient(BattleGradientWrite write, BattleRasterD
         sampled_colors_[write.row] = write.color;
 }
 void BattleEffectRaster::write_mask_edge(unsigned row, bool right, std::uint16_t edge,
-                                         BattleRasterDeadline deadline) {
+                                         BattleRasterDeadline deadline,std::optional<std::int16_t> wide_edge) {
     validate(row, deadline);
     if (edge > 256)
         throw std::invalid_argument("Battle mask edge exceeds the picture");
@@ -45,8 +45,11 @@ void BattleEffectRaster::write_mask_edge(unsigned row, bool right, std::uint16_t
         throw std::invalid_argument("Mask deadlines cannot move backwards within a picture");
     previous = deadline.first_unread_row;
     (right ? retained_mask_[row].right : retained_mask_[row].left) = edge;
-    if (row >= deadline.first_unread_row)
+    (right ? retained_mask_[row].wide_right : retained_mask_[row].wide_left)=wide_edge;
+    if (row >= deadline.first_unread_row) {
         (right ? sampled_mask_[row].right : sampled_mask_[row].left) = edge;
+        (right ? sampled_mask_[row].wide_right : sampled_mask_[row].wide_left)=wide_edge;
+    }
 }
 std::array<Rgb555, battle_effect_rows> BattleEffectRaster::colors() const {
     std::array<Rgb555, battle_effect_rows> result{};

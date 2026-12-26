@@ -39,6 +39,7 @@ void apply_battle_entry_fade(const BattleEntryFade& fade, RasterScene& scene) {
             layer.lines[y].blend = static_cast<ColorBlend>(FF6_ROM_VALUE_BATTLE_ENTRY_FADE_ARITHMETIC_0);
             layer.lines[y].operand = operands[y];
         }
+    scene.adaptive_battle_opening=true;
     scene.operand_fallback_rows = std::move(operands);
     scene.intensity = std::move(intensity);
 }

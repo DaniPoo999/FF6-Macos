@@ -120,11 +120,20 @@ std::uint8_t OpeningAnimation::random() {
     state_.random_index = wrap8(state_.random_index + 1U);
     return assets_.random[wrap8(unsigned{state_.frame_counter} + state_.random_index)];
 }
-void OpeningAnimation::draw(std::size_t resource, std::uint8_t x, std::uint8_t y) {
+void OpeningAnimation::draw(std::size_t resource, std::uint8_t x, std::uint8_t y, std::optional<ParticleMotion> motion) {
     require(resource < assets_.sprite_frames.size(), "Invalid opening sprite frame");
     for (auto sprite : assets_.sprite_frames[resource]) {
         if (sprites_.size() == 128)
             break;
+        if(motion){
+            // Preserve each piece's actual signed offset in the original
+            // particle's 8.8 motion, without changing native publication.
+            auto piece=*motion;
+            piece.x=wrap16(unsigned{piece.x}+static_cast<unsigned>(sprite.image.x*256));
+            piece.y=wrap16(unsigned{piece.y}+static_cast<unsigned>(sprite.image.y*256));
+            sprite.image.adaptive_repeat_x=256;
+            sprite.image.adaptive_particle_motion=piece;
+        }
         sprite.image.x = wrap8(static_cast<unsigned>(sprite.image.x) + x);
         const auto vertical = wrap8(static_cast<unsigned>(sprite.image.y) + y);
         // These 8/16-pixel pieces cannot straddle both edges of a 224-line view.
@@ -220,7 +229,7 @@ bool OpeningAnimation::run(std::size_t index) {
                 require(task.animation < assets_.snow.size(), "Invalid snow animation");
                 draw(assets_.snow[task.animation][0].resource,
                      static_cast<std::uint8_t>(task.x >> 8U),
-                     static_cast<std::uint8_t>(task.y >> 8U));
+                     static_cast<std::uint8_t>(task.y >> 8U), ParticleMotion{task.x,task.y,task.dx,task.dy});
             } else if constexpr (std::is_same_v<T, Scroll>) {
                 if ((state_.frame_counter & FF6_ROM_VALUE_OPENING_LANDSCAPE_SCROLL_MASK_0) == 0) {
                     state_.center_y = wrap16(state_.center_y + 65535U);
@@ -347,6 +356,77 @@ bool OpeningAnimation::advance(bool held_a) {
     }
     prepare(!initial);
     return true;
+}
+void OpeningAnimation::interpolate_landscape(RasterScene& picture,unsigned subinterval,unsigned intervals) const {
+    // Scroll updates after every fourth native visit. Each visit is itself
+    // published over two 60 Hz display intervals in the current port. Keep
+    // the exact original fixed-point keyframes and sample the intervening
+    // camera trajectory; never alter event state or the original RNG.
+    if(!published_.visits||!intervals||subinterval>=intervals||picture.affine_layers.empty())return;
+    const unsigned phase=((published_.visits-1U)%(FF6_ROM_VALUE_OPENING_LANDSCAPE_SCROLL_MASK_0+1U))*intervals+subinterval;
+    const unsigned span=(FF6_ROM_VALUE_OPENING_LANDSCAPE_SCROLL_MASK_0+1U)*intervals;
+    // The distant city updates only every 64 native visits (128 display
+    // intervals). Preserve those authored anchors but sample at 1/128
+    // texel per display interval, independently of the faster Mode 7 floor.
+    if(picture.layers.size()>=2&&intervals==2){
+        const unsigned town_phase=((published_.visits-1U)%(FF6_ROM_VALUE_OPENING_TOWN_SCROLL_MASK_0+1U))*intervals+subinterval;
+        picture.layers[1].adaptive_vertical_fraction=static_cast<std::uint8_t>(town_phase);
+    }
+    if(intervals==2&&subinterval==1){
+        // Snow has its own fixed-point velocity. Sample its actual midpoint
+        // on the held visit, rather than holding all emitted objects twice.
+        // Keep the original integer sprite anchors, RNG and slot lifetimes.
+        if(picture.objects)for(auto& sprite:picture.objects->sprites)if(sprite.adaptive_particle_motion){
+            const auto m=*sprite.adaptive_particle_motion;
+            sprite.x=wrap16(unsigned{m.x}+m.dx/2U)>>8U;
+            const auto y=wrap16(unsigned{m.y}+m.dy/2U)>>8U;
+            sprite.y=y>=224?int{y}-256:int{y};
+        }
+        // prepare() has already advanced the actual next native task visit.
+        // Interpolate its real font palette only if this is still the same
+        // caption. No speculative text, movement or palette changes to scenery.
+        const bool same_caption=std::ranges::equal(published_text_,text_,[](const auto& a,const auto& b){
+            return a.tile==b.tile&&a.palette==b.palette&&a.depth==b.depth&&
+                a.flip_x==b.flip_x&&a.flip_y==b.flip_y&&a.available==b.available;
+        });
+        if(picture.layers.size()>=3&&same_caption&&published_.colors[0]!=state_.colors[0]){
+            auto next=picture.layers[2].palettes;
+            for(unsigned p=0;p<4;++p)for(unsigned color=0;color<16;++color)
+                next[p][color]=state_.colors[0][p*4+color%4];
+            picture.layers[2].adaptive_next_palettes=std::move(next);
+        }
+    }
+    if(published_.fading&&published_.intensity>0&&intervals==2&&subinterval==1)
+        picture.presentation_intensity.assign(picture.height,
+            static_cast<std::uint8_t>(unsigned{published_.intensity}*16U-8U));
+    if(!phase)return;
+    const bool tracks_center=!published_.fading&&
+        (published_.stage==OpeningStage::approach||published_.stage==OpeningStage::credits);
+    auto& terrain=picture.affine_layers.front();
+    const auto next_center=coordinate13(wrap16(unsigned{live_center_y_}+(tracks_center?65535U:0U)));
+    const auto next_scroll=coordinate13(wrap16(unsigned{published_.landscape_scroll}+65535U));
+    constexpr unsigned first_floor_row =
+#include "rom-materials/opening_gray_lengths.first.inc"
+    ;
+    for(unsigned y=first_floor_row;y<terrain.lines.size();++y){
+        auto& row=terrain.lines[y];
+        if(!row.enabled)continue;
+        // The unrotated opening projection uses XX=YY; sample the next real
+        // camera keyframe with the same original integer projection math.
+        const auto next=make_perspective_line({FF6_ROM_VALUE_OPENING_PERSPECTIVE_CENTER_X_0,next_center,FF6_ROM_VALUE_OPENING_INITIAL_CENTER_Y_0,next_scroll},
+            static_cast<std::int16_t>(row.step_x),static_cast<std::uint16_t>(y+1));
+        const auto base=row.source_y;
+        const auto delta=next.source_y-base;
+        const auto at=[&](unsigned p){return base+static_cast<std::int32_t>(std::int64_t{delta}*p/span);};
+        row.source_y=at(phase);
+        // Nearest sampling changes only on every other display interval when
+        // the original perspective coefficients have quarter-texel precision.
+        // On the held interval, blend the two exact adjacent quarter-step
+        // floor samples. Native visit/keyframe pixels stay crisp, and no
+        // actor, title, caption or particle is filtered.
+        if(intervals==2&&subinterval==1)
+            row.adaptive_vertical_blend_y=std::array<std::int32_t,2>{at(phase-1),at(phase+1)};
+    }
 }
 RasterScene OpeningAnimation::scene() const {
     require(published_.visits && !published_.complete, "Opening has no published frame");

@@ -150,6 +150,9 @@ TileLayer make_menu_windows(const MenuWindowAssets& assets,
     layer.lines.assign(assets.rows.begin(), assets.rows.end());
     for (const auto tile : assets.pattern)
         require(tile < 28, "Invalid window pattern tile");
+    std::array<std::uint8_t,16> interior{};
+    std::copy_n(assets.pattern.begin(),16,interior.begin());
+    layer.adaptive_menu_pattern=interior;
 
     const auto draw = [&](const MenuWindowPlacement& window) {
         validate_placement(window);

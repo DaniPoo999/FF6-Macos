@@ -83,6 +83,9 @@ class OpeningAnimation {
         return published_;
     }
     RasterScene scene() const;
+    // Presentation-only fractional floor motion between original scroll
+    // anchors. subinterval is the elapsed 60 Hz interval of this native visit.
+    void interpolate_landscape(RasterScene& picture,unsigned subinterval,unsigned intervals) const;
     const std::vector<OpeningSprite>& sprites() const {
         return published_sprites_;
     }
@@ -147,7 +150,7 @@ class OpeningAnimation {
     void prepare(bool advance_stage);
     bool run(std::size_t slot);
     std::uint8_t random();
-    void draw(std::size_t resource, std::uint8_t x, std::uint8_t y);
+    void draw(std::size_t resource, std::uint8_t x, std::uint8_t y, std::optional<ParticleMotion> motion=std::nullopt);
     void caption(const OpeningCaption& text);
 };
 } // namespace ff6

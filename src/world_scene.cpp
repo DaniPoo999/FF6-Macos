@@ -170,14 +170,151 @@ void draw_vehicle_frame(const WorldAssets& a, const WorldPresentation& presentat
         scene.objects->sprites.push_back(std::move(piece));
     }
 }
+// The four SNES parked-airship frames are separate, increasingly large
+// drawings selected at depth 60/120/180. For improved presentation, use the
+// largest genuine authored drawing and scale the WHOLE hull about its stable
+// ground contact. Never scale the eight-pixel pieces independently (seams).
+void draw_smooth_parked_airship(const WorldAssets& a,const WorldPresentation& presentation,
+                                 unsigned image,int center,int contact,unsigned depth,RasterScene& scene){
+    RasterScene artwork;artwork.objects.emplace();
+    draw_vehicle_frame(a,presentation,image,0,0,artwork,true);
+    if(artwork.objects->sprites.empty())return;
+    int left=999,right=-999,top=999,bottom=-999;
+    for(const auto& sprite:artwork.objects->sprites)for(unsigned y=0;y<sprite.height;++y)for(unsigned x=0;x<sprite.width;++x){
+        const auto sx=sprite.flip_x?sprite.width-1U-x:x,sy=sprite.flip_y?sprite.height-1U-y:y;
+        if(!sprite.pixels[sy*sprite.width+sx])continue;
+        left=std::min(left,sprite.x+int(x));right=std::max(right,sprite.x+int(x)+1);
+        top=std::min(top,sprite.y+int(y));bottom=std::max(bottom,sprite.y+int(y)+1);
+    }
+    if(right<=left||bottom<=top)return;
+    const unsigned source_w=static_cast<unsigned>(right-left),source_h=static_cast<unsigned>(bottom-top);
+    // Flatten only the locally decoded art, respecting first opaque OAM
+    // ownership. Zero must remain transparent; black is a real opaque color.
+    std::vector<std::optional<Rgb555>> source(std::size_t{source_w}*source_h);
+    for(const auto& sprite:artwork.objects->sprites)for(unsigned y=0;y<sprite.height;++y)for(unsigned x=0;x<sprite.width;++x){
+        const int ax=sprite.x+int(x)-left,ay=sprite.y+int(y)-top;
+        if(ax<0||ay<0||ax>=int(source_w)||ay>=int(source_h))continue;
+        const auto sx=sprite.flip_x?sprite.width-1U-x:x,sy=sprite.flip_y?sprite.height-1U-y:y;
+        const auto color=sprite.pixels[sy*sprite.width+sx];auto& dest=source[std::size_t(ay)*source_w+static_cast<unsigned>(ax)];
+        if(color&&!dest)dest=sprite.colors[color];
+    }
+    // The ground's reciprocal depth ramp is linear in screen space. Anchor
+    // the largest native frame at the midpoint of its original depth band,
+    // then use that same perspective slope at every other subrange. Uniform
+    // scaling keeps the source aspect ratio; one-pixel steps replace the
+    // five/eight-pixel width discontinuities of the original four drawings.
+    constexpr unsigned reference=FF6_ROM_VALUE_WORLD_ONFOOT_PROJECTION_ORIGIN_0+210U*FF6_ROM_VALUE_WORLD_ONFOOT_PROJECTION_STEP_0;
+    const unsigned denominator=FF6_ROM_VALUE_WORLD_ONFOOT_PROJECTION_ORIGIN_0+depth*FF6_ROM_VALUE_WORLD_ONFOOT_PROJECTION_STEP_0;
+    const unsigned width=std::clamp((source_w*denominator+reference/2U)/reference,1U,64U);
+    const unsigned height=std::clamp((source_h*denominator+reference/2U)/reference,1U,64U);
+    const int x0=center-int(width/2U),y0=contact-int(height);
+    const int margin=(int(scene.width)-256)/2;
+    if(x0+int(width)+margin<=0||x0+margin>=scene.width||y0+int(height)<=0||y0>=scene.height)return;
+    // Coverage-aware minification of the complete hull. Integrate the exact
+    // area of each source texel under a destination pixel, not the nearest
+    // sample at its center: small masts and borders would otherwise flicker
+    // in and out as the scale changes. Keep black opaque and do not average
+    // transparent texels into the color. Half-covered edge pixels use the
+    // existing terrain operand, rather than a black matte.
+    std::vector<RasterSprite> surfaces;
+    std::vector<unsigned> used;
+    for(unsigned y=0;y<height;++y)for(unsigned x=0;x<width;++x){
+        std::optional<Rgb555> color;
+        ColorBlend blend=ColorBlend::none;
+        if(width>=source_w&&height>=source_h){
+            color=source[(std::size_t{2U*y+1U}*source_h/(2U*height))*source_w+
+                         (std::size_t{2U*x+1U}*source_w/(2U*width))];
+        }else{
+            const unsigned left_sample=x*source_w,right_sample=(x+1U)*source_w;
+            const unsigned top_sample=y*source_h,bottom_sample=(y+1U)*source_h;
+            std::array<unsigned,3> sum{};unsigned covered=0;
+            for(unsigned sy=top_sample/height;sy<(bottom_sample+height-1U)/height;++sy)
+                for(unsigned sx=left_sample/width;sx<(right_sample+width-1U)/width;++sx){
+                    const auto& sample=source[std::size_t{sy}*source_w+sx];
+                    if(!sample)continue;
+                    const unsigned area=(std::min(right_sample,(sx+1U)*width)-std::max(left_sample,sx*width))*
+                                        (std::min(bottom_sample,(sy+1U)*height)-std::max(top_sample,sy*height));
+                    covered+=area;
+                    for(unsigned c=0;c<3;++c)sum[c]+=area*((*sample>>(c*5U))&31U);
+                }
+            const unsigned area=source_w*source_h;
+            if(covered*4U>=area){
+                unsigned rgb=0;
+                for(unsigned c=0;c<3;++c)rgb|=((sum[c]+covered/2U)/covered)<<(c*5U);
+                color=static_cast<Rgb555>(rgb);
+                if(covered*4U<area*3U)blend=ColorBlend::average;
+            }
+        }
+        if(!color)continue;
+        std::size_t page=0;unsigned slot=0;
+        for(;page<surfaces.size();++page){
+            if(surfaces[page].mix.covered!=blend)continue;
+            for(unsigned c=1;c<=used[page];++c)if(surfaces[page].colors[c]==*color){slot=c;break;}
+            if(slot)break;
+        }
+        if(!slot){
+            page=0;while(page<surfaces.size()&&(used[page]==15U||surfaces[page].mix.covered!=blend))++page;
+            if(page==surfaces.size()){
+                RasterSprite sprite;sprite.x=x0;sprite.y=y0;sprite.width=static_cast<std::uint16_t>(width);sprite.height=static_cast<std::uint16_t>(height);
+                sprite.depth=4;sprite.mix={blend,ColorBlend::none};sprite.pixels.resize(std::size_t{width}*height);surfaces.push_back(std::move(sprite));used.push_back(0);
+            }
+            slot=++used[page];surfaces[page].colors[slot]=*color;
+        }
+        surfaces[page].pixels[std::size_t{y}*width+x]=static_cast<std::uint8_t>(slot);
+    }
+    scene.objects->sprites.insert(scene.objects->sprites.end(),std::make_move_iterator(surfaces.begin()),std::make_move_iterator(surfaces.end()));
+}
+// Populate only the rectangle touched by the ordinary affine row rays. The
+// world is a torus, so each stored cell is sampled modulo the full map, not
+// modulo the visible rectangle. Unwrapped ray coordinates retain continuity.
+void fill_world_plane(const WorldAssets& a, AffineLayer& layer, int x0, int y0,
+                      unsigned across, unsigned down, unsigned map_side) {
+    layer.columns=static_cast<std::uint16_t>(across*2);
+    layer.rows=static_cast<std::uint16_t>(down*2);
+    layer.cells.resize(std::size_t{across}*down*4);
+    for(unsigned y=0;y<down;++y)for(unsigned x=0;x<across;++x){
+        const auto id=a.terrain[wrapped(y0+int(y),map_side-1)*map_side+wrapped(x0+int(x),map_side-1)];
+        const auto& c=a.cells[id];const auto at=std::size_t{y}*across*4+x*2;
+        layer.cells[at]=c[0];layer.cells[at+1]=c[1];
+        layer.cells[at+across*2]=c[2];layer.cells[at+across*2+1]=c[3];
+    }
+}
+int floor_div(std::int64_t n, int d) {return static_cast<int>(n/d-(n%d<0?1:0));}
+void prepare_adaptive_terrain(const WorldAssets& a, AffineLayer& layer,
+                              int margin, std::uint16_t width, unsigned map_side) {
+    int x0=0,x1=0,y0=0,y1=0;bool first=true;
+    for(auto& line:layer.lines){
+        line.source_x-=margin*line.step_x;line.source_y-=margin*line.step_y;
+        line.left=0;line.right=width;line.sample_origin_x=margin;
+        if(!line.enabled)continue;
+        for(int edge:{0,int(width)-1}){
+            const int sample=margin+floor_div(edge-margin,line.sample_width)*line.sample_width;
+            const int x=floor_div(std::int64_t{line.source_x}+std::int64_t{sample}*line.step_x,4096);
+            const int y=floor_div(std::int64_t{line.source_y}+std::int64_t{sample}*line.step_y,4096);
+            if(first){x0=x1=x;y0=y1=y;first=false;}
+            else{x0=std::min(x0,x);x1=std::max(x1,x);y0=std::min(y0,y);y1=std::max(y1,y);}
+        }
+    }
+    // One metatile of padding guards the boundary for future changes to clip
+    // coverage. If a ray sees an entire world axis, use that complete axis.
+    --x0;--y0;++x1;++y1;
+    const auto across=std::min(map_side,static_cast<unsigned>(x1-x0+1));
+    const auto down=std::min(map_side,static_cast<unsigned>(y1-y0+1));
+    if(across==map_side)x0=0;
+    if(down==map_side)y0=0;
+    fill_world_plane(a,layer,x0,y0,across,down,map_side);
+    layer.wrap_x=across==map_side;layer.wrap_y=down==map_side;
+    for(auto& line:layer.lines){line.source_x-=x0*4096;line.source_y-=y0*4096;}
+}
 } // namespace
 RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::uint8_t graphics,
                                 std::uint8_t palette, std::uint8_t brightness,
-                                std::uint16_t camera_scale, const WorldPresentation& presentation) {
+                                std::uint16_t camera_scale, const WorldPresentation& presentation,
+                                std::uint16_t view_width,bool smooth,bool free_motion,std::uint16_t view_height) {
     require(w.x < 4096 && w.y < 4096 && w.facing < 4 && w.walk_phase < 4 && palette < 8,
             "Invalid world presentation state");
     RasterScene scene;
-    scene.intensity.assign(224, brightness);
+    scene.intensity.assign(view_height, brightness);
     scene.backdrop = a.colors[0];
     AffineLayer layer;
     const auto* transition = w.airship_transition ? &*w.airship_transition : nullptr;
@@ -189,25 +326,26 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
     const bool transition_ground = transition && (transition->phase == AirshipPhase::lift_ground ||
                                                    transition->phase == AirshipPhase::land_ground);
     const bool vehicle_view = w.chocobo.has_value() || w.vehicle.has_value();
-    const unsigned span = vehicle_view ? 64 : 32;
+    require(view_width >= 256 && view_width <= 512 && view_width % 2 == 0, "Invalid adaptive world width");
+    require(view_height>=224&&view_height<=262&&view_height%2==0&&
+        (view_width==256||view_height==224),"Invalid adaptive world height");
+    const int margin = (int(view_width)-256)/2;
+    const int vmargin=(int(view_height)-224)/2;
+    // Scripted handoffs keep their authored 224-line masks. Ordinary walking
+    // and flight derive additional rows from the same mathematical projection.
+    require(!vmargin||(!transition&&!crash&&!falcon&&!presentation.approach&&!presentation.ruin&&!presentation.judgment&&
+                       !w.poison_flash&&!presentation.ship&&!presentation.castle&&(!w.chocobo||!w.chocobo->dismount)),
+            "Authored world transition does not own tall scenery");
+    const bool expanded=margin||vmargin;
+    scene.width = view_width;scene.height=view_height;
     const unsigned map_side = w.map == 2 ? 128 : 256;
+    const unsigned span = vehicle_view ? 64U : 32U;
     require(a.terrain.size() == map_side * map_side, "Invalid terrain extent");
-    layer.columns = layer.rows = static_cast<std::uint16_t>(span * 2);
-    layer.cells.resize(span * span * 4);
     layer.tiles = a.tiles;
     layer.colors = a.colors;
-    const int origin_x = int(w.x / 16) - int(span / 2), origin_y = int(w.y / 16) - int(span / 2);
-    for (unsigned y = 0; y < span; ++y)
-        for (unsigned x = 0; x < span; ++x) {
-            const auto id =
-                a.terrain[wrapped(origin_y + int(y), map_side - 1) * map_side +
-                          wrapped(origin_x + int(x), map_side - 1)];
-            const auto& c = a.cells[id];
-            layer.cells[y * span * 4 + x * 2] = c[0];
-            layer.cells[y * span * 4 + x * 2 + 1] = c[1];
-            layer.cells[y * span * 4 + span * 2 + x * 2] = c[2];
-            layer.cells[y * span * 4 + span * 2 + x * 2 + 1] = c[3];
-        }
+    const int origin_x = expanded ? 0 : int(w.x / 16) - int(span / 2),
+              origin_y = expanded ? 0 : int(w.y / 16) - int(span / 2);
+    if (!expanded) fill_world_plane(a,layer,origin_x,origin_y,span,span,map_side);
     if (presentation.ruin || presentation.judgment) {
         layer.lines.resize(224);
         const unsigned angle = w.vehicle ? w.vehicle->heading / 256U : 0;
@@ -223,6 +361,7 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
             line.source_y = (int(w.y) - origin_y * 16) * 256 + cx * ay + (int(y) + 1 - cy) * ax;
             line.step_x = ax; line.step_y = -ay;
         }
+        if(margin)prepare_adaptive_terrain(a,layer,margin,view_width,map_side);
         // The cinematic owns the full opaque world plane, with no vehicle,
         // sky, minimap or fog. Its circular flash adds a fixed light color.
         for (auto& tile : layer.tiles)
@@ -243,15 +382,16 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
             for (unsigned row = 0; row < 224; ++row) {
                 auto& line = beam.lines[row];
                 line.enabled = shot.edges[row][0] <= shot.edges[row][1];
-                line.left = line.enabled ? shot.edges[row][0] : 0;
-                line.right = line.enabled ? shot.edges[row][1] + 1U : 0;
+                line.left = line.enabled ? static_cast<std::uint16_t>(shot.edges[row][0]+margin) : 0;
+                line.right = line.enabled ? static_cast<std::uint16_t>(shot.edges[row][1]+1+margin) : 0;
             }
             scene.affine_layers.push_back(std::move(beam));
             scene.affine_layers.push_back(std::move(layer));
             scene.objects.emplace(); scene.objects->lines.resize(224);
+            for(auto& line:scene.objects->lines)line.right=view_width;
             for (const auto& p : shot.picture)
                 draw_vehicle_frame(a, presentation, p.frame,
-                    p.x < 0x8000 ? int(p.x) : int(p.x) - 65536, p.y, scene);
+                    (p.x < 0x8000 ? int(p.x) : int(p.x) - 65536)+margin, p.y, scene);
             return scene;
         }
         const auto& ruin = *presentation.ruin;
@@ -269,8 +409,8 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
                 auto& line = flash.lines[row];
                 line.enabled = distance < ruin.radius;
                 const int half = widths[distance];
-                line.left = static_cast<std::uint16_t>(std::max(0, x - half));
-                line.right = static_cast<std::uint16_t>(std::min(256, x + half + 1));
+                line.left = static_cast<std::uint16_t>(std::max(0, x + margin - half));
+                line.right = static_cast<std::uint16_t>(std::min(int(view_width), x + margin + half + 1));
             }
             scene.affine_layers.push_back(std::move(flash));
         }
@@ -280,11 +420,12 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
     // Native perspective rows recovered from WorldMain/UpdateMode7Vars.
     // The camera center follows the world pixel with ROM-selected axis offsets.
     // Both on-foot WorldNMI paths select these same operands.
-    layer.lines.resize(224);
+    layer.lines.resize(view_height);
     const unsigned block = w.poison_flash / 16U + 1U;
-    for (unsigned y = 0; y < 224; ++y) {
-        const unsigned row = y - y % block;
-        const int scale = camera_scale / ((FF6_ROM_VALUE_WORLD_ONFOOT_PROJECTION_ORIGIN_0 + row * (FF6_ROM_VALUE_WORLD_ONFOOT_PROJECTION_STEP_0 + 0U)) >> 8U);
+    for (unsigned y = 0; y < view_height; ++y) {
+        const int logical_y=int(y)-vmargin;
+        const int row = floor_div(logical_y,static_cast<int>(block))*static_cast<int>(block);
+        const int scale = camera_scale / ((int(FF6_ROM_VALUE_WORLD_ONFOOT_PROJECTION_ORIGIN_0) + row * int(FF6_ROM_VALUE_WORLD_ONFOOT_PROJECTION_STEP_0)) >> 8);
         auto& line = layer.lines[y];
         line.left = FF6_ROM_VALUE_WORLD_VIEWPORT_EDGES_0;
         line.right = FF6_ROM_VALUE_WORLD_VIEWPORT_EDGES_1 + 1;
@@ -296,16 +437,25 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
         // before the row advance. Combining both products first visibly shifts
         // a handful of terrain rows by one source pixel.
         line.source_y = (int(w.y) - origin_y * 16 - FF6_ROM_VALUE_WORLD_ONFOOT_CAMERA_Y_BIAS_0) * 256 - ((FF6_ROM_VALUE_WORLD_ONFOOT_PROJECTION_CENTER_1 * scale + 63) / 64) * 64 +
-                        (int(row) + 1) * scale;
+                        (row + 1) * scale;
     }
     if (vehicle_view) {
-        const unsigned angle = (w.vehicle ? w.vehicle->heading : w.chocobo->heading) / 256;
+        const unsigned heading=w.vehicle?w.vehicle->heading:w.chocobo->heading;
+        const unsigned angle=heading/256U;
         const int lean = w.vehicle ? world_vehicle_camera_lean(*w.vehicle)
                                    : chocobo_lean(*w.chocobo);
         const unsigned rows = (crash || falcon) ? 224 : transition_camera ? std::min<unsigned>(224, transition->ground_rows) : w.vehicle ? static_cast<unsigned>(world_vehicle_ground_rows(*w.vehicle))
                                         : visible_ground_rows(lean);
         require(rows > 0 && rows <= 224, "Unsupported vehicle camera extent");
         const auto picture = w.vehicle ? w.vehicle->picture : std::nullopt;
+        const bool fine_turn=smooth&&free_motion&&!transition&&!crash&&!falcon&&!presentation.approach&&
+            ((w.vehicle&&picture)||(w.chocobo&&!w.chocobo->dismount));
+        const unsigned ground_fraction=fine_turn?heading%256U:0U;
+        // Interpolate finished native projection coefficients, not raw sine
+        // values before the original integer divisions/quarter-pixel anchors.
+        const auto lerp=[](int from,int to,unsigned fraction){
+            return from+floor_div((to-from)*static_cast<int>(fraction)+128,256);
+        };
         const unsigned horizon = 224 - (picture ? picture->ground_rows : rows);
         const auto slope = [](unsigned size, unsigned column) {
             return size ? ((column + 1) * (size + 1)) / 32 : 0U;
@@ -318,36 +468,50 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
             const auto previous = picture;
             const int sky_lean = previous ? previous->lean : lean;
             const unsigned sky_rows = previous ? previous->ground_rows : rows;
-            const unsigned sky_angle = previous ? previous->sky_heading / 256U : angle;
+            const unsigned sky_heading=previous?previous->sky_heading:heading;
+            const unsigned sky_angle=sky_heading/256U;
             const unsigned sky_tilt = static_cast<unsigned>(sky_lean < 0 ? -sky_lean : sky_lean);
             AffineLayer sky;
-            sky.columns = 32;
-            sky.rows = 28;
-            sky.tiles.resize(32 * 28);
-            sky.cells.resize(32 * 28);
+            sky.columns = static_cast<std::uint16_t>((view_width + 7U)/8U);
+            sky.rows = static_cast<std::uint16_t>((view_height+7U)/8U);
+            sky.tiles.resize(std::size_t{sky.columns} * sky.rows);
+            sky.cells.resize(std::size_t{sky.columns} * sky.rows);
             sky.colors = a.colors;
-            sky.lines.resize(224);
+            sky.lines.resize(view_height);
             sky.depth = 2;
             sky.mix = {static_cast<ColorBlend>(FF6_ROM_VALUE_WORLD_SCENE_VEHICLE_ARITHMETIC_0), ColorBlend::none};
             // The rise transfers the initial panorama. MoveVehicle only sets
             // its heading-derived origin once flight begins (EE/1A93, 95A3).
             const bool rising = transition ? transition->phase == AirshipPhase::lift_camera
                                            : w.vehicle && !picture && w.vehicle->lift_offset;
-            const int sky_x = rising ? 0 : 511 - int(((sky_angle + (sky_angle * FF6_ROM_VALUE_WORLD_PANORAMA_ANGLE_RATE_0 / 256)) * 2) & 511U);
-            for (unsigned y = 0; y < 224; ++y) {
-                sky.lines[y].enabled = y < horizon;
-                sky.lines[y].left = FF6_ROM_VALUE_WORLD_VIEWPORT_EDGES_0;
-                sky.lines[y].right = FF6_ROM_VALUE_WORLD_VIEWPORT_EDGES_1 + 1;
+            const auto panorama_x=[](unsigned degree){return 511-int(((degree+degree*FF6_ROM_VALUE_WORLD_PANORAMA_ANGLE_RATE_0/256U)*2U)&511U);};
+            int sky_x=rising?0:panorama_x(sky_angle);
+            if(fine_turn&&!rising){
+                // The sky owns the PREPARED angle, not the live terrain angle.
+                // At north, choose the short modular path through the 512-dot
+                // panorama rather than panning almost the entire texture.
+                const int next=panorama_x((sky_angle+1U)%360U);
+                const int delta=int(wrapped(next-sky_x+256,511))-256;
+                sky_x=lerp(sky_x,sky_x+delta,sky_heading%256U);
+            }
+            for (unsigned y = 0; y < view_height; ++y) {
+                const int logical_y=int(y)-vmargin;
+                sky.lines[y].enabled = logical_y < static_cast<int>(horizon);
+                sky.lines[y].left = expanded ? 0 : FF6_ROM_VALUE_WORLD_VIEWPORT_EDGES_0;
+                sky.lines[y].right = expanded ? view_width : FF6_ROM_VALUE_WORLD_VIEWPORT_EDGES_1+1;
                 sky.lines[y].source_y = int(y) * 256;
-                const int skew = int(slope(sky_tilt, y / 8));
-                for (unsigned x = FF6_ROM_VALUE_WORLD_VIEWPORT_EDGES_0; x < FF6_ROM_VALUE_WORLD_VIEWPORT_EDGES_1 + 1; ++x) {
+                const int skew = logical_y>=0?int(slope(sky_tilt, static_cast<unsigned>(logical_y)/8)):
+                    (sky_tilt?floor_div((floor_div(logical_y,8)+1)*int(sky_tilt+1U),32):0);
+                for (unsigned x = sky.lines[y].left; x < sky.lines[y].right; ++x) {
+                    const int logical_x = int(x) - margin;
                     const int row_scroll = sky_x + (sky_lean < 0 ? skew : -skew);
                     // The slope strips travel with the panorama's fine scroll;
                     // fixing their boundaries to screen x creates false seams.
-                    const int column_shift =
-                        int(slope(sky_tilt, (x + wrapped(row_scroll, 7)) / 8 - 1));
-                    const unsigned sx = wrapped(int(x) + row_scroll, 511);
-                    const unsigned sy = wrapped(int(y) + 1 + int(sky_rows) - FF6_ROM_VALUE_WORLD_PANORAMA_VERTICAL_ORIGIN_0 +
+                    const int shifted = logical_x + int(wrapped(row_scroll, 7));
+                    const int column = (shifted - int(wrapped(shifted,7))) / 8;
+                    const int column_shift = sky_tilt ? floor_div(column * int(sky_tilt+1U),32) : 0;
+                    const unsigned sx = wrapped(logical_x + row_scroll, 511);
+                    const unsigned sy = wrapped(logical_y + 1 + int(sky_rows) - FF6_ROM_VALUE_WORLD_PANORAMA_VERTICAL_ORIGIN_0 +
                                                     (sky_lean < 0   ? -column_shift
                                                      : sky_lean > 0 ? column_shift - sky_lean
                                                                 : 0),
@@ -357,7 +521,7 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
                     const auto px = (cell & 16384U) ? 7 - sx % 8 : sx % 8;
                     const auto py = (cell & 32768U) ? 7 - sy % 8 : sy % 8;
                     const auto color = a.sky_tiles.at(cell & 1023U)[py * 8 + px];
-                    const unsigned tile = (y / 8) * 32 + x / 8;
+                    const unsigned tile = (y / 8) * sky.columns + x / 8;
                     sky.cells[tile] = tile;
                     sky.tiles[tile][(y % 8) * 8 + x % 8] =
                         color ? static_cast<std::uint8_t>(((cell >> 10U) & 7U) * 16 + color) : 0;
@@ -365,8 +529,11 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
             }
             scene.affine_layers.push_back(std::move(sky));
         }
-        const int sine = int(a.sine.at(angle % 180)) * (angle >= 180 ? -1 : 1);
-        const int cosine = int(a.sine.at(angle % 180 + 90)) * (angle >= 90 && angle < 270 ? -1 : 1);
+        const auto sine_at=[&](unsigned degree){return int(a.sine.at(degree%180U))*(degree>=180U?-1:1);};
+        const auto cosine_at=[&](unsigned degree){return int(a.sine.at(degree%180U+90U))*(degree>=90U&&degree<270U?-1:1);};
+        const int sine=sine_at(angle),cosine=cosine_at(angle);
+        const unsigned following=(angle+1U)%360U;
+        const int next_sine=sine_at(following),next_cosine=cosine_at(following);
         const unsigned altitude = w.vehicle ? w.vehicle->altitude : 0;
         const unsigned denominator = falcon ? (FF6_ROM_VALUE_WORLD_FALCON_PROJECTION_CURVE_1 + 0U) : crash ? (FF6_ROM_VALUE_WORLD_CRASH_PROJECTION_ORIGIN_0 + 0U) : transition_camera ? transition->denominator : presentation.approach ? (FF6_ROM_VALUE_WORLD_VEHICLE_PROJECTION_DENOMINATOR_0 + 0U) : (FF6_ROM_VALUE_WORLD_VEHICLE_PROJECTION_DENOMINATOR_0 + 0U) + (altitude / 256) * FF6_ROM_VALUE_WORLD_ALTITUDE_PROJECTION_RATE_0;
         const unsigned denominator_step = (((crash || falcon) ? (FF6_ROM_VALUE_WORLD_PROJECTION_ENDS_0 + 0U) : transition_camera ? transition->end_scale : presentation.approach ? (FF6_ROM_VALUE_WORLD_PROJECTION_ENDS_0 + 0U) : (FF6_ROM_VALUE_WORLD_PROJECTION_ENDS_1 + 0U)) - denominator) / rows;
@@ -374,39 +541,49 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
         const int center_y = transition_camera ? transition->center_y : w.vehicle ? w.vehicle->center_y : FF6_ROM_VALUE_WORLD_PROJECTION_CENTER_1;
         const int camera_x = picture ? picture->x : w.x;
         const int camera_y = picture ? picture->y : w.y;
-        for (unsigned y = 0; y < 224; ++y) {
+        if(fine_turn){
+            // XY belongs to the prepared snapshot, whereas heading is sampled
+            // at its original current/sky ages. Never mix live fractional bytes
+            // with earlier integer coordinates; a carry would create a twitch.
+            if(w.vehicle&&picture){layer.presentation_x=picture->fraction_x;layer.presentation_y=picture->fraction_y;}
+            else if(w.chocobo&&!w.chocobo->dismount){layer.presentation_x=w.chocobo->fraction_x;layer.presentation_y=w.chocobo->fraction_y;}
+        }
+        for (unsigned y = 0; y < view_height; ++y) {
+            const int logical_y=int(y)-vmargin;
             auto& line = layer.lines[y];
-            line.enabled = y >= horizon;
+            line.enabled = logical_y >= static_cast<int>(horizon);
             // Free flight retains the prepared origin in its upper span
             // (EE/0569, EE/3A80). Both spans of a camera move use the new
             // scale origin while the horizon still follows the published height.
-            const unsigned curve_start = transition_camera || y >= FF6_ROM_VALUE_WORLD_PROJECTION_FIRST_SPAN_0 ? 224 - rows : horizon;
-            const unsigned row = y >= curve_start ? y - curve_start : 0;
-            const int scale = int((falcon ? (FF6_ROM_VALUE_WORLD_FALCON_PROJECTION_CURVE_0 + 0U) : crash ? crash->scale : transition_camera ? transition->numerator : (FF6_ROM_VALUE_WORLD_VEHICLE_PROJECTION_NUMERATOR_0 + 0U) + (presentation.approach ? 0U : altitude)) / ((denominator + row * denominator_step) >> 8U));
-            const int ax = scale * cosine / 256, ay = scale * sine / 256;
-            line.step_x = ax;
-            line.step_y = -ay;
-            // The anchor products AND the row displacement have quarter-texel
-            // precision. Keeping the row's low six bits moves rotated texture
-            // edges by a pixel when the horizontal product carries into them.
-            const auto anchor = [](int value) { return value - int(wrapped(value, 63)); };
-            line.source_x = (camera_x - origin_x * 16) * 256 + anchor(-center_x * ax) +
-                            anchor(-center_y * ay) + anchor((int(y) + 1) * ay);
-            line.source_y = (camera_y - origin_y * 16) * 256 + anchor(center_x * ay) +
-                            anchor(-center_y * ax) + anchor((int(y) + 1) * ax);
+            const int curve_start = static_cast<int>(transition_camera || logical_y >= int(FF6_ROM_VALUE_WORLD_PROJECTION_FIRST_SPAN_0) ? 224 - rows : horizon);
+            const unsigned row = static_cast<unsigned>(std::max(0,logical_y-curve_start));
+            const int scale = int((falcon ? (FF6_ROM_VALUE_WORLD_FALCON_PROJECTION_CURVE_0+0U) : crash ? crash->scale : transition_camera ? transition->numerator : (FF6_ROM_VALUE_WORLD_VEHICLE_PROJECTION_NUMERATOR_0+0U) + (presentation.approach ? 0U : altitude)) / ((denominator + row * denominator_step) >> 8U));
+            const auto project=[&](int c,int s){
+                const int ax=scale*c/256,ay=scale*s/256;
+                const auto anchor=[](int value){return value-int(wrapped(value,63));};
+                return std::array<int,4>{(camera_x-origin_x*16)*256+anchor(-center_x*ax)+anchor(-center_y*ay)+anchor((logical_y+1)*ay),
+                    (camera_y-origin_y*16)*256+anchor(center_x*ay)+anchor(-center_y*ax)+anchor((logical_y+1)*ax),ax,-ay};
+            };
+            auto coeff=project(cosine,sine);
+            if(ground_fraction){const auto next=project(next_cosine,next_sine);for(unsigned i=0;i<4;++i)coeff[i]=lerp(coeff[i],next[i],ground_fraction);}
+            line.source_x=coeff[0];line.source_y=coeff[1];line.step_x=coeff[2];line.step_y=coeff[3];
         }
     }
     // Water graphics and colors belong to the published picture, alongside
     // its camera origin and sprites (VehicleNMI, EE/A509).
     const auto vehicle_picture = w.vehicle ? w.vehicle->picture : std::nullopt;
-    const auto picture_clock = vehicle_picture ? vehicle_picture->clock : w.clock;
+    const auto native_clock = vehicle_picture ? vehicle_picture->clock : w.clock;
+    const auto picture_clock = (std::uint64_t{native_clock}+presentation.water_phase_offset)%768U;
     // Each water row advances on its own fractional phase through a 16-pixel ring.
     constexpr std::array<unsigned, 16> phases{
 #include "rom-materials/world_water_phases.inc"
     };
+    if(smooth&&w.map!=2)layer.presentation_water_phase.emplace();
     for (unsigned row = 0; w.map != 2 && row < 16; ++row) {
         const unsigned first = row < 8 ? FF6_ROM_VALUE_WORLD_WATER_TILE_ORIGINS_0 : FF6_ROM_VALUE_WORLD_WATER_TILE_ORIGINS_1, py = row % 8;
-        const unsigned shift = ((std::uint64_t{picture_clock} * FF6_ROM_VALUE_WORLD_WATER_SCROLL_RATE_0 + phases[row]) / 256) % 16;
+        const auto advance=std::uint64_t{picture_clock}*FF6_ROM_VALUE_WORLD_WATER_SCROLL_RATE_0+phases[row];
+        const unsigned shift = (advance / 256) % 16;
+        if(layer.presentation_water_phase)(*layer.presentation_water_phase)[row]=static_cast<std::uint8_t>(advance%256U);
         for (unsigned x = 0; x < 16; ++x) {
             const auto src = (x + shift) % 16;
             layer.tiles[first + x / 8][py * 8 + x % 8] = a.tiles[first + src / 8][py * 8 + src % 8];
@@ -417,6 +594,10 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
         for (unsigned i = 0; i < FF6_ROM_VALUE_WORLD_WATER_PALETTE_CYCLE_1; ++i)
             layer.colors[FF6_ROM_VALUE_WORLD_WATER_PALETTE_CYCLE_0 + i] = a.colors[FF6_ROM_VALUE_WORLD_WATER_PALETTE_CYCLE_0 + (i + phase) % FF6_ROM_VALUE_WORLD_WATER_PALETTE_CYCLE_1];
     }
+    // Fix the authored liftoff's extra haze rays before deriving the footprint.
+    if(transition && transition->phase==AirshipPhase::lift_camera)
+        apply_lift_haze(a,w,layer,margin!=0);
+    if(expanded)prepare_adaptive_terrain(a,layer,margin,view_width,map_side);
     layer.depth = vehicle_view ? 2 : 1;
     layer.operand = !vehicle_view;
     if (w.map == 2) {
@@ -427,9 +608,9 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
         auto near = layer;
         near.mix = {static_cast<ColorBlend>(FF6_ROM_VALUE_WORLD_SCENE_CHOCOBO_NEAR_ARITHMETIC_0), ColorBlend::none};
         layer.mix = {static_cast<ColorBlend>(FF6_ROM_VALUE_WORLD_SCENE_VEHICLE_ARITHMETIC_0), ColorBlend::none};
-        for (unsigned y = 0; y < 224; ++y) {
-            near.lines[y].enabled &= y >= FF6_ROM_VALUE_WORLD_CHOCOBO_BLEND_DEADLINE_0;
-            layer.lines[y].enabled &= y < FF6_ROM_VALUE_WORLD_CHOCOBO_BLEND_DEADLINE_0;
+        for (unsigned y = 0; y < view_height; ++y) {
+            near.lines[y].enabled &= int(y)-vmargin >= int(FF6_ROM_VALUE_WORLD_CHOCOBO_BLEND_DEADLINE_0);
+            layer.lines[y].enabled &= int(y)-vmargin < int(FF6_ROM_VALUE_WORLD_CHOCOBO_BLEND_DEADLINE_0);
         }
         scene.affine_layers.push_back(std::move(near));
     } else if (w.vehicle) {
@@ -439,10 +620,10 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
     }
     scene.affine_layers.push_back(std::move(layer));
     scene.objects.emplace();
-    scene.objects->lines.resize(224);
+    scene.objects->lines.resize(view_height);
     for (auto& line : scene.objects->lines) {
-        line.left = FF6_ROM_VALUE_WORLD_VIEWPORT_EDGES_0;
-        line.right = FF6_ROM_VALUE_WORLD_VIEWPORT_EDGES_1 + 1;
+        line.left = expanded ? 0 : FF6_ROM_VALUE_WORLD_VIEWPORT_EDGES_0;
+        line.right = expanded ? view_width : FF6_ROM_VALUE_WORLD_VIEWPORT_EDGES_1+1;
     }
     if (presentation.actor_visible && !presentation.castle && !vehicle_view && !presentation.ship && !transition_ground) {
         const auto pose = presentation.pose.value_or(a.walk_frames[w.facing * 4 + w.walk_phase]);
@@ -670,16 +851,27 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
             }
         } else {
             const auto at = *presentation.parked_airship;
-            const int dy = int(at.y) * 16 - int(w.y);
-            if (dy >= -FF6_ROM_VALUE_WORLD_PARKED_VERTICAL_BOUNDS_0 && dy < FF6_ROM_VALUE_WORLD_PARKED_VERTICAL_BOUNDS_1) {
-                const unsigned depth = a.parked_airship_projection[static_cast<unsigned>(dy + FF6_ROM_VALUE_WORLD_PARKED_VERTICAL_BOUNDS_0)];
-                const int dx = int(at.x) * 16 - int(w.x) - FF6_ROM_VALUE_WORLD_PARKED_HORIZONTAL_BIAS_0;
-                const unsigned distance = static_cast<unsigned>(std::abs(dx));
-                const unsigned projected = distance + (((distance * (FF6_ROM_VALUE_WORLD_PARKED_PROJECTION_FACTOR_0 + 0U) * depth) / 256U) / (FF6_ROM_VALUE_WORLD_PARKED_PROJECTION_DIVISOR_0 + 0U) & 255U);
-                if (projected < FF6_ROM_VALUE_WORLD_PARKED_HORIZONTAL_EXTENT_0) {
-                    x = FF6_ROM_VALUE_WORLD_PARKED_SPRITE_ORIGIN_0 + (dx < 0 ? -static_cast<int>(projected) : static_cast<int>(projected));
-                    y = static_cast<int>(depth) - FF6_ROM_VALUE_WORLD_PARKED_SPRITE_Y_BIAS_0;
-                    frame = (w.map ? FF6_ROM_VALUE_WORLD_PARKED_FRAME_CHOICES_0 + FF6_ROM_VALUE_WORLD_PARKED_FRAME_CHOICES_1 + 0U : FF6_ROM_VALUE_WORLD_PARKED_FRAME_CHOICES_0 + 0U) + depth / FF6_ROM_VALUE_WORLD_PARKED_FRAME_DEPTH_0;
+            const bool enhanced=smooth&&free_motion&&!transition;
+            const auto relative=[&](int n){return (enhanced||margin)?int(wrapped(n+2048,4095))-2048:n;};
+            const int dy=relative(int(at.y)*16-int(w.y));
+            if (dy >= -int(FF6_ROM_VALUE_WORLD_PARKED_VERTICAL_BOUNDS_0) && dy < int(FF6_ROM_VALUE_WORLD_PARKED_VERTICAL_BOUNDS_1)) {
+                const unsigned depth=a.parked_airship_projection[static_cast<unsigned>(dy+int(FF6_ROM_VALUE_WORLD_PARKED_VERTICAL_BOUNDS_0))];
+                if(enhanced){
+                    const unsigned scale=camera_scale/((FF6_ROM_VALUE_WORLD_ONFOOT_PROJECTION_ORIGIN_0+depth*FF6_ROM_VALUE_WORLD_ONFOOT_PROJECTION_STEP_0)>>8U);
+                    // Project the ship's actual tile center against the same
+                    // Mode 7 ground row; the original lookup still owns Y.
+                    const int dx=relative(int(at.x)*16-int(w.x));
+                    const int projected=dx*256/int(std::max(1U,scale));
+                    draw_smooth_parked_airship(a,presentation,(w.map?FF6_ROM_VALUE_WORLD_PARKED_FRAME_CHOICES_0+FF6_ROM_VALUE_WORLD_PARKED_FRAME_CHOICES_1+0U:FF6_ROM_VALUE_WORLD_PARKED_FRAME_CHOICES_0+0U)+3U,
+                                              FF6_ROM_VALUE_WORLD_PARKED_SPRITE_ORIGIN_0+projected,int(depth)-4,depth,scene);
+                }else{
+                    const int dx=relative(int(at.x)*16-int(w.x)-FF6_ROM_VALUE_WORLD_PARKED_HORIZONTAL_BIAS_0);
+                    const unsigned distance=static_cast<unsigned>(std::abs(dx));
+                    const unsigned projected=distance+(((distance*(FF6_ROM_VALUE_WORLD_PARKED_PROJECTION_FACTOR_0+0U)*depth)/256U)/(FF6_ROM_VALUE_WORLD_PARKED_PROJECTION_DIVISOR_0+0U)&255U);
+                    // The native cutoff was sufficient for a 256-dot view.
+                    // At wider aspects keep genuine side-visible hull pieces.
+                    const unsigned limit=margin?std::max(unsigned{FF6_ROM_VALUE_WORLD_PARKED_HORIZONTAL_EXTENT_0},unsigned{view_width}/2U+32U):FF6_ROM_VALUE_WORLD_PARKED_HORIZONTAL_EXTENT_0;
+                    if(projected<limit){x=FF6_ROM_VALUE_WORLD_PARKED_SPRITE_ORIGIN_0+(dx<0?-static_cast<int>(projected):static_cast<int>(projected));y=static_cast<int>(depth)-FF6_ROM_VALUE_WORLD_PARKED_SPRITE_Y_BIAS_0;frame=(w.map?FF6_ROM_VALUE_WORLD_PARKED_FRAME_CHOICES_0+FF6_ROM_VALUE_WORLD_PARKED_FRAME_CHOICES_1+0U:FF6_ROM_VALUE_WORLD_PARKED_FRAME_CHOICES_0+0U)+depth/FF6_ROM_VALUE_WORLD_PARKED_FRAME_DEPTH_0;}
                 }
             }
         }
@@ -705,7 +897,7 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
         const int marker_x = vehicle_picture ? vehicle_picture->x : w.x;
         const int marker_y = vehicle_picture ? vehicle_picture->y : w.y;
         auto marker =
-            tile_sprite(marker_tile, a.object_colors[FF6_ROM_VALUE_WORLD_MINIMAP_PALETTE_0], FF6_ROM_VALUE_WORLD_MINIMAP_MARKER_ORIGIN_0 + marker_x / 64, FF6_ROM_VALUE_WORLD_MINIMAP_MARKER_ORIGIN_1 + marker_y / 64, 4);
+            tile_sprite(marker_tile, a.object_colors[FF6_ROM_VALUE_WORLD_MINIMAP_PALETTE_0], FF6_ROM_VALUE_WORLD_MINIMAP_MARKER_ORIGIN_0 + marker_x / 64 + margin, FF6_ROM_VALUE_WORLD_MINIMAP_MARKER_ORIGIN_1 + marker_y / 64, 4);
         scene.objects->sprites.insert(scene.objects->sprites.begin(), std::move(marker));
         if (vehicle_view) {
             const unsigned angle = (vehicle_picture ? vehicle_picture->sky_heading
@@ -715,14 +907,14 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
                 int(a.sine.at(angle % 180 + 90) / 64) * (angle < 90 || angle >= 270 ? -1 : 1);
             const auto& direction_tile = w.chocobo ? a.chocobo_tiles.at(FF6_ROM_VALUE_WORLD_MINIMAP_MARKER_TILES_1) : a.misc.at(FF6_ROM_VALUE_WORLD_MINIMAP_DIRECTION_LOCAL_TILE_0);
             auto direction = tile_sprite(direction_tile, a.object_colors[FF6_ROM_VALUE_WORLD_MINIMAP_PALETTE_0],
-                                         FF6_ROM_VALUE_WORLD_MINIMAP_MARKER_ORIGIN_0 + 1 + marker_x / 64 + dx, FF6_ROM_VALUE_WORLD_MINIMAP_MARKER_ORIGIN_1 + 1 + marker_y / 64 + dy, 4);
+                                         FF6_ROM_VALUE_WORLD_MINIMAP_MARKER_ORIGIN_0 + 1 + marker_x / 64 + dx + margin, FF6_ROM_VALUE_WORLD_MINIMAP_MARKER_ORIGIN_1 + 1 + marker_y / 64 + dy, 4);
             scene.objects->sprites.insert(scene.objects->sprites.begin() + 1, std::move(direction));
         }
         for (unsigned y = 0; y < 8; ++y)
             for (unsigned x = 0; x < 8; ++x) {
                 auto piece = tile_sprite(
                     a.minimap[(y / 4) * 32 + ((y / 2) % 2) * 8 + (y % 2) * 16 + x],
-                    a.object_colors[FF6_ROM_VALUE_WORLD_MINIMAP_PALETTE_0], FF6_ROM_VALUE_WORLD_MINIMAP_ORIGIN_0 + int(x) * 8, FF6_ROM_VALUE_WORLD_MINIMAP_ORIGIN_1 + int(y) * 8, vehicle_view ? 1 : 4);
+                    a.object_colors[FF6_ROM_VALUE_WORLD_MINIMAP_PALETTE_0], FF6_ROM_VALUE_WORLD_MINIMAP_ORIGIN_0 + int(x) * 8 + margin, FF6_ROM_VALUE_WORLD_MINIMAP_ORIGIN_1 + int(y) * 8, vehicle_view ? 1 : 4);
                 piece.mix = {ColorBlend::average, ColorBlend::none};
                 scene.objects->sprites.push_back(std::move(piece));
             }
@@ -743,10 +935,22 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
         const auto slope = [size](unsigned column) {
             return size ? int((column + 1) * unsigned(size + 1) / 32) : 0;
         };
-        int y = FF6_ROM_VALUE_WORLD_FOG_VERTICAL_ORIGIN_0 - rows + std::max(0, lean), previous = slope(0);
-        for (unsigned column = 0; column < FF6_ROM_VALUE_WORLD_FOG_COLUMN_COUNT_0; ++column) {
+        const int extra = expanded ? (margin+23)/16 : 0;
+        // Beyond the native aperture the sloped fog can begin below the
+        // horizontal IRQ terrain split. Remember its actual first opaque
+        // texel; otherwise the exposed dark terrain forms a black dash.
+        std::vector<int> fog_top(expanded?view_width:0U,224);
+        const auto signed_slope = [size](int column) {
+            if (!size) return 0;
+            const int n = (column+1)*(size+1);
+            return (n-int(wrapped(n,31)))/32;
+        };
+        const int direction = lean < 0 ? 1 : -1;
+        int y = FF6_ROM_VALUE_WORLD_FOG_VERTICAL_ORIGIN_0 - rows + std::max(0, lean) + direction*(signed_slope(-extra*2)-slope(0));
+        int previous = signed_slope(-extra*2);
+        for (int column = -extra; column < int(FF6_ROM_VALUE_WORLD_FOG_COLUMN_COUNT_0)+extra; ++column) {
             unsigned variant = 0;
-            const int next = slope(column * 2 + 1);
+            const int next = signed_slope(column * 2 + 1);
             if (next != previous) {
                 previous = next;
                 variant = lean < 0 ? FF6_ROM_VALUE_WORLD_FOG_ROW_LAYOUT_5 + 1 : FF6_ROM_VALUE_WORLD_FOG_ROW_LAYOUT_5;
@@ -759,23 +963,59 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
                     for (unsigned px = 0; px < 2; ++px) {
                         auto piece = tile_sprite(a.animation.at(tile + py * 16 + px),
                                                  a.object_colors[row < FF6_ROM_VALUE_WORLD_FOG_ROW_LAYOUT_1 ? FF6_ROM_VALUE_WORLD_FOG_SPRITE_STYLES_0 : FF6_ROM_VALUE_WORLD_FOG_SPRITE_STYLES_1],
-                                                 FF6_ROM_VALUE_WORLD_FOG_HORIZONTAL_ORIGIN_0 + int(column * 16 + px * 8),
+                                                 FF6_ROM_VALUE_WORLD_FOG_HORIZONTAL_ORIGIN_0 + column * 16 + int(px * 8),
                                                  y + int(row * 16 + py * 8), row < FF6_ROM_VALUE_WORLD_FOG_ROW_LAYOUT_1 ? FF6_ROM_VALUE_WORLD_FOG_SPRITE_STYLES_2 * 2 + 1 : FF6_ROM_VALUE_WORLD_FOG_SPRITE_STYLES_3 * 2 + 1);
+                        if(expanded&&row<2){
+                            for(unsigned tx=0;tx<8;++tx){
+                                const int screen_x=piece.x+margin+int(tx);
+                                if(screen_x<0||screen_x>=view_width||
+                                   (screen_x>=margin+8&&screen_x<margin+248))continue;
+                                for(unsigned ty=0;ty<8;++ty)if(piece.pixels[ty*8+tx]){
+                                    auto& top=fog_top[static_cast<unsigned>(screen_x)];
+                                    top=std::min(top,piece.y+int(ty));break;
+                                }
+                            }
+                        }
                         scene.objects->sprites.push_back(std::move(piece));
                     }
             }
             if (variant && lean > 0)
                 --y;
-            const int after = slope(column * 2 + 2);
+            const int after = signed_slope(column * 2 + 2);
             if (after != previous) {
                 previous = after;
                 y += lean < 0 ? 1 : -1;
             }
         }
+        if(expanded&&w.map!=2&&!scene.affine_layers.empty()){
+            // The panorama was decoded for all rows, even those ordinarily
+            // hidden by the horizontal terrain IRQ. Reveal only the small
+            // newly exposed wedge up to actual opaque fog coverage. Keep the
+            // entire original aperture and every fog/terrain pixel intact.
+            auto& sky=scene.affine_layers.front();
+            const unsigned horizon=224U-static_cast<unsigned>(rows);
+            for(unsigned y=horizon+static_cast<unsigned>(vmargin);y<view_height;++y){
+                bool extended=false;
+                for(unsigned x=0;x<view_width;++x){
+                    const bool outside=int(x)<margin+8||int(x)>=margin+248;
+                    const unsigned tile=(y/8)*sky.columns+x/8;
+                    auto& sample=sky.tiles[tile][(y%8)*8+x%8];
+                    if(outside&&int(y)-vmargin<fog_top[x]&&fog_top[x]<224)extended|=sample!=0;
+                    else sample=0;
+                }
+                sky.lines[y].enabled=extended;
+            }
+        }
     }
     if (presentation.approach) compose_world_approach(a, *presentation.approach, scene);
-    if (transition && transition->phase == AirshipPhase::lift_camera)
-        apply_lift_haze(a, w, scene.affine_layers.back());
+    if (expanded && scene.objects) {
+        for (auto& sprite : scene.objects->sprites) {sprite.x += margin;sprite.y += vmargin;}
+    }
     return scene;
+}
+RasterScene compose_world_scene(const WorldAssets& a,const WorldState& w,std::uint8_t graphics,
+                                std::uint8_t palette,std::uint8_t brightness,std::uint16_t camera_scale,
+                                const WorldPresentation& presentation,std::uint16_t view_width,bool smooth,bool free_motion){
+    return compose_world_scene(a,w,graphics,palette,brightness,camera_scale,presentation,view_width,smooth,free_motion,224);
 }
 } // namespace ff6

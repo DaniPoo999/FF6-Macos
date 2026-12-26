@@ -73,7 +73,7 @@ class TitleAnimation {
     const TitleAnimationState& state() const {
         return published_;
     }
-    RasterScene scene() const;
+    RasterScene scene(bool smooth=false) const;
     std::vector<TitleSoundRequest> take_sound_requests();
 
   private:
@@ -117,6 +117,8 @@ class TitleAnimation {
     TitleAnimationAssets assets_;
     TitleAnimationState state_{};
     TitleAnimationState published_{};
+    std::array<PaletteTween,16> tweens_{},published_tweens_{};
+    unsigned pan_visit_=0,published_pan_visit_=0;
     bool prepared_ = false;
     std::array<Task, 128> tasks_{};
     struct Sprite {

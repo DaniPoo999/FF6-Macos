@@ -44,7 +44,7 @@ class EndingFlight {
     bool advance();
     bool complete() const;
     unsigned updates() const { return updates_; }
-    RasterScene scene() const;
+    RasterScene scene(bool smooth=false) const;
   private:
     struct Palette {
         CutscenePalette colors{}, target{};

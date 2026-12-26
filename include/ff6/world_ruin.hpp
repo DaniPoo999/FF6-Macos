@@ -27,7 +27,7 @@ class WorldRuin {
             FF6_ROM_VALUE_RUIN_PHASE_WAITS_3 + 2;
     }
     unsigned updates() const { return updates_; }
-    RasterScene scene() const;
+    RasterScene scene(bool smooth=false) const;
   private:
     struct Effect {
         unsigned animation;

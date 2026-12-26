@@ -1282,7 +1282,7 @@ void BattleAttackAnimation::initialize(std::uint8_t identity) {
                 context_.monster_styles[slot - 4].priority = priority;
         }
         mask_.rows.fill({});
-        std::fill_n(mask_.rows.begin(), FF6_ROM_VALUE_BATTLE_ANIMATION_MASK_EXTENTS_3 / 4, BattleMaskSpan{FF6_ROM_VALUE_BATTLE_ANIMATION_MASK_SPAN_PATTERN_0 & 0xffffU, FF6_ROM_VALUE_BATTLE_ANIMATION_MASK_SPAN_PATTERN_0 >> 16U});
+        std::fill_n(mask_.rows.begin(), FF6_ROM_VALUE_BATTLE_ANIMATION_MASK_EXTENTS_3 / 4, BattleMaskSpan{FF6_ROM_VALUE_BATTLE_ANIMATION_MASK_SPAN_PATTERN_0, FF6_ROM_VALUE_BATTLE_ANIMATION_MASK_SPAN_PATTERN_1+1U});
         mask_.published = true;
         masked_backgrounds_[0] = true;
         multipart_summon();
@@ -1671,7 +1671,7 @@ void BattleAttackAnimation::initialize(std::uint8_t identity) {
         // Shared missile/launcher setup: only the top 72 rows of the
         // foreground mask open. Three dedicated tasks start eight frames apart.
         mask_.rows.fill({});
-        std::fill_n(mask_.rows.begin(), FF6_ROM_VALUE_BATTLE_ANIMATION_MASK_EXTENTS_2 / 4, BattleMaskSpan{FF6_ROM_VALUE_BATTLE_ANIMATION_MASK_SPAN_PATTERN_0 & 0xffffU, FF6_ROM_VALUE_BATTLE_ANIMATION_MASK_SPAN_PATTERN_0 >> 16U});
+        std::fill_n(mask_.rows.begin(), FF6_ROM_VALUE_BATTLE_ANIMATION_MASK_EXTENTS_2 / 4, BattleMaskSpan{FF6_ROM_VALUE_BATTLE_ANIMATION_MASK_SPAN_PATTERN_0, FF6_ROM_VALUE_BATTLE_ANIMATION_MASK_SPAN_PATTERN_1+1U});
         mask_.published = true;
         masked_backgrounds_[0] = true;
         // Some callers have no dedicated task. Copying the original inactive
@@ -1963,6 +1963,7 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         if (index(execution_layer) == 1 || index(execution_layer) == 2) {
             s.resume = s.instruction;
             background_views_[index(execution_layer) - 1].x = 256;
+            background_hidden_[index(execution_layer) - 1] = true;
             if (execution_layer == BattleEffectLayer::overlay)
                 scrolling_[2].projection[0].x = 256;
         }
@@ -3721,6 +3722,7 @@ void BattleAttackAnimation::publish_backgrounds() {
             if (hold_image_[layer + 1] && !images_[layer + 1])
                 continue;
             background_views_[layer] = background_origin(layer == 0 ? 0 : 2);
+            background_hidden_[layer] = false;
             if (!hold_image_[layer + 1]) {
                 append_battle_effect_transfer(effect_image_transfers_, layer == 0);
                 // An ordinary frame publication replaces the foreground copy;
@@ -4177,7 +4179,7 @@ void BattleAttackAnimation::publish_mask() {
                     ++mask_writes_;
                     const auto span = mask_publication_rows_[y];
                     raster_picture_.write_mask_edge(y, right, right ? span.right : span.left,
-                                                    deadline);
+                                                    deadline,right?span.wide_right:span.wide_left);
                 }
             }
     }

@@ -65,7 +65,8 @@ class FieldSession {
     FieldSessionTick advance(const ContentPack& pack, Buttons buttons, std::size_t budget = 1024,
                              bool audio_ready = false, Buttons second = 0,
                              bool music_finished = false,
-                             std::optional<std::uint8_t> music_position = std::nullopt);
+                             std::optional<std::uint8_t> music_position = std::nullopt,
+                             std::string_view name_keyboard = {});
     const std::optional<WorldState>& world() const { return scene_.state().world; }
     std::optional<std::uint8_t> pending_airship_song() const;
     const std::optional<FieldMapLoadPlan>& pending_map() const {
@@ -79,6 +80,30 @@ class FieldSession {
     const std::optional<CanonicalFrame>& visible() const {
         return visible_;
     }
+    // Read-only reconstruction of the last published picture, never a game tick.
+    std::optional<CanonicalFrame> adaptive_picture(std::uint16_t width, bool improved_smoothness = true, unsigned world_resolution=1) const;
+    std::optional<CanonicalFrame> adaptive_picture(std::uint16_t width,bool improved_smoothness,unsigned world_resolution,std::uint16_t height) const;
+    // Present already-prepared field motion one publication earlier. Never
+    // advance the live session or predict a new input/event visit.
+    std::optional<CanonicalFrame> responsive_field_picture(std::uint16_t width, std::uint16_t height=224) const;
+    std::optional<CanonicalFrame> responsive_battle_picture(std::uint16_t width, std::uint16_t height=224) const;
+    struct MenuOverlay {
+        CanonicalFrame picture;
+        std::vector<std::uint8_t> opacity;
+    };
+    // Presentation observers only; native menu logic and timers remain unchanged.
+    std::optional<MenuOverlay> field_menu_overlay(std::uint16_t width) const;
+    // The enhanced menu may use a shorter UI fade, without changing exploration
+    // movement, map loading, authored fades, or simulation tick frequency.
+    void quick_field_menu_fade(bool value) { quick_menu_fade_=value; }
+    // Render the actual returning publication at full brightness, bypassing
+    // only its global menu-return dimming. Never edit the published scene.
+    std::optional<CanonicalFrame> menu_return_picture(std::uint16_t width,bool smooth,unsigned resolution) const;
+    std::optional<CanonicalFrame> menu_return_picture(std::uint16_t width,bool smooth,unsigned resolution,std::uint16_t height) const;
+    std::uint8_t field_menu_fade() const { return menu_fade_; }
+    bool field_menu_normal_return() const { return menu_normal_return_; }
+    bool exploration_picture() const;
+    int exploration_anchor(std::uint16_t width) const;
     std::uint64_t ticks() const {
         return ticks_;
     }
@@ -164,6 +189,9 @@ class FieldSession {
     std::optional<AdvanceEncounter> advance_encounter_;
     void begin_advance_scene(const AdvanceSceneEntry& encounter);
     std::uint8_t world_brightness_ = 0, world_battle_zoom_ = 0;
+    // Only the water renderer observes this; gameplay/song clock and saves
+    // retain the original native reload behavior.
+    std::uint16_t world_water_phase_offset_ = 0;
     DoomGazeLocations doom_gaze_locations_{};
     bool doom_gaze_encounter_ = false;
     std::optional<FieldMapLoadPlan> world_exit_;
@@ -177,6 +205,21 @@ class FieldSession {
     OriginalSram storage_;
     std::uint64_t new_game_entries_ = 0;
     std::optional<CanonicalFrame> visible_;
+    enum class PictureKind { classic, field, world, battle, menu, title, opening, terrain_cinematic, cast_cinematic, book, end, cinematic };
+    PictureKind picture_kind_ = PictureKind::classic;
+    std::uint64_t published_field_frame_ = 0;
+    std::optional<RasterScene> published_picture_;
+    struct PublishedWorld {
+        WorldState state;
+        WorldPresentation presentation;
+        std::uint8_t graphics, palette, brightness;
+        std::uint16_t camera_scale = 0x9000;
+        bool hide_objects=false;
+        bool free_motion=false;
+    };
+    std::optional<PublishedWorld> published_world_;
+    void publish_picture(RasterScene image, PictureKind kind = PictureKind::classic);
+    void publish_world_picture(std::optional<std::uint8_t> brightness_override=std::nullopt);
     std::uint64_t observed_frames_ = 0, ticks_ = 0, maps_loaded_ = 1;
     Buttons sampled_ = 0, sampled_second_ = 0;
     bool pending_tick_ = false, loading_ = false, stopped_ = false;
@@ -222,6 +265,8 @@ class FieldSession {
     FieldSessionTick advance_save_menu(const ContentPack& pack, Buttons buttons);
     FieldSessionTick restart_after_game_over(const ContentPack& pack);
     std::uint8_t menu_fade_ = 0;
+    bool quick_menu_fade_=false;
+    bool menu_normal_return_=false; // visual-only classification of item handoffs
     std::uint8_t named_character_ = 0;
     std::uint64_t cutscene_request_ = 0;
     std::optional<bool> last_title_skipped_;
