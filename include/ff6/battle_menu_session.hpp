@@ -86,12 +86,13 @@ class BattleMenuSession {
                                             std::optional<std::uint8_t> display_clock = {});
     void advance_suspended(Buttons first, Buttons second, std::uint8_t display_clock,
                            bool hide_characters = false);
-    std::vector<TileLayer> layers(std::optional<std::uint16_t> timer = {}) const;
+    std::vector<TileLayer> layers(std::optional<std::uint16_t> timer = {},
+                                  BattleMenuLayerIndices* indices = nullptr) const;
     BattleCursorSprites cursor_sprites() const;
-    // In a fully open command window, replace only the published hand
-    // with its current already-admitted navigation decision.
-    bool responsive_command_hand_pending() const;
-    bool responsive_command_hand(RasterScene& picture) const;
+    // Presentation only. Use admitted decisions and published actor geometry.
+    std::optional<BattleCursorFrame> responsive_cursors() const;
+    std::optional<RasterScene> responsive_picture(const RasterScene&, const BattleMenuLayerIndices&,
+                                                  const BattleState&) const;
     std::optional<RasterSprite> roulette_sprite(std::uint8_t target,
         const BattleSceneAnchors& anchors, const BattleMonsterPositions& positions) const {
         return make_battle_roulette_sprite(target, anchors, positions, assets_.cursors);
@@ -193,6 +194,10 @@ class BattleMenuSession {
     BattleMenuSurfaces work_, published_;
     BattleMenuTransition transition_, visible_transition_;
     BattleCursorPublication cursors_;
+    BattleTargetLayout prepared_layout_, visible_layout_;
+    bool scrolling_ = false, restoring_hand_ = false;
+    BattleHandCursor navigation_hand(BattleMenuPhase) const;
+    BattleCursorSprites cursor_sprites(const BattleCursorPublication&, BattleMenuPhase) const;
     GameMenuState options_;
     InputState input_;
     InputSettings input_settings_;
@@ -213,6 +218,7 @@ class BattleMenuSession {
     void equipment_input(BattleState&, const BattleMenuContext&);
     void refresh_equipment_text(const BattleState&);
     bool reopening_choices_ = false;
+    void prepare_choice_row(BattleMenuSurfaces&, const BattleState&, std::uint8_t row) const;
     void stage_choices(const BattleState& battle);
     void choice_input(BattleState& battle, const BattleMenuContext& context);
     BattleMenuPhase phase_ = BattleMenuPhase::idle, after_wait_ = BattleMenuPhase::idle,
@@ -316,7 +322,7 @@ class BattleMenuPreview {
     const RasterScene& visible() const {
         return visible_;
     }
-    std::optional<RasterScene> responsive_command_picture() const;
+    std::optional<RasterScene> responsive_menu_picture(const BattleState&) const;
     const BattleActorScene& actor_scene() const { return seed_.actors; }
     const BattleActorSceneRules& actor_rules() const { return seed_.rules; }
     std::uint8_t background_identity() const { return assets_.background.identity; }
@@ -441,6 +447,7 @@ class BattleMenuPreview {
     unsigned result_frames_ = 0;
     bool hide_character_indicator_ = false;
     RasterScene visible_;
+    BattleMenuLayerIndices menu_layers_;
     bool begin_monster_death(const BattleState& battle);
     void advance_selected_action(BattleState& battle, const BattleParty& party);
     void finish_selected_action(BattleState& battle);

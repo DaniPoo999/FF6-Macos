@@ -77,9 +77,15 @@ void prepare_battle_bushido_surface(BattleMenuSurfaces&, const BattleMenuSurface
 // Scoped initialization for closed, command and list menus. Other menu families
 // need their own bank initialization before their transitions can be presented.
 BattleMenuTransition make_battle_command_transition();
+struct BattleMenuLayerIndices {
+    std::optional<std::size_t> list, mp;
+};
 // Project prepared native surfaces through retained per-line bindings. Missing
 // surfaces fail explicitly; the function never invents placeholder menus.
 std::vector<TileLayer> make_battle_menu_layers(const BattleMenuSurfaces& surfaces,
                                                const BattleMenuTransition& transition,
-                                               std::optional<std::uint16_t> timer = {});
+                                               std::optional<std::uint16_t> timer = {},
+                                               BattleMenuLayerIndices* indices = nullptr);
+// Only the selected cost is part of navigation. Keep the published HP/MP counters.
+void copy_battle_spell_cost(const TileLayer& source, TileLayer& destination);
 } // namespace ff6

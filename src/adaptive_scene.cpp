@@ -1,4 +1,5 @@
 #include "ff6/adaptive_scene.hpp"
+#include "adaptive_effect_edges.hpp"
 #include <algorithm>
 #include <stdexcept>
 namespace ff6 {
@@ -154,7 +155,6 @@ void add_battle_floor(RasterScene& scene,const TileLayer& source,int margin){
     // Whole viewport, including the spaces BETWEEN the windows and below
     // them. Use a separate low-priority plane so the menus still win ties.
     auto floor=source;
-    for(auto& cell:floor.cells)cell.depth=1;
     for(unsigned y=0;y<floor.lines.size();++y){
         if(y<151){floor.lines[y].enabled=false;continue;}
         const unsigned ref=source.adaptive_ground_art&&source.adaptive_ground_art->laid_floor?
@@ -184,46 +184,98 @@ void add_battle_floor(RasterScene& scene,const TileLayer& source,int margin){
             floor.cells[y*64U+x]=cell;
         }
     }
+    // Keep the battlefield's relative priorities below the window planes.
+    // A low overlay (3) can be both visible and an operand. Terrain wins
+    // the main-pixel tie while the overlay can still supply its lighting.
+    for(auto& cell:floor.cells)cell.depth=cell.depth>=7?3:1;
     scene.layers.push_back(std::move(floor));
 }
+// Compare the decoded artwork, since the same tile can have multiple
+// indices. Repeating the actual period keeps symbols upright and a flat
+// terminal band flat instead of reflecting a silhouette into the floor.
+int surface_period(const TileLayer& source){
+    const int height=source.adaptive_surface_height;
+    if(!height||height>=8*source.rows)return 0;
+    const auto end=source.cells.begin()+(height/8)*source.columns;
+    for(int rows=1;rows*16<=height;++rows){
+        const auto count=rows*source.columns;
+        if(std::equal(end-count,end,end-2*count,[&](const auto& a,const auto& b){
+            return a.available&&b.available&&a.palette==b.palette&&
+                a.flip_x==b.flip_x&&a.flip_y==b.flip_y&&a.depth==b.depth&&
+                source.tiles[a.tile]==source.tiles[b.tile];
+        }))return rows*8;
+    }
+    return 0;
+}
 void add_battle_effect_floor(RasterScene& scene,const TileLayer& source,int margin){
-    // Repeat only an unmasked page known to fill the screen. The same decoded
-    // picture continues behind genuine menu windows; finite beams/circles and
-    // hidden tasks must never be dragged below the original battlefield.
-    if(source.adaptive_battle_preference!=AdaptiveTileMode::periodic_full ||
+    // A wash can cover one repeating page or both independently sampled
+    // pages. Never extend a finite beam, mask or hidden task into the floor.
+    const bool paired=source.adaptive_battle_preference==AdaptiveTileMode::continued&&
+        source.adaptive_surface_height!=0;
+    if((!paired&&source.adaptive_battle_preference!=AdaptiveTileMode::periodic_full) ||
        (!source.visible&&!source.operand) || source.lines.size()<224 ||
        std::ranges::any_of(source.lines,[](const auto& r){return r.adaptive_clip.has_value();}))return;
     if(!source.lines[150].enabled)return;
     auto floor=source;
-    for(auto& cell:floor.cells)cell.depth=std::clamp<std::uint16_t>(
-        static_cast<std::uint16_t>(cell.depth/2+1),2,6);
+    for(auto& cell:floor.cells)
+        cell.depth=cell.depth<=3?1:cell.depth<7?2:cell.depth<10?4:5;
+    // Match direct constant or repeating 32/64-line source scroll where
+    // it actually agrees over the final two periods.
+    unsigned repeat=0;
+    for(unsigned period:{32U,64U}){
+        const auto end=source.lines.begin()+151;
+        if(std::equal(end-period,end,end-2*period,[](const auto& a,const auto& b){
+            return a.offset_x==b.offset_x&&a.offset_y==b.offset_y;
+        })){repeat=period;break;}
+    }
+    const int height=source.adaptive_surface_height;
+    const int period=surface_period(source);
+    // An unfolding projection holds one source row by cancelling the
+    // screen row with its offset. Never reveal the still hidden texture.
+    bool held=!repeat;
+    for(unsigned dy=1;dy<=4;++dy)
+        held=held&&std::int64_t{source.lines[150].offset_y}+dy==source.lines[150-dy].offset_y;
     for(unsigned y=0;y<floor.lines.size();++y){
         auto& row=floor.lines[y];
         if(y<151){row.enabled=false;continue;}
-        // Preserve the last published displacement instead of switching
-        // immediately to an unrelated scroll at the old window boundary.
-        // Match direct constant or repeating 32/64-line source scroll where
-        // it actually agrees over the final two periods.
-        unsigned ref=150;
-        for(unsigned period:{32U,64U}){
-            bool repeats=true;
-            for(unsigned k=0;k<period;++k){
-                const auto& a=source.lines[151-period+k];
-                const auto& b=source.lines[151-2*period+k];
-                if(a.offset_x!=b.offset_x||a.offset_y!=b.offset_y){repeats=false;break;}
-            }
-            if(repeats){ref=151-period+(y-151)%period;break;}
-        }
+        const unsigned ref=repeat?151-repeat+(y-151)%repeat:150;
         row=source.lines[ref];
         row.enabled=true;row.left=0;row.right=scene.width;row.adaptive_clip.reset();
         const auto block=unsigned(row.sample_width);
-        row.sample_row=static_cast<int>(y-y%block);
+        const int sample=static_cast<int>(y-y%block);
+        row.sample_row=held?source.lines[150].sample_row.value_or(150):sample;
+        if(!repeat&&!held&&paired&&height==8*source.rows){
+            // A fully painted projected plane has no vacant rows. Continue
+            // the outgoing slope instead of snapping to a straight scroll.
+            const auto& prior=source.lines[146];
+            const auto project=[sample](int value,int previous,int extent){
+                // Take the short displacement across a wrapping seam.
+                auto delta=(std::int64_t{value}-previous)%extent;
+                if(delta>extent/2)delta-=extent;
+                if(delta<-extent/2)delta+=extent;
+                return static_cast<int>((value+delta*(sample-150)/4)%extent);
+            };
+            row.offset_x=project(row.offset_x,prior.offset_x,source.columns*8);
+            row.offset_y=project(row.offset_y,prior.offset_y,height);
+        }
+        // Respect all authored rows first. A short full-screen texture can
+        // end only a few dots below the windows. Fold the vertical sample
+        // back into the last four tile rows only for non-repeating art.
+        const auto sy=std::int64_t{*row.sample_row}+row.offset_y;
+        if(!held&&height>0&&height<8*source.rows&&sy>=height&&sy<2*height){
+            const int beyond=static_cast<int>(sy)-height;
+            const int band=std::min(32,height);
+            const int phase=beyond%(2*band);
+            const int back=period?period-beyond%period:
+                (phase<band?phase+1:2*band-phase);
+            row.sample_row=height-back-row.offset_y;
+        }
         if(scene.adaptive_battle_opening){
             row.blend=ColorBlend::subtract;
             row.operand=source.lines[150].operand;
         }
     }
-    floor.adaptive_mode=AdaptiveTileMode::periodic_full;
+    floor.adaptive_mode=*source.adaptive_battle_preference;
     floor.adaptive_margin=margin;
     floor.clip_operand=true;
     scene.layers.push_back(std::move(floor));
@@ -307,6 +359,7 @@ static RasterScene expand_scene(const RasterScene& canonical,std::uint16_t width
                 for(unsigned y=0;y<4&&y<layer.lines.size();++y)layer.lines[y].enabled=true;
             }else if(layer.adaptive_battle_preference){
                 mode=*layer.adaptive_battle_preference;
+                if(mode==AdaptiveTileMode::continued)extend_effect_edges(layer,margin);
                 // The original four-row display cutoff is not a spell contour.
                 // Reveal these actual sampled rows for published wide effects.
                 for(unsigned y=0;y<4&&y<layer.lines.size();++y){
@@ -382,9 +435,14 @@ static RasterScene expand_scene(const RasterScene& canonical,std::uint16_t width
         if((kind==AdaptiveScene::battle&&(i==0||mode==AdaptiveTileMode::mirrored_full))||kind==AdaptiveScene::battle_tier)
             if(!use_special_ground(layer,margin))use_statue_ground(layer,margin);
     }
-    for(auto& layer:scene.affine_layers)
+    for(auto& layer:scene.affine_layers){
+        const bool effect=kind==AdaptiveScene::battle&&layer.adaptive_battle_effect;
+        // The summon transform includes the four original overscan rows,
+        // just like the tile and object planes on the same battlefield.
+        if(effect)for(unsigned y=0;y<4&&y<layer.lines.size();++y)layer.lines[y].enabled=true;
         extend_affine(layer,margin,width,kind==AdaptiveScene::opening||kind==AdaptiveScene::terrain_cinematic||
-                      (kind==AdaptiveScene::battle&&layer.adaptive_battle_effect));
+                      effect);
+    }
     if(scene.objects){
         if(kind==AdaptiveScene::opening||kind==AdaptiveScene::title||kind==AdaptiveScene::title_town)
             extend_cinematic_particles(*scene.objects,margin,width);

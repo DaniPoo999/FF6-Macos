@@ -304,6 +304,16 @@ void prepare_battle_magitek_row(BattleMenuSurfaces& s, const BattleMenuSurfaceAs
                      &a.names, BattleTextLanguage::list);
     s.text[index(BattleTextCanvas::list)] = std::move(text);
 }
+namespace {
+constexpr unsigned cost_row = FF6_ROM_VALUE_BATTLE_MP_CELL_BYTES_1 / 16 / 32;
+constexpr unsigned cost_column = FF6_ROM_VALUE_BATTLE_MP_CELL_BYTES_1 / 16 % 32;
+}
+void copy_battle_spell_cost(const TileLayer& source, TileLayer& destination) {
+    constexpr unsigned at = cost_row * 32 + cost_column;
+    require(source.cells.size() >= at + 3 && destination.cells.size() >= at + 3,
+            "Missing battle spell cost cells");
+    std::copy_n(source.cells.begin() + at, 3, destination.cells.begin() + at);
+}
 void prepare_battle_mp(BattleMenuSurfaces& s, const BattleMenuSurfaceAssets& a, CombatVitals mp,
                        std::uint8_t cost) {
     auto layer = *s.text[index(BattleTextCanvas::list)];
@@ -327,7 +337,7 @@ void prepare_battle_mp(BattleMenuSurfaces& s, const BattleMenuSurfaceAssets& a, 
     // the separate cost row. The slash follows three numeric cells.
     number(mp.current, (FF6_ROM_VALUE_BATTLE_MP_CELL_BYTES_0 / 16 / 32), (FF6_ROM_VALUE_BATTLE_MP_CELL_BYTES_0 / 16 % 32));
     number(mp.maximum, (FF6_ROM_VALUE_BATTLE_MP_CELL_BYTES_0 / 16 / 32), (FF6_ROM_VALUE_BATTLE_MP_CELL_BYTES_0 / 16 % 32) + 4);
-    number(cost, (FF6_ROM_VALUE_BATTLE_MP_CELL_BYTES_1 / 16 / 32), (FF6_ROM_VALUE_BATTLE_MP_CELL_BYTES_1 / 16 % 32));
+    number(cost, cost_row, cost_column);
     s.mp = std::move(layer);
 }
 void prepare_battle_magic_row(BattleMenuSurfaces& s, const BattleMenuSurfaceAssets& a,
@@ -539,7 +549,9 @@ BattleMenuTransition make_battle_command_transition() {
 }
 std::vector<TileLayer> make_battle_menu_layers(const BattleMenuSurfaces& s,
                                                const BattleMenuTransition& t,
-                                               std::optional<std::uint16_t> timer) {
+                                               std::optional<std::uint16_t> timer,
+                                               BattleMenuLayerIndices* indices) {
+    if (indices) *indices = {};
     std::vector<TileLayer> out;
     const auto project = [&](const auto& bindings, const auto& canvases, bool window) {
         for (std::size_t i = 0; i < canvases.size(); ++i) {
@@ -555,6 +567,8 @@ std::vector<TileLayer> make_battle_menu_layers(const BattleMenuSurfaces& s,
                 if (selected != i)
                     continue;
                 if (!active) {
+                    if (indices && !window && i == index(BattleTextCanvas::list))
+                        indices->list = out.size();
                     active = present(canvases[i]);
                     if (!window && i == index(BattleTextCanvas::readout) && timer)
                         draw_battle_event_timer(*active, *timer);
@@ -600,8 +614,10 @@ std::vector<TileLayer> make_battle_menu_layers(const BattleMenuSurfaces& s,
                 line.offset_y = t.windows[y].offset_y;
             }
         }
-        if (shown)
+        if (shown) {
+            if (indices) indices->mp = out.size();
             out.push_back(std::move(mp));
+        }
     }
     return out;
 }

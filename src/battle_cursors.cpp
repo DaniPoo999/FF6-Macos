@@ -116,7 +116,8 @@ BattleCursorFrame prepare_battle_cursors(const BattleCursorRequest& request,
                                          const BattleMonsterPositions& positions,
                                          const BattleCharacterViewData& view,
                                          const std::array<BattleCharacterPose, 4>& poses,
-                                         const std::array<std::uint32_t, 4>& shown_status) {
+                                         const std::array<std::uint32_t, 4>& shown_status,
+                                         BattleTargetLayout* layout) {
     BattleCursorFrame out;
     out.menu = request.menu;
     if (request.active_character) {
@@ -132,23 +133,31 @@ BattleCursorFrame prepare_battle_cursors(const BattleCursorRequest& request,
                 wrap8(static_cast<std::uint32_t>(int{a.center_y} - FF6_ROM_VALUE_BATTLE_CURSOR_INDICATOR_Y_0 + offset)), false};
         }
     }
-    // In both-group selection, even frames show character hands, odd frames
-    // monster hands. Selection is tested before visibility, with no fallback.
-    const bool characters =
-        request.targets.multiple ? (request.clock & 1U) == 0 : request.targets.characters.any();
-    for (unsigned slot = 0; slot < (characters ? 4U : 6U); ++slot) {
-        const bool selected =
-            characters ? request.targets.characters[slot] && request.visible.characters[slot]
-                       : request.targets.monsters[slot] && request.visible.monsters[slot];
-        const auto& a = anchors[(characters ? 0U : 4U) + slot];
-        if (!selected || outside(a.cursor_x, a.cursor_y) || wrap8(a.cursor_y) >= FF6_ROM_VALUE_BATTLE_CURSOR_TARGET_LIMIT_0)
+    BattleTargetLayout current;
+    current.character_phase = (request.clock & 1U) == 0;
+    for (unsigned i = 0; i < current.hands.size(); ++i) {
+        const auto& a = anchors[i];
+        const bool visible = i < 4 ? request.visible.characters[i] : request.visible.monsters[i - 4];
+        if (!visible || outside(a.cursor_x, a.cursor_y) || wrap8(a.cursor_y) >= FF6_ROM_VALUE_BATTLE_CURSOR_TARGET_LIMIT_0)
             continue;
-        const auto front = characters ? positions.character_cursor_front[slot]
-                                      : positions.positions[slot].cursor_front;
+        const auto front = i < 4 ? positions.character_cursor_front[i]
+                                 : positions.positions[i - 4].cursor_front;
         // Only the low byte is consulted by the original facing test.
-        out.targets[slot] =
-            BattleHandCursor{wrap8(a.cursor_x), wrap8(a.cursor_y), wrap8(front) != 0};
+        current.hands[i] = BattleHandCursor{wrap8(a.cursor_x), wrap8(a.cursor_y), wrap8(front) != 0};
     }
+    out.targets = current.select(request.targets);
+    if (layout) *layout = current;
+    return out;
+}
+std::array<std::optional<BattleHandCursor>, 6>
+BattleTargetLayout::select(const BattleTargetCursor& selection) const {
+    // In both-group selection even frames show characters, odd frames monsters.
+    // Choose the group before checking visibility. No fallback to the other side.
+    const bool characters = selection.multiple ? character_phase : selection.characters.any();
+    std::array<std::optional<BattleHandCursor>, 6> out{};
+    for (unsigned slot = 0; slot < (characters ? 4U : 6U); ++slot)
+        if (characters ? selection.characters[slot] : selection.monsters[slot])
+            out[slot] = hands[(characters ? 0U : 4U) + slot];
     return out;
 }
 void publish_battle_cursors(BattleCursorPublication& state, const BattleCursorAssets& assets,

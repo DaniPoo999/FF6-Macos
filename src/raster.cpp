@@ -214,8 +214,8 @@ static CanonicalFrame compose_sample(const RasterScene& scene, unsigned scale,
         const std::int64_t width = std::int64_t{layer.columns} * 8;
         const std::int64_t height = std::int64_t{layer.rows} * 8;
         // A periodic large-tile effect is selected only when exactly one
-        // horizontal page is populated. Wrap the actual source coordinates
-        // into that same page even when wave/scroll crosses its seam.
+        // horizontal page is populated. Small shakes can cross its seam.
+        // A displaced scanline can deliberately expose the vacant page.
         std::optional<std::int64_t> periodic_page;
         if(layer.adaptive_mode==AdaptiveTileMode::periodic_full &&
            layer.columns==64 && !layer.adaptive_battle_ground){
@@ -254,10 +254,27 @@ static CanonicalFrame compose_sample(const RasterScene& scene, unsigned scale,
             const unsigned block = line.sample_width;
             if (layer.adaptive_mode != AdaptiveTileMode::none) {
                 const auto mod = [](std::int64_t n, std::int64_t d) { const auto r=n%d; return r<0?r+d:r; };
+                const int period=layer.adaptive_aperture_fill?240:256;
+                const auto shift=mod(line.offset_x-periodic_page.value_or(0)+256,512)-256;
+                const bool displaced=periodic_page &&
+                    (layer.adaptive_aperture_fill?shift!=-8:std::abs(shift)>24);
+                const bool finite=layer.adaptive_mode==AdaptiveTileMode::finite_effect;
+                const auto near=mod(std::int64_t{line.offset_x}+128,256)-128;
+                const auto offset=finite&&std::abs(near)<=24?near:line.offset_x;
+                // Move the reflection boundary with the terrain. Reflecting
+                // first and then scrolling can wrap a strip of the opposite
+                // edge into both sides of the fold. Use up to the eight
+                // hidden dots on each side before reflecting. Larger shifts
+                // retain the same wrap as the adjacent battlefield pixel.
+                const auto fold = layer.adaptive_battle_ground && width == 256 &&
+                                          layer.adaptive_mode == AdaptiveTileMode::mirrored_full
+                                      ? std::clamp<std::int64_t>(near, -8, 8) : 0;
                 for (unsigned x=left;x<right;++x) {
                     const auto logical=std::int64_t{x}-layer.adaptive_margin;
                     if (layer.adaptive_mode==AdaptiveTileMode::clipped && (logical<0 || logical>=256)) continue;
-                    auto sample=logical-mod(logical,block);
+                    const bool outside=logical<8||logical>=248;
+                    const auto shift_before_fold = outside ? fold : 0;
+                    auto sample=logical-mod(logical,block)+shift_before_fold;
                     if(layer.adaptive_mode==AdaptiveTileMode::mirrored && (sample<8 || sample>=248)) {
                         const auto reflected=mod(sample-8,480);
                         sample=8+(reflected<240?reflected:479-reflected);
@@ -271,7 +288,7 @@ static CanonicalFrame compose_sample(const RasterScene& scene, unsigned scale,
                         const auto source_row=static_cast<unsigned>(sy/8);
                         if(id && *id==44 && source_row>=11 && mode==AdaptiveTileMode::periodic_full)
                             mode=AdaptiveTileMode::mirrored_full;
-                        if(mode==AdaptiveTileMode::periodic_full)sample=mod(sample,256);
+                        if(mode==AdaptiveTileMode::periodic_full&&!periodic_page)sample=mod(sample,256);
                         if(mode==AdaptiveTileMode::mirrored_full) {
                             const auto reflect=[&](std::int64_t n,std::int64_t size) {
                                 const auto r=mod(n,2*size);
@@ -295,13 +312,12 @@ static CanonicalFrame compose_sample(const RasterScene& scene, unsigned scale,
                             }else sample=reflect(sample,256);
                         }
                     }
-                    const bool finite=layer.adaptive_mode==AdaptiveTileMode::finite_effect;
-                    // A small finite effect occupies one page in the signed
-                    // 9-bit presentation space; no copy at the opposite edge.
-                    const auto near=mod(std::int64_t{line.offset_x}+128,256)-128;
-                    const auto offset=finite&&std::abs(near)<=24?near:line.offset_x;
-                    const auto sx=periodic_page?*periodic_page+mod(sample+offset-*periodic_page,256):
-                        finite?mod(sample+offset,512):coordinate(sample+offset,width,layer.wrap_x);
+                    // Inside the original aperture even a small picture can
+                    // wrap during a per-row distortion. Only suppress the
+                    // second copy in the newly exposed space.
+                    sample -= shift_before_fold;
+                    const auto sx=periodic_page&&!displaced?*periodic_page+mod(sample+shift,period):
+                        finite&&outside?mod(sample+offset,512):coordinate(sample+offset,width,layer.wrap_x);
                     if(sx<0 || sx>=width)continue;
                     const auto& cell=layer.cells[cells+static_cast<std::size_t>(sx/8)];
                     if(!cell.available) {

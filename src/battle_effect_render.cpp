@@ -388,7 +388,8 @@ void BattleAttackAnimation::compose(
             // out of sight. Do not expose it again in the new margins.
             layer.adaptive_battle_preference=AdaptiveTileMode::clipped;
         }else if(battlefield)layer.adaptive_battle_preference=AdaptiveTileMode::mirrored_full;
-        else if(masked_backgrounds_[layer_index-1])layer.adaptive_battle_preference=AdaptiveTileMode::continued;
+        else if(masked_backgrounds_[layer_index-1]&&layer.columns==32)
+            layer.adaptive_battle_preference=AdaptiveTileMode::continued;
         else if(layer.columns>=32) {
             // Finite large-tile attacks use their actual retained 512-wide
             // map and scroll (Fire Beam, Ice Beam, etc). A small one-page
@@ -397,13 +398,19 @@ void BattleAttackAnimation::compose(
                 AdaptiveTileMode::continued:AdaptiveTileMode::finite_effect;
             // Infer a screen-filling tiled effect from the actual published
             // page occupancy, not its name. Local artwork stays finite.
-            if(!copied_monsters&&layer.columns>32){
-                std::array<unsigned,2> left{},right{},occupied{};
+            if(!copied_monsters){
+                std::array<unsigned,2> left{},right{},occupied{},rows{},beyond_clip{};
+                std::array<int,2> last_row{-1,-1};
                 for(unsigned row=0;row<layer.rows;++row)for(unsigned column=0;column<layer.columns;++column){
                     const auto& cell=layer.cells[row*layer.columns+column];
                     if(!cell.available||!std::ranges::any_of(layer.tiles[cell.tile],[](auto pixel){return pixel!=0;}))continue;
                     const auto half=column/32;
                     ++occupied[half];
+                    if(last_row[half]!=int(row)){
+                        ++rows[half];
+                        last_row[half]=int(row);
+                    }
+                    if(column%32>=30)++beyond_clip[half];
                     if(column%32==0)++left[half];
                     if(column%32==31)++right[half];
                 }
@@ -411,9 +418,37 @@ void BattleAttackAnimation::compose(
                 // is vacant, and its scroll remains near that page's origin.
                 const int signed_origin=signed_word(origin.x);
                 const int near=((signed_origin+128)%256+256)%256-128;
-                const auto half=static_cast<unsigned>((signed_origin-near)/256)&1U;
-                if(std::abs(near)<=24&&left[half]>=10&&right[half]>=10&&!occupied[1-half])
-                    layer.adaptive_battle_preference=AdaptiveTileMode::periodic_full;
+                const bool single=layer.columns==32;
+                const auto half=single?0U:static_cast<unsigned>((signed_origin-near)/256)&1U;
+                if(!occupied[1-half]&&left[half]>=10){
+                    // A silhouette can touch both sides without being a
+                    // repeating texture. Check coverage across the interior.
+                    const bool filled=right[half]>=10&&occupied[half]>=30*rows[half];
+                    // Some washes are drawn to the exact 8..247 aperture.
+                    // The last two columns on that page are empty padding.
+                    layer.adaptive_aperture_fill=!single&&near==-8&&!beyond_clip[half]&&
+                        occupied[half]==30*rows[half];
+                    // A filled 32-column surface already wraps in the
+                    // original. Its advancing scroll has no blank page.
+                    // A projected wipe can send adjacent rows to completely
+                    // different pages. Do not reconnect just the rows that
+                    // happen to pass through the original page origin.
+                    const bool stationary=std::abs(near)<=8&&std::ranges::all_of(
+                        layer.lines,[signed_origin](const auto& line){
+                            return std::abs(line.offset_x-signed_origin)<=24;
+                        });
+                    if(((single||stationary)&&filled)||(stationary&&layer.adaptive_aperture_fill))
+                        layer.adaptive_battle_preference=AdaptiveTileMode::periodic_full;
+                }
+                // A second populated page can be part of the same projected
+                // surface. Keep its actual horizontal addressing, including
+                // any scroll across the join. Only extend a continuous band
+                // of filled rows, never a partially uploaded second page.
+                const bool paired=!single&&rows[0]==rows[1]&&last_row[0]==last_row[1]&&
+                    occupied[0]==32*rows[0]&&occupied[1]==32*rows[1];
+                if((paired||layer.adaptive_battle_preference==AdaptiveTileMode::periodic_full)&&
+                   rows[half]>=19&&int(rows[half])==last_row[half]+1)
+                    layer.adaptive_surface_height=static_cast<std::uint16_t>(8*rows[half]);
             }
         }
         mosaic(layer, display, layer_index == 1 ? 0 : 2);
@@ -459,7 +494,12 @@ void BattleAttackAnimation::compose(
             const auto p = project_battle_piece(selected.position.x, selected.position.y,
                                                 signed_byte(ox), signed_byte(oy));
             RasterSprite sprite;
-            sprite.x = p.x;
+            // The signed 9-bit projection puts 256..383 at -256..-129,
+            // past the leftmost possible wide edge. Keep these live pieces
+            // on the right, where the wide-only quadrant decode can see
+            // them. Both coordinates are wholly outside the original clip.
+            const auto unwrapped=signed_word(selected.position.x)+signed_byte(ox);
+            sprite.x = p.x < -128 && unwrapped>=256 ? p.x + 512 : p.x;
             sprite.y = p.y;
             sprite.width = sprite.height = 16;
             sprite.depth = depth(depths[selected.priority]);

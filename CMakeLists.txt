@@ -4,8 +4,8 @@ if(APPLE)
 endif()
 project(ff6_native VERSION 0.1.0 LANGUAGES CXX)
 # Builder releases are independent of the frozen extractor/game format version.
-set(FF6_BUILDER_VERSION "0.6.25")
-set(FF6_BUILDER_BUILD "40")
+set(FF6_BUILDER_VERSION "0.6.26")
+set(FF6_BUILDER_BUILD "41")
 if(APPLE)
   enable_language(OBJC OBJCXX)
   set(CMAKE_OBJCXX_STANDARD 20)
@@ -83,7 +83,8 @@ add_custom_command(OUTPUT ${material_outputs}
 add_custom_target(ff6-private-rom-inputs DEPENDS ${material_outputs})
 add_dependencies(ff6_content ff6-private-rom-inputs)
 
-add_library(ff6_video src/video.cpp src/raster.cpp src/perspective.cpp src/adaptive_scene.cpp)
+add_library(ff6_video src/video.cpp src/raster.cpp src/perspective.cpp src/adaptive_scene.cpp
+    src/adaptive_effect_edges.cpp)
 target_link_libraries(ff6_video PUBLIC ff6_content)
 # Camera defaults in public headers are private ROM-derived build inputs.
 target_include_directories(ff6_video PUBLIC "${CMAKE_CURRENT_BINARY_DIR}/generated")

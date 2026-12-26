@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.25 field motion update (2026-12-26). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.26 battle presentation update (2026-12-26). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8621376,
-      "signed_prefix_size": 8604272,
-      "masked_prefix_sha256": "d1ed3a0c142acf610d000d4e4559cff138c9c8d26568913c055f319953835e67",
-      "restored_prefix_sha256": "d2129f59221940e93b23cabb874384ec2bf323392374fd6a56a12551024dd3a8",
+      "image_size": 8639888,
+      "signed_prefix_size": 8622752,
+      "masked_prefix_sha256": "b82be9980dba1dcbba2d4d6065060ec6b920ca417da9ba60f0ccfda8d51cd31f",
+      "restored_prefix_sha256": "d1f3d7086a72910c5dfdda50dc866397c71d691142de8ac050f6d8a1a5ea9b17",
       "fields": {
-        "uuid": "43c7d7991ca136b2bfcda545eefb3854",
+        "uuid": "94033a06c73b38cfba2f78ec151f8a59",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

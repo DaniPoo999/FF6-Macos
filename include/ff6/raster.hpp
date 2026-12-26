@@ -91,6 +91,11 @@ struct TileLayer {
     std::uint8_t presentation_horizontal_fraction=0;
     std::uint8_t presentation_x=0,presentation_y=0;
     std::int8_t presentation_dx=1,presentation_dy=1;
+    // Group these with the small presentation fields to keep the layer compact.
+    bool adaptive_aperture_fill=false; // 240 painted dots aligned to the original battle clip
+    // End of a densely painted battle surface in source pixels. The rest of
+    // the retained map may be empty even when the picture fills the field.
+    std::uint16_t adaptive_surface_height=0;
     std::optional<std::vector<RasterCell>> presentation_next_cells{};
 };
 struct AffineLine {

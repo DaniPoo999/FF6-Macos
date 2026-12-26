@@ -160,10 +160,12 @@ std::optional<CanonicalFrame> FieldSession::responsive_field_picture(std::uint16
     return render_scene(picture);
 }
 std::optional<CanonicalFrame> FieldSession::responsive_battle_picture(std::uint16_t width, std::uint16_t height) const {
-    if (height != 224 || width < 256 || width > 512 || width % 2 ||
-        stopped_ || picture_kind_ != PictureKind::battle || !battle_menus_)
+    // Tall adaptive layouts also retain the authored 256x224 battle frame.
+    if (height < 224 || height > 262 || height % 2 || (height != 224 && width != 256) ||
+        width < 256 || width > 512 || width % 2 || stopped_ ||
+        picture_kind_ != PictureKind::battle || !battle_menus_ || !battle_state_)
         return {};
-    auto scene = battle_menus_->responsive_command_picture();
+    auto scene = battle_menus_->responsive_menu_picture(*battle_state_);
     if (!scene) return {};
     if (width > 256) *scene = expand_adaptive_scene(*scene, width, AdaptiveScene::battle);
     return render_scene(*scene);

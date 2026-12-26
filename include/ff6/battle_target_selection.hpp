@@ -16,6 +16,7 @@ struct BattleTargetCursor {
     bool multiple = false;
     std::uint8_t roulette_index = 0, roulette_countdown = 0;
     bool roulette_slowing = false, roulette_stopped = false;
+    bool manual_selection() const;
     bool operator==(const BattleTargetCursor&) const = default;
 };
 // C1/B3AD: automatic (enemy/AI) Roulette is independent of the player menu.

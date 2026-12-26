@@ -235,6 +235,7 @@ void BattleMenuSession::publish(std::uint8_t clock, bool active, bool hide_chara
     }
     published_.mp = work_.mp;
     visible_transition_ = transition_;
+    if (active) visible_layout_ = prepared_layout_;
     publish_battle_cursors(cursors_, assets_.cursors, clock, hide_characters, active);
 }
 void BattleMenuSession::wait(BattleMenuPhase next) {
@@ -449,18 +450,18 @@ BattleListCursor BattleMenuSession::list_cursor() const {
            : (choice_kind_ == 1 || choice_kind_ == 9) ? item_cursors_[*active_]
                                                       : lists_[*active_];
 }
-void BattleMenuSession::stage_choices(const BattleState& battle) {
-    require(!pending_list_row_, "Previous choice row has not published");
-    const auto first = list_scroll() + list_row_;
+void BattleMenuSession::prepare_choice_row(BattleMenuSurfaces& surface, const BattleState& battle,
+                                           std::uint8_t row) const {
+    const auto first = list_scroll() + row;
     if (choice_kind_ == 2)
-        prepare_battle_magic_row(work_, assets_.surfaces, list_row_,
+        prepare_battle_magic_row(surface, assets_.surfaces, row,
                                  battle.availability.spells[*active_], first * 2);
     else if (choice_kind_ == 12)
-        prepare_battle_lore_row(work_, assets_.surfaces, list_row_,
+        prepare_battle_lore_row(surface, assets_.surfaces, row,
                                 battle.availability.spells[*active_].lores.at(first));
     else if (choice_kind_ == 16 || choice_kind_ == 19) {
-        auto& canvas = *work_.text[index(BattleTextCanvas::list)];
-        for (unsigned y = list_row_ * 2; y < list_row_ * 2 + 2; ++y)
+        auto& canvas = *surface.text[index(BattleTextCanvas::list)];
+        for (unsigned y = row * 2; y < row * 2 + 2; ++y)
             for (unsigned x = 0; x < 32; ++x) canvas.cells[y * 32 + x] = {255, 0, 10};
         const auto identity = [&](unsigned i) {
             if (choice_kind_ == 19) return i < 8 && battle.skills.dances[i]
@@ -477,7 +478,7 @@ void BattleMenuSession::stage_choices(const BattleState& battle) {
             label[1] = translated_skills.first;
             label[7] = BattleListColumns::hand;
         }
-        draw_battle_text(assets_.surfaces.readout, {}, {0, static_cast<std::uint8_t>(list_row_ * 2), 32, 2},
+        draw_battle_text(assets_.surfaces.readout, {}, {0, static_cast<std::uint8_t>(row * 2), 32, 2},
                         label, canvas, &assets_.surfaces.names, BattleTextLanguage::list);
     } else if (choice_kind_ == 9) {
         // The English Tools list prints two extracted item names, without
@@ -487,13 +488,13 @@ void BattleMenuSession::stage_choices(const BattleState& battle) {
             BattleReadoutView view{};
             if (at < tool_list_.size()) view.list_item = tool_list_[at].item->identity;
             Bytes label{4, FF6_ROM_VALUE_BATTLE_EQUIPMENT_TEXT_FLAGS_0, 14, 255, 0};
-            auto& canvas = *work_.text[index(BattleTextCanvas::list)];
-            for (unsigned y = list_row_ * 2; y < list_row_ * 2 + 2; ++y)
+            auto& canvas = *surface.text[index(BattleTextCanvas::list)];
+            for (unsigned y = row * 2; y < row * 2 + 2; ++y)
                 for (unsigned x = column * FF6_ROM_VALUE_BATTLE_TOOLS_NAME_STRIDE_0; x < column * FF6_ROM_VALUE_BATTLE_TOOLS_NAME_STRIDE_0 + FF6_ROM_VALUE_BATTLE_TOOLS_NAME_STRIDE_0; ++x)
                     canvas.cells[y * 32 + x] = {255, 0, 10};
             draw_battle_text(assets_.surfaces.readout, view,
                              {static_cast<std::uint8_t>(FF6_ROM_VALUE_BATTLE_TOOLS_NAME_START_0 + column * FF6_ROM_VALUE_BATTLE_TOOLS_NAME_STRIDE_0),
-                              static_cast<std::uint8_t>(list_row_ * 2), 13, 2},
+                              static_cast<std::uint8_t>(row * 2), 13, 2},
                              label, canvas, &assets_.surfaces.names, BattleTextLanguage::list);
         }
     } else if (choice_kind_ == 8) {
@@ -501,7 +502,7 @@ void BattleMenuSession::stage_choices(const BattleState& battle) {
         // DrawThrowListText has the same one-column name/quantity layout as
         // Item, but ignores ordinary usability: throwable weapons are enabled.
         if (stack.item) stack.item->usage_flags &= 127U;
-        prepare_battle_item_row(work_, assets_.surfaces, list_row_, stack);
+        prepare_battle_item_row(surface, assets_.surfaces, row, stack);
     } else {
         auto stack = battle.inventory.items.at(first);
         if (selected_hand_ && stack.item) {
@@ -509,8 +510,12 @@ void BattleMenuSession::stage_choices(const BattleState& battle) {
             if (can_exchange_battle_hand(battle.inventory, *active_, *selected_hand_, first,
                                           battle.genji_gloves[*active_])) stack.item->usage_flags &= 127U;
         }
-        prepare_battle_item_row(work_, assets_.surfaces, list_row_, stack);
+        prepare_battle_item_row(surface, assets_.surfaces, row, stack);
     }
+}
+void BattleMenuSession::stage_choices(const BattleState& battle) {
+    require(!pending_list_row_, "Previous choice row has not published");
+    prepare_choice_row(work_, battle, list_row_);
     pending_list_row_ = list_row_++;
     if (list_row_ == 4) {
         if (!reopening_choices_)
@@ -520,6 +525,8 @@ void BattleMenuSession::stage_choices(const BattleState& battle) {
         phase_ = BattleMenuPhase::prepare_choices;
 }
 void BattleMenuSession::choice_input(BattleState& battle, const BattleMenuContext& context) {
+    if (scrolling_) restoring_hand_ = true;
+    scrolling_ = false;
     hand_.reset();
     if (closing_) {
         phase_ = BattleMenuPhase::close_list;
@@ -573,6 +580,7 @@ void BattleMenuSession::choice_input(BattleState& battle, const BattleMenuContex
                                ? advance_inventory_slots - 4U
                                : 251U; // US inventory's original last-row bound.
     if ((moved.scroll > 0 && scroll < limit) || (moved.scroll < 0 && scroll > 0)) {
+        scrolling_ = true;
         scroll = static_cast<std::uint16_t>(int{scroll} + (moved.scroll > 0 ? 1 : -1));
         ++sounds_.move;
         list_row_ = 0;
@@ -693,17 +701,38 @@ void BattleMenuSession::choice_input(BattleState& battle, const BattleMenuContex
         }
     }
     if (phase_ == BattleMenuPhase::choices) {
+        hand_ = navigation_hand(phase_);
+    }
+}
+BattleHandCursor BattleMenuSession::navigation_hand(BattleMenuPhase phase) const {
+    const bool translated = assets_.surfaces.readout.pixel_text_enabled();
+    if (phase == BattleMenuPhase::choices) {
+        const auto cursor = list_cursor();
         const auto x = choice_kind_ == 12 ? std::uint8_t{FF6_ROM_VALUE_BATTLE_LORE_CURSOR_X_0} // C1/8288: English Lore cursor.
                        : choice_kind_ == 19 ? static_cast<std::uint8_t>(FF6_ROM_VALUE_BATTLE_DANCE_CURSOR_START_0 + cursor.column * FF6_ROM_VALUE_BATTLE_DANCE_CURSOR_SPAN_0)
                        : choice_kind_ == 16 ? assets_.cursors.magitek_columns[cursor.column]
                        : choice_kind_ == 9   ? static_cast<std::uint8_t>(FF6_ROM_VALUE_BATTLE_TOOLS_CURSOR_COLUMNS_0 + cursor.column * (FF6_ROM_VALUE_BATTLE_TOOLS_CURSOR_COLUMNS_1 - FF6_ROM_VALUE_BATTLE_TOOLS_CURSOR_COLUMNS_0))
                        : choice_kind_ == 2 ? assets_.surfaces.magic_columns[cursor.column]
                                            : assets_.surfaces.item_column;
-        const bool wide = (choice_kind_ == 16 || choice_kind_ == 19) &&
-                          assets_.surfaces.readout.pixel_text_enabled();
-        hand_ = BattleHandCursor{wide ? translated_skills.cursor(cursor.column) : x,
-                                 assets_.cursors.list_rows[cursor.row], false};
+        const bool wide = (choice_kind_ == 16 || choice_kind_ == 19) && translated;
+        return {wide ? translated_skills.cursor(cursor.column) : x,
+                assets_.cursors.list_rows[cursor.row], false};
     }
+    if (phase == BattleMenuPhase::esper)
+        return {translated ? translated_summon.cursor(0) : std::uint8_t{FF6_ROM_VALUE_BATTLE_ESPER_CURSOR_0},
+                FF6_ROM_VALUE_BATTLE_ESPER_CURSOR_1, false};
+    if (phase == BattleMenuPhase::equipment)
+        return {static_cast<std::uint8_t>(FF6_ROM_VALUE_BATTLE_EQUIPMENT_CURSOR_COLUMNS_0 + equipment_cursor_ *
+                     (FF6_ROM_VALUE_BATTLE_EQUIPMENT_CURSOR_COLUMNS_1 - FF6_ROM_VALUE_BATTLE_EQUIPMENT_CURSOR_COLUMNS_0)),
+                FF6_ROM_VALUE_BATTLE_EQUIPMENT_CURSOR_Y_0, false};
+    if (phase == BattleMenuPhase::magitek) {
+        auto p = battle_magitek_cursor_position(assets_.cursors, lists_[*active_]);
+        if (translated) p.x = translated_skills.cursor(lists_[*active_].column);
+        return {static_cast<std::uint8_t>(p.x), static_cast<std::uint8_t>(p.y), false};
+    }
+    require(phase == BattleMenuPhase::command, "No navigation hand for battle phase");
+    const auto p = battle_command_cursor_position(assets_.cursors, layout_, commands_[*active_]);
+    return {static_cast<std::uint8_t>(p.x), static_cast<std::uint8_t>(p.y), false};
 }
 void BattleMenuSession::refresh_equipment_text(const BattleState& battle) {
     prepare_battle_equipment_surface(work_, assets_.surfaces, *battle.inventory.hands[*active_]);
@@ -755,7 +784,7 @@ void BattleMenuSession::equipment_input(BattleState& battle, const BattleMenuCon
         }
     }
     if (phase_ == BattleMenuPhase::equipment)
-        hand_ = BattleHandCursor{static_cast<std::uint8_t>(FF6_ROM_VALUE_BATTLE_EQUIPMENT_CURSOR_COLUMNS_0 + equipment_cursor_ * (FF6_ROM_VALUE_BATTLE_EQUIPMENT_CURSOR_COLUMNS_1 - FF6_ROM_VALUE_BATTLE_EQUIPMENT_CURSOR_COLUMNS_0)), FF6_ROM_VALUE_BATTLE_EQUIPMENT_CURSOR_Y_0, false};
+        hand_ = navigation_hand(phase_);
 }
 bool BattleMenuSession::opening_command_window() const {
     // OpenMenu inhibits HP/MP formatting until WAIT_OPEN releases the
@@ -872,10 +901,7 @@ void BattleMenuSession::input_step(BattleState& battle, const BattleMenuContext&
             wait(BattleMenuPhase::stance);
         }
         if (phase_ == BattleMenuPhase::command && !closing_) {
-            const auto p =
-                battle_command_cursor_position(assets_.cursors, layout_, commands_[*active_]);
-            hand_ = BattleHandCursor{static_cast<std::uint8_t>(p.x), static_cast<std::uint8_t>(p.y),
-                                     false};
+            hand_ = navigation_hand(phase_);
         }
         break;
     }
@@ -900,9 +926,7 @@ void BattleMenuSession::input_step(BattleState& battle, const BattleMenuContext&
                 begin_target(esper->targeting, context);
             }
         } else {
-            hand_ = BattleHandCursor{FF6_ROM_VALUE_BATTLE_ESPER_CURSOR_0 & 255, (FF6_ROM_VALUE_BATTLE_ESPER_CURSOR_0 >> 8) & 255, false};
-            if (assets_.surfaces.readout.pixel_text_enabled())
-                hand_->x = translated_summon.cursor(0);
+            hand_ = navigation_hand(phase_);
         }
         break;
     }
@@ -1033,11 +1057,7 @@ void BattleMenuSession::input_step(BattleState& battle, const BattleMenuContext&
             attack_ = result.attack->attack;
             begin_target(result.targeting, context);
         } else {
-            auto p = battle_magitek_cursor_position(assets_.cursors, lists_[*active_]);
-            if (assets_.surfaces.readout.pixel_text_enabled())
-                p.x = translated_skills.cursor(lists_[*active_].column);
-            hand_ = BattleHandCursor{static_cast<std::uint8_t>(p.x), static_cast<std::uint8_t>(p.y),
-                                     false};
+            hand_ = navigation_hand(phase_);
         }
         break;
     }
@@ -1067,6 +1087,7 @@ void BattleMenuSession::input_step(BattleState& battle, const BattleMenuContext&
             graphics_random_);
         add_sounds(result.sounds);
         if (result.decision == BattleTargetDecision::cancel) {
+            restoring_hand_ = targets_.manual_selection();
             cancel_battle_command_target(*draft_, targets_);
             phase_ = target_return_;
         } else if (result.decision == BattleTargetDecision::confirm) {
@@ -1128,9 +1149,15 @@ std::vector<MusicPlayerCommand> BattleMenuSession::advance(BattleState& battle,
     cursor.magitek = context.magitek;
     cursors_.prepared =
         prepare_battle_cursors(cursor, context.anchors, context.positions, context.character_view,
-                               context.poses, context.shown_status);
+                               context.poses, context.shown_status, &prepared_layout_);
     for (unsigned i = 0; i < (fast_window_ ? 3U : 1U); ++i)
         advance_battle_menu_transition(transition_, text_rows_left_ != 0);
+    // Keep an existing selection through the blank native cursor stages
+    // after a page change or target cancellation. Never borrow it for a
+    // different window or another character.
+    if (cursors_.visible.menu || !windows_.empty() || closing_ || !active_ ||
+        phase_ == BattleMenuPhase::target)
+        restoring_hand_ = false;
     input_step(battle, context);
     // UpdateSfx services one class in this priority order, retaining other flags.
     std::vector<MusicPlayerCommand> audio;
@@ -1183,8 +1210,9 @@ std::vector<MusicPlayerCommand> BattleMenuSession::advance(BattleState& battle,
     }
     return audio;
 }
-std::vector<TileLayer> BattleMenuSession::layers(std::optional<std::uint16_t> timer) const {
-    auto out = make_battle_menu_layers(published_, visible_transition_, timer);
+std::vector<TileLayer> BattleMenuSession::layers(std::optional<std::uint16_t> timer,
+                                                  BattleMenuLayerIndices* indices) const {
+    auto out = make_battle_menu_layers(published_, visible_transition_, timer, indices);
     auto reels = make_battle_slot_layers(assets_.slot, assets_.surfaces.slot_tiles,
         *published_.windows[index(BattleWindowCanvas::slot)], slot_, visible_transition_,
         std::min(slot_fade_ * static_cast<unsigned>(FF6_ROM_VALUE_BATTLE_SLOT_FADE_STEP_0), 31U));
@@ -1192,9 +1220,13 @@ std::vector<TileLayer> BattleMenuSession::layers(std::optional<std::uint16_t> ti
     return out;
 }
 BattleCursorSprites BattleMenuSession::cursor_sprites() const {
-    auto result = make_battle_cursor_sprites(cursors_, assets_.cursors);
-    if (selected_hand_ && phase_ == BattleMenuPhase::equipment) {
-        auto extra = cursors_;
+    return cursor_sprites(cursors_, phase_);
+}
+BattleCursorSprites BattleMenuSession::cursor_sprites(const BattleCursorPublication& state,
+                                                      BattleMenuPhase phase) const {
+    auto result = make_battle_cursor_sprites(state, assets_.cursors);
+    if (selected_hand_ && phase == BattleMenuPhase::equipment) {
+        auto extra = state;
         extra.visible = {};
         extra.visible.menu = BattleHandCursor{static_cast<std::uint8_t>(FF6_ROM_VALUE_BATTLE_EQUIPMENT_CURSOR_COLUMNS_0 + *selected_hand_ * (FF6_ROM_VALUE_BATTLE_EQUIPMENT_CURSOR_COLUMNS_1 - FF6_ROM_VALUE_BATTLE_EQUIPMENT_CURSOR_COLUMNS_0) + FF6_ROM_VALUE_BATTLE_SELECTED_CURSOR_OFFSET_0), FF6_ROM_VALUE_BATTLE_EQUIPMENT_CURSOR_Y_0, false};
         // Point to the selected header while the moving hand stays on the
@@ -1204,9 +1236,9 @@ BattleCursorSprites BattleMenuSession::cursor_sprites() const {
         const auto cursor = make_battle_cursor_sprites(extra, assets_.cursors);
         result.after_actors.insert(result.after_actors.begin(), cursor.after_actors.begin(), cursor.after_actors.end());
     }
-    if (selected_item_ && phase_ == BattleMenuPhase::choices && *selected_item_ >= list_scroll() &&
+    if (selected_item_ && phase == BattleMenuPhase::choices && *selected_item_ >= list_scroll() &&
         *selected_item_ < list_scroll() + 4) {
-        auto extra = cursors_;
+        auto extra = state;
         extra.visible = {};
         extra.visible.menu =
             BattleHandCursor{static_cast<std::uint8_t>(assets_.surfaces.item_column + FF6_ROM_VALUE_BATTLE_SELECTED_CURSOR_OFFSET_0),
@@ -1217,36 +1249,86 @@ BattleCursorSprites BattleMenuSession::cursor_sprites() const {
     }
     return result;
 }
-bool BattleMenuSession::responsive_command_hand_pending() const {
-    return phase_ == BattleMenuPhase::command && active_ && !closing_ &&
-           windows_.empty() && !text_rows_left_ && !style_rows_left_ && !pending_list_row_ &&
-           hand_ && cursors_.visible.menu && hand_ != cursors_.visible.menu;
+std::optional<BattleCursorFrame> BattleMenuSession::responsive_cursors() const {
+    if (!active_ || closing_ || confirmed_ || !windows_.empty() || text_rows_left_ ||
+        style_rows_left_ || (pending_list_row_ && !scrolling_))
+        return {};
+    auto next = cursors_.visible;
+    if (phase_ == BattleMenuPhase::target) {
+        if (!targets_.manual_selection()) return {};
+        next.menu.reset();
+        next.targets = visible_layout_.select(targets_);
+    } else {
+        const bool page = scrolling_ && (phase_ == BattleMenuPhase::prepare_choices ||
+            (phase_ == BattleMenuPhase::wait && after_wait_ == BattleMenuPhase::choices) ||
+            phase_ == BattleMenuPhase::choices);
+        if (page) {
+            next.menu = navigation_hand(BattleMenuPhase::choices);
+            next.targets = {};
+            return next; // The selected row can stay fixed while its contents change.
+        }
+        if (phase_ != BattleMenuPhase::command && phase_ != BattleMenuPhase::choices &&
+            phase_ != BattleMenuPhase::magitek && phase_ != BattleMenuPhase::equipment &&
+            phase_ != BattleMenuPhase::esper)
+            return {};
+        if (!restoring_hand_ && (!hand_ || !cursors_.visible.menu)) return {};
+        next.menu = hand_ ? *hand_ : navigation_hand(phase_);
+        next.targets = {};
+        // A fast reversal can already match the old hand while the cost
+        // belongs to the intermediate selection.
+        if (phase_ == BattleMenuPhase::choices && (choice_kind_ == 2 || choice_kind_ == 12) &&
+            cursors_.prepared.menu != next.menu)
+            return next;
+    }
+    if (next == cursors_.visible) return {};
+    return next;
 }
-bool BattleMenuSession::responsive_command_hand(RasterScene& picture) const {
-    // DrawCursorSprites captures hand_ before the command navigation visit,
-    // and the next publication captures that staged hand. Once the user
-    // has already chosen another row, its eventual position is known.
-    // Don't guess ahead of the input owner or reveal menus prematurely.
-    if (!responsive_command_hand_pending() || !picture.objects || picture.objects->sprites.empty())
-        return false;
-    const auto previous = cursor_sprites();
-    if (previous.after_actors.size() != 1) return false;
-    auto& old = picture.objects->sprites.back();
-    const auto& expected = previous.after_actors.front();
-    // Identify the actual appended menu hand, never a look-alike actor or
-    // effect. Only positions change; the same indexed source and draw order
-    // remain. The authoritative published cursor is never mutated.
-    if (old.x != expected.x || old.y != expected.y || old.width != expected.width ||
-        old.height != expected.height || old.depth != expected.depth ||
-        old.pixels != expected.pixels || old.colors != expected.colors ||
-        old.flip_x != expected.flip_x || old.flip_y != expected.flip_y)
-        return false;
+std::optional<RasterScene> BattleMenuSession::responsive_picture(
+    const RasterScene& visible, const BattleMenuLayerIndices& indices, const BattleState& battle) const {
+    const auto next = responsive_cursors();
+    if (!next || !visible.objects) return {};
+    const auto old = cursor_sprites();
+    const auto& published = visible.objects->sprites;
+    // The target hands and status indicator precede the actors. Pinned
+    // selections and the free menu hand follow them. Keep actors untouched.
+    const auto matches = [](const RasterSprite& a, const RasterSprite& b) {
+        return a.x == b.x && a.y == b.y && a.width == b.width && a.height == b.height &&
+               a.depth == b.depth && a.pixels == b.pixels && a.colors == b.colors &&
+               a.flip_x == b.flip_x && a.flip_y == b.flip_y;
+    };
+    if (published.size() < old.before_actors.size() + old.after_actors.size() ||
+        !std::equal(old.before_actors.begin(), old.before_actors.end(), published.begin(), matches) ||
+        !std::equal(old.after_actors.rbegin(), old.after_actors.rend(), published.rbegin(), matches))
+        return {};
+    auto picture = visible;
+    // Layer zero is terrain. Copy into the already bound menu planes, never
+    // expose another window or advance the native row transfer queue.
+    if (scrolling_) {
+        if (!indices.list || *indices.list + 1 >= picture.layers.size()) return {};
+        // A suspended publication can consume the pending strip without
+        // staging the next one. Use the row count as well as the queue.
+        if (list_row_ < 4 || pending_list_row_) {
+            BattleMenuSurfaces page;
+            constexpr auto list = static_cast<std::size_t>(BattleTextCanvas::list);
+            page.text[list] = work_.text[list];
+            for (auto row = list_row_; row < 4; ++row)
+                prepare_choice_row(page, battle, row);
+            picture.layers[*indices.list + 1].cells = std::move(page.text[list]->cells);
+        }
+    }
+    if (indices.mp && work_.mp && (choice_kind_ == 2 || choice_kind_ == 12)) {
+        if (*indices.mp + 1 >= picture.layers.size()) return {};
+        copy_battle_spell_cost(*work_.mp, picture.layers[*indices.mp + 1]);
+    }
     auto current = cursors_;
-    current.visible.menu = hand_;
-    auto ready = make_battle_cursor_sprites(current, assets_.cursors);
-    if (ready.after_actors.size() != 1) return false;
-    old = std::move(ready.after_actors.front());
-    return true;
+    current.visible = *next;
+    const auto ready = cursor_sprites(current, scrolling_ ? BattleMenuPhase::choices : phase_);
+    auto& sprites = picture.objects->sprites;
+    sprites.resize(sprites.size() - old.after_actors.size());
+    sprites.erase(sprites.begin(), sprites.begin() + std::ssize(old.before_actors));
+    sprites.insert(sprites.begin(), ready.before_actors.begin(), ready.before_actors.end());
+    sprites.insert(sprites.end(), ready.after_actors.begin(), ready.after_actors.end());
+    return picture;
 }
 void BattleMenuSession::publish_readout_region(const TileLayer& fresh,
                                                 BattleReadoutRectangle region) {
@@ -3365,17 +3447,14 @@ std::vector<MusicPlayerCommand> BattleMenuPreview::advance(BattleState& battle,
     if (attack_name_) attack_name_->advance(buttons);
     return audio;
 }
-std::optional<RasterScene> BattleMenuPreview::responsive_command_picture() const {
-    // Unrelated actors, ATB, targets, effects, message and sound timelines
-    // remain at their published clocks. This is only an idle command row
-    // movement; any command that started an action keeps native visibility.
-    if (!menus_.responsive_command_hand_pending() || paused_ || ending() || event_ || animation_active() || command_execution_active() ||
+std::optional<RasterScene> BattleMenuPreview::responsive_menu_picture(const BattleState& battle) const {
+    // Pausing freezes the last decision. Keep projecting that same selection
+    // onto the dimmed picture even when one last native strip publishes.
+    if (ending() || event_ || animation_active() || command_execution_active() ||
         message_ || attack_name_ || battle_change_ || dance_transition_ || automatic_roulette_ ||
         seed_.rules.hide_characters || !visible_.affine_layers.empty())
         return {};
-    auto picture = visible_;
-    if (!menus_.responsive_command_hand(picture)) return {};
-    return picture;
+    return menus_.responsive_picture(visible_, menu_layers_, battle);
 }
 void BattleMenuPreview::compose_picture(std::optional<std::uint16_t> timer) {
     const auto& actor = seed_.actors;
@@ -3439,7 +3518,7 @@ void BattleMenuPreview::compose_picture(std::optional<std::uint16_t> timer) {
         subtract_terrain(visible_.layers.front().palettes, static_cast<std::uint8_t>(amount));
     }
     visible_.layers.resize(1);
-    for (auto& layer : menus_.layers(timer))
+    for (auto& layer : menus_.layers(timer, &menu_layers_))
         visible_.layers.push_back(std::move(layer));
     if (event_)
         event_->compose_effects(visible_, groups);

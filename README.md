@@ -4,16 +4,16 @@ A native C++20 port of the SNES game for **Apple Silicon and macOS 13 or later**
 using SDL3 for input, audio and display. It runs native game logic rather than a
 SNES emulator. This is an unofficial fan project, not affiliated with Square Enix.
 
-**Version 0.6.25 is a prerelease.** Bugs and audiovisual differences remain.
+**Version 0.6.26 is a prerelease.** Bugs and audiovisual differences remain.
 Keep backups of your saves.
 
-**New in 0.6.25**
+**New in 0.6.26**
 
-- Improved Smoothness keeps distant scenery and weather moving together during field camera pans, including in tall Adaptive views.
-- With Improved Smoothness enabled, the optional Running Shoes dash has a steadier stride at 3× and a smoother return to 2×.
-- Camera pans take less processing time with HDR CRT enabled. Frame scheduling also handles brief refresh rate changes on ProMotion displays.
+- Adaptive widescreen extends more spells, summons and techniques into the side margins. Scrolling backgrounds and waves now follow the attack direction in pincer, side and back attacks.
+- Overlapping effects keep their layers and colors beside and below battle windows.
+- Improved Smoothness shows battle menu selections sooner and keeps the cursor, spell costs and scrolling lists together when you pause or change direction.
 
-Rebuild your game with this Builder to get the improvements. Existing saves remain compatible. Movement speed, collision checks and event timing are unchanged.
+Rebuild your game with this Builder to get the improvements. Battle timing and controls are unchanged. Existing saves remain compatible.
 
 **Experimental graphics options**
 
@@ -55,8 +55,8 @@ so both copies take up disk space until you remove the backup.
 
 ## Build your game
 
-1. Download **FFVI-Builder-0.6.25-macOS-arm64.zip** from the
-   [0.6.25 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.25).
+1. Download **FFVI-Builder-0.6.26-macOS-arm64.zip** from the
+   [0.6.26 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.26).
 2. Unzip it and open **FFVI Builder.app**.
 3. Select your legally obtained **Final Fantasy III (USA) (Rev 1)** SNES ROM.
 4. Choose **Original SNES**, **All Features** or **Custom**. Supply the

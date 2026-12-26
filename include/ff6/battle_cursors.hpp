@@ -29,6 +29,13 @@ struct BattleCursorFrame {
     std::optional<BattleHandCursor> indicator, menu;
     bool operator==(const BattleCursorFrame&) const = default;
 };
+// Retain the geometry and blink phase of a published picture independently
+// of the masks the player is still changing.
+struct BattleTargetLayout {
+    std::array<std::optional<BattleHandCursor>, 10> hands{};
+    bool character_phase = false;
+    std::array<std::optional<BattleHandCursor>, 6> select(const BattleTargetCursor&) const;
+};
 struct BattleCursorRequest {
     std::optional<BattleHandCursor> menu;
     std::optional<std::uint8_t> active_character;
@@ -44,7 +51,8 @@ BattleCursorFrame prepare_battle_cursors(const BattleCursorRequest& request,
                                          const BattleMonsterPositions& positions,
                                          const BattleCharacterViewData& view,
                                          const std::array<BattleCharacterPose, 4>& poses,
-                                         const std::array<std::uint32_t, 4>& shown_status);
+                                         const std::array<std::uint32_t, 4>& shown_status,
+                                         BattleTargetLayout* layout = nullptr);
 std::optional<RasterSprite> make_battle_roulette_sprite(std::uint8_t target,
     const BattleSceneAnchors&, const BattleMonsterPositions&, const BattleCursorAssets&);
 struct BattleCursorPublication {

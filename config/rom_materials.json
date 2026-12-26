@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "scope": "0.6.25 field motion: ROM-derived source and native restoration recipes. Exact canonical material hashes, linked operands and generated-block identities are required; the original ROM remains authoritative.",
+  "scope": "0.6.26 battle presentation. The supplied ROM determines the source material and original operands. Linked images and generated blocks must match their reviewed hashes.",
   "materials": [
     {
       "id": "battle_readout_widths",
@@ -1130,12 +1130,12 @@
       "source_width": 1,
       "native_width": 1,
       "sha256": "9594b8aaa9e4045c3e8f789ce2b7abeacd4010a85a11e5b921fc4468a6ce4cf0",
-      "native_sha256": "14605c1bc7e129b036dfef6c88efe0e21090723d51ee2a2b9ed9a969b6738d67",
+      "native_sha256": "bfe00164a779d36a3c3c5d356fa0be80c5f3bb8f13e5532f62ec9b85955a20a9",
       "transform": "arm64_gray_fill",
       "groups": [
-        1595640,
-        4756416,
-        4533388,
+        1601036,
+        4772624,
+        4549492,
         1
       ],
       "owner": "src/ending_flight.cpp / EndingFlight::scene native game fill fragment",
@@ -12889,8 +12889,8 @@
       "native_width": 1,
       "transform": "arm64_trail_draw",
       "groups": [
-        1620412,
-        1620900,
+        1625808,
+        1626296,
         4040
       ],
       "native_representation": "generated_native_block",
@@ -18394,12 +18394,12 @@
         3,
         8,
         4,
-        2161864,
-        2168168
+        2167112,
+        2173376
       ],
       "native_representation": "generated_native_block",
       "sha256": "09fc96082d34c2dfc1295d92073b5ea1dc8ef8da95f14dfded011ffb96d3e54b",
-      "native_sha256": "2c57e8f9e4c79122ae6733d155b1ffb9285e56e0a948f4edc8e1bf8ee3a07a59",
+      "native_sha256": "8f86ccf91a9bb5ff5dc776cb11c2e648e580110193963836d076a7d5acf6e0d1",
       "owner": "src/main_menu.cpp",
       "status": "verified_main_disabled_build",
       "evidence": "Generate an inverted Boolean scaled by the extracted caption-palette selection, then call the authenticated native text helper. Bit-field widths, registers and linked addresses are format/ABI metadata; no selected scale or copied instructions are retained. The complete fragment is removed, including the opcode-shaped unit scale and adjacent call. Actual empty-PATH Builder reproduces all eighteen frozen files and valid signatures. Focused extraction/restoration, generated-argument semantics, metadata guards, payload audit and isolated startup pass. Disabled-Save palette selection now comes from ROM and the complete native argument/call is removed and generated. Font-slot lowering and reconstructed main-menu behavior remain open."
@@ -20527,12 +20527,12 @@
         21,
         0,
         0,
-        2322940,
-        2256980
+        2328108,
+        2262156
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
-      "native_sha256": "2cd55a6e228b6a896552027c46eaa9438ac262ee314975642e1a3c682101e121",
+      "native_sha256": "e7dfeaf5f8488b76c1c67f5c6628650de8d65179df69ce36c52c239bcdca489e",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_choice_build",
       "evidence": "Generate the complete native caption palette/displacement arguments and linked call from agreeing ROM palette attributes and signed scroll. The unit scale folds into native MOV/EOR operations, so the entire fragment is removed. Key lengths describe independently named resource lookup strings; registers and addresses are native ABI metadata. No original CPU bytes or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused conditional-choice semantics, extraction/restoration, metadata guards, bounded payload audit and isolated startup pass; main remains unchanged. Seven paired configuration options now extract both palette choices and displacement, with fourteen whole native argument/call fragments removed and generated. Other conditional colors and reconstructed behavior remain open."
@@ -20572,12 +20572,12 @@
         21,
         1,
         14,
-        2322968,
-        2256980
+        2328136,
+        2262156
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
-      "native_sha256": "9bbca3935f068d6ebdbdb84d1c1e86aa7e4d607f1e0cd9cb47ff999a50bf8f2d",
+      "native_sha256": "4196b804046419903e71c7ecf18d3e8d61e63dce35bbb1b025301144d5f3a1af",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_choice_build",
       "evidence": "Generate the complete native caption palette/displacement arguments and linked call from agreeing ROM palette attributes and signed scroll. The unit scale folds into native MOV/EOR operations, so the entire fragment is removed. Key lengths describe independently named resource lookup strings; registers and addresses are native ABI metadata. No original CPU bytes or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused conditional-choice semantics, extraction/restoration, metadata guards, bounded payload audit and isolated startup pass; main remains unchanged. Seven paired configuration options now extract both palette choices and displacement, with fourteen whole native argument/call fragments removed and generated. Other conditional colors and reconstructed behavior remain open."
@@ -20617,12 +20617,12 @@
         21,
         0,
         0,
-        2323008,
-        2256980
+        2328176,
+        2262156
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
-      "native_sha256": "6e3e968d18269d2f482051397ce9575867a7f9028e082c51cc42158913760205",
+      "native_sha256": "f834cdc9e9fb1881f5a6e77a2140697c4dc9e51be6fa77d65366ace5830caa9f",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_choice_build",
       "evidence": "Generate the complete native caption palette/displacement arguments and linked call from agreeing ROM palette attributes and signed scroll. The unit scale folds into native MOV/EOR operations, so the entire fragment is removed. Key lengths describe independently named resource lookup strings; registers and addresses are native ABI metadata. No original CPU bytes or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused conditional-choice semantics, extraction/restoration, metadata guards, bounded payload audit and isolated startup pass; main remains unchanged. Seven paired configuration options now extract both palette choices and displacement, with fourteen whole native argument/call fragments removed and generated. Other conditional colors and reconstructed behavior remain open."
@@ -20662,12 +20662,12 @@
         21,
         1,
         18,
-        2323036,
-        2256980
+        2328204,
+        2262156
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
-      "native_sha256": "1713a39b9e1f03b022924d0a55e0e852af4a98fb5c0bf5faff19a41e68d9e52e",
+      "native_sha256": "6bf37e275d6981346573ee541a0bfd44f934189e72398b0ab133c32aa9913e0e",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_choice_build",
       "evidence": "Generate the complete native caption palette/displacement arguments and linked call from agreeing ROM palette attributes and signed scroll. The unit scale folds into native MOV/EOR operations, so the entire fragment is removed. Key lengths describe independently named resource lookup strings; registers and addresses are native ABI metadata. No original CPU bytes or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused conditional-choice semantics, extraction/restoration, metadata guards, bounded payload audit and isolated startup pass; main remains unchanged. Seven paired configuration options now extract both palette choices and displacement, with fourteen whole native argument/call fragments removed and generated. Other conditional colors and reconstructed behavior remain open."
@@ -20707,12 +20707,12 @@
         21,
         0,
         0,
-        2323076,
-        2256980
+        2328244,
+        2262156
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
-      "native_sha256": "c2e36b096ada97e07bbfbd0fcda7db584f9fa4fd38f726321f76ba2acdacce8f",
+      "native_sha256": "92d358c95e8ff0cc0df9a11aee342d20f91236ae0eb0eeea341194a4da98d5b4",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_choice_build",
       "evidence": "Generate the complete native caption palette/displacement arguments and linked call from agreeing ROM palette attributes and signed scroll. The unit scale folds into native MOV/EOR operations, so the entire fragment is removed. Key lengths describe independently named resource lookup strings; registers and addresses are native ABI metadata. No original CPU bytes or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused conditional-choice semantics, extraction/restoration, metadata guards, bounded payload audit and isolated startup pass; main remains unchanged. Seven paired configuration options now extract both palette choices and displacement, with fourteen whole native argument/call fragments removed and generated. Other conditional colors and reconstructed behavior remain open."
@@ -20752,12 +20752,12 @@
         21,
         1,
         18,
-        2323104,
-        2256980
+        2328272,
+        2262156
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
-      "native_sha256": "4d0ebd978c0e6d8d812f555fd7371cded3a7f29fe702db3a650acc3d56f2f5e8",
+      "native_sha256": "2c28dcc57dd28cd7743a9933ccc49df50abdc108c80ea162a1fa7645f6c20228",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_choice_build",
       "evidence": "Generate the complete native caption palette/displacement arguments and linked call from agreeing ROM palette attributes and signed scroll. The unit scale folds into native MOV/EOR operations, so the entire fragment is removed. Key lengths describe independently named resource lookup strings; registers and addresses are native ABI metadata. No original CPU bytes or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused conditional-choice semantics, extraction/restoration, metadata guards, bounded payload audit and isolated startup pass; main remains unchanged. Seven paired configuration options now extract both palette choices and displacement, with fourteen whole native argument/call fragments removed and generated. Other conditional colors and reconstructed behavior remain open."
@@ -20797,12 +20797,12 @@
         21,
         0,
         0,
-        2323144,
-        2256980
+        2328312,
+        2262156
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
-      "native_sha256": "b9d6f0a5ae02513a481b3086deeb07a4a9026d565059a037a9d859a0c603f8c2",
+      "native_sha256": "5f78ba0b75785aa780f27935f89266e6b84b1f5ca854aa9f754f2f0b2ce4bb5d",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_choice_build",
       "evidence": "Generate the complete native caption palette/displacement arguments and linked call from agreeing ROM palette attributes and signed scroll. The unit scale folds into native MOV/EOR operations, so the entire fragment is removed. Key lengths describe independently named resource lookup strings; registers and addresses are native ABI metadata. No original CPU bytes or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused conditional-choice semantics, extraction/restoration, metadata guards, bounded payload audit and isolated startup pass; main remains unchanged. Seven paired configuration options now extract both palette choices and displacement, with fourteen whole native argument/call fragments removed and generated. Other conditional colors and reconstructed behavior remain open."
@@ -20842,12 +20842,12 @@
         21,
         1,
         14,
-        2323172,
-        2256980
+        2328340,
+        2262156
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
-      "native_sha256": "8b76cdea21e5b0673c6fe451d8d0799ec0daf55fc58a8d13672b2524033d08f1",
+      "native_sha256": "9a385d948d6b1d30315fb5aed075d61b88cdfc2ca1075c6f216814a75a493eab",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_choice_build",
       "evidence": "Generate the complete native caption palette/displacement arguments and linked call from agreeing ROM palette attributes and signed scroll. The unit scale folds into native MOV/EOR operations, so the entire fragment is removed. Key lengths describe independently named resource lookup strings; registers and addresses are native ABI metadata. No original CPU bytes or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused conditional-choice semantics, extraction/restoration, metadata guards, bounded payload audit and isolated startup pass; main remains unchanged. Seven paired configuration options now extract both palette choices and displacement, with fourteen whole native argument/call fragments removed and generated. Other conditional colors and reconstructed behavior remain open."
@@ -20887,12 +20887,12 @@
         21,
         0,
         0,
-        2323212,
-        2256980
+        2328380,
+        2262156
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
-      "native_sha256": "205aeb0c330cac4c43e3591558dc0005bb05c9695cadf30c2c1f3e8696f4954a",
+      "native_sha256": "b11f3850985a598074406d2dab285738d8f117f77fe2806bbe90c6dcc71df9aa",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_choice_build",
       "evidence": "Generate the complete native caption palette/displacement arguments and linked call from agreeing ROM palette attributes and signed scroll. The unit scale folds into native MOV/EOR operations, so the entire fragment is removed. Key lengths describe independently named resource lookup strings; registers and addresses are native ABI metadata. No original CPU bytes or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused conditional-choice semantics, extraction/restoration, metadata guards, bounded payload audit and isolated startup pass; main remains unchanged. Seven paired configuration options now extract both palette choices and displacement, with fourteen whole native argument/call fragments removed and generated. Other conditional colors and reconstructed behavior remain open."
@@ -20932,12 +20932,12 @@
         21,
         1,
         16,
-        2323240,
-        2256980
+        2328408,
+        2262156
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
-      "native_sha256": "536243877497c79b77990a3cfd4d068c5bcb04bb9c5cb8d1524eacb9766f0cdb",
+      "native_sha256": "474af3e7f8e035c897aa723a80e718d0af093534d494fa68139931d0a9f02dc7",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_choice_build",
       "evidence": "Generate the complete native caption palette/displacement arguments and linked call from agreeing ROM palette attributes and signed scroll. The unit scale folds into native MOV/EOR operations, so the entire fragment is removed. Key lengths describe independently named resource lookup strings; registers and addresses are native ABI metadata. No original CPU bytes or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused conditional-choice semantics, extraction/restoration, metadata guards, bounded payload audit and isolated startup pass; main remains unchanged. Seven paired configuration options now extract both palette choices and displacement, with fourteen whole native argument/call fragments removed and generated. Other conditional colors and reconstructed behavior remain open."
@@ -20977,12 +20977,12 @@
         21,
         1,
         15,
-        2323276,
-        2256980
+        2328444,
+        2262156
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
-      "native_sha256": "1dc7a2a0137fd69a26b0ea78d173b12c6fcf05f47b7aa95abb295845b05bafe7",
+      "native_sha256": "24a653011ec737ccc738c2b073254da57d62d4081e50ddeef92ad1cb8de51e62",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_choice_build",
       "evidence": "Generate the complete native caption palette/displacement arguments and linked call from agreeing ROM palette attributes and signed scroll. The unit scale folds into native MOV/EOR operations, so the entire fragment is removed. Key lengths describe independently named resource lookup strings; registers and addresses are native ABI metadata. No original CPU bytes or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused conditional-choice semantics, extraction/restoration, metadata guards, bounded payload audit and isolated startup pass; main remains unchanged. Seven paired configuration options now extract both palette choices and displacement, with fourteen whole native argument/call fragments removed and generated. Other conditional colors and reconstructed behavior remain open."
@@ -21022,12 +21022,12 @@
         21,
         0,
         0,
-        2323312,
-        2256980
+        2328480,
+        2262156
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
-      "native_sha256": "0b25db575f35e5cee9de32e14a1ab6ca8d6e5064140cee1b6d10ade6c3d37b5d",
+      "native_sha256": "48f81cf4d4605857f94dfe806796d9965bdc9f865cb3a596e5e2d0ab40729e70",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_choice_build",
       "evidence": "Generate the complete native caption palette/displacement arguments and linked call from agreeing ROM palette attributes and signed scroll. The unit scale folds into native MOV/EOR operations, so the entire fragment is removed. Key lengths describe independently named resource lookup strings; registers and addresses are native ABI metadata. No original CPU bytes or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused conditional-choice semantics, extraction/restoration, metadata guards, bounded payload audit and isolated startup pass; main remains unchanged. Seven paired configuration options now extract both palette choices and displacement, with fourteen whole native argument/call fragments removed and generated. Other conditional colors and reconstructed behavior remain open."
@@ -21067,12 +21067,12 @@
         21,
         0,
         0,
-        2323348,
-        2256980
+        2328516,
+        2262156
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
-      "native_sha256": "ec52ab891d95221a33364cd920942f453bc278cc4981926b1850274b07783560",
+      "native_sha256": "29c95a0cc2a34e5d7a57f891a828c5b0e606b1b6dae7306e7c9ec88e31feca3f",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_choice_build",
       "evidence": "Generate the complete native caption palette/displacement arguments and linked call from agreeing ROM palette attributes and signed scroll. The unit scale folds into native MOV/EOR operations, so the entire fragment is removed. Key lengths describe independently named resource lookup strings; registers and addresses are native ABI metadata. No original CPU bytes or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused conditional-choice semantics, extraction/restoration, metadata guards, bounded payload audit and isolated startup pass; main remains unchanged. Seven paired configuration options now extract both palette choices and displacement, with fourteen whole native argument/call fragments removed and generated. Other conditional colors and reconstructed behavior remain open."
@@ -21112,12 +21112,12 @@
         21,
         1,
         19,
-        2323376,
-        2256980
+        2328544,
+        2262156
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
-      "native_sha256": "3413c6b031b6024c973cb0f27c33f0b1ba1c37080303fba4925f9c55c809ae26",
+      "native_sha256": "87be3710ddc14a5ae8f5ce98c1e1cfd932a490dbfd222ae1211dadef88ef20da",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_choice_build",
       "evidence": "Generate the complete native caption palette/displacement arguments and linked call from agreeing ROM palette attributes and signed scroll. The unit scale folds into native MOV/EOR operations, so the entire fragment is removed. Key lengths describe independently named resource lookup strings; registers and addresses are native ABI metadata. No original CPU bytes or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused conditional-choice semantics, extraction/restoration, metadata guards, bounded payload audit and isolated startup pass; main remains unchanged. Seven paired configuration options now extract both palette choices and displacement, with fourteen whole native argument/call fragments removed and generated. Other conditional colors and reconstructed behavior remain open."
@@ -21331,12 +21331,12 @@
         1,
         1,
         1,
-        2323884,
-        2262820
+        2329052,
+        2267996
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
-      "native_sha256": "94472958feef42d46f543414f4cb51ecf67c364d0dfe527dd6616aa6980d127a",
+      "native_sha256": "cca080133d1c54ce7fa5951040d00106af66b6a63ef025aad458e8dff521cce8",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_numeral_choice_build",
       "evidence": "Generate a complete numbered-choice argument/call fragment from authenticated colors, cell coordinates and signed scroll. The caller comparison/flags remain native; both extracted palettes lower through condition materialization. Ordinal and digit count describe native numeric formatting; stack displacement, condition and helper linkage are ABI metadata. No original CPU program or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused numbered-choice semantics and extraction/restoration, tooling admission guards, bounded payload audit and isolated startup pass; main unchanged. All 26 numbered choices across four configuration lists now extract both palettes and positions, with complete native argument/call generation. Other conditional callers and reconstructed behavior remain open."
@@ -21408,12 +21408,12 @@
         2,
         1,
         1,
-        2323956,
-        2262820
+        2329124,
+        2267996
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
-      "native_sha256": "a6fe3c1a516e3a3dc06d6479d32a0759aeff92cb9105ae0bac2abedfd7439e04",
+      "native_sha256": "bed6130fa9444439c22ac8a1e9515f351625c7ac165be46b6bb0c881396d5e9f",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_numeral_choice_build",
       "evidence": "Generate a complete numbered-choice argument/call fragment from authenticated colors, cell coordinates and signed scroll. The caller comparison/flags remain native; both extracted palettes lower through condition materialization. Ordinal and digit count describe native numeric formatting; stack displacement, condition and helper linkage are ABI metadata. No original CPU program or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused numbered-choice semantics and extraction/restoration, tooling admission guards, bounded payload audit and isolated startup pass; main unchanged. All 26 numbered choices across four configuration lists now extract both palettes and positions, with complete native argument/call generation. Other conditional callers and reconstructed behavior remain open."
@@ -21485,12 +21485,12 @@
         3,
         1,
         1,
-        2324028,
-        2262820
+        2329196,
+        2267996
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
-      "native_sha256": "6a019d970f7b68384db399ed2775ab5dbbfa37257db76c14bcc3a391f9d5bc0c",
+      "native_sha256": "c6f9c97aa4af30a89b747db6e6cc9ad4c4d66d6452b7c31f8f23af2525ae4d71",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_numeral_choice_build",
       "evidence": "Generate a complete numbered-choice argument/call fragment from authenticated colors, cell coordinates and signed scroll. The caller comparison/flags remain native; both extracted palettes lower through condition materialization. Ordinal and digit count describe native numeric formatting; stack displacement, condition and helper linkage are ABI metadata. No original CPU program or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused numbered-choice semantics and extraction/restoration, tooling admission guards, bounded payload audit and isolated startup pass; main unchanged. All 26 numbered choices across four configuration lists now extract both palettes and positions, with complete native argument/call generation. Other conditional callers and reconstructed behavior remain open."
@@ -21562,12 +21562,12 @@
         4,
         1,
         1,
-        2324100,
-        2262820
+        2329268,
+        2267996
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
-      "native_sha256": "4031dc7fa15c3d7e302ef3797964a11f3cc4d09411ce76c887600ce52d67b0bb",
+      "native_sha256": "620f38dc94dd62c4e8ebd2bc2438fd531122727a547d1c9965d1b105b322a6ea",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_numeral_choice_build",
       "evidence": "Generate a complete numbered-choice argument/call fragment from authenticated colors, cell coordinates and signed scroll. The caller comparison/flags remain native; both extracted palettes lower through condition materialization. Ordinal and digit count describe native numeric formatting; stack displacement, condition and helper linkage are ABI metadata. No original CPU program or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused numbered-choice semantics and extraction/restoration, tooling admission guards, bounded payload audit and isolated startup pass; main unchanged. All 26 numbered choices across four configuration lists now extract both palettes and positions, with complete native argument/call generation. Other conditional callers and reconstructed behavior remain open."
@@ -21639,12 +21639,12 @@
         5,
         1,
         1,
-        2324172,
-        2262820
+        2329340,
+        2267996
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
-      "native_sha256": "b0b71b21baf44d4c1d143bee0cdb6429de402d3b81dfc2d6397c9f2c5e2d95d2",
+      "native_sha256": "c4e36b91c4019b52a8c05817e637348dac713b655977d6cb2e7d848c72fc0416",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_numeral_choice_build",
       "evidence": "Generate a complete numbered-choice argument/call fragment from authenticated colors, cell coordinates and signed scroll. The caller comparison/flags remain native; both extracted palettes lower through condition materialization. Ordinal and digit count describe native numeric formatting; stack displacement, condition and helper linkage are ABI metadata. No original CPU program or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused numbered-choice semantics and extraction/restoration, tooling admission guards, bounded payload audit and isolated startup pass; main unchanged. All 26 numbered choices across four configuration lists now extract both palettes and positions, with complete native argument/call generation. Other conditional callers and reconstructed behavior remain open."
@@ -21716,12 +21716,12 @@
         6,
         1,
         1,
-        2324244,
-        2262820
+        2329412,
+        2267996
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
-      "native_sha256": "72b610f5feea1b514ecb3666fae1d64fd8500731441bed2c0c4a4b2228a5bf71",
+      "native_sha256": "cceb0066e7058b5a6eae86ffebedb789d973c6c75765350dda1e894fad82ad31",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_numeral_choice_build",
       "evidence": "Generate a complete numbered-choice argument/call fragment from authenticated colors, cell coordinates and signed scroll. The caller comparison/flags remain native; both extracted palettes lower through condition materialization. Ordinal and digit count describe native numeric formatting; stack displacement, condition and helper linkage are ABI metadata. No original CPU program or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused numbered-choice semantics and extraction/restoration, tooling admission guards, bounded payload audit and isolated startup pass; main unchanged. All 26 numbered choices across four configuration lists now extract both palettes and positions, with complete native argument/call generation. Other conditional callers and reconstructed behavior remain open."
@@ -21793,12 +21793,12 @@
         1,
         1,
         1,
-        2323920,
-        2262820
+        2329088,
+        2267996
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
-      "native_sha256": "9229a346f5945e4e53d95c539b7fd1de746819cb6fb7c427391b5125596c608a",
+      "native_sha256": "06c44bc51ca69b6d6fdc3599d1d66c87c74bafd9cd964eab4126a65b0f689fc1",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_numeral_choice_build",
       "evidence": "Generate a complete numbered-choice argument/call fragment from authenticated colors, cell coordinates and signed scroll. The caller comparison/flags remain native; both extracted palettes lower through condition materialization. Ordinal and digit count describe native numeric formatting; stack displacement, condition and helper linkage are ABI metadata. No original CPU program or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused numbered-choice semantics and extraction/restoration, tooling admission guards, bounded payload audit and isolated startup pass; main unchanged. All 26 numbered choices across four configuration lists now extract both palettes and positions, with complete native argument/call generation. Other conditional callers and reconstructed behavior remain open."
@@ -21870,12 +21870,12 @@
         2,
         1,
         1,
-        2323992,
-        2262820
+        2329160,
+        2267996
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
-      "native_sha256": "02f2197153c60d144074f44c127b257a0c59ee1dacc8f0b7543d6eb2e3f02b7f",
+      "native_sha256": "161573687f822a2fc47345e0bd46a7b1c2cea4dfc890ec41c7a2715438dee5bf",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_numeral_choice_build",
       "evidence": "Generate a complete numbered-choice argument/call fragment from authenticated colors, cell coordinates and signed scroll. The caller comparison/flags remain native; both extracted palettes lower through condition materialization. Ordinal and digit count describe native numeric formatting; stack displacement, condition and helper linkage are ABI metadata. No original CPU program or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused numbered-choice semantics and extraction/restoration, tooling admission guards, bounded payload audit and isolated startup pass; main unchanged. All 26 numbered choices across four configuration lists now extract both palettes and positions, with complete native argument/call generation. Other conditional callers and reconstructed behavior remain open."
@@ -21947,12 +21947,12 @@
         3,
         1,
         1,
-        2324064,
-        2262820
+        2329232,
+        2267996
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
-      "native_sha256": "e54f65f4bd0ef5883580f94fba4be36af25abe48f6f471179b9059f40237ba9c",
+      "native_sha256": "b904ac240cab8ad2b6a968269628e767b1b4846da67b91e5cfb8598c28237e2d",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_numeral_choice_build",
       "evidence": "Generate a complete numbered-choice argument/call fragment from authenticated colors, cell coordinates and signed scroll. The caller comparison/flags remain native; both extracted palettes lower through condition materialization. Ordinal and digit count describe native numeric formatting; stack displacement, condition and helper linkage are ABI metadata. No original CPU program or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused numbered-choice semantics and extraction/restoration, tooling admission guards, bounded payload audit and isolated startup pass; main unchanged. All 26 numbered choices across four configuration lists now extract both palettes and positions, with complete native argument/call generation. Other conditional callers and reconstructed behavior remain open."
@@ -22024,12 +22024,12 @@
         4,
         1,
         1,
-        2324136,
-        2262820
+        2329304,
+        2267996
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
-      "native_sha256": "caed5ba30a24ca09f24e04885ca80b839fc4d5c9eaa15b467577bbf7ca2f5fae",
+      "native_sha256": "31ff97a43742e746352aef6bc41da038924c1500277339977e11aba887e64aee",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_numeral_choice_build",
       "evidence": "Generate a complete numbered-choice argument/call fragment from authenticated colors, cell coordinates and signed scroll. The caller comparison/flags remain native; both extracted palettes lower through condition materialization. Ordinal and digit count describe native numeric formatting; stack displacement, condition and helper linkage are ABI metadata. No original CPU program or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused numbered-choice semantics and extraction/restoration, tooling admission guards, bounded payload audit and isolated startup pass; main unchanged. All 26 numbered choices across four configuration lists now extract both palettes and positions, with complete native argument/call generation. Other conditional callers and reconstructed behavior remain open."
@@ -22101,12 +22101,12 @@
         5,
         1,
         1,
-        2324208,
-        2262820
+        2329376,
+        2267996
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
-      "native_sha256": "0bdc379c5c7479e8d83e8e0f31952cd5476382bc605ec73019600eed6410b910",
+      "native_sha256": "9f5e58f57bd138769e5f0224cca95d11de8ffc24e53c3934a053252243a9ee99",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_numeral_choice_build",
       "evidence": "Generate a complete numbered-choice argument/call fragment from authenticated colors, cell coordinates and signed scroll. The caller comparison/flags remain native; both extracted palettes lower through condition materialization. Ordinal and digit count describe native numeric formatting; stack displacement, condition and helper linkage are ABI metadata. No original CPU program or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused numbered-choice semantics and extraction/restoration, tooling admission guards, bounded payload audit and isolated startup pass; main unchanged. All 26 numbered choices across four configuration lists now extract both palettes and positions, with complete native argument/call generation. Other conditional callers and reconstructed behavior remain open."
@@ -22178,12 +22178,12 @@
         6,
         1,
         1,
-        2324280,
-        2262820
+        2329448,
+        2267996
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
-      "native_sha256": "407a948bf2e9f06ee14155e78decf472fbf8c2c2ce659574a788815d35d38697",
+      "native_sha256": "66c11279a74928fda7fd45414b0c4e9d3805745712e32095bdb1e174dfbb6d3e",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_numeral_choice_build",
       "evidence": "Generate a complete numbered-choice argument/call fragment from authenticated colors, cell coordinates and signed scroll. The caller comparison/flags remain native; both extracted palettes lower through condition materialization. Ordinal and digit count describe native numeric formatting; stack displacement, condition and helper linkage are ABI metadata. No original CPU program or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused numbered-choice semantics and extraction/restoration, tooling admission guards, bounded payload audit and isolated startup pass; main unchanged. All 26 numbered choices across four configuration lists now extract both palettes and positions, with complete native argument/call generation. Other conditional callers and reconstructed behavior remain open."
@@ -22409,12 +22409,12 @@
         1,
         1,
         1,
-        2321080,
-        2262640
+        2326248,
+        2267816
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
-      "native_sha256": "6ad097f3f6b96c17611b2ef4ed2c0ab40887f413cf288972c06c95d7cedc97a8",
+      "native_sha256": "433616f67fe5326f21410cb84d9d5cfbaf925306cfa5eb6b47fc4458e5e1d1b8",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_numeral_choice_build",
       "evidence": "Generate a complete numbered-choice argument/call fragment from authenticated colors, cell coordinates and signed scroll. The caller comparison/flags remain native; both extracted palettes lower through condition materialization. Ordinal and digit count describe native numeric formatting; stack displacement, condition and helper linkage are ABI metadata. No original CPU program or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused numbered-choice semantics and extraction/restoration, tooling admission guards, bounded payload audit and isolated startup pass; main unchanged. All 26 numbered choices across four configuration lists now extract both palettes and positions, with complete native argument/call generation. Other conditional callers and reconstructed behavior remain open."
@@ -22490,12 +22490,12 @@
         2,
         1,
         1,
-        2321116,
-        2262640
+        2326284,
+        2267816
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
-      "native_sha256": "e8b78775f247a9ed31a895603e71f60f9f3ebe287ef58fc55ab4dba03f25e276",
+      "native_sha256": "b4a8ef531fa56c63b4b0343d4e0173a1be2d6347d246c433c4680bd7f7a3160e",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_numeral_choice_build",
       "evidence": "Generate a complete numbered-choice argument/call fragment from authenticated colors, cell coordinates and signed scroll. The caller comparison/flags remain native; both extracted palettes lower through condition materialization. Ordinal and digit count describe native numeric formatting; stack displacement, condition and helper linkage are ABI metadata. No original CPU program or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused numbered-choice semantics and extraction/restoration, tooling admission guards, bounded payload audit and isolated startup pass; main unchanged. All 26 numbered choices across four configuration lists now extract both palettes and positions, with complete native argument/call generation. Other conditional callers and reconstructed behavior remain open."
@@ -22571,12 +22571,12 @@
         3,
         1,
         1,
-        2321152,
-        2262640
+        2326320,
+        2267816
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
-      "native_sha256": "dd4cda264e656f3e2f82d27e6dbf54da1e2f450ca790c2bbdd4ea20a004b6ab8",
+      "native_sha256": "c8f4c2c484d2cd5c23cbdc82f3267df6352ea408ef46d88f26f9ded7a375b643",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_numeral_choice_build",
       "evidence": "Generate a complete numbered-choice argument/call fragment from authenticated colors, cell coordinates and signed scroll. The caller comparison/flags remain native; both extracted palettes lower through condition materialization. Ordinal and digit count describe native numeric formatting; stack displacement, condition and helper linkage are ABI metadata. No original CPU program or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused numbered-choice semantics and extraction/restoration, tooling admission guards, bounded payload audit and isolated startup pass; main unchanged. All 26 numbered choices across four configuration lists now extract both palettes and positions, with complete native argument/call generation. Other conditional callers and reconstructed behavior remain open."
@@ -22652,12 +22652,12 @@
         4,
         1,
         1,
-        2321188,
-        2262640
+        2326356,
+        2267816
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
-      "native_sha256": "df0f25ad5504f5ffbf5d7bca56ae258fef2a94a92f73e4728bf7e1b9da349c9d",
+      "native_sha256": "5e3f80cc95999cebc1f7b2364d4fc0268f9026894a6d36fca6ac23e9ae00f8e5",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_numeral_choice_build",
       "evidence": "Generate a complete numbered-choice argument/call fragment from authenticated colors, cell coordinates and signed scroll. The caller comparison/flags remain native; both extracted palettes lower through condition materialization. Ordinal and digit count describe native numeric formatting; stack displacement, condition and helper linkage are ABI metadata. No original CPU program or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused numbered-choice semantics and extraction/restoration, tooling admission guards, bounded payload audit and isolated startup pass; main unchanged. All 26 numbered choices across four configuration lists now extract both palettes and positions, with complete native argument/call generation. Other conditional callers and reconstructed behavior remain open."
@@ -22733,12 +22733,12 @@
         5,
         1,
         1,
-        2321224,
-        2262640
+        2326392,
+        2267816
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
-      "native_sha256": "32728350a809ee26ac081d908d55ea6c3c802c404ffc048a97636b7ab7aaa0a6",
+      "native_sha256": "acf04032ab5c18e89eebc484546b1382c9e40e7c43cb0735c92ac68fd11d122d",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_numeral_choice_build",
       "evidence": "Generate a complete numbered-choice argument/call fragment from authenticated colors, cell coordinates and signed scroll. The caller comparison/flags remain native; both extracted palettes lower through condition materialization. Ordinal and digit count describe native numeric formatting; stack displacement, condition and helper linkage are ABI metadata. No original CPU program or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused numbered-choice semantics and extraction/restoration, tooling admission guards, bounded payload audit and isolated startup pass; main unchanged. All 26 numbered choices across four configuration lists now extract both palettes and positions, with complete native argument/call generation. Other conditional callers and reconstructed behavior remain open."
@@ -22814,12 +22814,12 @@
         6,
         1,
         1,
-        2321260,
-        2262640
+        2326428,
+        2267816
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
-      "native_sha256": "a14c1d09d7225db67c155d4704575edfd8e5e3eb0f62bb9a4ca7f31bae066ba8",
+      "native_sha256": "e26a21bf9c9737dbedda3286c260b64a4bdab3edfd86d54d877a0d036bd835d0",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_numeral_choice_build",
       "evidence": "Generate a complete numbered-choice argument/call fragment from authenticated colors, cell coordinates and signed scroll. The caller comparison/flags remain native; both extracted palettes lower through condition materialization. Ordinal and digit count describe native numeric formatting; stack displacement, condition and helper linkage are ABI metadata. No original CPU program or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused numbered-choice semantics and extraction/restoration, tooling admission guards, bounded payload audit and isolated startup pass; main unchanged. All 26 numbered choices across four configuration lists now extract both palettes and positions, with complete native argument/call generation. Other conditional callers and reconstructed behavior remain open."
@@ -22895,12 +22895,12 @@
         1,
         1,
         1,
-        2321812,
-        2262640
+        2326980,
+        2267816
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
-      "native_sha256": "1eddef661b0acacf8833d084447e5dfb9b58163b0fcc687ac0ee5bb2a540dcea",
+      "native_sha256": "e992e457b0a96aeb321421705cdc1e82eedd5b09dbcfc30167ac981faaf730eb",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_numeral_choice_build",
       "evidence": "Generate a complete numbered-choice argument/call fragment from authenticated colors, cell coordinates and signed scroll. The caller comparison/flags remain native; both extracted palettes lower through condition materialization. Ordinal and digit count describe native numeric formatting; stack displacement, condition and helper linkage are ABI metadata. No original CPU program or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused numbered-choice semantics and extraction/restoration, tooling admission guards, bounded payload audit and isolated startup pass; main unchanged. All 26 numbered choices across four configuration lists now extract both palettes and positions, with complete native argument/call generation. Other conditional callers and reconstructed behavior remain open."
@@ -22976,12 +22976,12 @@
         2,
         1,
         1,
-        2321848,
-        2262640
+        2327016,
+        2267816
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
-      "native_sha256": "48539cb788b55f1ac0e9f2d3150e188ae236680de0ba613c54325450ceddc7c9",
+      "native_sha256": "7430656bbf45c1f1cceec25b28ba4206bcae10c53e634caafc9b94692ee12bb7",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_numeral_choice_build",
       "evidence": "Generate a complete numbered-choice argument/call fragment from authenticated colors, cell coordinates and signed scroll. The caller comparison/flags remain native; both extracted palettes lower through condition materialization. Ordinal and digit count describe native numeric formatting; stack displacement, condition and helper linkage are ABI metadata. No original CPU program or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused numbered-choice semantics and extraction/restoration, tooling admission guards, bounded payload audit and isolated startup pass; main unchanged. All 26 numbered choices across four configuration lists now extract both palettes and positions, with complete native argument/call generation. Other conditional callers and reconstructed behavior remain open."
@@ -23057,12 +23057,12 @@
         3,
         1,
         1,
-        2321884,
-        2262640
+        2327052,
+        2267816
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
-      "native_sha256": "c2daf65306ae355c90fddf5efb1eb15c7b1b9f0a9ac3b816356ef9501aea09b2",
+      "native_sha256": "125a46c7a82280619033f1029b9b031e009ed1edf56488edae02c8e6fb92b4c1",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_numeral_choice_build",
       "evidence": "Generate a complete numbered-choice argument/call fragment from authenticated colors, cell coordinates and signed scroll. The caller comparison/flags remain native; both extracted palettes lower through condition materialization. Ordinal and digit count describe native numeric formatting; stack displacement, condition and helper linkage are ABI metadata. No original CPU program or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused numbered-choice semantics and extraction/restoration, tooling admission guards, bounded payload audit and isolated startup pass; main unchanged. All 26 numbered choices across four configuration lists now extract both palettes and positions, with complete native argument/call generation. Other conditional callers and reconstructed behavior remain open."
@@ -23138,12 +23138,12 @@
         4,
         1,
         1,
-        2321920,
-        2262640
+        2327088,
+        2267816
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
-      "native_sha256": "55cc75459dec63ca1a221ef78418506516a28fc557e0ce6062f7a9b2fad79273",
+      "native_sha256": "74e723124d639224c2fab29bcc2a7e4f150f2e6237d637a541cdf7db1e617962",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_numeral_choice_build",
       "evidence": "Generate a complete numbered-choice argument/call fragment from authenticated colors, cell coordinates and signed scroll. The caller comparison/flags remain native; both extracted palettes lower through condition materialization. Ordinal and digit count describe native numeric formatting; stack displacement, condition and helper linkage are ABI metadata. No original CPU program or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused numbered-choice semantics and extraction/restoration, tooling admission guards, bounded payload audit and isolated startup pass; main unchanged. All 26 numbered choices across four configuration lists now extract both palettes and positions, with complete native argument/call generation. Other conditional callers and reconstructed behavior remain open."
@@ -23219,12 +23219,12 @@
         5,
         1,
         1,
-        2321956,
-        2262640
+        2327124,
+        2267816
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
-      "native_sha256": "fd121f1afe1a64678bd87624b016199d0eb0fed68e86fc33d06c593df2bb5024",
+      "native_sha256": "1f798b27ce4c7e9668dc11ce81f6715c361209057409b8702c9940a5845f3a0f",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_numeral_choice_build",
       "evidence": "Generate a complete numbered-choice argument/call fragment from authenticated colors, cell coordinates and signed scroll. The caller comparison/flags remain native; both extracted palettes lower through condition materialization. Ordinal and digit count describe native numeric formatting; stack displacement, condition and helper linkage are ABI metadata. No original CPU program or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused numbered-choice semantics and extraction/restoration, tooling admission guards, bounded payload audit and isolated startup pass; main unchanged. All 26 numbered choices across four configuration lists now extract both palettes and positions, with complete native argument/call generation. Other conditional callers and reconstructed behavior remain open."
@@ -23300,12 +23300,12 @@
         6,
         1,
         1,
-        2321992,
-        2262640
+        2327160,
+        2267816
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
-      "native_sha256": "fb7fedb5a0e63aa91c2c5ff51ba13d971db7845605da1aba9c1581341888a70f",
+      "native_sha256": "ce122ec29885ef733b687b6f1610f83617ceecb8e9843da21868eb40480efd83",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_numeral_choice_build",
       "evidence": "Generate a complete numbered-choice argument/call fragment from authenticated colors, cell coordinates and signed scroll. The caller comparison/flags remain native; both extracted palettes lower through condition materialization. Ordinal and digit count describe native numeric formatting; stack displacement, condition and helper linkage are ABI metadata. No original CPU program or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused numbered-choice semantics and extraction/restoration, tooling admission guards, bounded payload audit and isolated startup pass; main unchanged. All 26 numbered choices across four configuration lists now extract both palettes and positions, with complete native argument/call generation. Other conditional callers and reconstructed behavior remain open."
@@ -23381,12 +23381,12 @@
         7,
         1,
         1,
-        2322028,
-        2262640
+        2327196,
+        2267816
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
-      "native_sha256": "43db83041f4a1d78e7677a18398f87030ac53f42d6bac6deaa2b8297ece6612d",
+      "native_sha256": "297ec8f1725061e5dda0e7b942db94af3c9a37898b8a7adb2422b29a844d2b6d",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_numeral_choice_build",
       "evidence": "Generate a complete numbered-choice argument/call fragment from authenticated colors, cell coordinates and signed scroll. The caller comparison/flags remain native; both extracted palettes lower through condition materialization. Ordinal and digit count describe native numeric formatting; stack displacement, condition and helper linkage are ABI metadata. No original CPU program or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused numbered-choice semantics and extraction/restoration, tooling admission guards, bounded payload audit and isolated startup pass; main unchanged. All 26 numbered choices across four configuration lists now extract both palettes and positions, with complete native argument/call generation. Other conditional callers and reconstructed behavior remain open."
@@ -23462,12 +23462,12 @@
         8,
         1,
         1,
-        2322064,
-        2262640
+        2327232,
+        2267816
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
-      "native_sha256": "199cf4a08ae037c2a148d8a16b7bbd7ea08e4d18ec707407d37473f345e7c5b7",
+      "native_sha256": "82b17d8f56af0a25951bd048dfee19930917768208c206831655d94041583dce",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_numeral_choice_build",
       "evidence": "Generate a complete numbered-choice argument/call fragment from authenticated colors, cell coordinates and signed scroll. The caller comparison/flags remain native; both extracted palettes lower through condition materialization. Ordinal and digit count describe native numeric formatting; stack displacement, condition and helper linkage are ABI metadata. No original CPU program or copied native instructions are retained. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused numbered-choice semantics and extraction/restoration, tooling admission guards, bounded payload audit and isolated startup pass; main unchanged. All 26 numbered choices across four configuration lists now extract both palettes and positions, with complete native argument/call generation. Other conditional callers and reconstructed behavior remain open."
@@ -23506,14 +23506,14 @@
         3,
         1,
         32,
-        5076477,
+        5092753,
         14,
-        2322100,
-        2256980
+        2327268,
+        2262156
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
-      "native_sha256": "9d169b8e4256590ba5ae6adc315bb06f9b686830f6f3dd775158667caa19de27",
+      "native_sha256": "7a020a2c9f2ed1f53d7ad2b6d9853bc2440aeb1fef17e58b633d6515b30f89bb",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_font_choice_build",
       "evidence": "C3/4133-418C selects both Font/Window colors. Its canonical palette entries match the already-extracted compact palette choices; shared signed scroll is C3/38A4. Generate the complete native condition/argument/call fragment from those three existing projections. Resource-key address/length identify independent lookup strings; condition, stack and helper linkage are native ABI metadata. No original CPU execution or retained replacement words. Actual empty-PATH Builder reproduces all eighteen frozen app files/signatures. Focused flag-caption and existing numbered-call semantics, private extraction/restoration, metadata guards, payload scan and isolated startup pass; main unchanged. Both Font/Window captions now reuse the existing three ROM projections and generate their complete native calls. Controller choices and reconstructed behavior remain open."
@@ -23552,14 +23552,14 @@
         3,
         0,
         32,
-        5076492,
+        5092768,
         16,
-        2322140,
-        2256980
+        2327308,
+        2262156
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
-      "native_sha256": "325a333f21b403be6016d0b651025d3ee34f61f1ce585431c6799ce47aa7cd85",
+      "native_sha256": "0c1e4b1118b398f4c5ca6e5c1b8cc2eca2cb00d3b4048cf78b357d017ecfdbc4",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_font_choice_build",
       "evidence": "C3/4133-418C selects both Font/Window colors. Its canonical palette entries match the already-extracted compact palette choices; shared signed scroll is C3/38A4. Generate the complete native condition/argument/call fragment from those three existing projections. Resource-key address/length identify independent lookup strings; condition, stack and helper linkage are native ABI metadata. No original CPU execution or retained replacement words. Actual empty-PATH Builder reproduces all eighteen frozen app files/signatures. Focused flag-caption and existing numbered-call semantics, private extraction/restoration, metadata guards, payload scan and isolated startup pass; main unchanged. Both Font/Window captions now reuse the existing three ROM projections and generate their complete native calls. Controller choices and reconstructed behavior remain open."
@@ -24572,14 +24572,14 @@
         15616,
         224,
         2154,
-        1483788,
-        4755600,
-        4755616,
-        4755632
+        1489168,
+        4771808,
+        4771824,
+        4771840
       ],
       "native_representation": "generated_native_block",
       "sha256": "85314e6d7a18cec71f05d65a6deda0f0d3f535c5857d59a7c3bc1c3c3e84cd81",
-      "native_sha256": "e0481976332c824d67db0ca502731a1f4fba3a5b9a9861084efa9bf1fb856ed2",
+      "native_sha256": "68e5681b67c96c6d56d3f6227f4bc720e30e54ed1ea09025e0f72ceeda862a2b",
       "owner": "src/title_animation.cpp",
       "status": "verified_title_row_bands_build",
       "evidence": "Bounded native C++ array-fill lowering derives its store schedule from selected row-band operands; vector values are independently ROM-derived. Format records native member/pool/link addresses. No original CPU instruction is translated and no replacement code blob is stored. Only the reviewed mixed-boundary lowering is supported. Actual empty-PATH Builder reproduces all eighteen frozen app files/signatures. Focused extraction/restoration, tooling guards, payload scan and isolated startup pass; main unchanged. Selected initial row-band values own the whole 248-byte native fill and three vector pools. Expansion geometry, task priorities and reconstructed choreography remain open."
@@ -27862,13 +27862,13 @@
         1,
         6,
         0,
-        472880,
-        473604,
+        472524,
+        473248,
         0,
-        472992,
+        472636,
         121768,
-        481356,
-        485860,
+        481000,
+        485504,
         12008,
         11984,
         5,
@@ -27876,7 +27876,7 @@
       ],
       "native_representation": "generated_native_block",
       "sha256": "3ad023401327ba0965ef2bae28a058f65aa5fd6b0afad17cded51f150dd7e228",
-      "native_sha256": "405de2bb9b2f8f1db8d78df633e0b273eacf117538f56ded2c18656b0095cff5",
+      "native_sha256": "9f24b80ee7307ba0811550975d5c626d3a71bc56d07bc8069ac4c8a4ce36d242",
       "owner": "src/world_scene.cpp",
       "status": "candidate_0623_unpublished",
       "evidence": "Candidate native lowering regenerated independently from authenticated source layout; final public package audit remains pending."
@@ -27914,13 +27914,13 @@
         2,
         6,
         1,
-        473028,
-        473604,
+        472672,
+        473248,
         0,
-        472992,
+        472636,
         0,
         0,
-        485860,
+        485504,
         12008,
         11984,
         5,
@@ -27966,13 +27966,13 @@
         3,
         6,
         1,
-        473172,
-        473604,
+        472816,
+        473248,
         0,
-        472992,
+        472636,
         0,
         0,
-        485860,
+        485504,
         12008,
         11984,
         5,
@@ -28018,13 +28018,13 @@
         4,
         6,
         1,
-        473316,
-        473604,
+        472960,
+        473248,
         0,
-        472992,
+        472636,
         0,
         0,
-        485860,
+        485504,
         12008,
         11984,
         5,
@@ -28070,13 +28070,13 @@
         5,
         6,
         3,
-        473460,
-        473604,
+        473104,
+        473248,
         0,
-        472992,
+        472636,
         0,
         0,
-        485860,
+        485504,
         12008,
         11984,
         5,
@@ -34258,8 +34258,8 @@
         14,
         15,
         16,
-        2313700,
-        2315884
+        2318876,
+        2321060
       ],
       "native_representation": "generated_native_block",
       "sha256": "bb7208bc9b5d7c04f1236a82a0093a5e33f40423d5ba8d4266f7092c3ba43b62",
@@ -34291,8 +34291,8 @@
         12,
         15,
         16,
-        2313860,
-        2315964
+        2319036,
+        2321140
       ],
       "native_representation": "generated_native_block",
       "sha256": "bb7208bc9b5d7c04f1236a82a0093a5e33f40423d5ba8d4266f7092c3ba43b62",
@@ -34324,8 +34324,8 @@
         12,
         15,
         16,
-        2314812,
-        2316192
+        2319988,
+        2321368
       ],
       "native_representation": "generated_native_block",
       "sha256": "bb7208bc9b5d7c04f1236a82a0093a5e33f40423d5ba8d4266f7092c3ba43b62",
@@ -34357,8 +34357,8 @@
         11,
         15,
         16,
-        2313912,
-        2316004
+        2319088,
+        2321180
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
@@ -34387,8 +34387,8 @@
         20,
         31,
         0,
-        2314720,
-        2315464
+        2319896,
+        2320640
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
@@ -34417,12 +34417,12 @@
         3,
         19,
         1,
-        2315408,
-        834056
+        2320584,
+        838952
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "1798e3de3cc8b42dc47b5b6f901a13eb75e2aeb78437e428d52d254439656baa",
+      "native_sha256": "9f00639e66b5a8e0e22d06162c16ec09b9ac186c449dc9cbbcc36a4a283c3b00",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_cue_publication_build",
       "evidence": "Original menu system command operands select the lower five-bit cue identity. The complete native byte-publication fragments derive from that extracted value, including zero-register and reused-unit compiler forms. Native register/stack/link addresses are ABI metadata. The existing unit is established by native Boolean/bit-mask operations, not a retained cue value. No original executable stream is included. Actual empty-PATH Builder reproduces all eighteen frozen app files and valid signatures. Synthetic byte-publication semantics/metadata guards, private restoration, payload scan and isolated startup pass. All main source hashes/status remain unchanged. Configuration owner closes its recorded data findings while reconstructed behavior/provenance remains unresolved."
@@ -34447,12 +34447,12 @@
         21,
         31,
         1,
-        2315540,
-        834056
+        2320716,
+        838952
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "1a60585450fd3df1250b6b843047becbdc7c70beac9b1321c7dc9ad065e49bf5",
+      "native_sha256": "037a7aa83be47704fb3595c6f9e96ae57f52a31fe28177fd27745e59ec1b819d",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_cue_publication_build",
       "evidence": "Original menu system command operands select the lower five-bit cue identity. The complete native byte-publication fragments derive from that extracted value, including zero-register and reused-unit compiler forms. Native register/stack/link addresses are ABI metadata. The existing unit is established by native Boolean/bit-mask operations, not a retained cue value. No original executable stream is included. Actual empty-PATH Builder reproduces all eighteen frozen app files and valid signatures. Synthetic byte-publication semantics/metadata guards, private restoration, payload scan and isolated startup pass. All main source hashes/status remain unchanged. Configuration owner closes its recorded data findings while reconstructed behavior/provenance remains unresolved."
@@ -34477,12 +34477,12 @@
         3,
         31,
         1,
-        2315628,
-        834056
+        2320804,
+        838952
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "898723f5a746e2426ed2f25f146b501387f079b324535899596590ac5a21c98c",
+      "native_sha256": "6069cde97fe6134f71c5833fd7b5d12a7ff9215c9cb779fca563564209e3b22d",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_cue_publication_build",
       "evidence": "Original menu system command operands select the lower five-bit cue identity. The complete native byte-publication fragments derive from that extracted value, including zero-register and reused-unit compiler forms. Native register/stack/link addresses are ABI metadata. The existing unit is established by native Boolean/bit-mask operations, not a retained cue value. No original executable stream is included. Actual empty-PATH Builder reproduces all eighteen frozen app files and valid signatures. Synthetic byte-publication semantics/metadata guards, private restoration, payload scan and isolated startup pass. All main source hashes/status remain unchanged. Configuration owner closes its recorded data findings while reconstructed behavior/provenance remains unresolved."
@@ -34653,8 +34653,8 @@
         512,
         4648,
         4656,
-        471812,
-        480952
+        471456,
+        480596
       ],
       "native_representation": "generated_native_block",
       "native_sha256": "1ad9842c0b8678cb56f615b96bcd95b2f3210b604c38aa6960f5e41b58f5fa4c"
@@ -34679,12 +34679,12 @@
         20,
         31,
         1,
-        2331200,
-        834056
+        2336368,
+        838952
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "d27c78dab4560ab2b1af084261f4bb045d0afabaf9b648a6547691f17169ed8b",
+      "native_sha256": "bb72c48252dcd57166bd3c25ed13d5cf5c99622f8dc685e3685ba4c545b56bc3",
       "owner": "src/field_menu_skills.cpp",
       "status": "verified_skills_cue_publication_build",
       "evidence": "ROM input and native compiler layout reviewed for the updated field menus. Native operand locations, registers, stack offsets and link targets describe the compiled implementation."
@@ -34709,12 +34709,12 @@
         20,
         31,
         1,
-        2332336,
-        834056
+        2337504,
+        838952
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "a270ce202ad2417ac53ec9e9a1f45fbf14acea2834228c68e0ea0c193925ce11",
+      "native_sha256": "069ba117080a298b9b9f22f432b9aba0537de0594483e8910aa670d530b41226",
       "owner": "src/field_menu_skills.cpp",
       "status": "verified_skills_cue_publication_build",
       "evidence": "ROM input and native compiler layout reviewed for the updated field menus. Native operand locations, registers, stack offsets and link targets describe the compiled implementation."
@@ -34739,12 +34739,12 @@
         20,
         31,
         1,
-        2332004,
-        834056
+        2337172,
+        838952
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "d0fcb4eec6e160600ada039ccb4d8427933e9b6b3b6e4277a2eb2da3876ce9c3",
+      "native_sha256": "380ae98b3dabab32c4a5bfab8a809e8c19dcf1dc4fb3655a3f9188cbdb1c6fc9",
       "owner": "src/field_menu_skills.cpp",
       "status": "verified_skills_cue_publication_build",
       "evidence": "ROM input and native compiler layout reviewed for the updated field menus. Native operand locations, registers, stack offsets and link targets describe the compiled implementation."
@@ -34769,12 +34769,12 @@
         20,
         31,
         1,
-        2332984,
-        834056
+        2338152,
+        838952
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "fd6aefe9f90a72dd14fda1f032c3cbd7e31c9c92b3ac2f7b9d1508c3c8e65a12",
+      "native_sha256": "092cbbafee17ed280d82cd513201b19b23d62e5440473be4a4dcf5267128d926",
       "owner": "src/field_menu_skills.cpp",
       "status": "verified_skills_cue_publication_build",
       "evidence": "ROM input and native compiler layout reviewed for the updated field menus. Native operand locations, registers, stack offsets and link targets describe the compiled implementation."
@@ -34799,12 +34799,12 @@
         20,
         31,
         1,
-        2331700,
-        834056
+        2336868,
+        838952
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "ad906b69a2e7cb0f78768befb863b726a97e7a1958fa43a9d88df81a73aa0f7c",
+      "native_sha256": "15084cdc5281c9c9219bdb36adceb333a56ae57ca862aeb73adf0cb1edba5248",
       "owner": "src/field_menu_skills.cpp",
       "status": "verified_skills_cue_publication_build",
       "evidence": "ROM input and native compiler layout reviewed for the updated field menus. Native operand locations, registers, stack offsets and link targets describe the compiled implementation."
@@ -35192,12 +35192,12 @@
         8,
         0,
         15,
-        2334736,
-        2256980
+        2339904,
+        2262156
       ],
       "native_representation": "generated_native_block",
       "sha256": "fb97345e76d5c1ceca73883499f7687f5ba01d79b4b262f71d7cd62d2e260b4d",
-      "native_sha256": "2b4090926ee0a838528308ba05fef7e6ff8448221cffd2abc8cc9ef8009e7368",
+      "native_sha256": "769cff4a63f1f75f9db07592d3ed32bc7c3bb907d47902608171147360c09212",
       "owner": "src/field_menu_skills.cpp",
       "status": "verified_skills_availability_palettes_build",
       "evidence": "The complete native option-caption call derives its palette selection and vertical scroll from the original shared attribute/scroll inputs. Native Boolean register, independently named resource-key length and helper linkage are format/ABI metadata. The existing generic caption generator handles both choices without storing this sequence or original CPU code. Canonical fragments are independently reconstructed and checked in both executables; changed-layout compiler variants remain unadmitted. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused extraction/restoration, existing generic caption-generation checks, metadata guards, bounded payload scan and startup pass. All seven complete option-caption fragments are independently checked in both executables. Changed-layout compiler probes remain unadmitted. Main source/status unchanged. Conditional list palettes, native layout differences and reconstructed-code provenance remain open."
@@ -35225,12 +35225,12 @@
         8,
         0,
         15,
-        2334772,
-        2256980
+        2339940,
+        2262156
       ],
       "native_representation": "generated_native_block",
       "sha256": "fb97345e76d5c1ceca73883499f7687f5ba01d79b4b262f71d7cd62d2e260b4d",
-      "native_sha256": "c8900e7449ecb2d01be2dd6c59202e1f4bbfacf376f4d8239646c523cbe496d0",
+      "native_sha256": "0eb3f258dde56dfde395072d94412e08b31b98057b8e342a1b4069fa0c441653",
       "owner": "src/field_menu_skills.cpp",
       "status": "verified_skills_availability_palettes_build",
       "evidence": "The complete native option-caption call derives its palette selection and vertical scroll from the original shared attribute/scroll inputs. Native Boolean register, independently named resource-key length and helper linkage are format/ABI metadata. The existing generic caption generator handles both choices without storing this sequence or original CPU code. Canonical fragments are independently reconstructed and checked in both executables; changed-layout compiler variants remain unadmitted. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused extraction/restoration, existing generic caption-generation checks, metadata guards, bounded payload scan and startup pass. All seven complete option-caption fragments are independently checked in both executables. Changed-layout compiler probes remain unadmitted. Main source/status unchanged. Conditional list palettes, native layout differences and reconstructed-code provenance remain open."
@@ -35258,12 +35258,12 @@
         8,
         0,
         17,
-        2334808,
-        2256980
+        2339976,
+        2262156
       ],
       "native_representation": "generated_native_block",
       "sha256": "fb97345e76d5c1ceca73883499f7687f5ba01d79b4b262f71d7cd62d2e260b4d",
-      "native_sha256": "22ead0e21fadd25e48504b2fae0568e5390f9be3d4f652837864597696a72866",
+      "native_sha256": "defbc21396ecda0039259514252293ae0ca421c8ccb1418fa2eb14e31a8a2860",
       "owner": "src/field_menu_skills.cpp",
       "status": "verified_skills_availability_palettes_build",
       "evidence": "The complete native option-caption call derives its palette selection and vertical scroll from the original shared attribute/scroll inputs. Native Boolean register, independently named resource-key length and helper linkage are format/ABI metadata. The existing generic caption generator handles both choices without storing this sequence or original CPU code. Canonical fragments are independently reconstructed and checked in both executables; changed-layout compiler variants remain unadmitted. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused extraction/restoration, existing generic caption-generation checks, metadata guards, bounded payload scan and startup pass. All seven complete option-caption fragments are independently checked in both executables. Changed-layout compiler probes remain unadmitted. Main source/status unchanged. Conditional list palettes, native layout differences and reconstructed-code provenance remain open."
@@ -35291,12 +35291,12 @@
         8,
         0,
         15,
-        2334844,
-        2256980
+        2340012,
+        2262156
       ],
       "native_representation": "generated_native_block",
       "sha256": "fb97345e76d5c1ceca73883499f7687f5ba01d79b4b262f71d7cd62d2e260b4d",
-      "native_sha256": "9c42ac885cea2ad5c62040db965347bd3e5cdb870c31b782424a1349962a2b80",
+      "native_sha256": "d7612becdb45a54032db5eeb82bd42602fb5537360a168a991341b97afe76eef",
       "owner": "src/field_menu_skills.cpp",
       "status": "verified_skills_availability_palettes_build",
       "evidence": "The complete native option-caption call derives its palette selection and vertical scroll from the original shared attribute/scroll inputs. Native Boolean register, independently named resource-key length and helper linkage are format/ABI metadata. The existing generic caption generator handles both choices without storing this sequence or original CPU code. Canonical fragments are independently reconstructed and checked in both executables; changed-layout compiler variants remain unadmitted. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused extraction/restoration, existing generic caption-generation checks, metadata guards, bounded payload scan and startup pass. All seven complete option-caption fragments are independently checked in both executables. Changed-layout compiler probes remain unadmitted. Main source/status unchanged. Conditional list palettes, native layout differences and reconstructed-code provenance remain open."
@@ -35324,12 +35324,12 @@
         8,
         0,
         14,
-        2334884,
-        2256980
+        2340052,
+        2262156
       ],
       "native_representation": "generated_native_block",
       "sha256": "fb97345e76d5c1ceca73883499f7687f5ba01d79b4b262f71d7cd62d2e260b4d",
-      "native_sha256": "f8b3eafb0a125cf9be03945f700be606080c79e94dd1f92d3c891a4b47e9d69c",
+      "native_sha256": "b641a1a4d7caaa237a0139e073be61b649ee1ea0dd5bd7de06cbd8ac8a9f06af",
       "owner": "src/field_menu_skills.cpp",
       "status": "verified_skills_availability_palettes_build",
       "evidence": "The complete native option-caption call derives its palette selection and vertical scroll from the original shared attribute/scroll inputs. Native Boolean register, independently named resource-key length and helper linkage are format/ABI metadata. The existing generic caption generator handles both choices without storing this sequence or original CPU code. Canonical fragments are independently reconstructed and checked in both executables; changed-layout compiler variants remain unadmitted. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused extraction/restoration, existing generic caption-generation checks, metadata guards, bounded payload scan and startup pass. All seven complete option-caption fragments are independently checked in both executables. Changed-layout compiler probes remain unadmitted. Main source/status unchanged. Conditional list palettes, native layout differences and reconstructed-code provenance remain open."
@@ -35357,12 +35357,12 @@
         8,
         0,
         14,
-        2334924,
-        2256980
+        2340092,
+        2262156
       ],
       "native_representation": "generated_native_block",
       "sha256": "fb97345e76d5c1ceca73883499f7687f5ba01d79b4b262f71d7cd62d2e260b4d",
-      "native_sha256": "af1b73a64c5e05efb3ad1605ff8be1400acc88f04e11427647189cbb45b31c73",
+      "native_sha256": "be71ad5749e9556d44eddc83ab8350adb0f9b6cc01872a3e1d72a1176644d84f",
       "owner": "src/field_menu_skills.cpp",
       "status": "verified_skills_availability_palettes_build",
       "evidence": "The complete native option-caption call derives its palette selection and vertical scroll from the original shared attribute/scroll inputs. Native Boolean register, independently named resource-key length and helper linkage are format/ABI metadata. The existing generic caption generator handles both choices without storing this sequence or original CPU code. Canonical fragments are independently reconstructed and checked in both executables; changed-layout compiler variants remain unadmitted. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused extraction/restoration, existing generic caption-generation checks, metadata guards, bounded payload scan and startup pass. All seven complete option-caption fragments are independently checked in both executables. Changed-layout compiler probes remain unadmitted. Main source/status unchanged. Conditional list palettes, native layout differences and reconstructed-code provenance remain open."
@@ -35390,12 +35390,12 @@
         8,
         0,
         15,
-        2334960,
-        2256980
+        2340128,
+        2262156
       ],
       "native_representation": "generated_native_block",
       "sha256": "fb97345e76d5c1ceca73883499f7687f5ba01d79b4b262f71d7cd62d2e260b4d",
-      "native_sha256": "98c41ab54e3d24873f8a2e739bc141262b76a46080eb43366db3f2972c7cae92",
+      "native_sha256": "69e89c2f32be4cf80b73b8f84bd136a68eac9c978ac421117d4c8a8df2540e73",
       "owner": "src/field_menu_skills.cpp",
       "status": "verified_skills_availability_palettes_build",
       "evidence": "The complete native option-caption call derives its palette selection and vertical scroll from the original shared attribute/scroll inputs. Native Boolean register, independently named resource-key length and helper linkage are format/ABI metadata. The existing generic caption generator handles both choices without storing this sequence or original CPU code. Canonical fragments are independently reconstructed and checked in both executables; changed-layout compiler variants remain unadmitted. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Focused extraction/restoration, existing generic caption-generation checks, metadata guards, bounded payload scan and startup pass. All seven complete option-caption fragments are independently checked in both executables. Changed-layout compiler probes remain unadmitted. Main source/status unchanged. Conditional list palettes, native layout differences and reconstructed-code provenance remain open."
@@ -43193,24 +43193,16 @@
         99069
       ],
       "source_count": 2,
-      "count": 1,
+      "count": 2,
       "source_width": 1,
       "native_width": 4,
-      "transform": "packed_bit_fields",
-      "groups": [
-        0,
-        8,
-        0,
-        0,
-        8,
-        8
-      ],
+      "transform": "unsigned_values",
       "native_representation": "reviewed_fields",
       "sha256": "eda9fed0546256f39a6ee82a97b3f2f3cd1a06cc4dd2411cc2ca1d029f030d02",
-      "native_sha256": "1613aa5c28ae0a396837f61652e5a55069f4eb9266daf3218b7919d69e5209b1",
+      "native_sha256": "4cf028baec2d986099ca6cf292198736a680da3dfe03ef1aff12f9d407cd1456",
       "owner": "src/battle_menu_session.cpp",
       "status": "verified_battle_menu_cursors_build",
-      "evidence": "The Esper cursor selects two byte coordinates at verified original operands. Native BattleHandCursor stores x then y; one extracted packed word removes the pooled coordinate pair while retaining native optional/Boolean metadata. Source-linked ROM instruction bytes match. Reconstructed menu logic remains unresolved. Actual empty-PATH Builder reproduces all 18 frozen files with valid signatures. Focused extraction/restoration, synthetic tooling and isolated startup pass; main source/status unchanged. Remaining content and reconstructed provenance remain open."
+      "evidence": "The original two Esper cursor coordinates now feed independent x and y fields in the shared navigation routine. Both source sites remain authenticated."
     },
     {
       "id": "battle_dance_cursor_start",
@@ -43590,61 +43582,42 @@
         32,
         2,
         2,
-        9,
-        10,
         8,
-        24,
-        26
+        9,
+        8,
+        28,
+        27
       ],
       "native_representation": "generated_native_block",
       "sha256": "86111259d793540fb70ebeb3576e985a571e14303d18deab2b40637ed97be415",
-      "native_sha256": "537e74e08dbf7e18cc8cc523f133a38e1219487984ed677a2b83b06587987a86",
+      "native_sha256": "2b8b4c19846b996574895845c83ada03ad5aabd22d504707d0b5ece10634d05e",
       "owner": "src/battle_menu_session.cpp",
       "status": "verified_battle_tools_layout_build",
       "evidence": "The ROM-selected column span drives the payload clears. The final cell has fixed anchor offsets independent of the width. The native compiler interleaves the stride multiply before those constant stores."
     },
     {
-      "id": "battle_tools_scale_native_game",
-      "offset": 84966,
+      "id": "battle_translated_list_cursor_native_game",
+      "offset": 98944,
       "sites": [
-        84966,
-        84967,
-        84968,
-        84969,
-        84970,
-        84971,
-        84972,
-        84973,
-        84974,
-        84975,
-        84976,
-        84977,
-        84978,
-        84979
+        98944,
+        98945
       ],
-      "source_count": 14,
+      "source_count": 2,
       "count": 8,
       "source_width": 1,
       "native_width": 1,
-      "transform": "arm64_text_column_fragment",
+      "transform": "arm64_coordinate_pair",
       "groups": [
-        14,
-        13,
-        32,
-        1,
-        0,
         10,
-        22,
-        0,
-        0,
-        0
+        11,
+        10
       ],
       "native_representation": "generated_native_block",
-      "sha256": "86111259d793540fb70ebeb3576e985a571e14303d18deab2b40637ed97be415",
-      "native_sha256": "dc55d35d82b86f92d64035e7f3951794329899f7ef6534adeaa02d319e645811",
+      "sha256": "3c7e9bc930dc93f01fa69985ef242d9f9e861f3c5355aa24ce5ef4b4b8a70ccb",
+      "native_sha256": "ec710710af2d578eb19d914206a90dfd846be4d86313632b4211218ef8891a83",
       "owner": "src/battle_menu_session.cpp",
-      "status": "verified_battle_tools_layout_build",
-      "evidence": "Independent bounded native scale generation consumes a decoded text-column span. The clear writes only the 13 payload bytes of each 16-byte native RasterCell; row height and registers are native glyph/ABI metadata. The multiplication generates its shifts from the span. No original CPU routine or compiled replacement bytes are retained. Source identities, output hashes and native ABI are authenticated. Actual empty-PATH Builder reproduces all 18 frozen files with valid signatures. Focused extraction/restoration, synthetic tooling and isolated startup pass; main source/status unchanged. Remaining content and reconstructed provenance remain open."
+      "status": "verified_battle_menu_target_layout_build",
+      "evidence": "The shared two-column list uses the equipment column interval for translated labels. Regenerate its own instruction pair from those same authenticated sites."
     },
     {
       "id": "battle_proxy_cursor_shift",
@@ -43759,11 +43732,11 @@
       "groups": [
         8,
         9,
-        8
+        0
       ],
       "native_representation": "generated_native_block",
       "sha256": "3c7e9bc930dc93f01fa69985ef242d9f9e861f3c5355aa24ce5ef4b4b8a70ccb",
-      "native_sha256": "36d1a09280d6aec968b727c01770145ba9b1bc700b564ebff84316e095d22fcf",
+      "native_sha256": "fad1a58864c5fe7dc725a2ba0a8b040d85b6390dfe7a1bad425259b62d91a649",
       "owner": "src/battle_menu_session.cpp",
       "status": "verified_battle_menu_target_layout_build",
       "evidence": "Independent bounded native coordinate arithmetic uses both ROM-selected columns. It derives shifts and an optional origin add from those inputs; no selected spacing or replacement code bytes are retained in metadata. The complete expression includes the compiler-elided zero origin. Native register ABI and output hashes are authenticated. Actual empty-PATH Builder reproduces all 18 frozen files with valid signatures. Focused extraction/restoration, synthetic tooling and isolated startup pass; main source/status unchanged. Remaining content and reconstructed provenance remain open."
@@ -43821,13 +43794,13 @@
       "native_width": 1,
       "transform": "arm64_coordinate_pair",
       "groups": [
+        10,
         8,
-        9,
-        20
+        0
       ],
       "native_representation": "generated_native_block",
       "sha256": "3c7e9bc930dc93f01fa69985ef242d9f9e861f3c5355aa24ce5ef4b4b8a70ccb",
-      "native_sha256": "467bb86a43f2bd166f0023d9fafb5b9e667b58da1d679e931ab49988db9cd2c1",
+      "native_sha256": "ede5f077bbbd6da91b640783409fc508f67bfabcbc336b27cbde7c1c4095eaed",
       "owner": "src/battle_menu_session.cpp",
       "status": "verified_battle_menu_target_layout_build",
       "evidence": "Independent coordinate-pair arithmetic regenerates the complete Tools column expression. Its identical equipment copies are independently owned in the removal plan, without a scan exemption. Actual empty-PATH Builder reproduces all 18 frozen files with valid signatures. Focused extraction/restoration, synthetic tooling and isolated startup pass; main source/status unchanged. Remaining content and reconstructed provenance remain open."
@@ -47301,12 +47274,12 @@
         3,
         31,
         1,
-        2315452,
-        834056
+        2320628,
+        838952
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "977f4647730001a12dd38b70bf0e9e6581465a7d0835f1cdadcf6e98e87b8b56",
+      "native_sha256": "7fba0dbd4775708f7ac42fa23c04c16528e4b55094401e96bfdd0d0eaf2bfde3",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_cue_publication_build",
       "evidence": "The Config Bestiary option uses the same five-bit menu confirmation cue as the existing choices. The two confirmation paths have separate stack-byte publication sites and share the native vector helper."
@@ -47344,13 +47317,13 @@
       "native_width": 1,
       "transform": "arm64_coordinate_pair",
       "groups": [
-        8,
         9,
-        8
+        10,
+        0
       ],
       "native_representation": "generated_native_block",
       "sha256": "3c7e9bc930dc93f01fa69985ef242d9f9e861f3c5355aa24ce5ef4b4b8a70ccb",
-      "native_sha256": "36d1a09280d6aec968b727c01770145ba9b1bc700b564ebff84316e095d22fcf",
+      "native_sha256": "500ac51a3dcd0a30c728a6b4e4303576e151606c65df4820801967f2c22334f8",
       "owner": "src/battle_menu_session.cpp",
       "status": "verified_battle_menu_target_layout_build",
       "evidence": "The translated Magitek grid has the same column interval as the equipment grid. The compiler emits another copy of the same shift and subtract. Regenerate that copy from the same ROM inputs and authenticate it separately in the input handler."

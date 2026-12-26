@@ -220,6 +220,9 @@ void move(BattleTargetCursor& c, BattleTargetDirection direction, BattleApproach
     }
 }
 } // namespace
+bool BattleTargetCursor::manual_selection() const {
+    return !(policy & (automatic | roulette));
+}
 bool initialize_battle_target_cursor(BattleTargetCursor& cursor, std::uint8_t policy,
                                      std::uint8_t character, const BattleMonsterPositions& p,
                                      BattleTargetEligibility e) {
