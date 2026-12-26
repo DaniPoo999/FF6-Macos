@@ -9,6 +9,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 ROOT_FILES = {'.gitignore', 'CMakeLists.txt', 'DEPENDENCY_NOTICES.txt', 'LICENSE',
               'README.md', 'THIRD_PARTY.md', 'build.sh'}
+DOC_FILES = {'docs/PLAYER.md', 'docs/BUILDING.md'}
 CONFIG_FILES = {'ffmpeg.json', 'BuilderInfo.plist.in', 'artifact_probe_reviews.json',
                 'dependency_notices.json', 'game_output_identity.json',
                 'metal_identity.json', 'native_fields.json', 'native_link_identity.json',
@@ -30,7 +31,7 @@ def inputs():
     for path in ROOT.iterdir():
         if path.name in {'.git', '.local', 'build', '.DS_Store'}:
             continue
-        if path.name in {'src', 'include', 'config', 'tools'} and path.is_dir() and not path.is_symlink():
+        if path.name in {'src', 'include', 'config', 'docs', 'tools'} and path.is_dir() and not path.is_symlink():
             for child in path.rglob('*'):
                 if '__pycache__' in child.parts or child.name == '.DS_Store':
                     continue
@@ -40,13 +41,14 @@ def inputs():
                     names.add(str(child.relative_to(ROOT)))
         else:
             names.add(path.name)
-    required = ROOT_FILES | {'config/' + n for n in CONFIG_FILES} | {'tools/' + n for n in TOOL_FILES}
+    required = ROOT_FILES | DOC_FILES | {'config/' + n for n in CONFIG_FILES} | {'tools/' + n for n in TOOL_FILES}
     missing = required - names
     if missing:
         raise ValueError('Missing source inputs: ' + ', '.join(sorted(missing)))
     for name in names:
         p = Path(name)
-        allowed = (name in ROOT_FILES or name in {'src/gaussian_coefficients.inc', 'src/adaptive_room_policies.inc', 'src/adaptive_room_exclusions.inc'} or
+        allowed = (name in ROOT_FILES or name in DOC_FILES or
+                   name in {'src/gaussian_coefficients.inc', 'src/adaptive_room_policies.inc', 'src/adaptive_room_exclusions.inc'} or
                    (len(p.parts) == 2 and p.parts[0] == 'config' and p.name in CONFIG_FILES) or
                    (len(p.parts) == 2 and p.parts[0] == 'tools' and p.name in TOOL_FILES) or
                    (p.parts[0] in {'src', 'include'} and p.suffix in {'.cpp', '.hpp', '.h', '.mm', '.metal'}))

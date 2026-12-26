@@ -1,0 +1,264 @@
+[← Final Fantasy VI for macOS](../README.md) · [Build from source](BUILDING.md)
+
+# Player guide
+
+[Install](#installation) · [Update](#updating-and-saves) · [Controls](#controls) · [Graphics](#graphics) · [Optional features](#optional-features) · [Command line](#command-line)
+
+## Installation
+
+You need an Apple Silicon Mac running macOS 13 or later and your own legally obtained
+**Final Fantasy III (USA) (Rev 1)** SNES ROM. [Check your ROM](#supported-rom)
+if the Builder rejects it.
+
+1. Download the Builder ZIP from the [0.6.27 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.27) and check it against the release’s `SHA256SUMS`.
+2. Unzip it and open **FFVI Builder.app**.
+3. Select the US ROM and choose **Original SNES**, **All Features** or **Custom**.
+   Supply the [additional files](#optional-features) for the options you select.
+4. Click **New folder…**, choose an empty folder and click **Build game**.
+5. Open **Final Fantasy VI.app** to play.
+
+The Builder works offline. You don’t need Xcode, a compiler, Python or Homebrew.
+It builds **Final Fantasy VI.app** and writes **FFVI Dependency Notices.txt**
+alongside it.
+
+The prerelease is ad-hoc signed, **not Developer ID signed or notarized**. macOS
+may block a downloaded app. After verifying the download's checksum, use the
+per-app **Open Anyway** option in System Settings → Privacy & Security if needed.
+Do not disable Gatekeeper globally.
+
+### Supported ROM
+
+The headerless ROM must be 3,145,728 bytes and match this SHA-256 checksum.
+
+```text
+10eccc5d2fab81346dd759f6be478dcb682eef981e8d3d662da176e1f9a996bc
+```
+
+An optional 512-byte copier header is accepted only when its removal yields that
+payload. Other revisions, translations and patched ROMs are rejected.
+
+### Presets and validation
+
+Choose **Original SNES** to turn off all options, or **All Features** to
+select all ten. Changing a checkbox switches to **Custom**. You can switch
+back to **Custom** to restore your last manual selection. All three presets
+keep your file locations.
+
+The Builder checks the files needed for your selection in the background.
+Hover over a flagged file for details. Once the files and destination pass,
+you can start the build. Progress follows each stage and soundtrack track.
+The percentage can stay steady while a movie converts.
+
+## Updating and saves
+
+Back up your saves before updating. You can reinstall the game without deleting your progress.
+
+1. Quit the game. Click **Existing game…** and select **Final Fantasy VI.app**.
+   The Builder reads the installed options, including each PlayStation movie.
+2. Select your source files the first time, or reconnect any missing files.
+   The game contains no record of where you keep those inputs.
+3. Review the options and click **Rebuild game…**. Confirm the destination
+   and any changes. The Builder verifies the new app before exchanging it
+   with the installed copy. It keeps the old app in a dated **Previous FFVI Build**
+   folder alongside the game. Each backup uses disk space.
+
+**Remember setup** keeps the active preset, custom selection and file locations on this Mac.
+These include the path to your Switch key file. The Builder saves no keys
+or game data in preferences. Uncheck it to forget the saved setup, or use
+**FFVI Builder → Reset Setup…** to clear the current selections too.
+
+Saves and game settings stay in Application Support. Changing Advance options
+can change which saves appear or load. See [Game Boy Advance](#game-boy-advance).
+If your disk cannot exchange apps atomically, build into a new folder.
+
+## Controls
+
+Use an SDL-compatible controller, including a Nintendo Switch Pro Controller,
+or the keyboard.
+
+| Action | Key |
+| --- | --- |
+| Move / select | Arrow keys |
+| Confirm | Return |
+| Cancel | Backspace |
+| Menu / SNES X | X |
+| SNES Y | Y |
+| L / R | Q / W |
+| Start / Select | Right Shift / Left Control |
+
+In battles, **Start** (**+** on Switch Pro / **Right Shift** on the keyboard)
+pauses and resumes the battle and its sound, with the original screen dimming.
+Release the button before pressing it again. Original non-pausable scenes and
+transitions retain their restrictions.
+
+You can also type character names directly. Use Backspace to delete a letter and Return to confirm.
+
+## Graphics
+
+Press **⌘,** to open **Settings**, then select **Graphics**.
+Choose **Classic (unfiltered)**, **Adaptive widescreen** or **CRT**.
+The graphics settings work independently of the ten optional Builder features.
+
+### Experimental graphics
+
+- **Adaptive widescreen** reveals more of each scene without stretching the
+  sprites. It works on field and world maps, in battles and in supported
+  cutscenes. It also adapts to narrow windows. Switch out of CRT to use it.
+- **Improved Smoothness** works in every display mode. It smooths scrolling,
+  camera motion, particles, fades, water and airship scaling. Rebuild with
+  0.6.27 to extend it to battle movements, projectiles, screen shake and
+  spell effects. Gameplay speed and scripted pauses stay the same.
+- **Mode 7 resolution** controls how finely the game draws the world map,
+  Serpent Trench, the opening, the ending, flight, mine carts and other
+  supported effects. Try **3×** first. Choose **1×** for the original
+  resolution, **2×** for lighter processing or **4×** for maximum detail.
+  CRT always uses the original resolution.
+- **Blurred Field Menus** keeps the menu sharp over a softly blurred, animated
+  view of the field or world map. When you close the menu, the background
+  animation continues from the same point. Available outside CRT.
+
+These options are off by default. Changing graphics settings leaves saves
+intact. Some scenes and unusual aspect ratios may still have visual glitches.
+If you see one, please include a screenshot and the location in your report.
+
+### CRT display
+
+New installations default to **CRT HDR** with 25% curvature and a 4:3 picture.
+The game switches to SDR if the display cannot show HDR. You can also choose
+**CRT SDR** directly.
+
+In **Advanced**, tune curvature, sharpness, scanlines, phosphor size and
+strength, glass glow and brightness. The optional 8:7 aspect ratio preserves
+the original pixel proportions. Changes apply immediately. The game remembers
+them even when you turn CRT off. **Restore Defaults** resets the full profile.
+
+### Game Mode
+
+Games built with Builder 0.6.5 or later check Low Power Mode when you open
+**Final Fantasy VI.app**. On Apple silicon with macOS Sonoma 14 or later,
+[Game Mode](https://support.apple.com/en-us/105118) activates automatically
+in full screen unless Low Power Mode is on or you previously disabled
+Game Mode. This avoids a brief drop to 30 fps observed on battery.
+
+If you change Low Power Mode during play, save and reopen the game to
+apply the change. Both launch modes use the same game data and saves.
+
+## Optional features
+
+All ten options are off by default. Keep the US Rev 1 ROM selected for every build.
+Provide your own legally obtained copy of each additional edition you use.
+
+[Japanese SNES](#japanese-snes) · [PlayStation](#playstation-movies) · [Game Boy Advance](#game-boy-advance) · [Switch Pixel Remaster](#nintendo-switch)
+
+### Japanese SNES
+
+Under **Japanese SNES**, enable **Final Fantasy VI title artwork**
+and choose a **Final Fantasy VI (Japan)** SNES ROM. This adds the orange VI
+wordmark and Magitek illustration and skips the US-only white III splash, as the
+Japanese version does. **Game text, menus and dialogue remain English.** Leaving
+that option off keeps the original US title presentation.
+
+The separate **Restore original artwork** checkbox restores the original Japanese
+SFC summon/enemy artwork, final-battle tower art, smoking effects and **PUB** signs.
+English localization, fonts, menus and text-bearing effects (including **MUTE**)
+remain unchanged. Select either or both options using the same Japanese ROM.
+
+The optional ROM must have a 3,145,728-byte payload with SHA-256
+`7187333502021addc80ce27d5b0b4316dcac9318871e1c3ed5ed474b10177b65`.
+A 512-byte copier header is also accepted. All artwork is extracted locally when
+you build. The repository and Builder contain no extracted game artwork.
+
+### PlayStation movies
+
+Select **Opening movie**, **Ending movie** or both, then choose your US
+Final Fantasy Anthology FFVI v1.1 disc image as a raw MODE2/2352 BIN.
+The opening plays before startup. After the original credits and final song,
+press **A** (Return) or **Start** (Right Shift) at **The End** to watch or
+replay the ending. Press **A**, **B** (Backspace) or **Start** to skip.
+Both movies play their own audio, including with Pixel Remaster music enabled.
+They follow the game's CRT settings and keep their original 4:3 framing.
+
+### Game Boy Advance
+
+Choose any of the three options and supply your own unmodified **Final Fantasy VI
+Advance (USA)** cartridge dump. The Builder accepts the 8 MiB release with game
+code BZ6E, revision 0, and SHA-256
+`1310f2ad3c13f5446cf6c43d01d48aad640d6b8a4fbba2b92c776f4f6d90e6ff`.
+The original US SNES Rev 1 ROM is still required.
+
+- **Additional adventures (preview)** adds four Espers, new spells, equipment,
+  encounters and rewards, plus the Dragons’ Den and Soul Shrine. The base
+  game keeps its SNES balance. Full campaign and balance testing remains open.
+- **Bestiary** records enemies encountered while using the feature. Open it
+  from Config or press **Y** on the Load screen for Extra.
+- **Music Player** unlocks when you save clear data at the end of the game.
+  Open Extra to play the 75 tracks in Advance order with your chosen soundtrack.
+
+**Saves** are separate for games with Advance features. On the Load screen,
+press the controller’s **X** button to copy an existing standard save to an
+empty Advance slot. The original slot stays intact. Earlier encounters and
+clears cannot be reconstructed. If you save an extras-only slot with Adventures
+enabled, you’ll need Adventures to load that slot again. Keep a backup.
+
+### Nintendo Switch
+
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/02529268-6d19-4f04-bd31-b58ac52891fa" width="78%" alt="Magitek command menu during the opening battle in Narshe, with Pixel Remaster English text">
+  <br>
+  <sub>Pixel Remaster battle commands in Adaptive widescreen</sub>
+</p>
+
+Select any combination of Pixel Remaster options and choose your legally obtained
+base-game **NSP** and **prod.keys** file once.
+
+**Pixel Remaster dash & Sprint Shoes** keeps the original SNES walking
+speed. In towns and dungeons, hold **B** (Cancel, **Backspace** by default)
+or equip Sprint Shoes on a party member for **2×** speed. Combine them for
+**3×** speed. Changes take effect on the next tile. World map travel,
+scripted movement, vehicles and battles keep their original speeds.
+Leave this option off for SNES movement.
+
+**Pixel Remaster English text · Preview** changes opening narration, dialogue,
+character and ability names, descriptions, menu labels and battle text. With
+the SNES soundtrack, the translated Opera choices keep the original timing.
+With the arranged soundtrack, the captions follow the recorded performance.
+
+The preview retains some SNES prompts, labels and dialogue, plus the original
+credits and text in artwork. The title and signs follow your Japanese SNES
+artwork choices. Longer labels can look condensed. Custom names are preserved.
+A name matching the original six saved bytes displays as the default name.
+
+**Pixel Remaster music · Preview** plays 74 recordings, including the opening,
+rest jingle, English Opera, Dancing Mad and the ending credits. No separate
+FFmpeg installation is needed. If a recording is missing or damaged, the
+game warns you and uses the original SNES music for that track. Rebuild
+the app from your source files to restore the soundtrack.
+
+The Opera score, lyric choices and timed captions follow the remaster. During the final battle, the music changes at
+musical breaks. A quick victory can skip part of a movement.
+The inn waits for the full rest jingle. The Phantom Train melody follows the
+story cue, and the final confrontation uses the arranged soundtrack. The music
+option alone leaves other dialogue unchanged. The original sound effects,
+including train sounds, wind and crowd noise, remain. The game mixes the recordings
+at 44.1 kHz. Vanilla builds still output 32,040 Hz.
+The soundtrack option remains a preview.
+
+The supported Switch profile is FFVI `0100AA001415E000`, base release, with
+key-area-encrypted Program NCA resources. Updates, ticket/title-key packages
+and other container profiles are rejected. Keys, text, recordings, lyrics and
+timing data stay local and are excluded from the repository and Builder.
+
+## Command line
+
+Start with `--build US_ROM OUTPUT` and add the flags for the features you want.
+It refuses to overwrite an existing game. To update an installation, use
+`--rebuild US_ROM OUTPUT` with the same options as the installed game.
+Use the GUI to change options during a rebuild. The CLI ignores saved setups.
+
+- Japanese artwork uses `--japanese-title-rom JP_ROM`, `--japanese-restoration-rom JP_ROM` or both.
+- Switch text uses `--switch-text-nsp BASE_NSP` and music uses `--switch-music-nsp BASE_NSP`.
+  For dash and Sprint Shoes use `--switch-dash-nsp BASE_NSP`. Use the same NSP for
+  every selected Switch option and pass `--switch-keys KEY_FILE` once.
+- PlayStation movies use `--ps1-opening BIN` or `--ps1-ending BIN`, or both with the same BIN path.
+- Advance options use `--gba-rom FILE` with any combination of `--gba-adventures`,
+  `--gba-bestiary` and `--gba-music-player`.
