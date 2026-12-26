@@ -119,7 +119,8 @@ std::optional<CanonicalFrame> FieldSession::responsive_field_picture(std::uint16
     // input, then prepares the next draw state. Only display already-decided
     // motion. No future held-button guess, event visit, timer dispatch, random
     // draw, music update or persistence access is needed to remove this lag.
-    if (height != 224 || width < 256 || width > 512 || width % 2 || !visible_ ||
+    if (height < 224 || height > 262 || height % 2 || (height != 224 && width != 256) ||
+        width < 256 || width > 512 || width % 2 || !visible_ ||
         picture_kind_ != PictureKind::field || boundary_ != FieldLoopBoundary::frame ||
         stopped_ || pending_tick_ || loading_ || menu_fade_ || field_menu_ || save_menu_ ||
         battle_transition_ || battle_menus_ || battle_entry_ || scene_.owned_.world ||
@@ -148,10 +149,11 @@ std::optional<CanonicalFrame> FieldSession::responsive_field_picture(std::uint16
     // shared just as in FieldLoop::advance's existing transactional copy.
     // Invoke only the existing display publication (not advance_impl).
     auto next = scene_;
+    next.smooth_player_stride();
     next.publish_frame();
     auto picture = *next.visible();
-    if (width > 256) {
-        const auto expanded = next.adaptive_scene(picture, width, 224, true);
+    if (width > 256 || height > 224) {
+        auto expanded = next.adaptive_scene(picture, width, height, true);
         if (!expanded) return {};
         picture = std::move(*expanded);
     } else (void)next.smooth_parallax(picture);

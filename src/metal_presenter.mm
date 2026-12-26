@@ -49,6 +49,7 @@ class MetalBackend final : public Backend {
     std::thread worker_;
     Status status_;
     RenderSettings previous_;
+    RefreshRange refresh_range_;
     std::shared_ptr<const std::vector<std::uint32_t>> pixels_;
     std::uint64_t generation_{}, time_{}, last_queued_tick_{};
     float gain_{1};
@@ -238,11 +239,18 @@ class MetalBackend final : public Backend {
         const double delay = presentation_delay(next_tick_ns, SDL_GetTicksNS(), fastest, slowest);
         return delay > 0 ? CACurrentMediaTime() + delay : 0;
     }
+    static double maximum_interval(RefreshRange& range, NSScreen* screen,
+                                   std::uint64_t now, double fastest) {
+        NSNumber* display = screen.deviceDescription[@"NSScreenNumber"];
+        return range.observe(display.unsignedIntValue, now, fastest, screen.maximumRefreshInterval);
+    }
     double presentation_time(std::uint64_t next_tick_ns) const override {
         @autoreleasepool {
             auto* view = (__bridge NSView*)view_;
             NSScreen* screen = view.window.screen;
-            return target_time(next_tick_ns, screen.minimumRefreshInterval, screen.maximumRefreshInterval);
+            auto range = refresh_range_; // Movie predictions don't change presentation history.
+            const double fastest = screen.minimumRefreshInterval;
+            return target_time(next_tick_ns, fastest, maximum_interval(range,screen,SDL_GetTicksNS(),fastest));
         }
     }
     void present(const ff6::FrameBuffer& frame, Settings profile, std::uint64_t next_tick_ns,
@@ -268,7 +276,8 @@ class MetalBackend final : public Backend {
             gain_ = approach_gain(gain_,target,seconds);
             if (std::abs(gain_-target) < 0.0001F) gain_ = target;
             const auto flags = SDL_GetWindowFlags(window_);
-            const double fastest = screen.minimumRefreshInterval, slowest = screen.maximumRefreshInterval;
+            const double fastest = screen.minimumRefreshInterval;
+            const double slowest = maximum_interval(refresh_range_,screen,now,fastest);
             RenderSettings settings{profile,requested,status_.effective,status_.current,gain_,
                               width > 0 && height > 0 && !(flags & (SDL_WINDOW_MINIMIZED|SDL_WINDOW_HIDDEN)),
                               requested == Mode::hdr && status_.potential > 1,

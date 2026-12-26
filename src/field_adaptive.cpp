@@ -561,24 +561,37 @@ SpriteLayer adaptive_field_sprite_view(const SpriteLayer& published,const Sprite
     return result;
 }
 bool FieldLoop::smooth_parallax(RasterScene& picture) const {
-    return smooth_parallax(picture, published_fraction_[2]);
+    return smooth_parallax(picture, published_fraction_);
 }
-bool FieldLoop::smooth_parallax(RasterScene& picture, LayerPhase phase) const {
-    for (unsigned axis=0; axis<2; ++axis)
-        if (!published_bg3_drift_[axis]) phase[axis]=0;
-    // Scope the first field experiment to autonomous BG3. BG1/BG2 have
-    // actor attachment and camera boundary semantics; do not move them yet.
+bool FieldLoop::smooth_parallax(RasterScene& picture, const LayerPhases& phases) const {
     if(!display_.displaying()||!dialogue_underlay_||published_window_.active||published_mosaic_!=1||
        published_flash_.rate||owned_.ending_bars||dialogue_backgrounds_||!picture.affine_layers.empty()||
-       (!phase[0]&&!phase[1]))return false;
-    if(display_.map().adaptive_castle)return false;
-    const auto& styles=display_.map().composition.backgrounds;
-    if(!styles[2].visible&&!styles[2].operand)return false;
-    unsigned index=0;for(unsigned i=0;i<2;++i)if(styles[i].visible||styles[i].operand)++index;
-    if(index>=picture.layers.size())return false;
-    auto& l=picture.layers[index];
-    if(std::ranges::any_of(l.cells,[](const auto& cell){return !cell.available;}))return false;
-    l.presentation_x=phase[0];l.presentation_y=phase[1];return true;
+       display_.map().adaptive_castle)return false;
+    // C0/7D2A and C0/2BD0 combine camera following and autonomous drift.
+    // Use their combined published position, including the viewport correction.
+    // Never blend the player plane or move locked scenery away from it.
+    const auto& map = display_.map();
+    bool changed = false;
+    unsigned index = 0;
+    for (unsigned i = 0; i < phases.size(); ++i) {
+        const auto& style = map.composition.backgrounds[i];
+        if (!style.visible && !style.operand) continue;
+        if (index >= picture.layers.size()) break;
+        auto& layer = picture.layers[index++];
+        if (i == 0 || (i == 1 && published_bg2_actors_)) continue;
+        auto phase = phases[i];
+        for (unsigned axis = 0; axis < 2; ++axis) {
+            const auto rate = map.parallax.multiplier[(i - 1) * 2 + axis];
+            if (rate == 16 && phase[axis] == phases[0][axis]) phase[axis] = 0;
+        }
+        if ((!phase[0] && !phase[1]) ||
+            std::ranges::any_of(layer.cells, [](const auto& cell) { return !cell.available; }))
+            continue;
+        layer.presentation_x = phase[0];
+        layer.presentation_y = phase[1];
+        changed = true;
+    }
+    return changed;
 }
 std::optional<RasterScene> FieldLoop::adaptive_scene(const RasterScene& canonical,std::uint16_t width,
                                                     std::uint16_t height,bool smooth) const {
@@ -657,7 +670,7 @@ std::optional<RasterScene> FieldLoop::adaptive_scene(const RasterScene& canonica
         castle=compose_adaptive_castle(map,origins,picture.layers[0],picture.layers[1],
                                        viewport.anchor,width,published_castle_phase_,height);
     }
-    auto drift_phase=published_fraction_[2];
+    auto phases=published_fraction_;
     unsigned next=0;
     for(unsigned i=0;i<3;++i) {
         const auto& style=map.composition.backgrounds[i];
@@ -668,7 +681,7 @@ std::optional<RasterScene> FieldLoop::adaptive_scene(const RasterScene& canonica
         origin.y+=1+*std::min_element(published_scroll_.offsets[i].begin(),published_scroll_.offsets[i].end());
         const auto horizontal=project_axis(i,0,viewport.anchor,margin);
         const auto vertical=project_axis(i,1,vertical_anchor,(int(height)-224)/2);
-        if(i==2) drift_phase={horizontal.fraction,vertical.fraction};
+        phases[i]={horizontal.fraction,vertical.fraction};
         extend_adaptive_field_layer(picture.layers[next++],map,i,origin,horizontal.anchor,width,
                                     reveal_vertical?&published_scroll_.offsets[i]:nullptr,viewport,
                                     (phase_==Phase::stopped&&stopped_==FieldLoopBoundary::battle)||centered||tall,vertical.anchor,height);
@@ -775,7 +788,7 @@ std::optional<RasterScene> FieldLoop::adaptive_scene(const RasterScene& canonica
             assets_.spotlights?(int(height)-224)/2:vertical_anchor);
         picture.layers.insert(picture.layers.end(),std::make_move_iterator(captions.begin()),std::make_move_iterator(captions.end()));
     }
-    if(smooth) smooth_parallax(picture,drift_phase);
+    if(smooth) smooth_parallax(picture,phases);
     return picture;
 }
 

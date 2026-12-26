@@ -1,6 +1,10 @@
 #include "ff6/raster.hpp"
 #include "affine_hd.hpp"
 #include <algorithm>
+#ifdef __APPLE__
+#include <dispatch/dispatch.h>
+#include <exception>
+#endif
 
 namespace ff6 {
 namespace {
@@ -175,10 +179,13 @@ Rgb555 quantize_intensity_rgb555(Rgb555 color, std::uint8_t intensity) {
     return static_cast<Rgb555>(result);
 }
 #include "raster_hd_impl.hpp"
-static CanonicalFrame render_scene_scaled(const RasterScene& scene,unsigned scale,std::vector<std::uint8_t>* coverage=nullptr) {
-    validate(scene);
-    if(scale<1||scale>4||scene.width*scale>4096||scene.height*scale>4096)
-        throw std::invalid_argument("Invalid affine presentation scale");
+static CanonicalFrame render_scene_scaled(const RasterScene& scene, unsigned scale,
+                                          std::vector<std::uint8_t>* coverage = nullptr);
+
+// Compose one fully resolved picture. The caller validates the source before
+// any motion samples begin. They differ only in their sampling coordinates.
+static CanonicalFrame compose_sample(const RasterScene& scene, unsigned scale,
+                                     std::vector<std::uint8_t>* coverage = nullptr) {
     const auto count = std::size_t{scene.width} * scene.height;
     CanonicalFrame output{scene.width, scene.height, std::vector<Rgb555>(count, scene.backdrop),
                           scene.intensity};
@@ -631,50 +638,131 @@ static CanonicalFrame render_scene_scaled(const RasterScene& scene,unsigned scal
             output.presentation_blend=std::move(result);
         }
     }
-    // Two fractional world-camera axes, at their original 8-bit precision.
-    // Only the moving terrain shifts; sprites, sky and minimap retain their
-    // published geometry. Compose all endpoints before mixing RGB8, so the
-    // water animation and masked effects remain independent.
-    unsigned wx=0,wy=0;
-    const auto collect=[&](const auto& layer){
-        if(layer.presentation_x){if(wx&&wx!=layer.presentation_x)throw std::runtime_error("Independent X motion phases need separate composition");wx=layer.presentation_x;}
-        if(layer.presentation_y){if(wy&&wy!=layer.presentation_y)throw std::runtime_error("Independent Y motion phases need separate composition");wy=layer.presentation_y;}
+    return output;
+}
+
+static CanonicalFrame render_scene_scaled(const RasterScene& scene, unsigned scale,
+                                          std::vector<std::uint8_t>* coverage) {
+    validate(scene);
+    if(scale<1||scale>4||scene.width*scale>4096||scene.height*scale>4096)
+        throw std::invalid_argument("Invalid affine presentation scale");
+    // Split each pixel at the exact 8-bit motion phases of both planes.
+    // Compose before weighting so that stationary sprites stay sharp.
+    struct Cuts {
+        unsigned first = 0, second = 0;
+        void add(unsigned phase) {
+            if (!phase || phase == first || phase == second) return;
+            if (second) throw std::runtime_error("Too many independent motion phases");
+            if (!first) first = phase;
+            else {
+                second = std::max(first, phase);
+                first = std::min(first, phase);
+            }
+        }
+        std::array<unsigned, 4> edges() const { return {0, first, second ? second : first, 256}; }
+    };
+    Cuts horizontal, vertical;
+    const auto collect = [&](const auto& layer) {
+        horizontal.add(layer.presentation_x);
+        vertical.add(layer.presentation_y);
     };
     for(const auto& l:scene.affine_layers)collect(l);
     for(const auto& l:scene.layers)collect(l);
     if(scene.objects)for(const auto& sprite:scene.objects->sprites)collect(sprite);
-    if(wx||wy){
-        if(output.presentation_blend)throw std::runtime_error("Overlapping presentation motion owners");
-        auto next=scene;PresentationBlend blend;blend.scale=256;blend.weight=static_cast<std::uint8_t>(wx);blend.palette_weight=static_cast<std::uint8_t>(wy);
-        const auto endpoint=[&](bool x,bool y){
-            for(std::size_t i=0;i<next.affine_layers.size();++i){
-                auto& dest=next.affine_layers[i];const auto& src=scene.affine_layers[i];
-                dest.presentation_x=dest.presentation_y=0;
-                if(!src.presentation_x&&!src.presentation_y)continue;
-                for(unsigned row=0;row<scene.height;++row){
-                    dest.lines[row].source_x=src.lines[row].source_x+(x&&src.presentation_x?256*src.presentation_dx:0);
-                    dest.lines[row].source_y=src.lines[row].source_y+(y&&src.presentation_y?256*src.presentation_dy:0);
-                }
+    const auto wx = horizontal.first, wy = vertical.first;
+    if (!wx && !wy) return compose_sample(scene, scale, coverage);
+
+    CanonicalFrame output{};
+    PresentationBlend blend;
+    blend.scale = 256;
+    struct Sample {
+        unsigned x, y;
+        std::vector<Rgb555>* colors;
+        std::vector<std::uint32_t>* precise;
+    };
+    // Two interior cuts on each axis give at most nine rectangles.
+    // Sample zero owns the unshifted picture and coverage mask. Reserve
+    // all output regions before taking addresses of their color buffers.
+    std::array<Sample, 9> samples{};
+    std::size_t count = 1;
+    if (horizontal.second || vertical.second) {
+        const auto xs = horizontal.edges(), ys = vertical.edges();
+        blend.regions.reserve(samples.size() - 1);
+        for (unsigned j = 1; j < ys.size(); ++j) {
+            for (unsigned i = 1; i < xs.size(); ++i) {
+                const auto area = (xs[i] - xs[i - 1]) * (ys[j] - ys[j - 1]);
+                if (!area || (xs[i] == 256 && ys[j] == 256)) continue;
+                auto& region = blend.regions.emplace_back(PresentationBlend::Region{area, {}, {}});
+                samples[count++] = {xs[i], ys[j], &region.colors, &region.precise};
             }
-            for(std::size_t i=0;i<next.layers.size();++i){
-                auto& dest=next.layers[i];const auto& src=scene.layers[i];dest.presentation_x=dest.presentation_y=0;
-                if(!src.presentation_x&&!src.presentation_y)continue;
-                for(unsigned row=0;row<scene.height;++row){
-                    dest.lines[row].offset_x=src.lines[row].offset_x+(x&&src.presentation_x?src.presentation_dx:0);
-                    dest.lines[row].offset_y=src.lines[row].offset_y+(y&&src.presentation_y?src.presentation_dy:0);
-                }
-            }
-            if(next.objects)for(std::size_t i=0;i<next.objects->sprites.size();++i){
-                auto& dest=next.objects->sprites[i];const auto& src=scene.objects->sprites[i];dest.presentation_x=dest.presentation_y=0;
-                dest.x=src.x+(x&&src.presentation_x?src.presentation_dx:0);dest.y=src.y+(y&&src.presentation_y?src.presentation_dy:0);
-            }
-            return render_scene_scaled(next,scale);
-        };
-        if(blend.weight){auto a=endpoint(true,false);blend.next=std::move(a.colors);blend.next_precise=std::move(a.presentation_rgba);}
-        if(blend.palette_weight){auto b=endpoint(false,true);blend.palette_next=std::move(b.colors);blend.palette_next_precise=std::move(b.presentation_rgba);}
-        if(blend.weight&&blend.palette_weight){auto d=endpoint(true,true);blend.combined_next=std::move(d.colors);blend.combined_next_precise=std::move(d.presentation_rgba);}
-        output.presentation_blend=std::move(blend);
+        }
+    } else {
+        blend.weight = static_cast<std::uint8_t>(wx);
+        blend.palette_weight = static_cast<std::uint8_t>(wy);
+        if (wx) samples[count++] = {wx, 256, &blend.next, &blend.next_precise};
+        if (wy) samples[count++] = {256, wy, &blend.palette_next, &blend.palette_next_precise};
+        if (wx && wy) samples[count++] = {wx, wy, &blend.combined_next, &blend.combined_next_precise};
     }
+    const auto base = [&] {
+        output = compose_sample(scene, scale, coverage);
+        if (output.presentation_blend) throw std::runtime_error("Overlapping presentation motion owners");
+    };
+    const auto shifted = [&](RasterScene& next, const Sample& sample) {
+        const auto x = sample.x, y = sample.y;
+        for(std::size_t i=0;i<next.affine_layers.size();++i){
+            auto& dest=next.affine_layers[i];const auto& src=scene.affine_layers[i];
+            dest.presentation_x=dest.presentation_y=0;
+            if(!src.presentation_x&&!src.presentation_y)continue;
+            for(unsigned row=0;row<scene.height;++row){
+                dest.lines[row].source_x=src.lines[row].source_x+(x <= src.presentation_x ? 256*src.presentation_dx:0);
+                dest.lines[row].source_y=src.lines[row].source_y+(y <= src.presentation_y ? 256*src.presentation_dy:0);
+            }
+        }
+        for(std::size_t i=0;i<next.layers.size();++i){
+            auto& dest=next.layers[i];const auto& src=scene.layers[i];dest.presentation_x=dest.presentation_y=0;
+            if(!src.presentation_x&&!src.presentation_y)continue;
+            for(unsigned row=0;row<scene.height;++row){
+                dest.lines[row].offset_x=src.lines[row].offset_x+(x <= src.presentation_x ? src.presentation_dx:0);
+                dest.lines[row].offset_y=src.lines[row].offset_y+(y <= src.presentation_y ? src.presentation_dy:0);
+            }
+        }
+        if(next.objects)for(std::size_t i=0;i<next.objects->sprites.size();++i){
+            auto& dest=next.objects->sprites[i];const auto& src=scene.objects->sprites[i];dest.presentation_x=dest.presentation_y=0;
+            dest.x=src.x+(x <= src.presentation_x ? src.presentation_dx:0);dest.y=src.y+(y <= src.presentation_y ? src.presentation_dy:0);
+        }
+        auto part = compose_sample(next, scale);
+        *sample.colors = std::move(part.colors);
+        *sample.precise = std::move(part.presentation_rgba);
+    };
+#ifdef __APPLE__
+    // Pans alternate between one, two and six pictures. Start the base
+    // and its neighbours together. Keep affine and large views serial.
+    if (scale == 1 && scene.affine_layers.empty() && scene.width <= 512 && scene.height <= 262) {
+        std::array<std::exception_ptr, 9> errors{};
+        auto draw = [&](std::size_t i) noexcept {
+            try {
+                if (i == 0) base();
+                else {
+                    auto local = scene;
+                    shifted(local, samples[i]);
+                }
+            } catch (...) {
+                errors[i] = std::current_exception();
+            }
+        };
+        // A null queue selects the caller's QoS (DISPATCH_APPLY_AUTO).
+        dispatch_apply_f(count, nullptr, &draw,
+            [](void* context, std::size_t i) { (*static_cast<decltype(draw)*>(context))(i); });
+        for (const auto& error : errors)
+            if (error) std::rethrow_exception(error);
+    } else
+#endif
+    {
+        base();
+        auto next = scene;
+        for (std::size_t i = 1; i < count; ++i) shifted(next, samples[i]);
+    }
+    output.presentation_blend = std::move(blend);
     return output;
 }
 CanonicalFrame render_scene(const RasterScene& scene){return render_scene_scaled(scene,1);}

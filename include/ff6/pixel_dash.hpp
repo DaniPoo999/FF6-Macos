@@ -14,12 +14,15 @@ struct TileStride {
     std::int8_t remainder = 0; // Fraction of a tick owed to the next continuous step.
     bool operator==(const TileStride&) const = default;
     bool finished() const { return duration && elapsed == duration; }
+    unsigned distance() const {
+        return duration ? (tile_pixels * elapsed + duration / 2U) / duration : 0U;
+    }
     unsigned advance() {
         if (!duration || elapsed >= duration)
             throw std::logic_error("Invalid tile stride");
-        const auto distance = [&](unsigned t) { return (tile_pixels * t + duration / 2U) / duration; };
-        const auto from = distance(elapsed);
-        return distance(++elapsed) - from;
+        const auto from = distance();
+        ++elapsed;
+        return distance() - from;
     }
 };
 
@@ -40,6 +43,20 @@ struct PixelDash {
         const int duration = (total + base / 2) / base;
         return {static_cast<std::uint8_t>(duration), 0,
                 static_cast<std::int8_t>(total - duration * base)};
+    }
+    // Distance back from the prepared position, only for a 3x preview.
+    // The second arrival is at pixel 32 on tick 11, so 3*t would already
+    // enter an unchecked tile. Use 3*t - 1 instead. The end-of-tile time
+    // remainder, expressed in pixels, gives the phase without a render clock.
+    int preview_lag(const TileStride& stride) const {
+        constexpr int speed = 3;
+        if (!ticks[3] || ticks[0] != speed * ticks[3] || !stride.elapsed ||
+            stride.duration < TileStride::tile_pixels / speed ||
+            stride.duration > (TileStride::tile_pixels + speed - 1) / speed)
+            return 0;
+        const int remaining = speed * (stride.duration - stride.elapsed);
+        const int target = TileStride::tile_pixels - 1 - stride.remainder / ticks[3] - remaining;
+        return static_cast<int>(stride.distance()) - target;
     }
 };
 PixelDash load_pixel_dash(const ContentPack& pack);

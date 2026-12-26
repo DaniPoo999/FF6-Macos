@@ -25,6 +25,26 @@ inline bool paced_display(double fastest, double slowest) {
     return fastest > 0 && fastest < 1.0 / 60.0 && fastest < slowest;
 }
 inline constexpr double presentation_period = 1.0 / 60.0;
+// ProMotion can report a fixed interval for one tick mid-scroll. Keep the
+// last real range for that tick so we don't resize the drawable pool and
+// discard the current deadline. A substituted reading never renews it.
+struct RefreshRange {
+    std::uint32_t display{};
+    std::uint64_t measured_ns{};
+    double minimum{}, maximum{};
+
+    double observe(std::uint32_t id, std::uint64_t now_ns, double fastest, double slowest) {
+        constexpr std::uint64_t grace_ns = 25'000'000; // 1.5 game ticks
+        if (id && id == display && fastest == minimum && slowest == fastest &&
+            now_ns >= measured_ns && now_ns - measured_ns <= grace_ns)
+            return maximum;
+        if (id && paced_display(fastest, slowest))
+            *this = {id, now_ns, fastest, slowest};
+        else
+            *this = {};
+        return slowest;
+    }
+};
 // On fast variable-refresh displays a dormant layer can lose the first
 // moving pictures. Reuse its last texture at 3 Hz while ticks are running.
 inline bool idle_refresh_due(bool paced, std::uint64_t next_tick_ns, std::uint64_t last_tick_ns) {
@@ -49,6 +69,7 @@ inline double presentation_delay(std::uint64_t next_tick_ns, std::uint64_t now_n
 struct PresentationPhase {
     double previous{}, sampled{};
     unsigned consecutive{};
+    bool delayed{};
     static constexpr unsigned threshold = 4;
     double advance(double target) {
         const double delta = target - previous;
@@ -65,8 +86,16 @@ struct PresentationPhase {
         if (target - sampled > 1.5 * presentation_period) consecutive = 0;
         sampled = target;
         constexpr double edge = presentation_period / 32;
-        consecutive = shown > 0 && shown >= target - edge && shown <= target + edge ?
-                      consecutive + 1 : 0;
+        // On the 120 Hz path a queued picture can land on the same
+        // refresh boundary one or two slots later. An isolated late
+        // frame must still break a run of on-time observations.
+        const auto near = [&](double offset) {
+            return shown > 0 && shown >= target + offset - edge && shown <= target + offset + edge;
+        };
+        const bool queued = near(presentation_period / 2) || near(presentation_period);
+        if (queued != delayed) consecutive = 0;
+        delayed = queued;
+        consecutive = queued || near(0) ? consecutive + 1 : 0;
     }
 };
 

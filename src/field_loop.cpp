@@ -586,6 +586,25 @@ void FieldLoop::move_objects() {
     auto& field = owned_.state.field;
     const auto& stride = owned_.actions.player_stride;
     drawn_stride_pose_.reset();
+    // Capture both axes before arrival clears velocity, even on stairs or
+    // where the camera stops. Only the optional preview uses these offsets.
+    if (stride.duration && field.update_order[0] == owned_.actions.stride_actor) {
+        const auto& actor = selected(field);
+        const int lag = assets_.dash.preview_lag(stride);
+        const auto offset = [&](int velocity, int previous) {
+            const int direction = (velocity > 0) - (velocity < 0);
+            // Going from 3x to 2x in the same direction can leave two
+            // pixels to settle. Recover one per tick to avoid a 4px jump.
+            if (stride.elapsed == 1 && stride.duration == TileStride::tile_pixels / 2 &&
+                drawn_.update_order[0] == field.update_order[0] && previous * direction == 2)
+                return static_cast<std::int8_t>(direction);
+            return static_cast<std::int8_t>(direction * lag);
+        };
+        drawn_stride_lag_ = {offset(actor.velocity_x, drawn_stride_lag_[0]),
+                             offset(actor.velocity_y, drawn_stride_lag_[1])};
+    } else {
+        drawn_stride_lag_ = {};
+    }
     // Above 2x, an eight-pixel walk phase can pass between two visits
     // to the same sprite slot. Advance uses only the two extended poses
     // at its fastest speed. Use the SNES feet and our actual tile timing.
@@ -621,6 +640,26 @@ void FieldLoop::retain_drawing() {
     drawn_overlay_ = owned_.player.overlay;
     drawn_scroll_ = owned_.actions.scroll;
     drawn_vblank_ = owned_.vblank;
+}
+void FieldLoop::smooth_player_stride() {
+    // Called only on the disposable free-movement preview. Stay inside the
+    // last accepted step even at a reversal, wall or event boundary.
+    const auto& actions = owned_.actions;
+    if (!actions.player_stride.duration || drawn_.update_order[0] != actions.stride_actor)
+        return;
+    auto& actor = drawn_.objects[actions.stride_actor];
+    for (unsigned axis = 0; axis < 2; ++axis) {
+        const int lag = drawn_stride_lag_[axis];
+        if (!lag) continue;
+        auto& position = axis == 0 ? actor.x : actor.y;
+        position = (position - static_cast<std::uint32_t>(lag * 256)) & 0xffffffU;
+        // Only rewind the party component. Keep independent scenery drift,
+        // scripted camera movement and the terrain mask's direction intact.
+        const int pixels = drawn_scroll_.layers[0][axis].follow_rate / 256;
+        if (!actions.camera_locked && pixels)
+            for (auto& layer : drawn_scroll_.layers)
+                layer[axis].position -= static_cast<std::uint32_t>(layer[axis].follow_rate * lag / pixels);
+    }
 }
 void FieldLoop::finish_startup() {
     if (owned_.fade_in)
@@ -728,8 +767,12 @@ void FieldLoop::publish_frame(bool advance_palette, std::optional<std::uint8_t> 
         for (unsigned layer=0; layer<3; ++layer)
             published_fraction_[layer][axis] =
                 static_cast<std::uint8_t>(drawn_scroll_.layers[layer][axis].position & 255U);
-        published_bg3_drift_[axis] = drawn_scroll_.layers[2][axis].background_rate != 0;
     }
+    // Keep scenery carrying an actor on the same integer grid as its sprite.
+    // The next visit can already have changed the actor's attachment.
+    published_bg2_actors_ = drawing_ready_ && std::ranges::any_of(drawn_.objects, [](const auto& actor) {
+        return actor.scroll_with_background2 && actor.membership.visible;
+    });
     published_flash_ = owned_.flash;
     published_mosaic_ = mosaic_size;
     // Keep the signed displacement until each aperture has made its Classic

@@ -555,13 +555,13 @@ def chained_fixup_segment_metadata(data, *, rebase_tails=None):
                 if step < 8:
                     raise ValueError('Overlapping chained pointers')
                 target = word & ((1 << 36) - 1)
-                # These three SDL-owned C strings are dependency metadata,
-                # not extracted game data. Prove an actual chain target at a
-                # string boundary in the declared __cstring section.
+                # SDL's GL and software renderer names and Vulkan loader
+                # labels can move across address boundaries at link time.
+                # Require the actual chain target and a complete __cstring.
                 dependency_string = any(
                     begin<=target<end and (target==begin or data[target-1]==0) and
                     any(target+len(value)<=end and data[target:target+len(value)]==value
-                        for value in (b'software\0',b'libMoltenVK.dylib\0',
+                        for value in (b'opengl\0',b'software\0',b'libMoltenVK.dylib\0',
                                       b'VK_LAYER_KHRONOS_validation\0'))
                     for begin,end in cstrings)
                 data_target = target%4==0 and any(

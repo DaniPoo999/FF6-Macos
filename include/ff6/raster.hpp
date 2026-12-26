@@ -207,6 +207,15 @@ struct PresentationBlend {
     std::vector<Rgb555> combined_next{};
     std::vector<std::uint32_t> next_precise{},palette_next_precise{},combined_next_precise{};
     unsigned scale=128;
+    // Two independently moving planes can divide a pixel into more than
+    // four regions. Keep only the non-base composites in that case. Resolve
+    // brightness at presentation time, just like the ordinary four corners.
+    struct Region {
+        unsigned area; // out of 256 * 256
+        std::vector<Rgb555> colors;
+        std::vector<std::uint32_t> precise;
+    };
+    std::vector<Region> regions{};
 };
 struct CanonicalFrame {
     std::uint16_t width, height;

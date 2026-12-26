@@ -241,6 +241,7 @@ class FieldLoop {
     FieldScroll drawn_scroll_;
     std::uint8_t drawn_vblank_ = 0;
     std::optional<std::uint8_t> drawn_stride_pose_;
+    std::array<std::int8_t, 2> drawn_stride_lag_{}; // Signed preview pixels, independent of rendering frequency.
     // A separate composition is only needed for a window, bars or forced blank.
     std::optional<RasterScene> visible_;
     // Published field pixels are retained independently of the live dialogue
@@ -255,9 +256,10 @@ class FieldLoop {
     std::array<FieldOrigin, 3> published_origins_{};
     AdaptiveCastlePhase published_castle_phase_=AdaptiveCastlePhase::left_wing;
     using LayerPhase = std::array<std::uint8_t, 2>;
-    std::array<LayerPhase, 3> published_fraction_{};
-    std::array<bool, 2> published_bg3_drift_{};
-    bool smooth_parallax(RasterScene& scene, LayerPhase phase) const;
+    using LayerPhases = std::array<LayerPhase, 3>;
+    LayerPhases published_fraction_{};
+    bool published_bg2_actors_ = false;
+    bool smooth_parallax(RasterScene& scene, const LayerPhases& phases) const;
     AdaptiveLayerAxis project_axis(unsigned layer, unsigned axis, int anchor, int nominal) const;
     FieldRowScroll published_scroll_{};
     std::uint8_t transition_clock_ = 0;
@@ -283,6 +285,7 @@ class FieldLoop {
     void move_objects();
     void finish_startup();
     void retain_drawing();
+    void smooth_player_stride();
     void publish_frame(bool advance_palette = true,
                        std::optional<std::uint8_t> battle_mosaic = std::nullopt);
     void compose_dialogue();

@@ -21,9 +21,32 @@ void copy_game_pixels(const ff6::CanonicalFrame& source, ff6::FrameBuffer& outpu
                 rows[level][red] = ff6::rgba8(ff6::decode_color(color)) >> 24U;
             }
         }
-        return rows;
+        // Moving layers can sample several composites per pixel. Interpolate
+        // the sixteen brightness levels once, preserving exact RGB8 rounding.
+        std::array<std::array<std::uint8_t,32>,241> table{};
+        for (unsigned fixed = 0; fixed < table.size(); ++fixed) {
+            const auto& lower = rows[fixed / 16U];
+            const auto& upper = rows[std::min(15U, fixed / 16U + 1U)];
+            const auto fraction = fixed % 16U;
+            for (unsigned i = 0; i < lower.size(); ++i)
+                table[fixed][i] = static_cast<std::uint8_t>(
+                    (lower[i] * (16U - fraction) + upper[i] * fraction + 8U) / 16U);
+        }
+        return table;
     }();
-    if(source.presentation_blend){
+    constexpr unsigned pixel_area = 256U * 256U;
+    unsigned base_area = pixel_area;
+    if (source.presentation_blend && !source.presentation_blend->regions.empty()) {
+        const auto& blend = *source.presentation_blend;
+        if (blend.scale != 256 || blend.weight || blend.palette_weight || blend.regions.size() > 8)
+            throw std::invalid_argument("Invalid motion regions");
+        for (const auto& region : blend.regions) {
+            if (!region.area || region.area >= base_area || region.colors.size() != source.colors.size() ||
+                (!region.precise.empty() && region.precise.size() != source.colors.size()))
+                throw std::invalid_argument("Invalid motion region extent");
+            base_area -= region.area;
+        }
+    } else if(source.presentation_blend){
         const auto& blend=*source.presentation_blend;
         const auto valid=[&](const auto& v){return !v.empty()&&v.size()<=source.colors.size()&&
                                                 source.width&&v.size()%source.width==0;};
@@ -38,20 +61,48 @@ void copy_game_pixels(const ff6::CanonicalFrame& source, ff6::FrameBuffer& outpu
     if(!source.presentation_rgba.empty()&&source.presentation_rgba.size()!=source.colors.size())throw std::invalid_argument("Invalid precise color extent");
     if(!source.presentation_intensity.empty()&&source.presentation_intensity.size()!=source.height)
         throw std::invalid_argument("Invalid fractional brightness extent");
+    // Accumulate one row at a time so adjacent pixels can be vectorized.
+    // At full brightness RGB555 expands directly. Fades and precise
+    // palette overrides still use the general conversion below.
+    constexpr unsigned max_width = 512;
+    const bool plain_regions = base_area != pixel_area && source.width <= max_width &&
+        source.presentation_rgba.empty() &&
+        std::ranges::all_of(source.presentation_blend->regions,
+                            [](const auto& region) { return region.precise.empty(); });
     std::size_t pixel = 0;
     for (const auto level : source.intensity) {
-        if (level >= channels.size()) throw std::runtime_error("Invalid raster intensity");
-        // Interpolate neighbouring original brightness levels at RGB8
-        // precision, preserving every authored integer-light anchor exactly.
-        const unsigned fixed=source.presentation_intensity.empty()?unsigned{level}*16U:
-                             source.presentation_intensity[pixel/source.width];
-        if(fixed>240)throw std::runtime_error("Invalid fractional brightness");
-        const auto& channel = channels[fixed/16U];
-        const auto& upper=channels[std::min(15U,fixed/16U+1U)];
-        const unsigned fraction=fixed%16U;
-        const auto sample=[&](unsigned index){
-            return (channel[index]*(16U-fraction)+upper[index]*fraction+8U)/16U;
-        };
+        if (level >= 16) throw std::runtime_error("Invalid raster intensity");
+        const unsigned fixed = source.presentation_intensity.empty() ? unsigned{level} * 16U :
+                               source.presentation_intensity[pixel/source.width];
+        if (fixed >= channels.size()) throw std::runtime_error("Invalid fractional brightness");
+        if (plain_regions && fixed == 240) {
+            // Areas sum to 65536. Even full white fits in 24 bits per
+            // channel. Check the reserved color bit once for the whole row.
+            unsigned used_bits = 0;
+            std::array<unsigned, max_width> red{}, green{}, blue{};
+            const auto expand = [](unsigned v) { return (v << 3U) | (v >> 2U); };
+            const auto add = [&](const auto& colors, unsigned area) {
+                for (unsigned j = 0; j < source.width; ++j) {
+                    const unsigned c = colors[pixel + j];
+                    used_bits |= c;
+                    red[j] += area * expand(c & 31U);
+                    green[j] += area * expand((c >> 5U) & 31U);
+                    blue[j] += area * expand((c >> 10U) & 31U);
+                }
+            };
+            add(source.colors, base_area);
+            for (const auto& region : source.presentation_blend->regions)
+                add(region.colors, region.area);
+            if (used_bits > 0x7fff) throw std::runtime_error("Motion color exceeds RGB555");
+            const auto average = [](unsigned sum) { return (sum + pixel_area / 2U) / pixel_area; };
+            for (unsigned j = 0; j < source.width; ++j)
+                output.rgba[pixel + j] = (average(red[j]) << 24U) | (average(green[j]) << 16U) |
+                                         (average(blue[j]) << 8U) | 255U;
+            pixel += source.width;
+            continue;
+        }
+        const auto& row = channels[fixed];
+        const auto sample = [&](unsigned index) -> unsigned { return row[index]; };
         for (unsigned x = 0; x < source.width; ++x, ++pixel) {
             const auto c = source.colors[pixel];
             if (c > 0x7fff) throw std::runtime_error("Canonical color exceeds RGB555");
@@ -61,6 +112,23 @@ void copy_game_pixels(const ff6::CanonicalFrame& source, ff6::FrameBuffer& outpu
             if(!source.presentation_rgba.empty()&&source.presentation_rgba[pixel])output.rgba[pixel]=source.presentation_rgba[pixel];
             if(source.presentation_blend){
                 const auto& blend=*source.presentation_blend;
+                if (base_area != pixel_area) {
+                    const auto base = output.rgba[pixel];
+                    unsigned r = (base >> 24U) * base_area;
+                    unsigned g = ((base >> 16U) & 255U) * base_area;
+                    unsigned b = ((base >> 8U) & 255U) * base_area;
+                    for (const auto& region : blend.regions) {
+                        const auto color = region.colors[pixel];
+                        if (color > 0x7fff) throw std::runtime_error("Invalid motion region color");
+                        const auto precise = region.precise.empty() ? 0U : region.precise[pixel];
+                        r += region.area * (precise ? precise >> 24U : sample(color & 31U));
+                        g += region.area * (precise ? (precise >> 16U) & 255U : sample((color >> 5U) & 31U));
+                        b += region.area * (precise ? (precise >> 8U) & 255U : sample(color >> 10U));
+                    }
+                    const auto average = [](unsigned sum) { return (sum + pixel_area / 2U) / pixel_area; };
+                    output.rgba[pixel] = (average(r) << 24U) | (average(g) << 16U) | (average(b) << 8U) | 255U;
+                    continue;
+                }
                 const auto a=pixel<blend.next.size()?blend.next[pixel]:c;
                 const auto b=pixel<blend.palette_next.size()?blend.palette_next[pixel]:c;
                 const auto d=pixel<blend.combined_next.size()?blend.combined_next[pixel]:c;
