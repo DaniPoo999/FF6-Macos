@@ -424,7 +424,7 @@ Bytes derive_rom_material(ByteView source, unsigned source_width, unsigned nativ
     } else if (transform == "particle_strip_layout" || transform == "arm64_particle_strip") {
         const bool native=transform=="arm64_particle_strip";
         require(source_width==1 && native_width==(native?1U:4U) &&
-                    (native?(groups.size()==18U || groups.size()==19U):groups.size()==5U) && (native || output_count==4),
+                    (native?(groups.size()>=18U && groups.size()<=20U):groups.size()==5U) && (native || output_count==4),
                 "Invalid particle strip representation");
         const auto layout=native_particle_strip_layout(source,groups.first(5));
         if (native) {
@@ -1895,7 +1895,7 @@ Bytes derive_rom_material(ByteView source, unsigned source_width, unsigned nativ
         return wide;
     } else if (transform == "particle_pair_value" || transform == "arm64_particle_pairs") {
         const bool generated=transform=="arm64_particle_pairs";
-        require(source_width==1 && native_width==(generated?1U:4U) && (generated?(groups.size()==1U || (groups.size()==2U && groups[1]==1)):groups.size()==2U) &&
+        require(source_width==1 && native_width==(generated?1U:4U) && (generated?(groups.size()==1U || (groups.size()==2U && (groups[1]==1 || groups[1]==2))):groups.size()==2U) &&
                     (generated || (output_count==1 && groups[1]<2)), "Invalid paired-particle representation");
         if(generated) {
             wide=make_native_particle_pairs(source,groups[0],groups.size()==2?groups[1]:0);

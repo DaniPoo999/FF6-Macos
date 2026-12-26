@@ -51,10 +51,12 @@ struct BattleMonsterImageUpdate {
 struct BattleCharacterScenePiece {
     std::uint8_t slot = 0;
     BattleCharacterDraw draw;
+    SpriteMotion motion{};
 };
 struct BattleArmorScenePiece {
     std::uint8_t slot = 0;
     BattleArmorDraw draw;
+    SpriteMotion motion{};
 };
 struct BattleMonsterSidePlacement {
     std::shared_ptr<const BattleMonsterSideImage> image;
@@ -65,11 +67,13 @@ struct BattleMonsterScenePiece {
     std::uint8_t slot = 0;
     BattleMonsterDrawPiece draw;
     std::optional<BattleMonsterSidePlacement> side;
+    SpriteMotion motion{};
 };
 struct BattleStatusScenePiece {
     std::uint8_t slot = 0, tile = 0;
     BattleScreenPoint position;
     BattleSpriteStyle style;
+    SpriteMotion motion{};
 };
 using BattleActorScenePiece =
     std::variant<BattleCharacterScenePiece, BattleArmorScenePiece, BattleMonsterScenePiece,

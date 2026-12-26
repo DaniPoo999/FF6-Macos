@@ -28,14 +28,20 @@ std::uint8_t battle_vector_angle(std::span<const std::uint8_t, 1024> angles,
     else if (dy <= 0) angle = -angle;
     return wrap8(static_cast<std::uint32_t>(angle));
 }
-int battle_sine16(std::span<const std::uint16_t, 256> sine, std::uint8_t phase,
-                  std::uint16_t radius) {
+BattleSineSample sample_battle_sine(std::span<const std::uint16_t, 256> sine,
+                                    std::uint8_t phase, std::uint16_t radius) {
     const auto coefficient = sine[phase];
     const bool negative = (coefficient & 0x8000U) != 0;
     const auto magnitude = negative ? coefficient ^ 65535U : unsigned{coefficient};
     // CalcSine16 uses one's-complement magnitudes and the low radius byte.
-    const auto result = static_cast<int>((magnitude * (radius & 255U) * 2U) >> 16U);
-    return negative ? -result : result;
+    const auto product = magnitude * (radius & 255U) * 2U;
+    const int sign = negative ? -1 : 1;
+    return {sign * static_cast<int>(product >> 16U),
+            static_cast<std::int16_t>(sign * static_cast<int>((product >> 8U) & 255U))};
+}
+int battle_sine16(std::span<const std::uint16_t, 256> sine, std::uint8_t phase,
+                  std::uint16_t radius) {
+    return sample_battle_sine(sine, phase, radius).pixels;
 }
 BattleCharacterLine make_battle_character_line(BattleAnimationPoint from,
                                                BattleAnimationPoint to, bool magitek) {
@@ -75,9 +81,35 @@ BattleLineStep advance_battle_line(BattleCharacterLine& line, BattleAnimationPoi
     const unsigned reciprocal = major ? 65535U / major : 65535U;
     const auto phase = static_cast<std::uint8_t>(128U +
         (((wrap8(static_cast<std::uint32_t>(line.remaining)) * reciprocal) >> 8U) & 255U) / 2U);
-    const auto arc = add(0, battle_sine16(sine, phase, height));
+    const auto arc = sample_battle_sine(sine, phase, height);
     line.remaining -= speed;
-    if (line.remaining >= 0) return {arc, false};
+    if (line.remaining >= 0) {
+        // The minor-axis remainder belongs to the step just taken. The arc
+        // belongs to the radius before that step. Keep those clocks separate.
+        SpriteMotion motion{};
+        if (minor && line.remaining > 0 && static_cast<unsigned>(line.remaining) <= major) {
+            // The return inherits the forward remainder. Normalize the
+            // residual between the two whole-pixel ends of this run of
+            // steps. Otherwise a fractional step snaps at the turn and the
+            // first returning step counts the old remainder a second time.
+            const unsigned left = static_cast<unsigned>(line.remaining);
+            const unsigned done = major - left;
+            const unsigned span = done + (left + speed - 1U) / speed * speed;
+            const unsigned start = (residual + major - done * minor % major) % major;
+            const unsigned end = (start + span * minor) % major;
+            const int error = static_cast<int>(residual * span) -
+                              static_cast<int>(start * (span - done) + end * done);
+            // Round to the nearest 1/256 pixel. Truncating toward zero
+            // introduces an extra short step whenever the error changes sign.
+            const int divisor = static_cast<int>(major * span);
+            const int fraction = (error * 256 + (error < 0 ? -divisor : divisor) / 2) / divisor;
+            const int direction = (horizontal ? line.direction_y : line.direction_x) < 0 ? -1 : 1;
+            (horizontal ? motion.y : motion.x) = static_cast<std::int16_t>(
+                sign * direction * fraction);
+        }
+        motion.y = static_cast<std::int16_t>(motion.y + arc.fraction);
+        return {add(0, arc.pixels), false, motion};
+    }
     if (!reverse) line.remaining = static_cast<std::int32_t>(major);
     return {0, true};
 }
@@ -93,6 +125,7 @@ bool advance_battle_character_line(BattleCharacterLine& line, BattleCharacterPos
     pose.offset_x = displacement.x;
     pose.offset_y = displacement.y;
     pose.jump_y = result.arc;
+    pose.motion = result.motion;
     offset.y = wrap16(unsigned{displacement.y} + result.arc);
     return result.complete;
 }

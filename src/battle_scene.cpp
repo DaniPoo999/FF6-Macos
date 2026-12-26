@@ -94,10 +94,19 @@ RasterScene make_battle_scene_layers(const BattleBackground& background,
         if (y < moving && background.definition.wave) {
             // The authored heat/dream waves repeat every 32 rows and advance
             // once per four presentation frames. They replace base scroll.
-            const auto displacement = background.wave_samples[(clock / 4U + y) & 31U];
-            layer.lines[y].offset_y = displacement + 1;
-            if (background.identity != 46 && background.identity != 55)
-                layer.lines[y].offset_x = displacement;
+            const auto phase = (clock / 4U + y) & 31U;
+            const auto displacement = background.wave_samples[phase];
+            const int delta = background.wave_samples[(phase + 1U) & 31U] - displacement;
+            // Keep each authored crest. The stopped action clock also
+            // freezes the in-between positions during a pause.
+            const auto fraction = static_cast<std::int16_t>(delta * (clock % 4) * 64);
+            auto& line = layer.lines[y];
+            line.offset_y = displacement + 1;
+            line.battle_scroll.y = fraction;
+            if (background.identity != 46 && background.identity != 55) {
+                line.offset_x = displacement;
+                line.battle_scroll.x = fraction;
+            }
         }
         if (y < moving) {
             layer.lines[y].offset_x += signed16(motion.x);

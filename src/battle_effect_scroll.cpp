@@ -57,9 +57,12 @@ void BattleAttackAnimation::update_scroll_wave(std::uint8_t selection,
                         // 0,2,...14 and an unconditional -2.
                         // An amplitude of zero consequently is not a flat zero.
                         const auto phase = wrap8(((unsigned{wave.phase} + row) & 31U) * 8U + 64U);
-                        const int value =
-                            scale_battle_effect_sine(*library_, phase, wave.amplitude & 14U) - 2;
-                        wave.offsets[row] = wrap16(static_cast<std::uint32_t>(value));
+                        const auto sample = sample_battle_sine(library_->sine16, phase,
+                                                               wave.amplitude & 14U);
+                        wave.offsets[row] = wrap16(static_cast<std::uint32_t>(sample.pixels - 2));
+                        // Publish only the rows actually written. A paused
+                        // program, or an unfinished suffix, keeps its old curve.
+                        wave.fractions[row] = sample.fraction;
                         if (layer == 2) {
                             // Overlay stores absolute samples when AE runs;
                             // later image movement must not move this curve.
@@ -127,6 +130,7 @@ void BattleAttackAnimation::update_unfolding_scroll(std::uint8_t operation) {
 }
 void BattleAttackAnimation::initialize_curved_overlay(bool horizontal) {
     auto& scroll = scrolling_[2];
+    scroll.axes[horizontal ? 0 : 1].fractions.fill(0);
     if (horizontal) {
         // The curve comes from the left edge of the shared circular outline.
         // Preserve the selected shape, but retain the new circle coordinates
@@ -177,8 +181,10 @@ void BattleAttackAnimation::reset_tornado() {
     // The original advances graphics RNG, then discards the value. Its orbit
     // starts at the ROM-selected horizontal phase and vertical phase zero.
     random();
-    for (auto& axis : scrolling_[0].axes)
+    for (auto& axis : scrolling_[0].axes) {
         axis.offsets.fill(0);
+        axis.fractions.fill(0);
+    }
 }
 void BattleAttackAnimation::move_tornado(BattleEffectTask& task, std::uint8_t horizontal,
                                          std::uint8_t vertical) {
@@ -190,19 +196,24 @@ void BattleAttackAnimation::move_tornado(BattleEffectTask& task, std::uint8_t ho
     };
     // Sample the old radius/phase before growing the ellipse. Position and the
     // independent 64-row twisting curve retain separate phases.
-    task.script.offset = {
-        translate(motion.origin.x,
-                  scale_battle_effect_sine(*library_, motion.horizontal_phase, motion.radius)),
-        translate(motion.origin.y,
-                  scale_battle_effect_sine(*library_, motion.vertical_phase, motion.radius / 2))};
+    const auto x = sample_battle_sine(library_->sine16, motion.horizontal_phase, motion.radius);
+    const auto y = sample_battle_sine(library_->sine16, motion.vertical_phase, motion.radius / 2);
+    // The center can travel along a vector. Add its remainder once per
+    // orbit sample, independently of the previous sample and the row twist.
+    task.offset_motion = {static_cast<std::int16_t>(motion.origin_motion.x + x.fraction),
+                          static_cast<std::int16_t>(motion.origin_motion.y + y.fraction)};
+    task.script.offset = {translate(motion.origin.x, x.pixels), translate(motion.origin.y, y.pixels)};
     motion.horizontal_phase = wrap8(unsigned{motion.horizontal_phase} + horizontal);
     motion.vertical_phase = wrap8(unsigned{motion.vertical_phase} + vertical);
     motion.radius = static_cast<std::uint8_t>(std::min(unsigned{motion.radius} + 1U, static_cast<unsigned>(FF6_ROM_VALUE_BATTLE_TORNADO_RADIUS_LIMIT_0)));
     for (unsigned row = 0; row < 64; ++row) {
         const auto phase = wrap8((unsigned{motion.row_phase} + row) * 4U);
-        scrolling_[0].axes[0].offsets[row] = translate(
-            0, scale_battle_effect_sine(*library_, phase, FF6_ROM_VALUE_BATTLE_TORNADO_TWIST_AMPLITUDE_0) - 2);
-        scrolling_[0].axes[1].offsets[row] = 0;
+        const auto sample = sample_battle_sine(library_->sine16, phase, FF6_ROM_VALUE_BATTLE_TORNADO_TWIST_AMPLITUDE_0);
+        auto& axes = scrolling_[0].axes;
+        axes[0].offsets[row] = translate(0, sample.pixels - 2);
+        axes[0].fractions[row] = sample.fraction;
+        axes[1].offsets[row] = 0;
+        axes[1].fractions[row] = 0;
     }
     motion.row_phase = wrap8(unsigned{motion.row_phase} + 2U);
 }

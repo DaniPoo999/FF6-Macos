@@ -3,8 +3,20 @@
 #include "ff6/battle_readout.hpp"
 #include "rom-materials/final_battle_viewport.macros.inc"
 #include "rom-materials/battlefield_horizontal_window.macros.inc"
+#include <algorithm>
 
 namespace ff6 {
+// Keep the full excursion and timing of the 16-step shake. Ease only
+// intermediate taps toward their neighbours, by at most a quarter pixel.
+// The vertical path reads its own 16-byte window starting one byte later.
+inline std::int16_t battle_shake_fraction(std::span<const std::uint8_t, 16> samples,
+                                           unsigned phase) {
+    const auto [low, high] = std::ranges::minmax(samples);
+    const int value = samples[phase & 15U];
+    if (value == low || value == high) return 0;
+    const int bend = samples[(phase + 15U) & 15U] + samples[(phase + 1U) & 15U] - 2 * value;
+    return static_cast<std::int16_t>(std::clamp(bend, -2, 2) * 32);
+}
 void initialize_battle_background_motion(const ContentPack& pack, BattleBackground& background);
 // Background scrolling continues during Start pause; actor/palette clocks do not.
 struct BattleBackgroundMotion {

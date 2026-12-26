@@ -22,15 +22,16 @@ std::array<std::uint32_t, 2> native_particle_pair_layout(ByteView operands,
 }
 
 Bytes make_native_particle_pairs(ByteView operands, unsigned group_stride, unsigned abi) {
-    require(abi<=1,"Unsupported paired particle ABI");
+    require(abi<=2,"Unsupported paired particle ABI");
     const auto shape=native_particle_pair_layout(operands,group_stride);
     const unsigned groups=shape[0], interval=shape[1];
-    // Pinned C++ ABI: optional task records have a 192-byte payload followed
-    // by a presence byte, in a 200-byte record. x10 already points to the
-    // source; x19 owns the object. Native member/register positions below
-    // contain no original copy count, delay, payload or CPU instructions.
-    constexpr unsigned owner=19, source=10, record=200, group=record*8;
-    const unsigned tasks=abi?6896U:6736U;
+    // The pinned arm64 layout grew by eight bytes for motion history.
+    // These describe C++ object layout only. Both the copy count and the
+    // interval still come from the validated pair of ROM operands.
+    constexpr unsigned owner=19, source=10;
+    const bool motion=abi==2;
+    const unsigned record=motion?208U:200U, group=record*8;
+    const unsigned tasks=motion?6936U:abi?6896U:6736U;
     Bytes code;
     const auto word=[&](std::uint32_t v){append32(code,v);};
     const auto mov=[&](unsigned reg,unsigned value){require(value<=65535,"Particle address overflow");word(0x52800000U|(value<<5U)|reg);};
@@ -51,19 +52,61 @@ Bytes make_native_particle_pairs(ByteView operands, unsigned group_stride, unsig
     const auto publish=[&](unsigned g,unsigned particle,unsigned member,unsigned reg){
         const unsigned address=tasks+g*group+particle*record+member;
         const unsigned base=g<2?24U:g<5?25U:23U;
-        const unsigned origin=g<2?5113U:g<5?(abi?10096U:9936U):(abi?14899U:14739U);
+        const unsigned origin=g<2?(motion?5153U:5113U):
+            g<5?tasks+2*group:tasks+5*group+3;
         require(address>=origin,"Particle publication precedes native base");
         byte(false,reg,base,address-origin);
     };
     // First copy seeds vector values retained for the final destination. The
     // compiler interleaves fresh source reads, preserving its alias semantics.
     pair(true,2,0,source,96);address(11,tasks);
+    // Clang uses one overlapping unscaled vector for the end of the
+    // motion record, including the optional's presence byte.
+    const auto copy_tail=[&](unsigned reg){
+        const unsigned offset=record-7-16;
+        word(0x3cc00000U|(offset<<12U)|(source<<5U)|reg);
+        word(0x3c800000U|(offset<<12U)|(11U<<5U)|reg);
+    };
     pair(true,3,1,source,80);pair(false,1,0,11,96);
+    if(motion)copy_tail(0);
     pair(true,4,0,source,160);pair(true,5,1,source,144);pair(false,1,0,11,160);
     pair(true,6,0,source,128);pair(true,7,1,source,112);pair(false,1,0,11,128);
     pair(true,16,1,source,32);pair(true,0,17,source,16);pair(false,17,1,11,32);
     pair(true,17,1,source,64);pair(true,18,19,source,48);pair(false,19,1,11,64);
     pair(true,19,20,source,0);pair(false,19,20,11,0);
+    if(motion) {
+        const unsigned last=groups*2-1;
+        for(unsigned i=1;i<=last;++i) {
+            address(11,tasks+(i/2)*group+(i%2)*record);
+            if(i==last) {
+                pair(false,16,18,11,32);pair(false,2,7,11,96);pair(false,17,3,11,64);
+                copy_tail(2);vector(true,2,source,176);
+                pair(false,4,2,11,160);pair(false,6,5,11,128);
+                break;
+            }
+            pair(true,20,19,source,48);vector(true,21,source,32);pair(false,21,20,11,32);
+            if(i==1)pair(true,1,20,source,0);
+            pair(true,22,21,source,112);
+            if(i==1)vector(true,23,source,96);
+            pair(false,23,22,11,96);
+            if(i+1==last)vector(true,22,source,80);
+            else pair(true,22,23,source,80);
+            pair(false,19,22,11,64);copy_tail(19);
+            pair(true,22,19,source,160);pair(false,22,19,11,160);
+            vector(true,19,source,144);pair(false,21,19,11,128);
+            if(i==1)vector(true,19,source,0);
+            else pair(true,19,20,source,0);
+            pair(false,19,20,11,0);
+        }
+        for(unsigned i=0;i<last-1;++i) {mov(10,(i+1)*interval);publish(i/2,i%2,3,10);}
+        mov(10,1);
+        for(unsigned g=0;g<groups;++g)publish(g,0,97,10);
+        mov(10,last*interval);publish(groups-1,0,3,10);
+        for(unsigned g=0;g+1<groups;++g)publish(g,1,97,31);
+        pair(false,1,0,11,0);publish(groups-1,1,97,31);
+        mov(10,(last+1)*interval);publish(groups-1,1,3,10);
+        return code;
+    }
     for(unsigned g=0;g<groups;++g) {
         if(g>0) {
             const unsigned dest=tasks+g*group;
@@ -480,7 +523,10 @@ std::array<std::uint32_t, 4> native_particle_strip_layout(
 static Bytes make_native_particle_strip_direct(std::span<const std::uint32_t> l,
                                                 std::span<const std::uint32_t> f) {
     const auto valid=[](bool ok) { if(!ok) throw std::invalid_argument("Invalid register particle strip ABI"); };
-    valid(l.size()==4 && f.size()==14);
+    valid(l.size()==4 && (f.size()==14 || f.size()==15));
+    // Older layouts pinned the second draw argument to x28.
+    const auto draw_arg=f.size()==15?f[14]:28U;
+    valid(draw_arg==23 || draw_arg==28);
     const unsigned record=f[0],stride=f[1],kind=f[2],origin=f[3];
     valid(l[0]>=2 && l[0]<=255 && l[1]<=255 && l[2]<=255 && l[3]<=255 &&
         std::has_single_bit(l[1]+1U) && std::has_single_bit(l[2]+1U) &&
@@ -529,13 +575,13 @@ static Bytes make_native_particle_strip_direct(std::span<const std::uint32_t> l,
     else branch(f[6],26,0x14000000U,0);
     valid(origin+out.size()==draw);
     byte(11,9,p);byte(4,9,p+1);word(0x11000000U|(l[3]<<10)|(8U<<5)|2U);
-    word(0x0b000000U|(11U<<16)|(10U<<5)|3U);mov(0,f[13]);mov(1,28);branch(f[9],26,0x94000000U,0);
+    word(0x0b000000U|(11U<<16)|(10U<<5)|3U);mov(0,f[13]);mov(1,draw_arg);branch(f[9],26,0x94000000U,0);
     return out;
 }
 
 Bytes make_native_particle_strip(std::span<const std::uint32_t> layout,
                                 std::span<const std::uint32_t> format) {
-    if(format.size()==14)return make_native_particle_strip_direct(layout,format);
+    if(format.size()==14 || format.size()==15)return make_native_particle_strip_direct(layout,format);
     const auto valid=[](bool ok) {
         if (!ok) throw std::invalid_argument("Invalid native particle strip ABI");
     };

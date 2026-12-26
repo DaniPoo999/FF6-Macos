@@ -168,7 +168,7 @@ std::optional<CanonicalFrame> FieldSession::responsive_battle_picture(std::uint1
     auto scene = battle_menus_->responsive_menu_picture(*battle_state_);
     if (!scene) return {};
     if (width > 256) *scene = expand_adaptive_scene(*scene, width, AdaptiveScene::battle);
-    return render_scene(*scene);
+    return render_smooth_battle(*scene);
 }
 bool FieldSession::fractional_field_fade(bool smooth) const {
     // At levels 1..15 the native picture already reads as black. Use the
@@ -180,6 +180,17 @@ bool FieldSession::fractional_field_fade(bool smooth) const {
 }
 std::optional<CanonicalFrame> FieldSession::adaptive_picture(std::uint16_t width, bool improved_smoothness,unsigned world_resolution) const {
     if(!visible_||width<256)return std::nullopt;
+    // The last tier picture still belongs to the scroll after the live
+    // transition has handed control back to the battle.
+    const bool tier = picture_kind_ == PictureKind::cinematic;
+    if (improved_smoothness && (picture_kind_ == PictureKind::battle || tier) &&
+        published_picture_ && has_battle_motion(*published_picture_)) {
+        const auto& scene = *published_picture_;
+        const auto scale = scene.affine_layers.empty() ? 1U : world_resolution;
+        if (width == 256) return render_smooth_battle(scene, scale);
+        const auto kind = tier ? AdaptiveScene::battle_tier : AdaptiveScene::battle;
+        return render_smooth_battle(expand_adaptive_scene(scene, width, kind), scale);
+    }
     if(picture_kind_==PictureKind::world&&published_world_&&world_assets_){
         if(width==256&&!improved_smoothness&&(world_resolution<=1||published_world_->state.poison_flash))
             return std::nullopt;

@@ -22,13 +22,22 @@ struct BattleCharacterMotionData {
 BattleCharacterMotionData load_battle_character_motion(const ContentPack& pack);
 std::uint8_t battle_vector_angle(std::span<const std::uint8_t, 1024> angles,
     BattleAnimationPoint from, BattleAnimationPoint to);
+struct BattleSineSample {
+    int pixels;
+    std::int16_t fraction;
+};
+BattleSineSample sample_battle_sine(std::span<const std::uint16_t, 256> sine,
+                                    std::uint8_t phase, std::uint16_t radius);
 int battle_sine16(std::span<const std::uint16_t, 256> sine, std::uint8_t phase,
                   std::uint16_t radius);
 BattleCharacterLine make_battle_character_line(BattleAnimationPoint from,
                                                BattleAnimationPoint to, bool magitek);
-// Returns true after the final step. Like the original, a step at zero remaining
-// distance is still published; completion is the subsequent underflow.
-struct BattleLineStep { std::uint16_t arc = 0; bool complete = false; };
+struct BattleLineStep {
+    std::uint16_t arc = 0;
+    // A step at zero remaining distance is still published until underflow.
+    bool complete = false;
+    SpriteMotion motion{};
+};
 // Shared DDA and arc sampling used by character and monster movement scripts.
 BattleLineStep advance_battle_line(BattleCharacterLine& line, BattleAnimationPoint& displacement,
     std::span<const std::uint16_t, 256> sine, std::uint8_t speed, std::uint8_t height, bool reverse);

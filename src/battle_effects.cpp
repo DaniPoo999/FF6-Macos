@@ -77,11 +77,6 @@
 #include "rom-materials/effect_character_front.macros.inc"
 #include "rom-materials/effect_alignment_right.macros.inc"
 #include "rom-materials/effect_spiral_initial.macros.inc"
-#include "rom-materials/effect_steering_limit.macros.inc"
-#include "rom-materials/effect_homing_cadence.macros.inc"
-#include "rom-materials/effect_spiral_cadence.macros.inc"
-#include "rom-materials/effect_arrival_padding.macros.inc"
-#include "rom-materials/effect_spiral_bounds.macros.inc"
 #include "ff6/battle_effects.hpp"
 #include "rom-materials/battle_animation_capture_origin.macros.inc"
 #include "rom-materials/battle_animation_magitek_offset.macros.inc"
@@ -101,6 +96,7 @@
 #include "rom-materials/battle_animation_palette_rectangle_prefix.source.macros.inc"
 #include "ff6/item_id.hpp"
 #include <algorithm>
+#include <cstdlib>
 #include <stdexcept>
 
 namespace ff6 {
@@ -298,9 +294,46 @@ BattleEffectImageState initial_battle_effect_images() {
     state.overlay_projection.emplace();
     return state;
 }
+ByteView BattleAttackAnimation::task_program(std::size_t id) const {
+    if (event_task_sources_[id]) return *event_programs_;
+    if (tasks_[id]->advance_program) return library_->advance->data.programs;
+    return library_->programs;
+}
 void BattleAttackAnimation::apply_actor_state(BattleActorScene& actor,
                                               BattleActorSceneRules& rules) const {
     apply_battle_effect_actor_state(context_, actor, rules);
+    // C1/F489 and F4A4 move the target or attacker immediately. Some scripts
+    // space identical steps with blank sprite frames. Only fill the interval
+    // when the entire loop is one move followed by blanks and another pass
+    // is guaranteed. Never execute commands ahead or move the last hold.
+    for (std::size_t id = 0; id < tasks_.size(); ++id) {
+        if (!tasks_[id] || tasks_[id]->layer != BattleEffectLayer::sprite) continue;
+        const auto& s = tasks_[id]->script;
+        if (!s.active || !s.loop_body || !s.loop_count || s.effect_frame != 31 || s.rate != 1)
+            continue;
+        const auto program = task_program(id);
+        const auto body = *s.loop_body;
+        if (body < 2 || body >= program.size() || program.size() - body < 5 ||
+            program[body - 2] != 0x89 || (program[body] != 0x86 && program[body] != 0x87))
+            continue;
+        const auto first = body + 2;
+        auto end = first;
+        while (end < program.size() && program[end] == 31) ++end;
+        if (end == program.size() || program[end] != 0x8a || s.resume <= first + 1 || s.resume > end)
+            continue;
+        const unsigned slot = program[body] == 0x86 ? s.attacker : s.target;
+        if (slot >= 10) continue;
+        auto& motion = slot < 4 ? actor.characters.layout.poses[slot].motion
+                                : actor.monsters.positions[slot - 4].motion;
+        if (motion != SpriteMotion{}) continue;
+        const auto [dx, dy] = displacement(program[body + 1], s.flipped);
+        const auto fraction = [elapsed = s.resume - first - 1, duration = end - first](int delta) {
+            const auto distance = static_cast<std::size_t>(std::abs(delta)) * 256U;
+            const int part = static_cast<int>((distance * elapsed + duration / 2) / duration);
+            return static_cast<std::int16_t>(delta < 0 ? -part : part);
+        };
+        motion = {fraction(dx), fraction(dy)};
+    }
 }
 void apply_battle_effect_actor_state(const BattleEffectContext& context, BattleActorScene& actor,
                                      BattleActorSceneRules& rules) {
@@ -321,6 +354,7 @@ void apply_battle_effect_actor_state(const BattleEffectContext& context, BattleA
         to.animation_x = from.animation_x;
         to.desired_angle = from.desired_angle;
         to.jump_y = from.jump_y;
+        to.motion = from.motion;
         to.action = from.action;
         to.frame_override = from.frame_override;
         // Anim command CA owns the same speed flag read by DrawCharSprite.
@@ -620,7 +654,7 @@ BattleAttackAnimation::BattleAttackAnimation(std::shared_ptr<const BattleEffectL
         task.target_height = s.target < 4 ? 3 : context_.monster_heights[s.target - 4];
         s.attacker_position = battle_effect_actor_position(context_, s.attacker, geometry, alignment, false, background_anchors_[1]);
         s.target_position = battle_effect_actor_position(context_, s.target, geometry, alignment, true, background_anchors_[1]);
-        s.position = s.target_position;
+        task.place(s.target_position);
         tasks_[task_slot] = task;
         // C1/B27A counts every InitThread launch, including BG1, BG3 and
         // the Esper. Only ordinary attacker extras enter InitExtraThread
@@ -991,8 +1025,10 @@ void BattleAttackAnimation::initialize(std::uint8_t identity) {
         masked(0, false, true);
         overlay_high_priority_ = true;
         scrolling_[2].projection.fill({});
+        for (auto& axis : scrolling_[2].axes) axis.fractions.fill(0);
         scrolling_[2].projection_owned = true;
         background_views_[1] = {};
+        view_motion_[1] = {};
         paused_[2] = true;
         break;
     case 9:
@@ -1879,9 +1915,7 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
     auto& task = *tasks_[id];
     auto& s = task.script;
     const bool event_script = event_task_sources_[id];
-    const ByteView programs = event_script ? ByteView{*event_programs_}
-        : task.advance_program ? ByteView{library_->advance->data.programs}
-                               : ByteView{library_->programs};
+    const ByteView programs = task_program(id);
     const auto read = [&]() {
         require(s.instruction < programs.size(), "Truncated attack animation command");
         return programs[s.instruction++];
@@ -1944,14 +1978,19 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
             op == 31 && layer != 2 ? op : (op + task.frame_offset) & 127U);
         s.resume = s.instruction;
         task.sprite_visible = layer == 0;
+        const SpriteMotion movement{
+            static_cast<std::int16_t>(task.position_motion.x + task.offset_motion.x),
+            static_cast<std::int16_t>(task.position_motion.y + task.offset_motion.y)};
         if (task.sprite_visible)
             task.selected_sprite = {{add(s.position.x, s.offset.x), add(s.position.y, s.offset.y)},
                                     task.priority,
                                     task.palette,
                                     s.flipped,
-                                    task.supplemental_image, task.character_image};
+                                    task.supplemental_image, task.character_image,
+                                    movement};
         if (layer == 1 || layer == 2) {
             pending_backgrounds_[layer - 1] = s.effect_frame;
+            background_motion_[layer - 1] = movement;
             background_positions_[layer - 1] = {add(s.position.x, s.offset.x),
                                                 add(s.position.y, s.offset.y)};
         }
@@ -1965,6 +2004,7 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
             s.resume = s.instruction;
             background_views_[index(execution_layer) - 1].x = 256;
             background_hidden_[index(execution_layer) - 1] = true;
+            view_motion_[index(execution_layer) - 1] = {};
             if (execution_layer == BattleEffectLayer::overlay)
                 scrolling_[2].projection[0].x = 256;
         }
@@ -2041,7 +2081,9 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
                 s.target_position = {add(actor.x, actor.animation_x), actor.y};
             else {
                 actor.offset_x = actor.offset_y = 0;
+                actor.motion = {};
                 s.offset = {};
+                task.offset_motion = {};
             }
         } else if (extension == 0x48) {
             // C1/CF8A (Rev 1): clear only the selected monster's image bit.
@@ -2123,6 +2165,7 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
                 pose.x = pose.seize_origin->first;
                 pose.y = pose.seize_origin->second;
                 pose.offset_x = pose.animation_x = pose.offset_y = pose.jump_y = 0;
+                pose.motion = {};
                 pose.seize_origin.reset();
             }
         } else if (extension == 0x19) {
@@ -2152,7 +2195,7 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
                 clamp(add(add(actor.x, actor.offset_x), actor.animation_x)),
                 clamp(add(actor.y, actor.offset_y)), wrap8(s.target_position.x), wrap8(s.target_position.y));
             task.vector_angle = wrap8(unsigned{vector.angle} + FF6_ROM_VALUE_EFFECT_SPIRAL_ANGLE_0);
-            steering_limit_ = FF6_ROM_VALUE_EFFECT_SPIRAL_INITIAL_0; steering_ticks_ = 0;
+            steering_ = {FF6_ROM_VALUE_EFFECT_SPIRAL_INITIAL_0, 0};
         } else if (extension == 0x02) {
             require(s.attacker < 4, "Saving facing requires a character attacker");
             const auto& actor = context_.characters[s.attacker];
@@ -2174,8 +2217,8 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         } else if (extension == 0x88) {
             require(s.target < 4, "Block position requires a character target");
             const auto& pose = context_.characters[s.target];
-            s.position = {add(pose.x, int{pose.offset_x} + pose.animation_x + 8),
-                          add(pose.y, pose.offset_y)};
+            task.place({add(pose.x, int{pose.offset_x} + pose.animation_x + 8),
+                        add(pose.y, pose.offset_y)});
         } else if (extension == 0x1c) {
             if (context_.display.brightness)
                 --context_.display.brightness;
@@ -2375,6 +2418,8 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
             // Both paths read a random word and rewrite every projected row.
             accrue_update_work(151U * 35U, 151U * 4U);
             auto& scroll = scrolling_[extension == 0x50 ? 2 : 0];
+            if (extension == 0x50)
+                scroll.axes[0].fractions.fill(0);
             for (unsigned row = 0; row < scroll.projection.size(); ++row) {
                 const unsigned sample =
                     unsigned{library_->random[row]} | (unsigned{library_->random[row + 1]} << 8U);
@@ -2394,6 +2439,7 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
             const auto origin = background_origin(2);
             for (unsigned row = 0; row < 32; ++row)
                 scrolling_[2].projection[row].y = origin.y;
+            scrolling_[2].axes[1].fractions.fill(0);
             scrolling_[2].projection_owned = true;
         } else if (extension == 0x1a) {
             require(s.target >= 4 && s.target < 10,
@@ -2478,7 +2524,7 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         } else if (extension == 0x29)
             context_.hide_character_indicator = read() != 0;
         else if (extension == 0x10)
-            s.position = s.target_position;
+            task.place(s.target_position);
         else if (extension == 0x4a)
             context_.needs_step_back.fill(false);
         else if (extension == 0x3f) {
@@ -2499,8 +2545,9 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
             s.attacker_position = previous.attacker_position;
             s.target_position = previous.target_position;
             s.flipped = previous.flipped;
-            s.position = previous.position;
+            task.place(previous.position, tasks_[id - 1]->position_motion);
             s.offset = previous.offset;
+            task.offset_motion = tasks_[id - 1]->offset_motion;
         } else if (extension == 0x5b) {
             // C2/BC99 indexes every fourth byte of the fixed random table;
             // neither the animation random cursor nor combat RNG advances.
@@ -2524,8 +2571,10 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         } else if (extension == 0x5c) {
             disintegration_delays_.fill(0);
             disintegration_displacements_.fill(0);
-            for (auto& axis : scrolling_[0].axes)
+            for (auto& axis : scrolling_[0].axes) {
                 std::fill_n(axis.offsets.begin(), 32, 0);
+                std::fill_n(axis.fractions.begin(), 32, 0);
+            }
         } else if (extension == 0x65) {
             if ((context_.presentation_tick & FF6_ROM_VALUE_EFFECT_RAINBOW_CADENCE_0) == 0) {
                 require(library_->rainbow_palettes.has_value(),
@@ -2538,11 +2587,12 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
                 for (unsigned color = 0; color < working.size(); ++color)
                     working[color] = colors[color & 7U];
             }
-        } else if (extension == 0x66)
+        } else if (extension == 0x66) {
             s.offset = {};
-        else if (extension == 0x4f)
+            task.offset_motion = {};
+        } else if (extension == 0x4f)
             // C1/CEF0 owns a live word-sized origin, not a cached task anchor.
-            s.position = live_character_origin(context_, s.attacker);
+            task.place(live_character_origin(context_, s.attacker));
         else if (extension == 0x4e)
             task.frame_offset = 0;
         else if (extension == 0x11) {
@@ -2557,6 +2607,7 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
             require(s.attacker < 4 && s.target < 10, "Character orbit needs valid participants");
             const auto& actor = context_.characters[s.attacker];
             s.offset = {actor.offset_x, actor.offset_y};
+            task.offset_motion = actor.motion;
             const auto width = s.target < 4 ? 2U : unsigned{context_.monster_widths[s.target - 4]};
             // C1/D938 packs the orbit into temporary coordinates. Keep its
             // phase/radius semantic and preserve the preceding jump's offsets.
@@ -2574,6 +2625,7 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         else if (extension == 0x07) {
             require(tornado_.initialized, "Tornado origin requires initialization");
             tornado_.origin = s.offset;
+            tornado_.origin_motion = task.offset_motion;
         } else if (extension == 0x09)
             prioritize_tornado(task);
         else if (extension == 0x08)
@@ -2584,11 +2636,10 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
             // The low radius byte here is the initializer's vertical phase mask,
             // not a growing radius as in the summon orbit command.
             const auto phase = task.motion_phase;
-            s.offset.y =
-                add(0, scale_battle_effect_sine8(
-                           *library_, static_cast<std::uint8_t>(phase ^ wrap8(task.radius)), FF6_ROM_VALUE_EFFECT_ELLIPSE_RADIUS_0));
-            s.offset.x =
-                add(0, scale_battle_effect_sine8(*library_, wrap8(unsigned{phase} + FF6_ROM_VALUE_EFFECT_ELLIPSE_PHASE_0), FF6_ROM_VALUE_EFFECT_ELLIPSE_RADIUS_0));
+            const auto x = sample_battle_sine8(*library_, wrap8(unsigned{phase} + FF6_ROM_VALUE_EFFECT_ELLIPSE_PHASE_0), FF6_ROM_VALUE_EFFECT_ELLIPSE_RADIUS_0);
+            const auto y = sample_battle_sine8(*library_, static_cast<std::uint8_t>(phase ^ wrap8(task.radius)), FF6_ROM_VALUE_EFFECT_ELLIPSE_RADIUS_0);
+            s.offset = {add(0, x.pixels), add(0, y.pixels)};
+            task.offset_motion = {x.fraction, y.fraction};
             task.motion_phase = wrap8(unsigned{phase} - FF6_ROM_VALUE_EFFECT_PRECAST_TURN_0);
         } else if (extension == 0x0b) {
             require(!task.character_line, "Pre-cast orbit needs polar task state");
@@ -2596,9 +2647,10 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
             // Like the casting ellipse, this command calls CalcVecSine.
             // Its eight-bit coefficients have a different scale from the
             // general projectile helper; substituting that helper doubles the orbit.
-            s.offset.y = add(0, scale_battle_effect_sine8(*library_, task.motion_phase, radius));
-            s.offset.x = add(0, scale_battle_effect_sine8(
-                                    *library_, wrap8(unsigned{task.motion_phase} + 64U), radius));
+            const auto x = sample_battle_sine8(*library_, wrap8(unsigned{task.motion_phase} + 64U), radius);
+            const auto y = sample_battle_sine8(*library_, task.motion_phase, radius);
+            s.offset = {add(0, x.pixels), add(0, y.pixels)};
+            task.offset_motion = {x.fraction, y.fraction};
             task.motion_phase = wrap8(unsigned{task.motion_phase} - FF6_ROM_VALUE_EFFECT_PRECAST_TURN_0);
             const auto next = wrap8(unsigned{radius} + FF6_ROM_VALUE_EFFECT_ORBIT_GROWTH_0);
             if (next < FF6_ROM_VALUE_EFFECT_ORBIT_CAP_0)
@@ -2622,8 +2674,7 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
             // C1/D779: eight adjacent directions around left/right, without
             // changing the vector's radius or endpoint.
             task.vector_angle = wrap8((s.flipped ? unsigned{FF6_ROM_VALUE_EFFECT_CONE_RIGHT_0} : unsigned{FF6_ROM_VALUE_EFFECT_CONE_LEFT_0}) + (random() & FF6_ROM_VALUE_EFFECT_CONE_SPREAD_0));
-            steering_limit_ = FF6_ROM_VALUE_EFFECT_STEERING_INITIAL_0;
-            steering_ticks_ = 0;
+            steering_ = {};
         } else if (extension == 0x23) {
             // C1/D4BE decrements all 151 visible foreground displacement rows.
             for (auto& row : scrolling_[0].projection) row.y = wrap16(unsigned{row.y} - 1U);
@@ -2650,8 +2701,9 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         } else if (extension == 0x0c) {
             const auto& first = tasks_[id / 8 * 8];
             require(first.has_value(), "First animation task is unavailable");
-            s.position = first->script.position;
+            task.place(first->script.position, first->position_motion);
             s.offset = first->script.offset;
+            task.offset_motion = first->offset_motion;
         } else if (extension == 0x2d) {
             const std::array<std::size_t, 3> destinations{word(), word(), word()};
             const unsigned approach = context_.battle_type & 3U;
@@ -2674,10 +2726,11 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         else if (extension == 0x24 || extension == 0x25) {
             auto& scroll = scrolling_[extension == 0x25 ? 0 : 2];
             scroll.projection = {};
+            for (auto& axis : scroll.axes) axis.fractions.fill(0);
             scroll.projection_owned = true;
         } else if (extension == 0x2e) {
             const auto x = read(), y = read();
-            s.position = {x, y};
+            task.place({x, y});
         } else if (extension == 0x16)
             task.bounce_phase = task.wave_phase = 0;
         else if (extension == 0x61 || extension == 0x62 || extension == 0x75) {
@@ -2690,12 +2743,15 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
                 const auto phase = task.bounce_phase | 128U;
                 task.frame_offset = phase < FF6_ROM_VALUE_EFFECT_BOUNCE_FIRST_THRESHOLD_0 ? FF6_ROM_VALUE_EFFECT_BOUNCE_FIRST_FRAME_0 : phase < FF6_ROM_VALUE_EFFECT_BOUNCE_SECOND_THRESHOLD_0 ? FF6_ROM_VALUE_EFFECT_BOUNCE_SECOND_FRAME_0 : 0;
                 s.offset.y = add(s.offset.y, offset);
-            } else
+            } else {
                 (extension == 0x61 ? s.offset.y : s.offset.x) = add(0, offset);
+                (extension == 0x61 ? task.offset_motion.y : task.offset_motion.x) = 0;
+            }
             task.bounce_phase = wrap8(unsigned{task.bounce_phase} + speed);
         } else if (extension == 0x31 || extension == 0x63) {
             account(600); // Sine calculation and offset/phase stores.
             const auto speed = read();
+            task.offset_motion.y = 0;
             s.offset.y = add(0, scale_battle_effect_sine8(*library_, task.wave_phase,
                                                           extension == 0x31 ? FF6_ROM_VALUE_EFFECT_WIDE_WAVE_RADIUS_0 : FF6_ROM_VALUE_EFFECT_NARROW_WAVE_RADIUS_0));
             task.wave_phase = wrap8(unsigned{task.wave_phase} + speed);
@@ -2823,14 +2879,15 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         s.rate = read();
         break;
     case 0x85:
-        s.position = s.attacker_position;
+        task.place(s.attacker_position);
         break;
     case 0x91: {
         const auto& weapon = tasks_[s.attacker * 8U];
         require(weapon.has_value(), "Weapon hit has no attacker task");
         // The projectile starts from the weapon's adjusted launch point,
         // including the caster's hop, not the hit task's original anchor.
-        s.position = s.attacker_position = weapon->script.attacker_position;
+        s.attacker_position = weapon->script.attacker_position;
+        task.place(s.attacker_position);
         break;
     }
     case 0x9f: {
@@ -2921,22 +2978,13 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         break;
     case 0xed: {
         const auto speed = read(), backward = read();
-        const auto clamp = [](std::uint16_t coordinate) {
-            return coordinate & 256U ? std::uint8_t{255} : wrap8(coordinate);
-        };
-        const auto vector = measure_battle_effect_vector(*library_, clamp(s.position.x),
-            clamp(s.position.y), wrap8(s.target_position.x), wrap8(s.target_position.y));
-        const auto difference = wrap8(unsigned{vector.angle} - task.vector_angle);
-        const bool negative = difference >= 128;
-        const auto magnitude = negative ? wrap8(0U - difference) : difference;
-        const auto turn = std::min(magnitude, steering_limit_);
-        task.vector_angle = wrap8(unsigned{task.vector_angle} +
-                                 (negative ? 256U - turn : turn));
-        if (steering_limit_ < FF6_ROM_VALUE_EFFECT_STEERING_LIMIT_0 && !(++steering_ticks_ & FF6_ROM_VALUE_EFFECT_HOMING_CADENCE_0)) ++steering_limit_;
-        if (vector.length < wrap8(unsigned{speed} + FF6_ROM_VALUE_EFFECT_ARRIVAL_PADDING_0)) break;
-        s.position.x = add(s.position.x, scale_battle_effect_sine(*library_,
-            wrap8(unsigned{task.vector_angle} + 64U), speed));
-        s.position.y = add(s.position.y, scale_battle_effect_sine(*library_, task.vector_angle, speed));
+        const auto step = steering_.advance(*library_, s.position, s.target_position,
+                                             task.vector_angle, speed, false);
+        if (!step) {
+            task.position_motion = {};
+            break;
+        }
+        task.place({add(s.position.x, step->dx), add(s.position.y, step->dy)}, step->motion);
         require(backward <= s.instruction - 1, "Homing vector branch underflow");
         jump(s.instruction - 1 - backward);
         break;
@@ -2953,8 +3001,9 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         else if (op == 0xc1 && !repeat) {
             task.vector_length = FF6_ROM_VALUE_EFFECT_ORBIT_EXTENT_0;
             task.radius = 0;
-            s.position = {add(s.position.x, s.offset.x), add(s.position.y, s.offset.y)};
+            task.place({add(s.position.x, s.offset.x), add(s.position.y, s.offset.y)});
             s.offset = {};
+            task.offset_motion = {};
             task.vector_angle = wrap8(unsigned{task.vector_angle} + FF6_ROM_VALUE_EFFECT_ORBIT_TURN_0);
         }
         if (repeat && (op == 0xc1 || backward != 0)) {
@@ -3216,6 +3265,7 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
                 background_positions_[layer] = {add(s.position.x, s.offset.x),
                                                 add(s.position.y, s.offset.y)};
                 background_anchors_[layer] = background_positions_[layer];
+                background_motion_[layer] = {};
             }
         break;
     }
@@ -3254,23 +3304,17 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         require(s.attacker < 4, "Spiral step requires a character attacker");
         const auto speed = read(), backward = read();
         auto& actor = context_.characters[s.attacker];
-        const auto clamp = [](std::uint16_t value) { return value & 256U ? std::uint8_t{255} : wrap8(value); };
-        const auto vector = measure_battle_effect_vector(*library_,
-            clamp(add(add(actor.x, actor.offset_x), actor.animation_x)),
-            clamp(add(actor.y, actor.offset_y)), wrap8(s.target_position.x), wrap8(s.target_position.y));
-        const auto difference = wrap8(unsigned{vector.angle} - task.vector_angle);
-        const bool negative = difference >= 128;
-        const auto turn = std::min(negative ? wrap8(0U - difference) : difference, steering_limit_);
-        task.vector_angle = wrap8(unsigned{task.vector_angle} + (negative ? 256U - turn : turn));
-        if (steering_limit_ < FF6_ROM_VALUE_EFFECT_STEERING_LIMIT_0 && !(++steering_ticks_ & FF6_ROM_VALUE_EFFECT_SPIRAL_CADENCE_0)) ++steering_limit_;
-        if (vector.length < wrap8(unsigned{speed} + FF6_ROM_VALUE_EFFECT_ARRIVAL_PADDING_0)) break;
-        actor.offset_x = add(actor.offset_x, scale_battle_effect_sine(*library_,
-            wrap8(unsigned{task.vector_angle} + 64U), speed));
-        actor.offset_y = add(actor.offset_y, scale_battle_effect_sine(*library_, task.vector_angle, speed));
-        const auto x = (unsigned{actor.x} + actor.offset_x + actor.animation_x) & 511U;
-        const auto y = (unsigned{actor.y} + actor.offset_y) & 511U;
-        if (x < FF6_ROM_VALUE_EFFECT_SPIRAL_BOUNDS_1 || x >= FF6_ROM_VALUE_EFFECT_SPIRAL_BOUNDS_0 ||
-            y < FF6_ROM_VALUE_EFFECT_SPIRAL_BOUNDS_1 || y >= FF6_ROM_VALUE_EFFECT_SPIRAL_BOUNDS_0) steering_limit_ = 255;
+        const BattleAnimationPoint from{add(add(actor.x, actor.offset_x), actor.animation_x),
+                                       add(actor.y, actor.offset_y)};
+        const auto step = steering_.advance(*library_, from, s.target_position,
+                                             task.vector_angle, speed, true);
+        if (!step) {
+            actor.motion = {};
+            break;
+        }
+        actor.offset_x = add(actor.offset_x, step->dx);
+        actor.offset_y = add(actor.offset_y, step->dy);
+        actor.motion = step->motion;
         require(backward <= s.instruction - 1, "Spiral branch underflow");
         jump(s.instruction - 1 - backward);
         break;
@@ -3356,6 +3400,7 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
             pose.y = add(add(pose.y, pose.offset_y), pose.jump_y);
             s.attacker_position = {pose.x, pose.y};
             pose.offset_x = pose.offset_y = pose.animation_x = pose.jump_y = 0;
+            pose.motion = {};
         } else if (event == 2)
             saved = BattleAnimationPoint{pose.x, pose.y};
         else if (event == 3 || event == 4) {
@@ -3366,10 +3411,12 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
                 pose.x = saved->x;
                 pose.y = saved->y;
                 pose.offset_x = pose.offset_y = pose.animation_x = pose.jump_y = 0;
+                pose.motion = {};
             }
         } else if (event == 6) {
             pose.x = read(); pose.y = read();
             pose.offset_x = pose.offset_y = pose.animation_x = pose.jump_y = 0;
+            pose.motion = {};
         } else if (event == 7 || event == 9) {
             const auto angle = battle_vector_angle(library_->angles, s.attacker_position, s.target_position);
             const auto& actions = event == 7 ? library_->character_walking : library_->character_jumping;
@@ -3453,10 +3500,12 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         auto& actor = context_.characters[s.attacker];
         // C1/E5F9 samples this ellipse before changing radius or phase. Its
         // vertical radius is truncated first; handedness changes phase travel.
-        actor.offset_x = add(s.offset.x, scale_battle_effect_sine(
-            *library_, wrap8(unsigned{orbit.phase} + 64U), orbit.radius));
-        actor.offset_y = add(s.offset.y, scale_battle_effect_sine(
-            *library_, orbit.phase, static_cast<std::uint16_t>(orbit.radius / 2U)));
+        const auto x = sample_battle_sine(library_->sine16, wrap8(unsigned{orbit.phase} + 64U), orbit.radius);
+        const auto y = sample_battle_sine(library_->sine16, orbit.phase, orbit.radius / 2U);
+        actor.offset_x = add(s.offset.x, x.pixels);
+        actor.offset_y = add(s.offset.y, y.pixels);
+        actor.motion = {static_cast<std::int16_t>(task.offset_motion.x + x.fraction),
+                        static_cast<std::int16_t>(task.offset_motion.y + y.fraction)};
         const auto radial = read(), angular = read(), forward = read();
         auto radius = wrap8(unsigned{orbit.radius} + radial);
         if (radius & 128U) radius = 0;
@@ -3473,8 +3522,10 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         // Fire Dance's two oscillators advance independently (C1/E68D).
         // Their offsets are not mirrored; forward travel is a separate command.
         const auto magnitude = read();
-        s.offset = {add(0, scale_battle_effect_sine8(*library_, task.motion_phase, magnitude)),
-                    add(0, scale_battle_effect_sine8(*library_, wrap8(task.radius), magnitude))};
+        const auto x = sample_battle_sine8(*library_, task.motion_phase, magnitude);
+        const auto y = sample_battle_sine8(*library_, wrap8(task.radius), magnitude);
+        s.offset = {add(0, x.pixels), add(0, y.pixels)};
+        task.offset_motion = {x.fraction, y.fraction};
         task.motion_phase = wrap8(unsigned{task.motion_phase} + FF6_ROM_VALUE_EFFECT_HORIZONTAL_PHASE_STEP_0);
         task.radius = static_cast<std::uint16_t>((task.radius & 0xff00U) |
                                                 wrap8(unsigned{wrap8(task.radius)} + FF6_ROM_VALUE_EFFECT_VERTICAL_PHASE_STEP_0));
@@ -3512,6 +3563,7 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
     case 0xe9: {
         const auto x_mask = read(), y_mask = read();
         const auto x = random() & x_mask, y = random() & y_mask;
+        task.offset_motion = {};
         s.offset = {add(0, s.flipped ? -int(x) : int(x)), static_cast<std::uint16_t>(y)};
         break;
     }
@@ -3534,13 +3586,13 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         // Overlapping groups can reach a following barrier a picture late.
         accrue_update_work(280U + (op == 0xef ? 10U : 0U) + (s.flipped ? 10U : 0U), 48U);
         const auto polar_radius = wrap8(task.radius);
-        auto x = scale_battle_effect_sine8(*library_, task.motion_phase, polar_radius);
-        if (s.flipped)
-            x = ~x; // The original mirrors with NOT, not two's-complement negation.
-        s.offset = {add(0, x), add(0, scale_battle_effect_sine8(
-                                          *library_, wrap8(unsigned{task.motion_phase} + 64U),
-                                          static_cast<std::uint8_t>(op == 0xef ? polar_radius / 2U
-                                                                               : polar_radius)))};
+        const auto x = sample_battle_sine8(*library_, task.motion_phase, polar_radius);
+        const auto y = sample_battle_sine8(*library_, wrap8(unsigned{task.motion_phase} + 64U),
+            static_cast<std::uint8_t>(op == 0xef ? polar_radius / 2U : polar_radius));
+        // NOT mirrors around -0.5. Retain the complemented integer anchor
+        // and reverse only the direction of the fractional displacement.
+        s.offset = {add(0, s.flipped ? ~x.pixels : x.pixels), add(0, y.pixels)};
+        task.offset_motion = {static_cast<std::int16_t>(s.flipped ? -x.fraction : x.fraction), y.fraction};
         task.radius = static_cast<std::uint16_t>((task.radius & 0xff00U) |
                                                  wrap8(unsigned{polar_radius} + radius));
         task.motion_phase = wrap8(unsigned{task.motion_phase} + angle);
@@ -3564,6 +3616,7 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         const auto step = advance_battle_line(task.line, task.monster_line_displacement,
                                               library_->sine16, speed, FF6_ROM_VALUE_EFFECT_MONSTER_ARC_HEIGHT_0, op == 0xe3);
         auto& monster = context_.monsters[s.attacker - 4];
+        monster.motion = step.motion;
         monster.x = add(task.monster_line_origin->x, signed16(task.monster_line_displacement.x));
         monster.y = add(task.monster_line_origin->y,
                         signed16(task.monster_line_displacement.y) + signed16(step.arc));
@@ -3598,8 +3651,13 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         if (s.attacker >= 4) task.monster_line_displacement = {pose.offset_x, pose.offset_y};
         // C1/E0F1..E154 separates actor displacement from the effect sprite.
         // The reverse command still clears sprite Y when its return finishes.
-        if (!detached_character_vector_) s.offset = offset;
-        else if (complete && op == 0xe6) s.offset.y = 0;
+        if (!detached_character_vector_) {
+            s.offset = offset;
+            task.offset_motion = pose.motion;
+        } else if (complete && op == 0xe6) {
+            s.offset.y = 0;
+            task.offset_motion.y = 0;
+        }
         if (!complete) {
             require(backwards <= s.instruction - 2, "Animation relative branch underflow");
             jump(s.instruction - 2 - backwards);
@@ -3614,6 +3672,8 @@ bool BattleAttackAnimation::command(std::size_t id, BattleEffectLayer execution_
         // 256-pixel source period before using this equivalent residue.
         axes[0].offsets.fill(s.flipped ? wrap8(0U - x) : x);
         axes[1].offsets.fill(y);
+        axes[0].fractions.fill(0);
+        axes[1].fractions.fill(0);
         axes[0].byte_displacement = axes[1].byte_displacement = true;
         break;
     }
@@ -3723,6 +3783,9 @@ void BattleAttackAnimation::publish_backgrounds() {
             if (hold_image_[layer + 1] && !images_[layer + 1])
                 continue;
             background_views_[layer] = background_origin(layer == 0 ? 0 : 2);
+            // Source scroll is anchor minus selected image position.
+            view_motion_[layer] = {static_cast<std::int16_t>(-background_motion_[layer].x),
+                                   static_cast<std::int16_t>(-background_motion_[layer].y)};
             background_hidden_[layer] = false;
             if (!hold_image_[layer + 1]) {
                 append_battle_effect_transfer(effect_image_transfers_, layer == 0);

@@ -2,6 +2,7 @@
 #include "rom-materials/final_battle_viewport.macros.inc"
 #include "rom-materials/battlefield_horizontal_window.macros.inc"
 #include "rom-materials/battle_shake_phase_mask.macros.inc"
+#include "ff6/battle_scene.hpp"
 #include <algorithm>
 #include <stdexcept>
 
@@ -182,14 +183,28 @@ void BattleAttackAnimation::compose(
     // it also omits the ordinary foreground's one-row correction.
     const auto terrain_origins =
         battlefield_layout_ ? scene.layers[0].lines : std::vector<RasterLine>{};
+    const auto add_wave = [](SpriteMotion base, const BattleEffectScroll& scroll, unsigned row) {
+        return SpriteMotion{static_cast<std::int16_t>(base.x + scroll.axes[0].fractions[row]),
+                            static_cast<std::int16_t>(base.y + scroll.axes[1].fractions[row])};
+    };
+    SpriteMotion shake{};
+    const auto phase = live.context_.presentation_tick & static_cast<unsigned>(FF6_ROM_VALUE_BATTLE_SHAKE_PHASE_MASK_0);
+    if (display.screen_shake) {
+        const auto samples = std::span{library_->screen_shake};
+        shake.x = battle_shake_fraction(samples.first<16>(), phase);
+        if (display.screen_shake != 128)
+            shake.y = battle_shake_fraction(samples.last<16>(), phase);
+    }
     for (unsigned y = 0; y < (FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_0 + FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_1) && y < scene.layers[0].lines.size(); ++y) {
         auto& line = scene.layers[0].lines[y];
         line.offset_x += signed_word(scrolling_[1].axes[0].offsets[y & 31U]);
         line.offset_y += signed_word(scrolling_[1].axes[1].offsets[y & 31U]);
+        line.battle_scroll = add_wave(line.battle_scroll, scrolling_[1], y & 31U);
         if (display.screen_shake) {
             // C1/0D03 selects adjacent bytes by presentation frame, forcing
             // the high byte to FF. This affects terrain, not actors or menus.
-            const auto phase = live.context_.presentation_tick & static_cast<unsigned>(FF6_ROM_VALUE_BATTLE_SHAKE_PHASE_MASK_0);
+            line.battle_scroll.x += shake.x;
+            line.battle_scroll.y += shake.y;
             line.offset_x += int{library_->screen_shake[phase]} - 256;
             if (display.screen_shake != 128)
                 line.offset_y += int{library_->screen_shake[phase + 1]} - 256;
@@ -336,12 +351,14 @@ void BattleAttackAnimation::compose(
                     edge.wide_left.value_or(open?std::int16_t{-512}:static_cast<std::int16_t>(edge.left)),
                     edge.wide_right.value_or(open?std::int16_t{768}:static_cast<std::int16_t>(edge.right))};
             }
+            line.battle_scroll = view_motion_[layer_index - 1];
             line.offset_x = signed_word(origin.x);
             // The overlay writes its vertical origin directly. Unlike the
             // ordinary foreground, its original publication never subtracts
             // one; canonical screen row zero therefore samples source row one.
             line.offset_y = signed_word(origin.y) + (layer_index == 2 ? 1 : 0);
             if (battlefield) {
+                line.battle_scroll = y < terrain_origins.size() ? terrain_origins[y].battle_scroll : SpriteMotion{};
                 line.offset_x = y < terrain_origins.size() ? terrain_origins[y].offset_x : 0;
                 line.offset_y = y < terrain_origins.size() ? terrain_origins[y].offset_y : 0;
             }
@@ -351,6 +368,7 @@ void BattleAttackAnimation::compose(
                 if ((scroll.pattern == BattleScrollPattern::wave32 ||
                      scroll.pattern == BattleScrollPattern::wave64) && layer_index == 1) {
                     const auto row = y & (scroll.pattern == BattleScrollPattern::wave64 ? 63U : 31U);
+                    line.battle_scroll = add_wave(line.battle_scroll, scroll, row);
                     line.offset_x += signed_word(scroll.axes[0].offsets[row]);
                     line.offset_y += signed_word(scroll.axes[1].offsets[row]);
                 } else if (scroll.pattern != BattleScrollPattern::fixed) {
@@ -362,11 +380,11 @@ void BattleAttackAnimation::compose(
                     // direct projection can supply an earlier picture sample.
                     const auto& prior = live.picture_scrolling_ ? (*live.picture_scrolling_)[scroll_layer]
                                                                 : live.scrolling_[scroll_layer];
-                    const auto& projection = prior.pattern == scroll.pattern && prior.projection_owned
-                                                 ? prior.projection : scroll.projection;
-                    const auto p =
-                        projection[scroll.pattern == BattleScrollPattern::wave32 ? y & 31U
-                                                                                        : y];
+                    const auto& published = prior.pattern == scroll.pattern && prior.projection_owned
+                                                ? prior : scroll;
+                    const bool wave = scroll.pattern == BattleScrollPattern::wave32;
+                    const auto p = published.projection[wave ? y & 31U : y];
+                    line.battle_scroll = wave ? add_wave({}, published, y & 31U) : SpriteMotion{};
                     line.offset_x = signed_word(p.x);
                     // Ordinary BG1 subtracts one before publication. Direct
                     // per-line effects omit that subtraction; canonical row
@@ -501,6 +519,7 @@ void BattleAttackAnimation::compose(
             const auto unwrapped=signed_word(selected.position.x)+signed_byte(ox);
             sprite.x = p.x < -128 && unwrapped>=256 ? p.x + 512 : p.x;
             sprite.y = p.y;
+            sprite.battle_motion = selected.motion;
             sprite.width = sprite.height = 16;
             sprite.depth = depth(depths[selected.priority]);
             // Palette publication is current even when sprite positions are from

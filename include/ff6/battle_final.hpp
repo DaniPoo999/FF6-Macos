@@ -18,9 +18,11 @@ BattleTierPicture final_tier_picture(const BattleEntranceAssets& assets, const B
 class BattleTierShake {
   public:
     BattleTierShake(ByteView table, std::uint8_t clock);
+    std::int16_t fraction(unsigned elapsed) const { return fractions_[elapsed & 15U]; }
     int offset(unsigned elapsed) const { return offsets_[elapsed & 15U]; }
   private:
     std::array<int, 16> offsets_{};
+    std::array<std::int16_t, 16> fractions_{};
 };
 // Native scene transition; no register streams or original graphics execution.
 class BattleFinalTransition {

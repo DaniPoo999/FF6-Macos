@@ -185,8 +185,11 @@ static CanonicalFrame render_scene_scaled(const RasterScene& scene, unsigned sca
 // Compose one fully resolved picture. The caller validates the source before
 // any motion samples begin. They differ only in their sampling coordinates.
 static CanonicalFrame compose_sample(const RasterScene& scene, unsigned scale,
-                                     std::vector<std::uint8_t>* coverage = nullptr) {
-    const auto count = std::size_t{scene.width} * scene.height;
+                                     std::vector<std::uint8_t>* coverage = nullptr,
+                                     bool smooth_objects = false) {
+    const BattleTileSamples tiles(scene, smooth_objects);
+    const auto tile_rows = scene.height + tiles.extra.size();
+    const auto count = std::size_t{scene.width} * tile_rows;
     CanonicalFrame output{scene.width, scene.height, std::vector<Rgb555>(count, scene.backdrop),
                           scene.intensity};
     output.presentation_intensity=scene.presentation_intensity;
@@ -195,6 +198,10 @@ static CanonicalFrame compose_sample(const RasterScene& scene, unsigned scale,
     for (std::size_t y = 0; y < scene.operand_fallback_rows.size(); ++y)
         std::fill_n(operands.begin() + static_cast<std::ptrdiff_t>(y * scene.width), scene.width,
                     scene.operand_fallback_rows[y]);
+    if (!scene.operand_fallback_rows.empty())
+        for (std::size_t i = 0; i < tiles.extra.size(); ++i)
+            std::fill_n(operands.data() + (scene.height + i) * scene.width, scene.width,
+                        scene.operand_fallback_rows[tiles.extra[i].y]);
     std::vector<CompositeBlend> mixes(count, scene.backdrop_mix);
     std::vector<bool> effect_allowed(count, true);
     const bool precise=scene.presentation_backdrop.weight||
@@ -226,13 +233,19 @@ static CanonicalFrame compose_sample(const RasterScene& scene, unsigned scale,
                 }
             }
         }
-        for (unsigned y = 0; y < scene.height; ++y) {
+        for (std::size_t dest = 0; dest < tile_rows; ++dest) {
+            const auto* extra = dest < scene.height ? nullptr : &tiles.extra[dest - scene.height];
+            const unsigned y = extra ? extra->y : static_cast<unsigned>(dest);
             const auto& line = layer.lines[y];
-            if (!line.enabled)
+            const int dy = extra ? BattleTileSamples::displacement(extra->fy, line.battle_scroll.y) : 0;
+            const bool exchange_pages = line.battle_page_edge && dy < 0;
+            if (exchange_pages ? line.enabled : !line.enabled)
                 continue;
+            const auto offset_x = std::int64_t{line.offset_x} +
+                (extra ? BattleTileSamples::displacement(extra->fx, line.battle_scroll.x) : 0);
             const auto sy =
                 coordinate(std::int64_t{line.sample_row.value_or(static_cast<std::int32_t>(y))} +
-                               line.offset_y,
+                               line.offset_y + dy,
                            height, layer.wrap_y);
             if (sy < 0)
                 continue;
@@ -243,7 +256,7 @@ static CanonicalFrame compose_sample(const RasterScene& scene, unsigned scale,
                 coverage.operand && !layer.clip_operand ? scene.width : line.right;
             if (left == right || (!coverage.visible && !coverage.operand))
                 continue;
-            const auto row = std::size_t{y} * scene.width;
+            const auto row = dest * scene.width;
             const auto cells = static_cast<std::size_t>(sy / 8) * layer.columns;
             const auto ty = static_cast<std::size_t>(sy % 8);
             const auto blend = scene.color_effect_rows.empty() || !scene.color_effect_rows[y]
@@ -255,12 +268,12 @@ static CanonicalFrame compose_sample(const RasterScene& scene, unsigned scale,
             if (layer.adaptive_mode != AdaptiveTileMode::none) {
                 const auto mod = [](std::int64_t n, std::int64_t d) { const auto r=n%d; return r<0?r+d:r; };
                 const int period=layer.adaptive_aperture_fill?240:256;
-                const auto shift=mod(line.offset_x-periodic_page.value_or(0)+256,512)-256;
+                const auto shift=mod(offset_x-periodic_page.value_or(0)+256,512)-256;
                 const bool displaced=periodic_page &&
                     (layer.adaptive_aperture_fill?shift!=-8:std::abs(shift)>24);
                 const bool finite=layer.adaptive_mode==AdaptiveTileMode::finite_effect;
-                const auto near=mod(std::int64_t{line.offset_x}+128,256)-128;
-                const auto offset=finite&&std::abs(near)<=24?near:line.offset_x;
+                const auto near=mod(std::int64_t{offset_x}+128,256)-128;
+                const auto offset=finite&&std::abs(near)<=24?near:offset_x;
                 // Move the reflection boundary with the terrain. Reflecting
                 // first and then scrolling can wrap a strip of the opposite
                 // edge into both sides of the fold. Use up to the eight
@@ -346,7 +359,7 @@ static CanonicalFrame compose_sample(const RasterScene& scene, unsigned scale,
                 continue;
             }
             unsigned sample = left - left % block;
-            std::int64_t sx = std::int64_t{sample} + line.offset_x;
+            std::int64_t sx = std::int64_t{sample} + offset_x;
             if (layer.wrap_x)
                 sx = coordinate(sx, width, true);
             for (unsigned x = left; x < right;) {
@@ -412,10 +425,17 @@ static CanonicalFrame compose_sample(const RasterScene& scene, unsigned scale,
             }
         }
     }
-    if(scale>1){
-        if(scale==2)compose_hd<2>(scene,output,depths,operand_depths,operands,mixes,effect_allowed,main_tween,operand_tween,precise);
-        else if(scale==3)compose_hd<3>(scene,output,depths,operand_depths,operands,mixes,effect_allowed,main_tween,operand_tween,precise);
-        else compose_hd<4>(scene,output,depths,operand_depths,operands,mixes,effect_allowed,main_tween,operand_tween,precise);
+    if (scale > 1 || smooth_objects) {
+        const auto draw = [&]<unsigned Scale>() {
+            compose_hd<Scale>(scene, output, depths, operand_depths, operands, mixes,
+                              effect_allowed, main_tween, operand_tween, precise, smooth_objects, tiles);
+        };
+        switch (scale) {
+        case 1: draw.template operator()<1>(); break;
+        case 2: draw.template operator()<2>(); break;
+        case 3: draw.template operator()<3>(); break;
+        case 4: draw.template operator()<4>(); break;
+        }
     }else{
     for (const auto& layer : scene.affine_layers) {
         const std::int64_t width = std::int64_t{layer.columns} * 8;
@@ -780,6 +800,21 @@ static CanonicalFrame render_scene_scaled(const RasterScene& scene, unsigned sca
     }
     output.presentation_blend = std::move(blend);
     return output;
+}
+bool has_battle_motion(const RasterScene& scene) {
+    if (scene.objects && std::ranges::any_of(scene.objects->sprites, [](const auto& sprite) {
+            return sprite.battle_motion != SpriteMotion{};
+        })) return true;
+    return std::ranges::any_of(scene.layers, [](const auto& layer) {
+        return std::ranges::any_of(layer.lines, BattleTileSamples::moves);
+    });
+}
+CanonicalFrame render_smooth_battle(const RasterScene& scene, unsigned scale) {
+    if (!has_battle_motion(scene)) return render_scene_scaled(scene, scale);
+    validate(scene);
+    if (scale < 1 || scale > 4 || scene.width * scale > 4096 || scene.height * scale > 4096)
+        throw std::invalid_argument("Invalid battle presentation scale");
+    return compose_sample(scene, scale, nullptr, true);
 }
 CanonicalFrame render_scene(const RasterScene& scene){return render_scene_scaled(scene,1);}
 CanonicalFrame render_scene_with_coverage(const RasterScene& scene,std::vector<std::uint8_t>& coverage){return render_scene_scaled(scene,1,&coverage);}

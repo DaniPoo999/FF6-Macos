@@ -320,7 +320,7 @@ void prepare_battle_actor_scene_in_place(const BattleActorSceneAssets& assets,
                     carry = sum > 65535U;
                 }
                 pieces.emplace_back(BattleStatusScenePiece{slot, layout.tile,
-                    project_battle_piece(x, static_cast<std::uint16_t>(y), layout.x, layout.y), style});
+                    project_battle_piece(x, static_cast<std::uint16_t>(y), layout.x, layout.y), style, pose.motion});
             }
             auto character = draw_battle_character(assets.view, context, pose);
             if (rules.magitek) {
@@ -331,10 +331,10 @@ void prepare_battle_actor_scene_in_place(const BattleActorSceneAssets& assets,
                 if (armor.frame_update)
                     next.publication.pending_armor =
                         BattleArmorImageRequest{slot, armor.frame_update->frame};
-                pieces.emplace_back(BattleCharacterScenePiece{slot, character});
-                pieces.emplace_back(BattleArmorScenePiece{slot, armor});
+                pieces.emplace_back(BattleCharacterScenePiece{slot, character, pose.motion});
+                pieces.emplace_back(BattleArmorScenePiece{slot, armor, pose.motion});
             } else {
-                pieces.emplace_back(BattleCharacterScenePiece{slot, character});
+                pieces.emplace_back(BattleCharacterScenePiece{slot, character, pose.motion});
                 if (next.animation.reflected_characters & (1U << slot)) {
                     // DrawCharSprite's second call uses the ROM-selected displacement
                     // and priority with vertical flip. Retain its frame counter.
@@ -343,7 +343,7 @@ void prepare_battle_actor_scene_in_place(const BattleActorSceneAssets& assets,
                     reflected.appearance.flip_y = true;
                     reflected.appearance.priority = FF6_ROM_VALUE_ACTOR_REFLECTION_PRIORITY_0;
                     pieces.emplace_back(BattleCharacterScenePiece{
-                        slot, draw_battle_character(assets.view, context, reflected)});
+                        slot, draw_battle_character(assets.view, context, reflected), reflected.motion});
                     pose.counter = reflected.counter;
                     pose.current_frame = reflected.current_frame;
                 }
@@ -353,7 +353,7 @@ void prepare_battle_actor_scene_in_place(const BattleActorSceneAssets& assets,
                     if ((next.clock & next.animation.echo_delay_mask) == 0) {
                         std::move_backward(next.echo_history.begin(), next.echo_history.end() - 1,
                                            next.echo_history.end());
-                        next.echo_history[0] = BattleCharacterScenePiece{slot, character};
+                        next.echo_history[0] = BattleCharacterScenePiece{slot, character, pose.motion};
                     }
                     for (unsigned age = next.clock & 1U; age < next.echo_history.size(); age += 2)
                         if (next.echo_history[age])
@@ -379,7 +379,7 @@ void prepare_battle_actor_scene_in_place(const BattleActorSceneAssets& assets,
                 (control.shown_status & status_mask(BattleStatus::image)) != 0) {
                 context.image_copy = true;
                 pieces.emplace_back(BattleCharacterScenePiece{
-                    slot, draw_battle_character(assets.view, context, pose)});
+                    slot, draw_battle_character(assets.view, context, pose), pose.motion});
             }
         } else {
             const auto slot = static_cast<std::uint8_t>(identity - 4U);
@@ -400,7 +400,7 @@ void prepare_battle_actor_scene_in_place(const BattleActorSceneAssets& assets,
                 const auto dimensions=assets.monsters.dimensions[slot];
                 const bool mirrored=((position.flip^facing)&1U)!=0;
                 for(unsigned i=0;i<draws.size();++i) {
-                    BattleMonsterScenePiece piece{slot,draws[i],{}};
+                    BattleMonsterScenePiece piece{slot,draws[i],{},position.motion};
                     // Only the first description owns the continuation; every
                     // subsequent piece shares the same actor publication.
                     if(i==0&&side){
@@ -540,8 +540,10 @@ make_battle_actor_sprite_groups(const BattleActorSceneAssets& assets,
                 const bool color_math =
                     std::is_same_v<T, BattleArmorScenePiece> || std::is_same_v<T, BattleStatusScenePiece> ||
                     (std::is_same_v<T, BattleCharacterScenePiece> && !overrides[piece.slot]);
-                for (auto& sprite : out)
+                for (auto& sprite : out) {
+                    sprite.battle_motion = piece.motion;
                     groups.back().sprites.push_back({std::move(sprite), color_math});
+                }
             },
             item);
     }

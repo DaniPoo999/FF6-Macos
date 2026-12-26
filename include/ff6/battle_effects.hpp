@@ -129,10 +129,23 @@ struct BattleEffectVector {
     std::uint8_t angle = 0, horizontal_distance = 0;
     std::uint16_t length = 0;
 };
+struct BattleSteeringStep {
+    int dx, dy;
+    SpriteMotion motion{};
+};
+// Homing shots and character spirals share the turn limit and its clock.
+struct BattleSteering {
+    std::uint8_t limit = FF6_ROM_VALUE_EFFECT_STEERING_INITIAL_0, ticks = 0;
+    std::optional<BattleSteeringStep> advance(const BattleEffectLibrary& library,
+        BattleAnimationPoint from, BattleAnimationPoint target, std::uint8_t& angle,
+        std::uint8_t speed, bool character);
+};
 BattleEffectVector measure_battle_effect_vector(const BattleEffectLibrary& library, std::uint8_t x0,
                                                 std::uint8_t y0, std::uint8_t x1, std::uint8_t y1);
 int scale_battle_effect_sine(const BattleEffectLibrary& library, std::uint8_t phase,
                              std::uint16_t radius);
+BattleSineSample sample_battle_sine8(const BattleEffectLibrary& library, std::uint8_t phase,
+                                      std::uint8_t radius);
 int scale_battle_effect_sine8(const BattleEffectLibrary& library, std::uint8_t phase,
                               std::uint8_t radius);
 BattleEffectLibrary load_battle_effects(const ContentPack& pack);
@@ -298,6 +311,7 @@ struct BattleEffectSpriteSelection {
                  palette = FF6_ROM_VALUE_BATTLE_EFFECT_DEFAULT_PALETTE_0;
     bool flipped = false, supplemental_image = false;
     bool character_image = false;
+    SpriteMotion motion{};
 };
 struct BattleCharacterOrbit {
     std::uint8_t phase = 0, radius = FF6_ROM_VALUE_BATTLE_CHARACTER_ORBIT_RADIUS_0, limit = 0;
@@ -317,6 +331,13 @@ struct BattleEffectTask {
     // Resource waits can expose pending movement/flags before the next frame;
     // sprite preparation must retain the previous selection throughout them.
     BattleEffectSpriteSelection selected_sprite;
+    // Homing moves the origin independently of the local image offset.
+    // Latch both fractions at frame selection, including across waits.
+    SpriteMotion position_motion{}, offset_motion{};
+    void place(BattleAnimationPoint point, SpriteMotion motion = {}) {
+        script.position = point;
+        position_motion = motion;
+    }
     // Polar and projectile commands reuse radius/phase. Byte-radius writes
     // preserve the high byte; projectile writes replace the full word.
     std::uint16_t radius = 0, vector_length = 0;
@@ -379,6 +400,7 @@ enum class BattleScrollPattern { fixed, wave32, wave64, full };
 struct BattleScrollAxis {
     std::uint8_t amplitude = 0, phase = 0, speed = 0;
     std::array<std::uint16_t, 64> offsets{};
+    std::array<std::int16_t, 64> fractions{};
     // D6 specifies a displacement modulo 256. This is equivalent to the
     // original retained high byte only on a verified repeating source plane.
     bool byte_displacement = false;
@@ -392,6 +414,7 @@ struct BattleEffectScroll {
 struct BattleTornadoMotion {
     bool initialized = false;
     BattleAnimationPoint origin;
+    SpriteMotion origin_motion{};
     std::uint8_t horizontal_phase = FF6_ROM_VALUE_BATTLE_TORNADO_INITIAL_PHASE_0, vertical_phase = 0;
     std::uint8_t radius = 0, row_phase = 0;
 };
@@ -607,7 +630,7 @@ class BattleAttackAnimation {
     std::optional<std::uint8_t> sketch_frame_;
     bool foreground_frames_cleared_ = false;
     std::uint8_t foreground_low_rows_ = 0;
-    std::uint8_t steering_limit_ = FF6_ROM_VALUE_EFFECT_STEERING_INITIAL_0, steering_ticks_ = 0;
+    BattleSteering steering_;
     bool battlefield_layout_ = false, battlefield_pixels_ = false;
     std::optional<BattleMonsterBackground> monster_background_;
     std::optional<std::array<Rgb555, 16>> copied_background_base_, copied_background_colors_;
@@ -647,6 +670,8 @@ class BattleAttackAnimation {
     std::array<BattleAnimationPoint, 2> background_positions_{};
     std::array<std::optional<BattleAnimationPoint>, 2> background_anchors_;
     std::array<BattleAnimationPoint, 2> background_views_{};
+    // Image selection and publication can straddle a resource wait.
+    std::array<SpriteMotion, 2> background_motion_{}, view_motion_{};
     std::array<bool, 2> background_flipped_{}, background_hidden_{};
     std::array<std::uint8_t, 2> sprite_task_counts_{FF6_ROM_VALUE_EFFECT_INITIAL_DRAW_COUNT_0, FF6_ROM_VALUE_EFFECT_INITIAL_DRAW_COUNT_0};
     bool alternate_sprite_count_ = false;
@@ -732,6 +757,7 @@ class BattleAttackAnimation {
         unsigned clocks = 0;
         bool continuing = false;
     };
+    ByteView task_program(std::size_t id) const;
     bool command(std::size_t task, BattleEffectLayer execution_layer, BackgroundWork& background);
     bool palette_command(std::uint8_t command, std::uint8_t parameter, bool resuming = false);
     void set_blend(std::uint8_t operation, std::uint8_t affected, std::uint8_t operand);

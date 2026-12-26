@@ -33,6 +33,7 @@ struct BattleCharacterPose {
     bool double_speed = false, disable_float = false;
     // Seize's original placement survives other actions until Discard.
     std::optional<std::pair<std::uint16_t, std::uint16_t>> seize_origin;
+    SpriteMotion motion{};
     [[nodiscard]] bool mirrored() const {
         return appearance.flip_x != (current_frame >= 48);
     }

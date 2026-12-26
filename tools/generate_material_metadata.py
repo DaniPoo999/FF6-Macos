@@ -344,7 +344,7 @@ def load_specs(path):
             if (any(type(row[k]) is not int for k in
                     ('source_count','count','source_width','native_width')) or
                     row['source_width']!=1 or row['native_width']!=(1 if native else 4) or
-                    len(g) not in ((18,19) if native else (5,)) or any(type(v) is not int for v in g) or
+                    len(g) not in ((18,19,20) if native else (5,)) or any(type(v) is not int for v in g) or
                     not 6<=g[0]<=255 or any(not 1<=v<=32 for v in g[1:5]) or
                     row['source_count']!=2*g[1]+sum(g[2:5]) or
                     row['native_representation']!=('generated_native_block' if native else 'generated_block_input') or
@@ -352,7 +352,9 @@ def load_specs(path):
                 raise ValueError('Invalid particle strip representation')
             if native:
                 f=g[5:]; kind=f[2]
-                if len(f)==14:
+                if len(f) in (14,15):
+                    if len(f)==15 and f[14] not in (23,28):
+                        raise ValueError('Invalid particle strip draw register')
                     if (kind not in (0,1,3) or not 1<=f[0]<=254 or f[1]!=g[0] or
                             f[0]*f[1]+5>4095 or any(not 0<=v<=2**32-1 or v%4 for v in f[3:10]) or
                             f[3]>2**32-1-148 or row['count']!=(148 if kind==0 else 144) or
@@ -1018,8 +1020,9 @@ def load_specs(path):
                     (row['source_count'],row['source_width'],row['native_width'])!=(6,1,1 if native else 4) or
                     row['native_representation']!=('generated_native_block' if native else 'generated_block_input') or
                     len(g) not in ((1,2) if native else (2,)) or any(type(v) is not int for v in g) or not 0<g[0]<=65535 or
-                    (native and len(g)==2 and g[1]!=1) or (not native and g[1] not in (0,1)) or
-                    row['count'] not in (range(348,1289,188) if native else (1,))):
+                    (native and len(g)==2 and g[1] not in (1,2)) or (not native and g[1] not in (0,1)) or
+                    row['count'] not in ((1,) if not native else
+                                         range(324,1125,160) if g[1:]==[2] else range(348,1289,188))):
                 raise ValueError('Invalid paired-particle representation')
         elif row['transform'] in ('paired_tile_copy_layout', 'arm64_paired_tile_copy'):
             g=row['groups']; native=row['transform']=='arm64_paired_tile_copy'

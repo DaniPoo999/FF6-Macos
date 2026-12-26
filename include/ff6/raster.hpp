@@ -27,6 +27,12 @@ constexpr CompositeBlend composite_blend(bool subtract, bool halve, bool fixed_o
 struct RasterCoverage {
     bool visible = true, operand = false;
 };
+// Signed remainders in 1/256 pixel units. The integer anchor, including
+// the original rounding of each separate term, remains authoritative.
+struct SpriteMotion {
+    std::int16_t x = 0, y = 0;
+    bool operator==(const SpriteMotion&) const = default;
+};
 struct RasterLine {
     std::int32_t offset_x = 0, offset_y = 0;
     std::uint16_t left = 0, right = 256; // Half-open destination clip.
@@ -40,6 +46,10 @@ struct RasterLine {
     std::uint8_t sample_width = 1;
     std::optional<std::int32_t> sample_row = std::nullopt;
     std::optional<std::array<std::int16_t,2>> adaptive_clip{}; // actual signed effect aperture
+    // Signed source offsets, opposite to sprite movement. They do not
+    // change the destination clip or the authored integer sample.
+    SpriteMotion battle_scroll{};
+    bool battle_page_edge = false; // Both pages exchange this row when scrolling up a source pixel.
 };
 struct RasterCell {
     std::uint32_t tile = 0, palette = 0;
@@ -155,6 +165,7 @@ struct RasterSprite {
     PaletteTween presentation_palette{};
     std::uint8_t presentation_x=0,presentation_y=0;
     std::int8_t presentation_dx=1,presentation_dy=1;
+    SpriteMotion battle_motion{};
 };
 // Replace ordinary layer/composite blending with a fixed color effect on a
 // completed row. Transparent backdrop participation is explicitly selected.
@@ -234,6 +245,9 @@ struct CanonicalFrame {
 // Semantic layers/coordinates/effects only. No register or device-memory inputs.
 // Palette index zero is transparent; backdrop is explicit. Validate before drawing.
 CanonicalFrame render_scene(const RasterScene& scene);
+// Explicit opt-in. Ordinary rendering ignores retained battle remainders.
+bool has_battle_motion(const RasterScene& scene);
+CanonicalFrame render_smooth_battle(const RasterScene& scene, unsigned scale = 1);
 // As above, plus the exact visible layer/sprite ownership (before backdrop).
 CanonicalFrame render_scene_with_coverage(const RasterScene& scene, std::vector<std::uint8_t>& coverage);
 } // namespace ff6

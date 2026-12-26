@@ -74,8 +74,10 @@ BattleTierShake::BattleTierShake(ByteView table, std::uint8_t clock) {
     // C1/0D03 uses the low four bits of the running presentation clock.
     // The adjacent vertical sample is deliberately unused in mode $80.
     if (table.size() != 17) throw std::invalid_argument("Invalid battle shake table");
-    for (unsigned i = 0; i < offsets_.size(); ++i)
+    for (unsigned i = 0; i < offsets_.size(); ++i) {
         offsets_[i] = int{table[(clock + i) & 15U]} - 256;
+        fractions_[i] = battle_shake_fraction(table.first<16>(), clock + i);
+    }
 }
 BattleFinalTransition::BattleFinalTransition(BattleTierPicture outgoing, BattleTierPicture incoming,
                                              bool last, BattleTierShake shake)
@@ -88,7 +90,7 @@ std::vector<MusicPlayerCommand> BattleFinalTransition::advance() {
     std::vector<MusicPlayerCommand> audio;
     if (last_ && age_ == 0)
         audio.push_back(PlaybackVolumeRamp{PlaybackGroup::music,FF6_ROM_VALUE_FINAL_BATTLE_VOLUME_PERIOD_0,0});
-    // C1/9275 arms a conditional branch at the start of the scroll.
+    // C1/9292 arms a conditional branch at the start of the scroll.
     if (age_ == FF6_ROM_VALUE_FINAL_BATTLE_SCHEDULE_3) audio.push_back(MusicCue{});
     // The source changes music after waiting at its checkpoint, before
     // the next downward pixel. The extracted schedule preserves this ordering.
@@ -103,10 +105,17 @@ RasterScene BattleFinalTransition::scene() const {
     const auto& picture = age_ < FF6_ROM_VALUE_FINAL_BATTLE_SCHEDULE_5 ? outgoing_ : incoming_;
     auto out = picture.terrain;
     const auto offset = shake_.offset(age_);
-    for (auto& line : out.layers.front().lines) line.offset_x += offset;
+    // The next battle retains the final integer offset. There is no
+    // following shake tap to ease into once the command has ended.
+    const std::int16_t fraction = complete() ? 0 : shake_.fraction(age_);
+    for (auto& line : out.layers.front().lines) {
+        line.offset_x += offset;
+        line.battle_scroll.x = fraction;
+    }
     if (scrolling) {
         const int shift = int((age_ - FF6_ROM_VALUE_FINAL_BATTLE_SCHEDULE_3) /
                               FF6_ROM_VALUE_FINAL_BATTLE_SCHEDULE_1);
+        const auto rise = static_cast<std::int16_t>(-(256 / FF6_ROM_VALUE_FINAL_BATTLE_SCHEDULE_1) * int(age_ % FF6_ROM_VALUE_FINAL_BATTLE_SCHEDULE_1));
         auto incoming = incoming_.terrain.layers.front();
         auto& outgoing = out.layers.front();
         for (unsigned y = 0; y < out.height; ++y) {
@@ -123,6 +132,11 @@ RasterScene BattleFinalTransition::scene() const {
             outgoing.lines[y].offset_y -= shift;
             incoming.lines[y].offset_x += offset;
             incoming.lines[y].offset_y += FF6_ROM_VALUE_FINAL_BATTLE_SCHEDULE_2 - shift;
+            outgoing.lines[y].battle_scroll.y = rise;
+            incoming.lines[y].battle_scroll = {fraction, rise};
+            // For a fractional step across source row zero, transfer
+            // coverage to row 151 of the incoming image, never padding.
+            outgoing.lines[y].battle_page_edge = incoming.lines[y].battle_page_edge = source_row == 0;
         }
         out.layers.push_back(std::move(incoming));
         return out;

@@ -72,11 +72,13 @@ void event_command(std::uint8_t command, BattleAnimationTask& task, BattleAnimat
         pose.x = saved.x;
         pose.y = saved.y;
         pose.offset_x = pose.animation_x = pose.offset_y = pose.jump_y = 0;
+        pose.motion = {};
     } else if (command == 1) {
         pose.x = wrap16(std::uint32_t{pose.x} + pose.offset_x + pose.animation_x);
         pose.y = wrap16(std::uint32_t{pose.y} + pose.offset_y + pose.jump_y);
         task.attacker_position = {pose.x, pose.y};
         pose.offset_x = pose.animation_x = pose.offset_y = pose.jump_y = 0;
+        pose.motion = {};
     } else if (command == 4) {
         task.target_position = control.saved_positions[task.attacker];
     } else if (command == 7 || command == 9) {
@@ -180,6 +182,7 @@ bool command(ByteView programs, BattleAnimationTask& task, BattleAnimationContro
             auto& pose = actors.character(task.attacker);
             pose.x = read(); pose.y = read();
             pose.offset_x = pose.offset_y = pose.animation_x = pose.jump_y = 0;
+            pose.motion = {};
         } else event_command(event, task, control, actors);
         break;
     }

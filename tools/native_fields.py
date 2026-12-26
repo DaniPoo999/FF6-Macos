@@ -519,7 +519,7 @@ def material_field_coverage(specs, profiles, binary=None):
             formats = {len(by_id[identity]['groups']) for identity in block['material'].values()}
             if len(formats)!=1:
                 raise ValueError('Particle formats differ across executables')
-            used = (0,1,2,3) if formats.pop()==19 else {0:(0,1,2,3), 1:(0,1,2), 2:(0,3), 3:(0,1,2,3)}[kinds.pop()]
+            used = (0,1,2,3) if formats.pop() in (19,20) else {0:(0,1,2,3), 1:(0,1,2), 2:(0,3), 3:(0,1,2,3)}[kinds.pop()]
             for identity in block['inputs']:
                 coverage[identity].update(used)
         if all(by_id[identity]['transform'] == 'arm64_strided_row_fragment'

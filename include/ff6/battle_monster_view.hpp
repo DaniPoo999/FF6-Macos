@@ -28,6 +28,8 @@ struct BattleMonsterPosition {
     std::uint16_t x = 0, y = 0, cursor_front = 0;
     // Display flip request; drawing combines this with the retained facing bits.
     std::uint8_t flip = 0;
+    // Presentation only. Target anchors and drawing order use integer coordinates.
+    SpriteMotion motion{};
     bool operator==(const BattleMonsterPosition&) const = default;
 };
 struct BattleMonsterPositionRequest {
