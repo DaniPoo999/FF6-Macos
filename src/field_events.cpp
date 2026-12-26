@@ -217,8 +217,15 @@ EventYield FieldEventRunner::advance(EventFlagAccess& flags, const EventInputs& 
         return_pending_ = false;
         return EventYield::frame_wait;
     }
-    if (input.map_load_pending)
+    if (input.map_load_pending) {
+        // FieldLoop calls ExecEvent before handing off a completed $6a.
+        // CheckWaitFade clears the outgoing wait and returns on that visit.
+        // Carrying it into LoadMap costs a visit and shifts the four groups
+        // of object actions relative to the script (including the camera).
+        if (wait_ == Wait::fade && !input.fade_active)
+            wait_ = Wait::none;
         return EventYield::frame_wait;
+    }
     for (std::size_t used = 0; used < command_budget; ++used) {
         // ContinueEvent runs after immediate commands too. A newly installed
         // pause consumes its first decrement in this SAME field visit.

@@ -3,8 +3,9 @@
 
 namespace ff6 {
 // Scenery-only extent beyond a small map: >0 reflects that many local
-// edge metatiles, -1 repeats column zero, -2 uses the nearest three genuine
-// retained map columns. This never changes the collision map or actor clip.
+// edge metatiles, 0 repeats the nearest column without reflection, -1 repeats
+// column zero, -2 retains up to three map columns, -3 extends the stage curtain.
+// This never changes the collision map or actor clip.
 struct AdaptiveScenerySides {
     int left=0,right=0,end=16;
     bool operator==(const AdaptiveScenerySides&) const = default;
@@ -42,8 +43,21 @@ AdaptiveFieldViewport adaptive_field_viewport(const FieldMapDefinition& definiti
                                                std::int32_t display_origin_x,
                                                std::uint16_t width,
                                                std::uint16_t map_identity=65535);
+AdaptiveFieldViewport adaptive_map_viewport(const FieldMap& map,FieldOrigin display_origin,
+                                             std::uint16_t width,std::uint16_t identity);
 AdaptiveFieldViewport adaptive_room_viewport(const FieldMapDefinition& definition,FieldOrigin display_origin,
                                                std::uint16_t width,std::uint16_t identity);
+struct AdaptiveLayerAxis {
+    int anchor;
+    std::uint8_t fraction;
+};
+// Project the camera's displacement only. Fractions are the low eight
+// bits from the same publication as the tile ring, in units of 1/256 px.
+AdaptiveLayerAxis adaptive_layer_axis(int anchor, int nominal, std::uint8_t multiplier,
+                                      std::uint8_t layer_fraction, std::uint8_t camera_fraction);
+// Only refine rows at the field's current level. Keep authored dark rows.
+void refine_field_fade(const std::vector<std::uint8_t>& levels, std::vector<std::uint8_t>& precise,
+                       std::uint8_t brightness, bool extra_rows);
 // Widen a published 256px field plane using genuine world-coordinate tiles
 // outside the 240px region owned by the original retained tile ring.
 void extend_adaptive_field_layer(TileLayer& layer, const FieldMap& map, unsigned index,
@@ -55,7 +69,8 @@ void extend_adaptive_field_layer(TileLayer& layer, const FieldMap& map, unsigned
 enum class AdaptiveCastlePhase { left_wing, right_wing, sinking };
 std::vector<TileLayer> compose_adaptive_castle(const FieldMap& map,
     const std::array<FieldOrigin,3>& origins, const TileLayer& moving,
-    const TileLayer& still, int anchor, std::uint16_t width, AdaptiveCastlePhase phase);
+    const TileLayer& still, int anchor, std::uint16_t width, AdaptiveCastlePhase phase,
+    std::uint16_t height=224);
 // Largest supported expanded sprite publication. Retain the publication at the
 // same origin, then crop/translate it without re-reading later simulation state.
 inline constexpr int adaptive_field_sprite_margin = 264;

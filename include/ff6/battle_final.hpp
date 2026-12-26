@@ -13,17 +13,29 @@ struct BattleTierPicture {
     std::vector<BattleActorSpriteGroup> actors;
 };
 BattleTierPicture final_tier_picture(const BattleEntranceAssets& assets, const BattleEntranceSeed& seed);
+// C1/004B keeps horizontal terrain shake enabled across both fades and
+// the moving seam. The final displacement survives the command handoff.
+class BattleTierShake {
+  public:
+    BattleTierShake(ByteView table, std::uint8_t clock);
+    int offset(unsigned elapsed) const { return offsets_[elapsed & 15U]; }
+  private:
+    std::array<int, 16> offsets_{};
+};
 // Native scene transition; no register streams or original graphics execution.
 class BattleFinalTransition {
   public:
-    BattleFinalTransition(BattleTierPicture outgoing, BattleTierPicture incoming, bool last);
+    static constexpr unsigned duration = FF6_ROM_VALUE_FINAL_BATTLE_SCHEDULE_6;
+    BattleFinalTransition(BattleTierPicture outgoing, BattleTierPicture incoming,
+                          bool last, BattleTierShake shake);
     std::vector<MusicPlayerCommand> advance();
     RasterScene scene() const;
-    bool complete() const { return age_ >= FF6_ROM_VALUE_FINAL_BATTLE_SCHEDULE_6; }
+    bool complete() const { return age_ >= duration; }
     unsigned elapsed() const { return age_; }
   private:
     BattleTierPicture outgoing_, incoming_;
     bool last_;
+    BattleTierShake shake_;
     unsigned age_ = 0;
 };
 } // namespace ff6

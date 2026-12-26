@@ -63,9 +63,10 @@ def validate(doc):
         if cursor != source['decoded_size']:
             raise ValueError('Incomplete decoded classification')
 
+    transforms = {'airship_smoke_v1': 32768 * 6, 'train_bounce_v1': 256 * 64}
     for row in doc.get('derived_resources', []):
         if (row['id'] in ids or not re.fullmatch(r'[a-z0-9_]{1,160}', row['id']) or
-                row['transform'] != 'airship_smoke_v1' or row['size'] != 32768 * 6 or
+                row['transform'] not in transforms or row['size'] != transforms[row['transform']] or
                 not row.get('reference_owner') or not re.fullmatch(r'[0-9a-f]{64}', row['sha256'])):
             raise ValueError('Invalid semantic resource transform')
         ids.add(row['id'])

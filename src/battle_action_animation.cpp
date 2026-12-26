@@ -397,9 +397,7 @@ void BattleActionAnimation::finish_boundary() {
         const bool pre = phase_ == BattleActionAnimationPhase::pre_cast;
         phase_ = pre ? BattleActionAnimationPhase::release_pre_cast
                      : BattleActionAnimationPhase::release_attack;
-        // DeinitAnimType: wait, clear 1216-byte foreground (two waits), clear
-        // 1024-byte overlay (one), wait. Native resources need no DMA model.
-        waits_ = physical() && !pre ? 1 : 5;
+        waits_ = physical() && !pre ? 1 : BattleAttackAnimation::release_waits;
         return;
     }
     if (waits_ && --waits_)
@@ -660,6 +658,26 @@ BattleEffectFrame BattleActionAnimation::step(const BattleActorSceneAssets& asse
     context_.effect_clock.transfer = actors.characters.layout.palette_phase;
     context_.actor_work.armor_upload = actors.publication.pending_armor.has_value();
     publish_picture(assets, actors, rules, false);
+    // C2/E806 admits arrivals to the sprite list before their entry scripts run.
+    // The independent C1/CB74 gate releases each actor as its effect copy ends.
+    // Sample a flash before its wait expires, including its last picture.
+    if (phase_ == BattleActionAnimationPhase::monster_transition ||
+        (phase_ == BattleActionAnimationPhase::attack && request_.monster_entering)) {
+        const auto shown = monster_transition_ ? monster_transition_->shown_for_picture()
+                                               : context_.shown_monsters;
+        for (unsigned i = 0; i < 6; ++i) rules.shown_monsters[i] = shown[i];
+    }
+    // C2/F8CA updates priority before switching from the sprite to its BG1
+    // copy. The last load picture can already display that copy, and its
+    // sprite list is prepared one picture earlier. Stage only priority here;
+    // movement, palettes and script execution still start at the live handoff.
+    if (loading() && waits_ <= 2 && animation_->background_hidden_monsters().any()) {
+        const auto& setup = animation_->context();
+        for (unsigned i = 0; i < 4; ++i)
+            actors.characters.layout.poses[i].appearance.priority = setup.characters[i].appearance.priority;
+        for (unsigned i = 0; i < 6; ++i)
+            actors.monster_styles[i].priority = setup.monster_styles[i].priority;
+    }
     const bool attacking = phase_ == BattleActionAnimationPhase::attack ||
                            phase_ == BattleActionAnimationPhase::release_attack;
     detail::prepare_battle_actor_scene_in_place(assets, rules, actors,
@@ -740,6 +758,7 @@ BattleEffectFrame BattleActionAnimation::step(const BattleActorSceneAssets& asse
     if (phase_ == BattleActionAnimationPhase::monster_transition) {
         result.volume = monster_transition_->advance(context_);
         if (monster_transition_->complete()) {
+            for (unsigned i = 0; i < 6; ++i) rules.shown_monsters[i] = context_.shown_monsters[i];
             if (request_.handoff_outcomes) phase_ = BattleActionAnimationPhase::outcomes;
             else begin_return();
         }

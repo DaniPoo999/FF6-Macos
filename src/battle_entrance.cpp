@@ -4,6 +4,8 @@
 #include "ff6/advance.hpp"
 #include "ff6/advance_graphics.hpp"
 #include <algorithm>
+#include <bit>
+#include <bitset>
 #include <stdexcept>
 
 namespace ff6 {
@@ -97,10 +99,11 @@ BattleEntrance::BattleEntrance(BattleEntranceAssets assets, BattleEntranceSeed s
             counters_[i] = seed_.readout.characters[i]->counters;
     gauges_.prepared = gauges_.visible = counters_;
 }
-void BattleEntrance::settle_final_tier(std::uint16_t clock, bool monster_entry) {
+void BattleEntrance::settle_final_tier(std::uint16_t clock, bool monster_entry, int terrain_x) {
     // The scrolling owner has already introduced the terrain; do not replay a
     // fresh battle entrance or its music. Publish the replacement actor set.
     seed_.actors.clock = clock;
+    seed_.background_motion.x = static_cast<std::uint16_t>(terrain_x);
     seed_.actors.animation.visible.fill(true);
     seed_.actors.animation.monster_entry_visible.fill(!monster_entry);
     seed_.rules.battle_time_stopped = monster_entry;
@@ -125,7 +128,8 @@ void BattleEntrance::update_gauges(const BattleParty& party, const BattleState& 
         if (view.characters[i])
             counters_[i] = view.characters[i]->counters;
 }
-void BattleEntrance::publish_frame(BattleEntranceTick& tick) {
+void BattleEntrance::publish_frame(BattleEntranceTick& tick,
+                                     const BattleAttackAnimation* prepared_sprites) {
     auto& actor = seed_.actors;
     publish_battle_actor_scene(actor, assets_.actors, seed_.rules.hide_characters);
     // WaitFrame publishes retained text, prepares one counter row, then calls
@@ -134,19 +138,44 @@ void BattleEntrance::publish_frame(BattleEntranceTick& tick) {
     for (unsigned i = 0; i < 4; ++i)
         if (seed_.readout.characters[i])
             seed_.readout.characters[i]->counters = gauges_.visible[i];
-    visible_ = compose_battle_scene(assets_.background, assets_.readouts, seed_.readout, {},
-                                    {0, 1, 256, (FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_0 + FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_1)}, actor.clock);
+    // InitBattleGfx primes the scroll, then C1/0D34 updates it once per
+    // picture, even while the opening band still masks the entire terrain.
+    advance_battle_background_motion(seed_.background_motion, assets_.background, seed_.background_random_index);
+    visible_ = make_battle_scene_layers(assets_.background, assets_.readouts, seed_.readout,
+                                        {0, 1, 256, (FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_0 + FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_1)}, actor.clock, seed_.background_motion);
     const auto groups = make_battle_actor_sprite_groups(assets_.actors, actor.publication,
                                                         monsters_ ? monsters_->actor_palettes()
                                                                   : BattleActorPaletteOverrides{});
     if (monsters_)
-        monsters_->compose(*visible_, groups);
+        monsters_->compose(*visible_, groups, prepared_sprites);
     else
         for (const auto& group : groups)
             for (const auto& piece : group.sprites)
                 visible_->objects->sprites.push_back(piece.image);
-    apply_battle_entry_fade(fade_, *visible_);
+    cycle_battle_terrain_colors(visible_->layers.front(), assets_.background.identity, actor.clock);
+    const auto& publication = actor.publication;
+    const auto armor_image = std::ranges::any_of(publication.transfers, [](const auto& transfer) {
+        return transfer.owner == BattleTransferOwner::armor_image;
+    });
+    using Monsters = BattleEntryFadeView::Monsters;
+    const auto entry = phase_ == BattleEntrancePhase::monster_loading ? Monsters::loading :
+                       phase_ == BattleEntrancePhase::monster_commands && monsters_
+                           ? Monsters::animating : Monsters::idle;
+    const auto slot = actor.characters.layout.palette_phase & 3U;
+    BattleEntryFadeView view{
+        actor.drawn_characters,
+        static_cast<std::uint8_t>(std::popcount(actor.image_preparation_work.refreshed_slots)),
+        seed_.rules.magitek, armor_image, entry, (slot & 1U) == 0,
+        std::ranges::any_of(groups, [slot](const auto& group) { return group.participant == slot; })};
     prepare_battle_actor_scene(assets_.actors, seed_.rules, actor);
+    if (entry == Monsters::idle && !fade_.complete()) {
+        std::bitset<6> prepared;
+        for (const auto& piece : actor.publication.prepared)
+            if (const auto* monster = std::get_if<BattleMonsterScenePiece>(&piece))
+                prepared.set(monster->slot);
+        view.prepared_monsters = static_cast<std::uint8_t>(prepared.count());
+    }
+    apply_battle_entry_fade(fade_, *visible_, view);
     advance_battle_entry_fade(fade_);
     ++frames_;
     tick.interval = tick.image_changed = tick.scene_updated = true;
@@ -222,6 +251,15 @@ void BattleEntrance::start_stage() {
         } else {
             monsters_.emplace(assets_.effects, *assets_.monster_effect, context,
                               initial_battle_effect_images());
+            // C2/E733 -> InitEventAnimThreads -> LoadAnimProp. Reuse the
+            // attack's image selections and explicit waits. The final body
+            // needs the live actor state after those pictures have passed.
+            if (phase_ != BattleEntrancePhase::monster_loading && monsters_->loading_waits()) {
+                waits_ = monsters_->loading_waits();
+                monsters_.reset();
+                phase_ = BattleEntrancePhase::monster_loading;
+                return;
+            }
         }
         phase_ = BattleEntrancePhase::monster_commands;
     }
@@ -230,6 +268,7 @@ void BattleEntrance::finish_commands() {
     seed_.actors.animation.fixed_draw_order = false;
     stage_battle_draw_order(seed_.actors.order, seed_.actors.anchors);
     reset_priorities();
+    waits_ = BattleAttackAnimation::release_waits;
     phase_ = BattleEntrancePhase::cleanup_publish;
 }
 BattleEntranceTick BattleEntrance::advance(bool audio_ready, std::size_t command_budget) {
@@ -255,15 +294,29 @@ BattleEntranceTick BattleEntrance::advance(bool audio_ready, std::size_t command
         // displays publish slots 3 and 4 before character entry draws
         // on slot 5. Fold the initial upload into this readiness boundary.
         publish_suspended_battle_actor_scene(seed_.actors, assets_.actors, seed_.rules.hide_characters);
-        publish_frame(tick);
         phase_ = BattleEntrancePhase::first_stage;
-        return tick;
+        // C2/E6CB reveals instant arrivals before the first sprite pass.
+        // C2/E88E's first flash wait itself supplies that initial picture.
+        if (seed_.characters_first || !assets_.flashing_monsters) {
+            if (!seed_.characters_first && !assets_.monster_effect)
+                seed_.actors.animation.monster_entry_visible.fill(true);
+            publish_frame(tick);
+            return tick;
+        }
     }
     // Only finite caller transitions can share a visit. Animation work itself
     // has its own bounded continuation and never fabricates a display interval.
     for (unsigned transition = 0; transition < 8; ++transition) {
         if (phase_ == BattleEntrancePhase::first_stage)
             start_stage();
+        if (phase_ == BattleEntrancePhase::monster_loading) {
+            if (waits_) {
+                publish_frame(tick);
+                --waits_;
+                return tick;
+            }
+            start_stage();
+        }
         if (phase_ == BattleEntrancePhase::character_commands) {
             characters_->control = seed_.actors.animation;
             const auto boundary = advance_battle_character_animation(
@@ -293,7 +346,12 @@ BattleEntranceTick BattleEntrance::advance(bool audio_ready, std::size_t command
                 seed_.rules.shown_monsters[i] = special_context_.shown_monsters[i];
             publish_frame(tick);
             ++monster_passes_;
-            if (special_monsters_->complete()) finish_commands();
+            if (special_monsters_->complete()) {
+                // C2/E88E returns directly after the last flash. It never
+                // opens an animation plane or calls DeinitAnimType.
+                special_monsters_.reset();
+                phase_ = BattleEntrancePhase::next_stage;
+            }
             return tick;
         }
         if (phase_ == BattleEntrancePhase::monster_commands) {
@@ -302,6 +360,10 @@ BattleEntranceTick BattleEntrance::advance(bool audio_ready, std::size_t command
             monsters_->update_presentation_tick(seed_.actors.clock);
             // Effect scripts have their own bounded per-picture work limit;
             // the caller's resumable command budget applies to character tasks.
+            // C1/0CBC publishes the prepared sprites before updating them.
+            // Keep particles on the same picture as their moving actors.
+            const auto prepared = monsters_->image(BattleEffectLayer::sprite)
+                ? std::make_unique<BattleAttackAnimation>(*monsters_) : nullptr;
             const auto frame = monsters_->advance_presentation();
             monsters_->apply_actor_state(seed_.actors, seed_.rules);
             if (frame.sound)
@@ -310,7 +372,10 @@ BattleEntranceTick BattleEntrance::advance(bool audio_ready, std::size_t command
                 tick.audio.push_back(*frame.system_sound);
             const auto commands = monsters_->take_event_audio();
             tick.audio.insert(tick.audio.end(), commands.begin(), commands.end());
-            publish_frame(tick);
+            publish_frame(tick, prepared.get());
+            // C1/CB4D requests the switch for the following display.
+            if (monsters_->masking().published)
+                fade_.effect_window = true;
             ++monster_passes_;
             if (!seed_.actors.animation.fixed_draw_order)
                 stage_battle_draw_order(seed_.actors.order, seed_.actors.anchors);
@@ -319,19 +384,16 @@ BattleEntranceTick BattleEntrance::advance(bool audio_ready, std::size_t command
             return tick;
         }
         if (phase_ == BattleEntrancePhase::cleanup_publish) {
+            // Both the character event and the monster program take the
+            // final wait before releasing their clock and visibility gates.
             publish_frame(tick);
-            phase_ = BattleEntrancePhase::cleanup_finish;
-            return tick;
-        }
-        if (phase_ == BattleEntrancePhase::cleanup_finish) {
-            // DeinitAnimType has two explicit frame waits around cleanup.
-            publish_frame(tick);
+            if (--waits_)
+                return tick;
             if (characters_) {
                 characters_.reset();
                 seed_.rules.battle_time_stopped = false;
             }
-            if (monsters_ || special_monsters_) {
-                special_monsters_.reset();
+            if (monsters_) {
                 monsters_.reset();
                 seed_.actors.animation.monster_entry_visible.fill(true);
             }

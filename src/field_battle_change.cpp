@@ -57,9 +57,11 @@ void FieldSession::advance_final_tier(const ContentPack& pack) {
     auto incoming = formation;
     if (last) incoming.formation.entrance = 15;
     auto entrance = make_battle_entrance(pack, incoming, party, preparation, battle, appearance, true);
-    entrance.settle_final_tier(battle_menus_->clock(), last);
+    const auto clock = battle_menus_->clock();
+    const BattleTierShake shake(pack.get("battle_screen_shake"), clock);
+    entrance.settle_final_tier(clock, last, shake.offset(BattleFinalTransition::duration));
     auto transition = BattleFinalTransition(battle_menus_->final_tier_picture(),
-        ff6::final_tier_picture(entrance.scene_assets(), entrance.scene_seed()), last);
+        ff6::final_tier_picture(entrance.scene_assets(), entrance.scene_seed()), last, shake);
     scene_.owned_.state.battle_variables = battle_menus_->global_script_variables();
     scene_.owned_.state.roster = std::move(roster);
     scene_.owned_.state.inventory = std::move(inventory);

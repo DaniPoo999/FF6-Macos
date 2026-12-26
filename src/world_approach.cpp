@@ -88,6 +88,8 @@ void compose_world_approach(const WorldAssets& assets, const WorldApproach& appr
     if (assets.approach_cells.size() != 2048 || assets.approach_tiles.empty())
         throw std::invalid_argument("Missing Vector approach skyline");
     const int margin=(int(scene.width)-256)/2;
+    const int inset=(int(scene.height)-224)/2;
+    const bool expanded=margin||inset;
     TileLayer skyline;
     skyline.columns = skyline.rows = 32;
     if(margin){skyline.adaptive_mode=AdaptiveTileMode::mirrored;skyline.adaptive_margin=margin;}
@@ -100,36 +102,39 @@ void compose_world_approach(const WorldAssets& assets, const WorldApproach& appr
         skyline.cells[i] = {cell & 1023U, (cell >> 10U) & 7U, 2,
                             (cell & 16384U) != 0, (cell & 32768U) != 0};
     }
-    skyline.lines.resize(224);
+    skyline.lines.resize(scene.height);
     // The top span adds the skyline to itself inside either searchlight;
     // outside the windows it keeps the base color. The lower terrain span
     // subtracts a fixed gradient. These are independent native blend owners.
     AffineLayer lighting;
-    lighting.columns=static_cast<std::uint16_t>((scene.width+7U)/8U);lighting.rows=28;
+    lighting.columns=static_cast<std::uint16_t>((scene.width+7U)/8U);lighting.rows=static_cast<std::uint16_t>((scene.height+7U)/8U);
     const auto cells=std::size_t{lighting.columns}*lighting.rows;
-    lighting.tiles.resize(cells);lighting.cells.resize(cells);lighting.lines.resize(224);
+    lighting.tiles.resize(cells);lighting.cells.resize(cells);lighting.lines.resize(scene.height);
     lighting.visible = false; lighting.operand = true;
     std::copy(assets.approach_colors.begin(), assets.approach_colors.end(), lighting.colors.begin());
     for (std::size_t i = 0; i < cells; ++i) lighting.cells[i] = static_cast<std::uint32_t>(i);
-    scene.operand_fallback_rows.resize(224);
+    scene.operand_fallback_rows.resize(scene.height);
     scene.backdrop_mix = {terrain_arithmetic, terrain_arithmetic};
-    // No secondary coverage outside a searchlight means leave the base pixel
-    // unchanged. This is the native identity operation, not a stored color.
     skyline.mix = {skyline_arithmetic, ColorBlend::none};
-    for (unsigned y = 0; y < 224; ++y) {
+    for (unsigned y = 0; y < scene.height; ++y) {
+        const int logical=int(y)-inset;
         auto& row = skyline.lines[y];
-        row.enabled = y < FF6_ROM_VALUE_APPROACH_SPOTLIGHT_HEIGHT_0; row.left = margin ? 0 : FF6_ROM_VALUE_APPROACH_VIEWPORT_0; row.right = margin ? scene.width : FF6_ROM_VALUE_APPROACH_VIEWPORT_1+1;
+        row.enabled = logical < FF6_ROM_VALUE_APPROACH_SPOTLIGHT_HEIGHT_0; row.left = expanded ? 0 : FF6_ROM_VALUE_APPROACH_VIEWPORT_0; row.right = expanded ? scene.width : (FF6_ROM_VALUE_APPROACH_VIEWPORT_1 + 1);
         // Arithmetic floor for a negative initial signed scroll byte.
         row.offset_y = (approach.skyline_scroll < 0
                            ? -((-approach.skyline_scroll + 255) / 256)
-                           : approach.skyline_scroll / 256) + 1;
-        lighting.lines[y].enabled = y < FF6_ROM_VALUE_APPROACH_SPOTLIGHT_HEIGHT_0;
+                           : approach.skyline_scroll / 256) + 1 - inset;
+        lighting.lines[y].enabled = row.enabled;
         lighting.lines[y].source_y = static_cast<int>(y * 256);
-        lighting.lines[y].left=static_cast<std::uint16_t>(FF6_ROM_VALUE_APPROACH_VIEWPORT_0+margin); lighting.lines[y].right=static_cast<std::uint16_t>(FF6_ROM_VALUE_APPROACH_VIEWPORT_1+1+margin);
-        const auto& windows = approach.windows[y];
-        for (unsigned x = FF6_ROM_VALUE_APPROACH_VIEWPORT_0;
-             y < FF6_ROM_VALUE_APPROACH_SPOTLIGHT_HEIGHT_0 && x < FF6_ROM_VALUE_APPROACH_VIEWPORT_1 + 1;
-             ++x) {
+        lighting.lines[y].left=static_cast<std::uint16_t>(FF6_ROM_VALUE_APPROACH_VIEWPORT_0+margin); lighting.lines[y].right=static_cast<std::uint16_t>((FF6_ROM_VALUE_APPROACH_VIEWPORT_1 + 1)+margin);
+        // Each light is refreshed on a different tick. Extend the lines
+        // from the published windows, never the next animation's endpoints.
+        auto windows = approach.windows[static_cast<unsigned>(std::clamp(logical,0,(FF6_ROM_VALUE_APPROACH_SPOTLIGHT_HEIGHT_0 - 1)))];
+        if(logical<0)for(unsigned edge=0;edge<4;++edge){
+            const int delta=(int(approach.windows[(FF6_ROM_VALUE_APPROACH_SPOTLIGHT_HEIGHT_0 - 1)][edge])-windows[edge])*logical;
+            windows[edge]=static_cast<std::uint8_t>(std::clamp(windows[edge]+(delta+(delta<0?-((FF6_ROM_VALUE_APPROACH_SPOTLIGHT_HEIGHT_0 - 1) / 2):((FF6_ROM_VALUE_APPROACH_SPOTLIGHT_HEIGHT_0 - 1) / 2)))/(FF6_ROM_VALUE_APPROACH_SPOTLIGHT_HEIGHT_0 - 1),0,255));
+        }
+        for (unsigned x = FF6_ROM_VALUE_APPROACH_VIEWPORT_0; row.enabled && x < (FF6_ROM_VALUE_APPROACH_VIEWPORT_1 + 1); ++x) {
             const bool lit = (x >= windows[0] && x <= windows[1]) ||
                              (x >= windows[2] && x <= windows[3]);
             const unsigned sy = static_cast<unsigned>(static_cast<int>(y) + row.offset_y) & 255U;
@@ -140,8 +145,8 @@ void compose_world_approach(const WorldAssets& assets, const WorldApproach& appr
             lighting.tiles[y / 8 * lighting.columns + dest / 8][y % 8 * 8 + dest % 8] =
                 lit ? assets.approach_tiles.at(cell.tile)[py * 8 + px] : 0;
         }
-        if (y >= FF6_ROM_VALUE_APPROACH_SPOTLIGHT_HEIGHT_0) {
-            const unsigned distance = y - (FF6_ROM_VALUE_APPROACH_SPOTLIGHT_HEIGHT_0 - 1);
+        if (logical >= FF6_ROM_VALUE_APPROACH_SPOTLIGHT_HEIGHT_0) {
+            const unsigned distance = static_cast<unsigned>(logical - (FF6_ROM_VALUE_APPROACH_SPOTLIGHT_HEIGHT_0 - 1));
             const unsigned red = (unsigned{FF6_ROM_VALUE_APPROACH_RED_GRADIENT_0} -
                                   distance * FF6_ROM_VALUE_APPROACH_RED_GRADIENT_1) / 256;
             // The extracted affine intercept also covers the compiler-folded

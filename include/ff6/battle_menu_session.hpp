@@ -298,6 +298,11 @@ class BattleMenuPreview {
         return defeat_ && defeat_message_started_ && !message_;
     }
     bool scripted_return_ready() const { return scripted_return_ready_; }
+    bool return_ready() const {
+        return victory_complete() || escape_complete() || defeat_complete() ||
+               scripted_return_ready() || leap_complete();
+    }
+    void advance_termination(std::optional<std::uint16_t> timer);
     bool ending() const { return victory_ready_ || escape_ready_ || defeat_ ||
                                  leap_complete_ || scripted_return_ready_; }
     bool escape_held() const { return menus_.escape_held() && !seed_.actors.animation.run_animation_blocked &&
@@ -355,6 +360,7 @@ class BattleMenuPreview {
     };
     std::optional<RowMotion> row_motion_;
     void advance_background();
+    void compose_victory(std::optional<std::uint16_t> timer);
     void compose_picture(std::optional<std::uint16_t> timer);
     BattleEntranceAssets assets_;
     BattleEntranceSeed seed_;
@@ -459,6 +465,5 @@ class BattleMenuPreview {
     bool paused_ = false;
     std::uint8_t picture_clock_ = 0;
     unsigned picture_dance_age_ = 0;
-    BattleBackgroundMotion background_motion_;
 };
 } // namespace ff6

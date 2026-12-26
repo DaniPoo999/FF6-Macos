@@ -16,12 +16,16 @@ BattleMonsterTransition::BattleMonsterTransition(const BattleEffectLibrary& libr
             throw std::invalid_argument("Missing monster flash durations");
         for (unsigned i = 0; i < 6; ++i)
             if (!context.control.monster_entry_visible[i]) original_shown_.reset(i);
+        if (entering_) selected_ &= ~original_shown_; // C2/E806 excludes existing actors.
         flash_delays_ = *library.monster_flash_delays;
         flash_wait_ = flash_delays_[0];
         return;
     }
     if (entering || selected_.count() != 1 || !context.monster_images || !library.monster_dissolve_masks)
         throw std::invalid_argument("Final dissolve requires one exiting monster and its image");
+    if (!library.monster_dissolve_motion)
+        throw std::invalid_argument("Missing monster dissolve motion");
+    motion_ = *library.monster_dissolve_motion;
     masks_ = *library.monster_dissolve_masks;
     unsigned slot = 0;
     while (!selected_[slot]) ++slot;
@@ -58,28 +62,36 @@ void BattleMonsterTransition::dissolve(unsigned iteration) {
         }
     }
 }
+std::bitset<6> BattleMonsterTransition::shown_for_picture() const {
+    if (complete_) return entering_ ? original_shown_ | selected_ : original_shown_ & ~selected_;
+    if (kind_ == 17) return original_shown_ & ~selected_; // Replaced by the dissolve image.
+    // C2/E88E alternates the entire old set with only new arrivals.
+    // An exit intentionally flashes stationary monsters as well.
+    return (flash_step_ & 1U) ? (entering_ ? selected_ : std::bitset<6>{}) : original_shown_;
+}
 std::optional<PlaybackVolumeRamp> BattleMonsterTransition::advance(BattleEffectContext& context) {
     if (complete_) return {};
     ++age_;
     if (kind_ == 13) {
-        // C2/E88E alternates the OLD full visibility set with only arrivals.
-        // This intentionally flashes stationary monsters on an exit as well.
-        context.shown_monsters = (flash_step_ & 1U) ? (entering_ ? selected_ : std::bitset<6>{})
-                                                    : original_shown_;
+        context.shown_monsters = shown_for_picture();
         context.control.monster_entry_visible.fill(true);
         for (unsigned i = 0; i < 6; ++i)
             if (selected_[i]) context.control.monster_visible[i] = true;
         if (--flash_wait_ == 0) {
             if (++flash_step_ == 64) {
-                context.shown_monsters = entering_ ? original_shown_ | selected_ : original_shown_ & ~selected_;
                 complete_ = true;
+                context.shown_monsters = shown_for_picture();
             } else flash_wait_ = flash_delays_[(flash_step_ & 1U ? 32U : 0U) + flash_step_ / 2];
         }
         return {};
     }
-    context.shown_monsters &= ~selected_;
+    context.shown_monsters = shown_for_picture();
+    // C2/B14E uses the shared picture clock. Increasing BG1 scroll moves
+    // the fragments left while the monster moves right by the same amount.
+    shake_ = motion_[context.presentation_tick & 7U];
+    constexpr unsigned end_of_bands = FF6_ROM_VALUE_MONSTER_DISSOLVE_TIMELINE_0 + FF6_ROM_VALUE_MONSTER_DISSOLVE_TIMELINE_1;
     if (age_ > FF6_ROM_VALUE_MONSTER_DISSOLVE_TIMELINE_0 &&
-        age_ <= FF6_ROM_VALUE_MONSTER_DISSOLVE_TIMELINE_0 + FF6_ROM_VALUE_MONSTER_DISSOLVE_TIMELINE_1) {
+        age_ <= end_of_bands) {
         // Each original loop contains four explicit frame publications. The
         // extracted iteration count uses that same native frame-unit conversion.
         const unsigned frame = age_ - (FF6_ROM_VALUE_MONSTER_DISSOLVE_TIMELINE_0 + 1);
@@ -96,8 +108,15 @@ std::optional<PlaybackVolumeRamp> BattleMonsterTransition::advance(BattleEffectC
         if (iteration == FF6_ROM_VALUE_MONSTER_DISSOLVE_CHECKPOINTS_1 - 1 && frame % 4 == 3)
             return PlaybackVolumeRamp{PlaybackGroup::effects, 0, FF6_ROM_VALUE_MONSTER_DISSOLVE_CONTROLS_3};
     }
-    complete_ = age_ >= FF6_ROM_VALUE_MONSTER_DISSOLVE_TIMELINE_0 +
-                        FF6_ROM_VALUE_MONSTER_DISSOLVE_TIMELINE_1 + FF6_ROM_VALUE_MONSTER_DISSOLVE_TIMELINE_2;
+    // C2/AADB holds the scene before stepping the current brightness to
+    // black. The command keeps ownership until the last step has elapsed.
+    constexpr unsigned end_of_hold = end_of_bands + FF6_ROM_VALUE_MONSTER_DISSOLVE_TIMELINE_2;
+    if (age_ >= end_of_hold) {
+        auto& light = context.display.brightness;
+        const auto elapsed = age_ - end_of_hold;
+        if (light && elapsed && elapsed % 16 == 0) --light;
+        complete_ = !light;
+    }
     return {};
 }
 void BattleMonsterTransition::compose(RasterScene& scene) const {
@@ -119,9 +138,9 @@ void BattleMonsterTransition::compose(RasterScene& scene) const {
             scene.objects->sprites.push_back(std::move(part));
         }
     };
-    append(remaining_, x_, y_ + fall_offset_);
+    append(remaining_, x_ + shake_, y_ + fall_offset_);
     if (age_ > FF6_ROM_VALUE_MONSTER_DISSOLVE_TIMELINE_0)
-        append(falling_, 0x10000 - FF6_ROM_VALUE_MONSTER_DISSOLVE_ORIGIN_0,
+        append(falling_, 0x10000 - FF6_ROM_VALUE_MONSTER_DISSOLVE_ORIGIN_0 - shake_,
                0x10000 - FF6_ROM_VALUE_MONSTER_DISSOLVE_ORIGIN_0 + fall_offset_);
 }
 } // namespace ff6

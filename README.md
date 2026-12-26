@@ -4,10 +4,18 @@ A native C++20 port of the SNES game for **Apple Silicon and macOS 13 or later**
 using SDL3 for input, audio and display. It runs native game logic rather than a
 SNES emulator. This is an unofficial fan project, not affiliated with Square Enix.
 
-**Version 0.6.23 is a prerelease.** Bugs and audiovisual differences remain.
+**Version 0.6.24 is a prerelease.** Bugs and audiovisual differences remain.
 Keep backups of your saves.
 
-**New in 0.6.23: Experimental graphics and presentation upgrades**
+**New in 0.6.24**
+
+- Adaptive widescreen keeps weather, lighting and distant scenery moving across the wider view during camera pans, fades and map changes.
+- Figaro Castle, scripted flights and ending scenes keep their framing in wide and tall windows.
+- Battle entrances, overlapping effects and the final battle now retain their intended movement, lighting and fade to black.
+
+Rebuild your game with this Builder to extract the updated train and final battle motion data from your SNES ROM. Existing saves remain compatible.
+
+**Experimental graphics options**
 
 Open **Settings → Graphics** to try these optional enhancements:
 
@@ -47,8 +55,8 @@ so both copies take up disk space until you remove the backup.
 
 ## Build your game
 
-1. Download **FFVI-Builder-0.6.23-macOS-arm64.zip** from the
-   [0.6.23 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.23).
+1. Download **FFVI-Builder-0.6.24-macOS-arm64.zip** from the
+   [0.6.24 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.24).
 2. Unzip it and open **FFVI Builder.app**.
 3. Select your legally obtained **Final Fantasy III (USA) (Rev 1)** SNES ROM.
 4. Choose **Original SNES**, **All Features** or **Custom**. Supply the

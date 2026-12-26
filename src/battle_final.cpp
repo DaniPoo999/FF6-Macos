@@ -70,8 +70,16 @@ BattleTierPicture final_tier_picture(const BattleEntranceAssets& assets, const B
     out.actors = make_battle_actor_sprite_groups(assets.actors, seed.actors.publication);
     return out;
 }
-BattleFinalTransition::BattleFinalTransition(BattleTierPicture outgoing, BattleTierPicture incoming, bool last)
-    : outgoing_(std::move(outgoing)), incoming_(std::move(incoming)), last_(last) {
+BattleTierShake::BattleTierShake(ByteView table, std::uint8_t clock) {
+    // C1/0D03 uses the low four bits of the running presentation clock.
+    // The adjacent vertical sample is deliberately unused in mode $80.
+    if (table.size() != 17) throw std::invalid_argument("Invalid battle shake table");
+    for (unsigned i = 0; i < offsets_.size(); ++i)
+        offsets_[i] = int{table[(clock + i) & 15U]} - 256;
+}
+BattleFinalTransition::BattleFinalTransition(BattleTierPicture outgoing, BattleTierPicture incoming,
+                                             bool last, BattleTierShake shake)
+    : outgoing_(std::move(outgoing)), incoming_(std::move(incoming)), last_(last), shake_(shake) {
     if (outgoing_.terrain.layers.size() != 1 || incoming_.terrain.layers.size() != 1)
         throw std::invalid_argument("Final scroll requires two owned terrain images");
 }
@@ -94,6 +102,8 @@ RasterScene BattleFinalTransition::scene() const {
                            age_ < FF6_ROM_VALUE_FINAL_BATTLE_SCHEDULE_5;
     const auto& picture = age_ < FF6_ROM_VALUE_FINAL_BATTLE_SCHEDULE_5 ? outgoing_ : incoming_;
     auto out = picture.terrain;
+    const auto offset = shake_.offset(age_);
+    for (auto& line : out.layers.front().lines) line.offset_x += offset;
     if (scrolling) {
         const int shift = int((age_ - FF6_ROM_VALUE_FINAL_BATTLE_SCHEDULE_3) /
                               FF6_ROM_VALUE_FINAL_BATTLE_SCHEDULE_1);
@@ -111,6 +121,7 @@ RasterScene BattleFinalTransition::scene() const {
             outgoing.lines[y].enabled = visible && source_row >= 0;
             incoming.lines[y].enabled = visible && source_row < 0;
             outgoing.lines[y].offset_y -= shift;
+            incoming.lines[y].offset_x += offset;
             incoming.lines[y].offset_y += FF6_ROM_VALUE_FINAL_BATTLE_SCHEDULE_2 - shift;
         }
         out.layers.push_back(std::move(incoming));

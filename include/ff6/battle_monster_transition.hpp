@@ -10,6 +10,7 @@ class BattleMonsterTransition {
   public:
     BattleMonsterTransition(const BattleEffectLibrary& library, unsigned kind,
                             bool entering, const BattleEffectContext& context);
+    std::bitset<6> shown_for_picture() const;
     std::optional<PlaybackVolumeRamp> advance(BattleEffectContext& context);
     void compose(RasterScene& scene) const;
     bool complete() const { return complete_; }
@@ -24,6 +25,8 @@ class BattleMonsterTransition {
     std::array<std::uint8_t, 64> flash_delays_{};
     std::array<std::uint16_t, 56> masks_{};
     std::array<unsigned, 16> band_age_{};
+    std::array<std::uint8_t, 8> motion_{};
+    int shake_ = 0;
     Bytes remaining_, falling_;
     std::array<Rgb555, 16> colors_{};
     int x_ = 0x10000 - FF6_ROM_VALUE_MONSTER_DISSOLVE_ORIGIN_0;

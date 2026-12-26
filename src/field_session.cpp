@@ -17,6 +17,7 @@
 #include "ff6/battle_schedule.hpp"
 #include "ff6/battle_submission.hpp"
 #include "ff6/field_boot.hpp"
+#include "ff6/field_adaptive.hpp"
 #include "ff6/field_party_switch.hpp"
 #include "ff6/game_time.hpp"
 
@@ -34,9 +35,26 @@ bool FieldSession::exploration_picture() const {
 int FieldSession::exploration_anchor(std::uint16_t width)const{
     if(width<=256)return 0;
     if(picture_kind_==PictureKind::field&&published_field_frame_==scene_.frames())
-        return adaptive_room_viewport(scene_.map().definition,{scene_.published_field_origin().x-8,scene_.published_field_origin().y+1},width,
+        return adaptive_map_viewport(scene_.map(),{scene_.published_field_origin().x-8,scene_.published_field_origin().y+1},width,
                                        scene_.state().state.field.current_map).anchor;
     return (int(width)-256)/2;
+}
+// A menu return can substitute full brightness, but still uses the same
+// published camera, scenery, apertures and hidden-object state as gameplay.
+CanonicalFrame FieldSession::render_published_world(std::uint16_t width, std::uint16_t height,
+        bool smooth, unsigned resolution, std::uint8_t brightness) const {
+    const auto& p=*published_world_;
+    auto scene=compose_world_scene(*world_assets_,p.state,p.graphics,p.palette,brightness,p.camera_scale,
+                                   p.presentation,width,smooth,p.free_motion,height);
+    if(p.hide_objects)scene.objects.reset();
+    if(resolution>1&&!p.state.poison_flash){
+        const auto& shot=p.presentation;
+        if(!shot.approach&&!shot.falcon&&!shot.crash&&!shot.ruin&&!shot.judgment){
+            if(auto hd=render_world_hd(scene,resolution,p.state.chocobo?2U:1U))return std::move(*hd);
+        }
+        return render_affine_hd(scene,resolution);
+    }
+    return render_scene(scene);
 }
 std::optional<FieldSession::MenuOverlay> FieldSession::field_menu_overlay(std::uint16_t width)const{
     if(!field_menu_||picture_kind_!=PictureKind::menu||!published_picture_)return {};
@@ -60,28 +78,17 @@ std::optional<CanonicalFrame> FieldSession::menu_return_picture(std::uint16_t wi
         auto current=adaptive_picture(width,smooth,resolution);
         return current?current:visible_;
     }
-    if(picture_kind_==PictureKind::world&&published_world_&&world_assets_){
-        const auto& p=*published_world_;
-        // Actual camera, movement, animation clock and palette from this tick.
-        // Recompute precise water color as well, rather than boosting dim RGB8.
-        auto scene=compose_world_scene(*world_assets_,p.state,p.graphics,p.palette,15,p.camera_scale,
-                                       p.presentation,width,smooth,p.free_motion);
-        if(p.hide_objects)scene.objects.reset();
-        if(resolution>1&&!p.state.poison_flash){
-            if(auto hd=render_world_hd(scene,resolution,p.state.chocobo?2U:1U))return hd;
-            if(!scene.affine_layers.empty())return render_affine_hd(scene,resolution);
-        }
-        return render_scene(scene);
-    }
+    if(picture_kind_==PictureKind::world&&published_world_&&world_assets_)
+        return render_published_world(width,224,smooth,resolution,15);
     if(picture_kind_==PictureKind::field&&published_picture_&&published_field_frame_==scene_.frames()){
         auto scene=*published_picture_;
-        if(width>256)if(auto wide=scene_.adaptive_scene(scene,width))scene=std::move(*wide);
+        if(width>256)if(auto wide=scene_.adaptive_scene(scene,width,224,smooth))scene=std::move(*wide);
         // Keep authored row masks (e.g. dark cinematic bars); only lift rows
         // using the global return fade level.
         for(auto& intensity:scene.intensity)if(intensity==level)intensity=15;
         if(!scene.presentation_intensity.empty())
             for(auto& intensity:scene.presentation_intensity)if(intensity/16U==level)intensity=240;
-        if(smooth)scene_.smooth_parallax(scene);
+        if(smooth&&scene.width==256)scene_.smooth_parallax(scene);
         return render_scene(scene);
     }
     return {};
@@ -96,24 +103,13 @@ std::optional<CanonicalFrame> FieldSession::menu_return_picture(std::uint16_t wi
         if(picture&&picture->width%256==0&&picture->height==height*(picture->width/256))return picture;
         return {};
     }
-    if(picture_kind_==PictureKind::world&&published_world_&&world_assets_){
-        const auto& p=*published_world_;
-        if(!p.state.airship_transition&&!p.presentation.crash&&!p.presentation.falcon&&!p.presentation.approach&&
-           !p.presentation.ruin&&!p.presentation.judgment&&!p.presentation.ship&&!p.presentation.castle&&
-           !p.state.poison_flash&&(!p.state.chocobo||!p.state.chocobo->dismount)){
-            auto world=compose_world_scene(*world_assets_,p.state,p.graphics,p.palette,15,p.camera_scale,
-                p.presentation,width,smooth,p.free_motion,height);
-            if(p.hide_objects)world.objects.reset();
-            if(resolution>1)if(auto hd=render_world_hd(world,resolution,p.state.chocobo?2U:1U))return hd;
-            return render_scene(world);
-        }
-    }
+    if(picture_kind_==PictureKind::world&&published_world_&&world_assets_)
+        return render_published_world(width,height,smooth,resolution,15);
     if(picture_kind_==PictureKind::field&&published_picture_&&published_field_frame_==scene_.frames())
-        if(auto field=scene_.adaptive_tall_scene(*published_picture_,height)){
+        if(auto field=scene_.adaptive_tall_scene(*published_picture_,height,smooth)){
             for(auto& intensity:field->intensity)if(intensity==level)intensity=15;
             if(!field->presentation_intensity.empty())
                 for(auto& intensity:field->presentation_intensity)if(intensity/16U==level)intensity=240;
-            if(smooth)scene_.smooth_parallax(*field);
             return render_scene(*field);
         }
     return {};
@@ -155,11 +151,10 @@ std::optional<CanonicalFrame> FieldSession::responsive_field_picture(std::uint16
     next.publish_frame();
     auto picture = *next.visible();
     if (width > 256) {
-        const auto expanded = next.adaptive_scene(picture, width);
+        const auto expanded = next.adaptive_scene(picture, width, 224, true);
         if (!expanded) return {};
         picture = std::move(*expanded);
-    }
-    (void)next.smooth_parallax(picture);
+    } else (void)next.smooth_parallax(picture);
     return render_scene(picture);
 }
 std::optional<CanonicalFrame> FieldSession::responsive_battle_picture(std::uint16_t width, std::uint16_t height) const {
@@ -171,20 +166,20 @@ std::optional<CanonicalFrame> FieldSession::responsive_battle_picture(std::uint1
     if (width > 256) *scene = expand_adaptive_scene(*scene, width, AdaptiveScene::battle);
     return render_scene(*scene);
 }
+bool FieldSession::fractional_field_fade(bool smooth) const {
+    // At levels 1..15 the native picture already reads as black. Use the
+    // published field level before taking the blank-frame shortcut in any
+    // aspect ratio. Live event state can already refer to the next fade.
+    const auto brightness=scene_.published_field_brightness();
+    return smooth&&picture_kind_==PictureKind::field&&published_picture_&&
+        published_field_frame_==scene_.frames()&&brightness<240&&brightness%16U;
+}
 std::optional<CanonicalFrame> FieldSession::adaptive_picture(std::uint16_t width, bool improved_smoothness,unsigned world_resolution) const {
     if(!visible_||width<256)return std::nullopt;
-    if(world_resolution>1&&picture_kind_==PictureKind::world&&published_world_&&world_assets_){
-        const auto& p=*published_world_;
-        // HD is a render-only option, independent of improved smoothness.
-        // Authored effects and original mosaic deliberately retain their
-        // existing native path until they have an appropriate HD composition.
-        if(!p.presentation.approach&&!p.presentation.falcon&&!p.presentation.crash&&
-           !p.presentation.ruin&&!p.presentation.judgment&&!p.state.poison_flash){
-            auto picture=compose_world_scene(*world_assets_,p.state,p.graphics,p.palette,p.brightness,p.camera_scale,
-                                             p.presentation,width,improved_smoothness,p.free_motion);
-            if(p.hide_objects)picture.objects.reset();
-            if(auto hd=render_world_hd(picture,world_resolution,p.state.chocobo?2U:1U))return hd;
-        }
+    if(picture_kind_==PictureKind::world&&published_world_&&world_assets_){
+        if(width==256&&!improved_smoothness&&(world_resolution<=1||published_world_->state.poison_flash))
+            return std::nullopt;
+        return render_published_world(width,224,improved_smoothness,world_resolution,published_world_->brightness);
     }
     if(world_resolution>1){
         // Native cinematic/battle snapshots own the same exact affine
@@ -202,14 +197,6 @@ std::optional<CanonicalFrame> FieldSession::adaptive_picture(std::uint16_t width
             kind=AdaptiveScene::terrain_cinematic;
         }else if(picture_kind_==PictureKind::battle&&published_picture_&&!published_picture_->affine_layers.empty()){
             picture=*published_picture_;kind=AdaptiveScene::battle;
-        }else if(picture_kind_==PictureKind::world&&published_world_&&world_assets_&&!published_world_->state.poison_flash){
-            // The specific fast world path above intentionally delegates
-            // more complex cinematic apertures and color effects here.
-            const auto& p=*published_world_;
-            picture=compose_world_scene(*world_assets_,p.state,p.graphics,p.palette,p.brightness,p.camera_scale,
-                                        p.presentation,width,improved_smoothness,p.free_motion);
-            if(p.hide_objects)picture->objects.reset();
-            return render_affine_hd(*picture,world_resolution);
         }
         if(picture&&kind&&!picture->affine_layers.empty()){
             if(width>256)*picture=expand_adaptive_scene(*picture,width,*kind);
@@ -217,20 +204,11 @@ std::optional<CanonicalFrame> FieldSession::adaptive_picture(std::uint16_t width
         }
     }
     if(width==256&&!improved_smoothness)return std::nullopt;
-    // Use the fractional brightness at the actual field publication, not
-    // the live event state (which may already have started the next fade).
-    const unsigned brightness=scene_.published_field_brightness();
-    const bool fractional_field=improved_smoothness&&picture_kind_==PictureKind::field&&
-        published_picture_&&published_field_frame_==scene_.frames()&&brightness<240&&brightness%16U;
+    const bool fractional_field=fractional_field_fade(improved_smoothness);
     const auto smooth_field=[&](CanonicalFrame result,bool wide){
         if(!fractional_field)return result;
-        result.presentation_intensity.resize(result.height);
         const bool extra_rows=wide&&!scene_.state().ending_bars&&!scene_.state().dialogue.status().ending_bars;
-        for(unsigned y=0;y<result.height;++y){
-            const auto level=result.intensity[y];
-            result.presentation_intensity[y]=static_cast<std::uint8_t>(
-                (y<215||extra_rows)&&level==brightness/16U?brightness:unsigned{level}*16U);
-        }
+        refine_field_fade(result.intensity,result.presentation_intensity,scene_.published_field_brightness(),extra_rows);
         return result;
     };
     if(improved_smoothness){
@@ -266,12 +244,6 @@ std::optional<CanonicalFrame> FieldSession::adaptive_picture(std::uint16_t width
             return wide;
         }
     }
-    if(improved_smoothness&&picture_kind_==PictureKind::world&&published_world_&&world_assets_){
-        const auto& p=*published_world_;
-        auto world=compose_world_scene(*world_assets_,p.state,p.graphics,p.palette,p.brightness,p.camera_scale,p.presentation,width,true,p.free_motion);
-        if(p.hide_objects)world.objects.reset();
-        return render_scene(world);
-    }
     if(width==256&&picture_kind_!=PictureKind::opening){
         if(improved_smoothness&&picture_kind_==PictureKind::field&&published_picture_&&published_field_frame_==scene_.frames()){
             auto picture=*published_picture_;if(scene_.smooth_parallax(picture))return smooth_field(render_scene(picture),false);
@@ -291,13 +263,6 @@ std::optional<CanonicalFrame> FieldSession::adaptive_picture(std::uint16_t width
         }
     }
     if(width==256)return std::nullopt;
-    if (picture_kind_ == PictureKind::world && published_world_ && world_assets_) {
-        const auto& p = *published_world_;
-        auto scene = compose_world_scene(*world_assets_,p.state,p.graphics,p.palette,p.brightness,
-                                         p.camera_scale,p.presentation,width);
-        if(p.hide_objects)scene.objects.reset();
-        if (scene.width > 256) return render_scene(scene);
-    }
     // Keep finite artwork centred, but use the actual published atmospheric
     // sprite layer around it. Flattening the logo stage into a 256-wide image
     // previously confined lightning to the centre, making dark side bands.
@@ -317,8 +282,7 @@ std::optional<CanonicalFrame> FieldSession::adaptive_picture(std::uint16_t width
     }
     if (picture_kind_ == PictureKind::field && published_picture_ &&
         published_field_frame_ == scene_.frames()) {
-        if (auto expanded=scene_.adaptive_scene(*published_picture_,width)) {
-            if(improved_smoothness)scene_.smooth_parallax(*expanded);
+        if (auto expanded=scene_.adaptive_scene(*published_picture_,width,224,improved_smoothness)) {
             return smooth_field(render_scene(*expanded),true);
         }
         if(fractional_field)return smooth_field(*visible_,false);
@@ -345,33 +309,14 @@ std::optional<CanonicalFrame> FieldSession::adaptive_picture(std::uint16_t width
 std::optional<CanonicalFrame> FieldSession::adaptive_picture(std::uint16_t width,bool improved_smoothness,unsigned world_resolution,std::uint16_t height) const {
     if(!visible_||width!=256||height<=224||height>262||height%2)
         return adaptive_picture(width,improved_smoothness,world_resolution);
-    if(std::ranges::all_of(visible_->intensity,[](auto level){return level==0;}))
+    const bool fractional_field=fractional_field_fade(improved_smoothness);
+    if(!fractional_field&&std::ranges::all_of(visible_->intensity,[](auto level){return level==0;}))
         return CanonicalFrame{width,height,std::vector<Rgb555>(std::size_t{width}*height),std::vector<std::uint8_t>(height)};
-    if(picture_kind_==PictureKind::world&&published_world_&&world_assets_){
-        const auto& p=*published_world_;
-        if(!p.state.airship_transition&&!p.presentation.crash&&!p.presentation.falcon&&!p.presentation.approach&&
-           !p.presentation.ruin&&!p.presentation.judgment&&!p.presentation.ship&&!p.presentation.castle&&
-           !p.state.poison_flash&&(!p.state.chocobo||!p.state.chocobo->dismount)){
-            auto world=compose_world_scene(*world_assets_,p.state,p.graphics,p.palette,p.brightness,p.camera_scale,
-                p.presentation,width,improved_smoothness,p.free_motion,height);
-            if(p.hide_objects)world.objects.reset();
-            if(world_resolution>1)
-                if(auto hd=render_world_hd(world,world_resolution,p.state.chocobo?2U:1U))return hd;
-            return render_scene(world);
-        }
-    }
+    if(picture_kind_==PictureKind::world&&published_world_&&world_assets_)
+        return render_published_world(width,height,improved_smoothness,world_resolution,published_world_->brightness);
     if(picture_kind_==PictureKind::field&&published_picture_&&published_field_frame_==scene_.frames()){
-        if(auto field=scene_.adaptive_tall_scene(*published_picture_,height)){
-            if(improved_smoothness)scene_.smooth_parallax(*field);
-            auto frame=render_scene(*field);
-            const auto brightness=scene_.published_field_brightness();
-            if(improved_smoothness&&brightness<240&&brightness%16U){
-                frame.presentation_intensity.resize(height);
-                for(unsigned y=0;y<height;++y)frame.presentation_intensity[y]=static_cast<std::uint8_t>(
-                    frame.intensity[y]==brightness/16U?brightness:unsigned{frame.intensity[y]}*16U);
-            }
-            return frame;
-        }
+        if(auto field=scene_.adaptive_tall_scene(*published_picture_,height,improved_smoothness))
+            return render_scene(*field);
     }
     if(picture_kind_==PictureKind::menu&&published_picture_){
         if(auto menu=expand_adaptive_tall_menu(*published_picture_,height))return render_scene(*menu);
@@ -687,7 +632,8 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
         if (battle_menus_) {
             // Decide before any external timer/ATB/play-time mutation. The
             // preview consumes the same preceding input sample below.
-            const bool active = !battle_menus_->pause_decision(audio_ready).skip_active_updates;
+            const bool leaving = battle_menus_->return_ready();
+            const bool active = leaving || !battle_menus_->pause_decision(audio_ready).skip_active_updates;
             if (active) {
                 if (scene_.owned_.timers[0].visible_menu_battle)
                     battle_timer_display_.advance(scene_.owned_.timers[0].remaining);
@@ -695,9 +641,12 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
             }
             const auto timer = scene_.owned_.timers[0].visible_menu_battle
                                    ? std::optional{battle_timer_display_.frames} : std::nullopt;
-            tick.audio = battle_menus_->advance(*battle_state_, *battle_party_, buttons, second,
-                                                 audio_ready, timer);
-            if (active) {
+            if (leaving)
+                battle_menus_->advance_termination(timer);
+            else
+                tick.audio = battle_menus_->advance(*battle_state_, *battle_party_, buttons, second,
+                                                     audio_ready, timer);
+            if (active && !leaving) {
                 if (battle_menus_->battle_change()) change_battle(pack);
                 if (battle_menus_->scripted_event_active()) battle_state_->time.previous_clock = battle_menus_->clock();
                 else if (!battle_menus_->ending()) service_battle_time(
@@ -711,6 +660,13 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
             ++ticks_;
             if (active) advance_game_time(scene_.owned_.menu.time, scene_.owned_.menu.time_frames);
             if (!active) return tick;
+            // A completed outcome only waits for the display. Never resubmit
+            // commands, award items again or resume ATB while fading out.
+            if (battle_menus_->return_ready()) {
+                if (std::ranges::all_of(visible_->intensity, [](auto level) { return !level; }))
+                    return_from_battle(pack);
+                return tick;
+            }
             notice_ = battle_menus_->menus().notice();
             if (single_action_study_ && battle_menus_->action_complete()) {
                 stopped_ = true;
@@ -737,11 +693,6 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
                 battle_menus_->begin_victory(std::move(rewards));
                 rewards_applied_ = true;
             }
-            if (battle_menus_->victory_complete() || battle_menus_->escape_complete() ||
-                battle_menus_->defeat_complete() ||
-                battle_menus_->scripted_return_ready() ||
-                battle_menus_->leap_complete())
-                return_from_battle(pack);
             return tick;
         }
         if (battle_entrance_) {
@@ -1391,6 +1342,9 @@ void FieldSession::return_from_battle(const ContentPack& pack) {
     if (retained.advance && battle_formation_->selection.formation == 514 &&
         !battle_menus_->defeat_complete() && (battle_menus_->victory_complete() ||
                                                battle_menus_->scripted_return_ready())) {
+        // A direct field entry can still be using the default window
+        // colors. Materialize them for the clear snapshot as menus do.
+        if (!retained.window_colors) retained.window_colors = scene_.assets_.dialogue.colors;
         pending_clear_ = std::make_shared<SavedGame>(capture_saved_game(retained));
     }
     // ExecBattle (C0/C13E) calls PopCharFlags before returning to field events.

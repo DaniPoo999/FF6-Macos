@@ -38,6 +38,7 @@ struct ContentPack {
 };
 ContentPack extract(const RomImage& rom);
 Bytes derive_airship_smoke_parameters(ByteView rom);
+Bytes derive_train_bounce(ByteView rom);
 Bytes encode_pack(const ContentPack& pack);
 ContentPack decode_pack(ByteView bytes);
 void verify_canonical(const ContentPack& pack);

@@ -355,12 +355,12 @@ def load_specs(path):
                 if len(f)==14:
                     if (kind not in (0,1,3) or not 1<=f[0]<=254 or f[1]!=g[0] or
                             f[0]*f[1]+5>4095 or any(not 0<=v<=2**32-1 or v%4 for v in f[3:10]) or
-                            f[3]>2**32-1-152 or row['count']!=(152 if kind==0 else 148) or
+                            f[3]>2**32-1-148 or row['count']!=(148 if kind==0 else 144) or
                             not 0<=f[10]<=32760 or f[10]%8 or not 0<=f[11]<=32752 or f[11]%8 or
-                            not 0<=f[12]<=4095 or not 0<=f[13]<=32760 or f[13]%8 or f[5]!=0 or
-                            (kind==0 and (f[6]!=f[3]+116 or not f[7] or not f[8])) or
+                            not 0<=f[12]<=4095 or f[13]!=27 or f[5]!=0 or
+                            (kind==0 and (f[6]!=f[3]+112 or not f[7] or not f[8])) or
                             (kind!=0 and (f[7]!=0 or f[8]!=0))):
-                        raise ValueError('Invalid stack particle strip ABI')
+                        raise ValueError('Invalid register particle strip ABI')
                 else:
                     if (kind not in (0,1,2,3) or not 1<=f[0]<=254 or f[1]!=g[0] or
                             f[0]*f[1]+5>4095 or any(not 0<=v<=2**32-1 or v%4 for v in f[3:10]) or

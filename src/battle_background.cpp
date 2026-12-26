@@ -92,7 +92,8 @@ bool same_scenery_cell(const BattleBackgroundCell& a,const BattleBackgroundCell&
 std::shared_ptr<const AdaptiveGroundArt> make_special_ground(const ContentPack& pack,const BattleBackground& bg){
     const bool stairs=bg.identity==4||bg.identity==43;
     const bool ship=bg.identity==37||bg.identity==41||bg.identity==48;
-    if((!stairs&&!ship)||!bg.layouts[0]||bg.layouts[0]!=bg.layouts[1])return {};
+    const bool arcade=bg.identity==8||bg.identity==19;
+    if((!stairs&&!ship&&!arcade)||!bg.layouts[0]||bg.layouts[0]!=bg.layouts[1])return {};
     const auto& own=*bg.layouts[0];
     auto art=std::make_shared<AdaptiveGroundArt>();
     art->laid_floor=ship;
@@ -139,10 +140,38 @@ std::shared_ptr<const AdaptiveGroundArt> make_special_ground(const ContentPack& 
         if(y>=7)return get(y,30+(x-32)%2);
         return BattleBackgroundCell{static_cast<std::uint16_t>(y==6?161:160),6,false,false,false};
     };
+    const auto arcade_side=[&](unsigned y,int x){
+        // Both streets end inside a shaded wall on the left and halfway
+        // through a timber post on the right. Reflecting the entire picture
+        // makes the wall taper to a point and duplicates the cut post.
+        // The layout ends at row 18. Lower slots reference an unloaded
+        // character, so continue the two pavement courses in the wings.
+        if(y>=19)y=17+(y-19)%2;
+        if(x<0){
+            // Continue the dark arch down to street level. Its base and
+            // crates sit four rows nearer than the far side of the street.
+            if(x>=-6&&y<13){
+                if(y>=8)y-=4;
+                else if(y>=3)y=x==-6?3U:2U;
+                return get(y,24+x);
+            }
+            if(y<11)return get(y,24+x);
+            return get(y,bg.identity==8?std::min(31,38+x):32+x);
+        }
+        // Complete the post before the next row of houses. Continue
+        // pavement separately so the snow stays on the ground.
+        if(y>=11&&bg.identity==19)return get(y,x-16);
+        if(y<11&&x<34)return get(y,x-16);
+        if(y<11&&x>=45)return get(y,x-41);
+        auto cell=get(y,y<11?48-x:63-x);
+        cell.flip_x=!cell.flip_x;
+        return cell;
+    };
     for(unsigned y=0;y<32;++y)for(int x=-16;x<48;++x){
         BattleBackgroundCell raw{};
-        if(stairs){
-            raw=x>=0&&x<32?get(y,x):street_side(y,x);
+        if(stairs||arcade){
+            if(x>=0&&x<32)raw=get(y,x);
+            else raw=arcade?arcade_side(y,x):street_side(y,x);
         }else if(y<19&&x>=0&&x<32){
             raw=get(y,x);
         }else{

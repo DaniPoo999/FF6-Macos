@@ -95,6 +95,19 @@ Bytes derive_airship_smoke_parameters(ByteView rom) {
     }
     return result;
 }
+Bytes derive_train_bounce(ByteView rom) {
+    // C2/B1C3 selects a height from the graphics sequence within each
+    // 256-pixel band of leftward travel. C2/BBE6 retains the scroll high
+    // byte. Keep only the four possible displacements, in playback order.
+    const auto source = slice(rom, 0xfd00, 65536);
+    Bytes heights(256 * 64);
+    for (unsigned index = 0; index < 256; ++index)
+        for (unsigned band = 0; band < 256; ++band) {
+            const unsigned height = source[(255 - band) * 256 + index] & 3U;
+            heights[index * 64 + band / 4] |= static_cast<std::uint8_t>(height << (2 * (band % 4)));
+        }
+    return heights;
+}
 ContentPack extract(const RomImage& rom) {
     // Recheck at the public library boundary, including callers other than CLI.
     if (rom.bytes.size() != rom_size || hex(sha256(rom.bytes)) != rom_hash)
@@ -116,9 +129,12 @@ ContentPack extract(const RomImage& rom) {
         ByteView source = rom.bytes;
         Bytes transformed;
         if (!spec.transform.empty()) {
-            if (spec.transform != "airship_smoke_v1")
+            if (spec.transform == "airship_smoke_v1")
+                transformed = derive_airship_smoke_parameters(rom.bytes);
+            else if (spec.transform == "train_bounce_v1")
+                transformed = derive_train_bounce(rom.bytes);
+            else
                 throw std::runtime_error("Unknown content transform");
-            transformed = derive_airship_smoke_parameters(rom.bytes);
             source = transformed;
         }
         if (!spec.decoded_source.empty()) {

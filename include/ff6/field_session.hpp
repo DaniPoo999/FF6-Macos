@@ -183,6 +183,7 @@ class FieldSession {
     }
 
   private:
+    bool fractional_field_fade(bool smooth) const;
     FieldLoop scene_;
     std::optional<WorldAssets> world_assets_;
     std::optional<AdvanceEvents> advance_events_;
@@ -218,6 +219,8 @@ class FieldSession {
         bool free_motion=false;
     };
     std::optional<PublishedWorld> published_world_;
+    CanonicalFrame render_published_world(std::uint16_t width, std::uint16_t height,
+        bool smooth, unsigned resolution, std::uint8_t brightness) const;
     void publish_picture(RasterScene image, PictureKind kind = PictureKind::classic);
     void publish_world_picture(std::optional<std::uint8_t> brightness_override=std::nullopt);
     std::uint64_t observed_frames_ = 0, ticks_ = 0, maps_loaded_ = 1;

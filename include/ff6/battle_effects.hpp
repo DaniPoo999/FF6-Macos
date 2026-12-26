@@ -86,6 +86,7 @@ struct BattleEffectLibrary {
     std::array<BattleMiscMonsterAnimation, 14> monster_misc{};
     std::optional<std::array<std::uint8_t, 64>> monster_flash_delays;
     std::optional<std::array<std::uint16_t, 56>> monster_dissolve_masks;
+    std::optional<std::array<std::uint8_t, 8>> monster_dissolve_motion;
     std::array<std::uint8_t, 17> screen_shake{};
     std::array<std::uint8_t, 5> event_esper_images{};
     std::optional<BattleBlockPresentationData> blocks;
@@ -467,6 +468,10 @@ class BattleAttackAnimation {
     unsigned loading_waits() const {
         return loading_waits_;
     }
+    // WaitTfrVRAM publishes the 1216-byte foreground over two pictures and
+    // the 1024-byte overlay over one. DeinitAnimType waits on both sides.
+    static constexpr unsigned plane_clear_waits = 2 + 1;
+    static constexpr unsigned release_waits = 1 + plane_clear_waits + 1;
     // Diagnostic lower bound only; excludes unmodeled owners/interruptions.
     unsigned minimum_update_work() const { return update_work_floor_; }
     const auto& raster_events() const {

@@ -491,7 +491,8 @@ BattleAttackAnimation::BattleAttackAnimation(std::shared_ptr<const BattleEffectL
             loading_waits_ += image_waits[i];
     // Shared foreground/overlay reset; the actor-background prefix also clears
     // a full target plane and waits around its actor-copy publication.
-    loading_waits_ += (!definition_.advance_kind && (definition_.initialization & 128U)) ? 9U : 3U;
+    loading_waits_ += (!definition_.advance_kind && (definition_.initialization & 128U))
+                          ? 9U : plane_clear_waits;
     // anim_window_rset (C1/9914) keeps its use count after clearing: every
     // later LoadAnimProp, including repeated hits, republishes blank text,
     // blank glyphs and the foreground before continuing. Fight's separate

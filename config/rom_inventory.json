@@ -861,6 +861,15 @@
       "sha256": "ad56e262fdef6c8afefada960ed9530ee5c3c698c78df5ecb3d5d6357363e02e"
     },
     {
+      "id": "battle_monster_dissolve_motion",
+      "family": "battle_presentation",
+      "offset": 176446,
+      "size": 16,
+      "encoding": "original-data",
+      "reference_owner": "btlgfx/battle_bg_2.asm:C2/B13E..B14E",
+      "sha256": "13074802f7629e753fef4d953f6847ac3fc6cf25d90bef1c7042bba98a0400ef"
+    },
+    {
       "id": "monster_sprite_pieces",
       "family": "battle_monster_view",
       "offset": 178663,
@@ -8486,7 +8495,13 @@
     {
       "id": "mixed_02af21_02b9e7_after_battle_block_palettes",
       "offset": 176317,
-      "size": 2346,
+      "size": 129,
+      "classification": "code_and_data"
+    },
+    {
+      "id": "mixed_02af21_02b9e7_after_battle_monster_dissolve_motion",
+      "offset": 176462,
+      "size": 2201,
       "classification": "code_and_data"
     },
     {
@@ -10014,6 +10029,14 @@
       "size": 196608,
       "sha256": "39f2cc067e50c016ceb28295875193c6a0c4bd89078aee8a03e8840f95e0b0d7",
       "reference_owner": "EE/5213..534D: semantic jitter/emission/lifetime/drift; original executable reads discarded"
+    },
+    {
+      "id": "battle_train_bounce",
+      "family": "battle_presentation",
+      "transform": "train_bounce_v1",
+      "size": 16384,
+      "sha256": "91eb2de148a743ff187c7a6f2a8b0f1d4595fd5c1fb7552e3e9c6ec7e3d410fa",
+      "reference_owner": "C2/B1C3 and C2/BBE6: two-bit vertical displacements by graphics sequence and travel band"
     }
   ]
 }

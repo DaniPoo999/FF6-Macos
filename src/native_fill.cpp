@@ -473,23 +473,22 @@ std::array<std::uint32_t, 4> native_particle_strip_layout(
     return result;
 }
 
-// 0.6.23 native register contract: presentation=x24, scene=x22, age=w19;
-// asset pointer is reloaded from its authenticated stack slot. The 14-element
-// format preserves the old ABI fields and adds the asset stack displacement.
-// A formerly split draw is contiguous in this lowering; all four ROM layout
-// components are consumed by every complete record.
-static Bytes make_native_particle_strip_stack(std::span<const std::uint32_t> l,
+// The current arm64 build keeps the asset base in x27, presentation in
+// x25, scene in x28 and age in w19. The last field identifies the asset
+// register. Validate it before using it for the pointer loads and draw call.
+// All particle layout values are still read from the supplied image.
+static Bytes make_native_particle_strip_direct(std::span<const std::uint32_t> l,
                                                 std::span<const std::uint32_t> f) {
-    const auto valid=[](bool ok) { if(!ok) throw std::invalid_argument("Invalid stack particle strip ABI"); };
+    const auto valid=[](bool ok) { if(!ok) throw std::invalid_argument("Invalid register particle strip ABI"); };
     valid(l.size()==4 && f.size()==14);
     const unsigned record=f[0],stride=f[1],kind=f[2],origin=f[3];
     valid(l[0]>=2 && l[0]<=255 && l[1]<=255 && l[2]<=255 && l[3]<=255 &&
         std::has_single_bit(l[1]+1U) && std::has_single_bit(l[2]+1U) &&
         record>0 && record<l[0] && stride>=6 && stride<=255 && record*stride+5<=4095 &&
-        (kind==0 || kind==1 || kind==3) && f[5]==0 && origin<=UINT32_MAX-152 &&
+        (kind==0 || kind==1 || kind==3) && f[5]==0 && origin<=UINT32_MAX-148 &&
         f[10]<=32760 && f[10]%8==0 && f[11]<=32752 && f[11]%8==0 &&
-        f[12]<=4095 && f[13]<=32760 && f[13]%8==0 &&
-        ((kind==0 && f[6]==origin+116 && f[7] && f[8]) ||
+        f[12]<=4095 && f[13]==27 &&
+        ((kind==0 && f[6]==origin+112 && f[7] && f[8]) ||
          (kind!=0 && f[7]==0 && f[8]==0)));
     for (unsigned i=3;i<10;++i) valid(f[i]%4==0);
     const unsigned p=record*stride;
@@ -507,11 +506,11 @@ static Bytes make_native_particle_strip_stack(std::span<const std::uint32_t> l,
         else word(0x2a1f03e0U|r);
     };
     auto mov=[&](unsigned rd,unsigned rs){word(0xaa0003e0U|(rs<<16)|rd);};
-    const auto counter=origin+(kind==1?60U:80U),accumulate=counter+12U,
-        carry=origin+(kind==1?96U:60U),draw=origin+(kind==0?124U:120U);
-    byte(8,24,f[12]);branch(f[4],14,0x37000008U,5);
-    load(12,31,f[13]);load(9,12,f[10]);byte(8,9,p+2);byte(10,9,p+5);branch(draw,19,0x34000013U,5);
-    byte(16,9,p+3);byte(11,9,p+4);load(13,12,f[11]+8);load(12,12,f[11]);
+    const auto counter=origin+(kind==1?56U:76U),accumulate=counter+12U,
+        carry=origin+(kind==1?92U:56U),draw=origin+(kind==0?120U:116U);
+    byte(8,25,f[12]);branch(f[4],14,0x37000008U,5);
+    load(9,f[13],f[10]);byte(8,9,p+2);byte(10,9,p+5);branch(draw,19,0x34000013U,5);
+    byte(16,9,p+3);byte(11,9,p+4);load(13,f[13],f[11]+8);load(12,f[13],f[11]);
     word(0xcb000000U|(12U<<16)|(13U<<5)|13U);word(0x52800000U|(1U<<5)|14U);
     mov(15,19);branch(accumulate,26,0x14000000U,0);
     const auto emit_carry=[&](){
@@ -530,13 +529,13 @@ static Bytes make_native_particle_strip_stack(std::span<const std::uint32_t> l,
     else branch(f[6],26,0x14000000U,0);
     valid(origin+out.size()==draw);
     byte(11,9,p);byte(4,9,p+1);word(0x11000000U|(l[3]<<10)|(8U<<5)|2U);
-    word(0x0b000000U|(11U<<16)|(10U<<5)|3U);load(0,31,f[13]);mov(1,22);branch(f[9],26,0x94000000U,0);
+    word(0x0b000000U|(11U<<16)|(10U<<5)|3U);mov(0,f[13]);mov(1,28);branch(f[9],26,0x94000000U,0);
     return out;
 }
 
 Bytes make_native_particle_strip(std::span<const std::uint32_t> layout,
                                 std::span<const std::uint32_t> format) {
-    if(format.size()==14)return make_native_particle_strip_stack(layout,format);
+    if(format.size()==14)return make_native_particle_strip_direct(layout,format);
     const auto valid=[](bool ok) {
         if (!ok) throw std::invalid_argument("Invalid native particle strip ABI");
     };

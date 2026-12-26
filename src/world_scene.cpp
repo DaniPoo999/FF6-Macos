@@ -331,11 +331,8 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
         (view_width==256||view_height==224),"Invalid adaptive world height");
     const int margin = (int(view_width)-256)/2;
     const int vmargin=(int(view_height)-224)/2;
-    // Scripted handoffs keep their authored 224-line masks. Ordinary walking
-    // and flight derive additional rows from the same mathematical projection.
-    require(!vmargin||(!transition&&!crash&&!falcon&&!presentation.approach&&!presentation.ruin&&!presentation.judgment&&
-                       !w.poison_flash&&!presentation.ship&&!presentation.castle&&(!w.chocobo||!w.chocobo->dismount)),
-            "Authored world transition does not own tall scenery");
+    // Keep all camera and mask math in the authored picture. Translate the
+    // output rows only, including for scripted cameras and vehicle handoffs.
     const bool expanded=margin||vmargin;
     scene.width = view_width;scene.height=view_height;
     const unsigned map_side = w.map == 2 ? 128 : 256;
@@ -347,21 +344,22 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
               origin_y = expanded ? 0 : int(w.y / 16) - int(span / 2);
     if (!expanded) fill_world_plane(a,layer,origin_x,origin_y,span,span,map_side);
     if (presentation.ruin || presentation.judgment) {
-        layer.lines.resize(224);
+        layer.lines.resize(view_height);
         const unsigned angle = w.vehicle ? w.vehicle->heading / 256U : 0;
         const int sine = int(a.sine.at(angle % 180)) * (angle >= 180 ? -1 : 1);
         const int cosine = int(a.sine.at(angle % 180 + 90)) * (angle >= 90 && angle < 270 ? -1 : 1);
         const int cx = w.vehicle ? w.vehicle->center_x : FF6_ROM_VALUE_WORLD_PROJECTION_CENTER_0;
         const int cy = w.vehicle ? w.vehicle->center_y : FF6_ROM_VALUE_WORLD_PROJECTION_CENTER_1;
-        for (unsigned y = 0; y < 224; ++y) {
-            const int scale = (presentation.judgment ? FF6_ROM_VALUE_WORLD_CINEMATIC_PROJECTION_NUMERATORS_1 : FF6_ROM_VALUE_WORLD_CINEMATIC_PROJECTION_NUMERATORS_0) / ((FF6_ROM_VALUE_WORLD_CINEMATIC_PROJECTION_ORIGIN_0 + y * FF6_ROM_VALUE_WORLD_CINEMATIC_PROJECTION_STEP_0) >> 8);
+        for (unsigned y = 0; y < view_height; ++y) {
+            const int row = int(y)-vmargin;
+            const int scale = (presentation.judgment ? FF6_ROM_VALUE_WORLD_CINEMATIC_PROJECTION_NUMERATORS_1 : FF6_ROM_VALUE_WORLD_CINEMATIC_PROJECTION_NUMERATORS_0) / ((FF6_ROM_VALUE_WORLD_CINEMATIC_PROJECTION_ORIGIN_0 + row * FF6_ROM_VALUE_WORLD_CINEMATIC_PROJECTION_STEP_0) >> 8);
             const int ax = scale * cosine / 256, ay = scale * sine / 256;
             auto& line = layer.lines[y];
-            line.source_x = (int(w.x) - origin_x * 16) * 256 - cx * ax + (int(y) + 1 - cy) * ay;
-            line.source_y = (int(w.y) - origin_y * 16) * 256 + cx * ay + (int(y) + 1 - cy) * ax;
+            line.source_x = (int(w.x) - origin_x * 16) * 256 - cx * ax + (row + 1 - cy) * ay;
+            line.source_y = (int(w.y) - origin_y * 16) * 256 + cx * ay + (row + 1 - cy) * ax;
             line.step_x = ax; line.step_y = -ay;
         }
-        if(margin)prepare_adaptive_terrain(a,layer,margin,view_width,map_side);
+        if(expanded)prepare_adaptive_terrain(a,layer,margin,view_width,map_side);
         // The cinematic owns the full opaque world plane, with no vehicle,
         // sky, minimap or fog. Its circular flash adds a fixed light color.
         for (auto& tile : layer.tiles)
@@ -379,19 +377,25 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
             scene.operand_fallback = shot.light;
             auto beam = layer;
             beam.mix = {static_cast<ColorBlend>(FF6_ROM_VALUE_WORLD_SCENE_JUDGMENT_ARITHMETIC_0), static_cast<ColorBlend>(FF6_ROM_VALUE_WORLD_SCENE_JUDGMENT_ARITHMETIC_0)};
-            for (unsigned row = 0; row < 224; ++row) {
+            for (unsigned row = 0; row < view_height; ++row) {
                 auto& line = beam.lines[row];
-                line.enabled = shot.edges[row][0] <= shot.edges[row][1];
-                line.left = line.enabled ? static_cast<std::uint16_t>(shot.edges[row][0]+margin) : 0;
-                line.right = line.enabled ? static_cast<std::uint16_t>(shot.edges[row][1]+1+margin) : 0;
+                const int y = int(row)-vmargin;
+                if(y<0){line.enabled=false;continue;}
+                const auto& edge=shot.edges[static_cast<unsigned>(y)];
+                const int left=std::max(0,edge[0]+margin);
+                const int right=std::min(int(view_width),edge[1]+1+margin);
+                line.enabled=left<right;
+                line.left=line.enabled?static_cast<std::uint16_t>(left):0;
+                line.right=line.enabled?static_cast<std::uint16_t>(right):0;
             }
             scene.affine_layers.push_back(std::move(beam));
             scene.affine_layers.push_back(std::move(layer));
-            scene.objects.emplace(); scene.objects->lines.resize(224);
+            scene.objects.emplace(); scene.objects->lines.resize(view_height);
             for(auto& line:scene.objects->lines)line.right=view_width;
             for (const auto& p : shot.picture)
                 draw_vehicle_frame(a, presentation, p.frame,
                     (p.x < 0x8000 ? int(p.x) : int(p.x) - 65536)+margin, p.y, scene);
+            for(auto& sprite:scene.objects->sprites)sprite.y+=vmargin;
             return scene;
         }
         const auto& ruin = *presentation.ruin;
@@ -404,8 +408,8 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
                            FF6_ROM_VALUE_WORLD_EXPLOSION_CIRCLE_CENTERS_3}}) {
             auto flash = layer;
             flash.mix = {static_cast<ColorBlend>(FF6_ROM_VALUE_WORLD_SCENE_VEHICLE_ARITHMETIC_0), static_cast<ColorBlend>(FF6_ROM_VALUE_WORLD_SCENE_VEHICLE_ARITHMETIC_0)};
-            for (unsigned row = 0; row < 224; ++row) {
-                const unsigned distance = static_cast<unsigned>(std::abs(int(row) - y));
+            for (unsigned row = 0; row < view_height; ++row) {
+                const unsigned distance = static_cast<unsigned>(std::abs(int(row) - vmargin - y));
                 auto& line = flash.lines[row];
                 line.enabled = distance < ruin.radius;
                 const int half = widths[distance];
@@ -551,13 +555,17 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
         for (unsigned y = 0; y < view_height; ++y) {
             const int logical_y=int(y)-vmargin;
             auto& line = layer.lines[y];
-            line.enabled = logical_y >= static_cast<int>(horizon);
+            // Full-plane shots have no sky to fill the extra rows above
+            // the original picture. Continue their perspective past row zero.
+            const bool full_plane=(crash||falcon)&&horizon==0;
+            line.enabled = full_plane || logical_y >= static_cast<int>(horizon);
             // Free flight retains the prepared origin in its upper span
             // (EE/0569, EE/3A80). Both spans of a camera move use the new
             // scale origin while the horizon still follows the published height.
             const int curve_start = static_cast<int>(transition_camera || logical_y >= int(FF6_ROM_VALUE_WORLD_PROJECTION_FIRST_SPAN_0) ? 224 - rows : horizon);
-            const unsigned row = static_cast<unsigned>(std::max(0,logical_y-curve_start));
-            const int scale = int((falcon ? (FF6_ROM_VALUE_WORLD_FALCON_PROJECTION_CURVE_0+0U) : crash ? crash->scale : transition_camera ? transition->numerator : (FF6_ROM_VALUE_WORLD_VEHICLE_PROJECTION_NUMERATOR_0+0U) + (presentation.approach ? 0U : altitude)) / ((denominator + row * denominator_step) >> 8U));
+            const int row = full_plane ? logical_y : std::max(0,logical_y-curve_start);
+            const auto divisor=static_cast<unsigned>(int(denominator)+row*int(denominator_step))>>8U;
+            const int scale = int((falcon ? (FF6_ROM_VALUE_WORLD_FALCON_PROJECTION_CURVE_0+0U) : crash ? crash->scale : transition_camera ? transition->numerator : (FF6_ROM_VALUE_WORLD_VEHICLE_PROJECTION_NUMERATOR_0+0U) + (presentation.approach ? 0U : altitude)) / divisor);
             const auto project=[&](int c,int s){
                 const int ax=scale*c/256,ay=scale*s/256;
                 const auto anchor=[](int value){return value-int(wrapped(value,63));};
@@ -596,7 +604,7 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
     }
     // Fix the authored liftoff's extra haze rays before deriving the footprint.
     if(transition && transition->phase==AirshipPhase::lift_camera)
-        apply_lift_haze(a,w,layer,margin!=0);
+        apply_lift_haze(a,w,layer,expanded);
     if(expanded)prepare_adaptive_terrain(a,layer,margin,view_width,map_side);
     layer.depth = vehicle_view ? 2 : 1;
     layer.operand = !vehicle_view;

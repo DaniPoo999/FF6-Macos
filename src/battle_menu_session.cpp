@@ -1402,6 +1402,7 @@ BattleMenuPreview::BattleMenuPreview(const ContentPack& pack, const BattleEntran
                                : std::make_shared<BattleEffectLibrary>(load_battle_effects(pack))),
       number_assets_(load_battle_damage_number_assets(pack)),
       death_palette_(load_battle_monster_death_palette(pack)) {
+    menus_.set_graphics_random_index(seed_.background_random_index);
     for (unsigned i = 0; i < dance_backgrounds_.size(); ++i) {
         dance_backgrounds_[i] = load_battle_background(pack, dances_.backgrounds[i]);
         initialize_battle_background_motion(pack, dance_backgrounds_[i]);
@@ -2494,11 +2495,11 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
         // Keep the same visibility/queue handoff as animated transitions.
         const bool special = command.attack == 13 || command.attack == 17;
         instant_visibility = !property && !special;
-        if (special) {
+        if (special)
             presentation = {BattleActionAnimationKind::monster_transition, command.attack, true, true};
-            presentation.monster_entering = show;
-        } else if (property)
+        else if (property)
             presentation = {BattleActionAnimationKind::monster_effect, *property, true, true};
+        presentation.monster_entering = show;
     } else if (request.command.command == 0 || command.command == 6 || command.command == 10 || command.command == 9 || command.command == 28 ||
                command.command == 8 || command.command == 22 ||
                command.command == 5 || command.command == 13 ||
@@ -2819,9 +2820,10 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
         context.step_back_facing = repeated_context_->step_back_facing;
         context.saved_attacker_direction = repeated_context_->saved_attacker_direction;
     }
-    context.shown_monsters |= pending_show_;
     for (unsigned i = 0; i < 6; ++i)
-        if (pending_show_[i]) {
+        if (pending_show_[i] && (!presentation.monster_entering || !context.shown_monsters[i])) {
+            // C2/E806 gates only new arrivals, never an already visible sibling.
+            context.shown_monsters.set(i);
             // Entry animations publish their final ordinary sprite explicitly.
             // Reset the prior exit's hide gate before copying the source image.
             context.control.monster_visible[i] = true;
@@ -2957,6 +2959,15 @@ void BattleMenuPreview::finish_selected_action(BattleState& battle) {
     }
     update_battle_participation(battle);
     update_battle_action_readouts(battle);
+    // Scripted entries/exits and miscellaneous monster programs can leave
+    // BG2 lit differently (C2/AF21, D0/022D). Carry the resulting palette
+    // into the next command, independently of transient spell overlays.
+    const auto command = executing_command_->command;
+    if (animation_ && (command == 36 || command == 43)) {
+        const auto& terrain = animation_->context().battlefield_colors;
+        require(terrain.size() == assets_.background.colors.size(), "Invalid scripted battlefield palette");
+        std::ranges::copy(terrain, assets_.background.colors.begin());
+    }
     executing_command_.reset();
     mimic_command_.reset();
 }
@@ -2996,13 +3007,33 @@ BattlePauseDecision BattleMenuPreview::pause_decision(bool audio_ready) const {
     return update_battle_pause(state);
 }
 void BattleMenuPreview::advance_background() {
-    std::uint8_t random = 0;
-    if (assets_.background.identity == 44) {
-        const auto index = menus_.graphics_random_index();
-        random = magic_.random[index];
-        menus_.set_graphics_random_index(wrap8(unsigned{index} + 1U));
-    }
-    advance_battle_background_motion(background_motion_, assets_.background.identity, random);
+    auto index = menus_.graphics_random_index();
+    advance_battle_background_motion(seed_.background_motion, assets_.background, index);
+    menus_.set_graphics_random_index(index);
+}
+void BattleMenuPreview::compose_victory(std::optional<std::uint16_t> timer) {
+    const auto& actor = seed_.actors;
+    visible_ = compose_battle_scene(assets_.background, assets_.readouts, seed_.readout,
+                                   make_battle_actor_sprites(assets_.actors, actor.publication),
+                                   {0, 1, 256, (FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_0 + FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_1)}, picture_clock_, timer, seed_.background_motion);
+    victory_->compose(visible_, assets_.readouts, seed_.readout);
+    // Victory rebuilds the scene too. Keep the last command's display
+    // state while rewards and the return to the field are processed.
+    apply_battle_effect_display(display_, visible_);
+}
+void BattleMenuPreview::advance_termination(std::optional<std::uint16_t> timer) {
+    // TERMINATE_BATTLE (C1/00D7) waits one picture per brightness step.
+    // BattleNMI still draws the party and scrolls the terrain during the wait.
+    const auto level = std::ranges::max(visible_.intensity);
+    if (!level) return;
+    auto& actor = seed_.actors;
+    picture_clock_ = wrap8(actor.clock);
+    publish_battle_actor_scene(actor, assets_.actors, seed_.rules.hide_characters);
+    prepare_battle_actor_scene(assets_.actors, seed_.rules, actor);
+    advance_background();
+    if (victory_) compose_victory(timer);
+    else compose_picture(timer);
+    std::ranges::fill(visible_.intensity, static_cast<std::uint8_t>(level - 1));
 }
 std::vector<MusicPlayerCommand> BattleMenuPreview::advance(BattleState& battle,
                                                            const BattleParty& party,
@@ -3038,8 +3069,10 @@ std::vector<MusicPlayerCommand> BattleMenuPreview::advance(BattleState& battle,
         subtract_terrain(assets_.background.colors, dance_fade_endpoint);
         dance_transition_.reset();
     }
-    if (dance_transition_ && dance_transition_->age == FF6_ROM_VALUE_BATTLE_DANCE_FADE_LIMIT_0 / 2)
+    if (dance_transition_ && dance_transition_->age == FF6_ROM_VALUE_BATTLE_DANCE_FADE_LIMIT_0 / 2) {
         assets_.background = dance_backgrounds_[dance_transition_->dance];
+        seed_.background_motion = {}; // ChangeDanceBattleBG clears both offsets.
+    }
     // C1/0B73 samples the shoulders globally. DrawCharSprite suppresses
     // running separately for each attacker and defender.
     seed_.rules.run_buttons = escape_held() && !battle.menus_disabled && !seed_.rules.battle_time_stopped;
@@ -3063,12 +3096,10 @@ std::vector<MusicPlayerCommand> BattleMenuPreview::advance(BattleState& battle,
         if (!victory_)
             victory_.emplace(victory_assets_, *rewards_, party, actor, seed_.rules, message_speed_,
                              victory_animation_, victory_music_);
+        picture_clock_ = wrap8(actor.clock);
         auto audio = victory_->advance(assets_.actors, actor, seed_.rules, buttons);
-        visible_ =
-            compose_battle_scene(assets_.background, assets_.readouts, seed_.readout,
-                                 make_battle_actor_sprites(assets_.actors, actor.publication),
-                                 {0, 1, 256, (FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_0 + FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_1)}, actor.clock, timer);
-        victory_->compose(visible_, assets_.readouts, seed_.readout);
+        advance_background();
+        compose_victory(timer);
         return audio;
     }
     if (!menu_characters_) {
@@ -3137,7 +3168,9 @@ std::vector<MusicPlayerCommand> BattleMenuPreview::advance(BattleState& battle,
     if (numbers_) {
         std::bitset<10> shown;
         // C1/2769 clears stale single numerals when a later animation
-        // hides their target. A temporary BG copy only masks singles.
+        // hides their target. DeinitAnimType releases the BG1 copy mask
+        // before its first wait. The retained body can outlive that mask,
+        // including while a miss label is dispatched for the same target.
         for (unsigned i = 0; i < 4; ++i)
             shown[i] = seed_.rules.shown_characters[i] && actor.animation.visible[i];
         for (unsigned i = 0; i < 6; ++i)
@@ -3148,9 +3181,10 @@ std::vector<MusicPlayerCommand> BattleMenuPreview::advance(BattleState& battle,
                 if (hidden[i])
                     shown[i + 4] = false;
         }
-        const auto* body = animation_ ? animation_->body() : nullptr;
-        numbers_->advance(actor.anchors, shown, actor.order.monster_masks,
-                          body ? body->background_hidden_monsters() : std::bitset<6>{});
+        const auto* body = animation_ && !animation_->loading() ? animation_->body() : nullptr;
+        const auto copied = body && !body->complete() ? body->background_hidden_monsters()
+                                                       : std::bitset<6>{};
+        numbers_->advance(actor.anchors, shown, actor.order.monster_masks, copied);
         // After numeral dispatch, the original caller services four ordinary
         // battle frames before STEP_BACK. Its first frame runs monster deaths;
         // the remaining three resume afterward, independently of the
@@ -3395,9 +3429,8 @@ void BattleMenuPreview::compose_picture(std::optional<std::uint16_t> timer) {
         death_->apply_to(groups);
     if (numbers_)
         numbers_->add_to(groups);
-    visible_ = compose_battle_scene(assets_.background, assets_.readouts, seed_.readout, {},
-                                  {0, 1, 256, (FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_0 + FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_1)}, clock);
-    apply_battle_background_motion(visible_, background_motion_);
+    visible_ = make_battle_scene_layers(assets_.background, assets_.readouts, seed_.readout,
+                                        {0, 1, 256, (FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_0 + FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_1)}, clock, seed_.background_motion);
     if (dance_transition_) {
         // ChangeDanceBattleBG C1/BAC6 subtracts 0..30 then 30..2 from each
         // terrain color component. Actors and menu colors remain untouched.
@@ -3420,6 +3453,7 @@ void BattleMenuPreview::compose_picture(std::optional<std::uint16_t> timer) {
         apply_battle_effect_display(display_, visible_);
     if (death_)
         death_->compose(visible_);
+    cycle_battle_terrain_colors(visible_.layers.front(), assets_.background.identity, clock);
     auto cursors = menus_.cursor_sprites();
     if (automatic_roulette_ && automatic_roulette_->target)
         if (const auto sprite = menus_.roulette_sprite(*automatic_roulette_->target,

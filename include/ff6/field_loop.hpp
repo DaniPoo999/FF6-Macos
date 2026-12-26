@@ -52,6 +52,7 @@ struct FieldLoopAssets {
     std::vector<AdvanceEvents::Award> advance_awards;
     std::optional<AdvanceAuction> advance_auction;
     FieldScrollWaves waves{};
+    bool spotlights = false;
 };
 FieldLoopAssets load_field_loop_assets(const ContentPack& pack, std::uint16_t map,
                                        const FieldMap* previous_display = nullptr);
@@ -113,6 +114,7 @@ struct FieldLoopSeed {
     FieldColorEffect flash;
     FieldFlashlight flashlight;
     FieldPyramid pyramid;
+    FieldSpotlights spotlights;
     // E7 selects a portrait; map entry owns its publication. Fade bars are
     // likewise latched by LoadMap, not toggled by subsequent flag writes.
     std::uint8_t portrait = 0;
@@ -191,8 +193,10 @@ class FieldLoop {
     const std::optional<RasterScene>& visible() const {
         return visible_ ? visible_ : dialogue_underlay_;
     }
-    std::optional<RasterScene> adaptive_scene(const RasterScene& canonical, std::uint16_t width,std::uint16_t height=224) const;
-    std::optional<RasterScene> adaptive_tall_scene(const RasterScene& canonical, std::uint16_t height) const;
+    std::optional<RasterScene> adaptive_scene(const RasterScene& canonical, std::uint16_t width,
+                                              std::uint16_t height=224, bool smooth=false) const;
+    std::optional<RasterScene> adaptive_tall_scene(const RasterScene& canonical, std::uint16_t height,
+                                                   bool smooth=false) const;
     bool smooth_parallax(RasterScene& scene) const;
     FieldOrigin published_field_origin() const { return published_origins_[0]; }
     std::uint8_t published_field_brightness() const { return published_brightness_; }
@@ -250,7 +254,11 @@ class FieldLoop {
     bool published_field_timer_=false;
     std::array<FieldOrigin, 3> published_origins_{};
     AdaptiveCastlePhase published_castle_phase_=AdaptiveCastlePhase::left_wing;
-    std::array<std::uint8_t,2> published_bg3_fraction_{};
+    using LayerPhase = std::array<std::uint8_t, 2>;
+    std::array<LayerPhase, 3> published_fraction_{};
+    std::array<bool, 2> published_bg3_drift_{};
+    bool smooth_parallax(RasterScene& scene, LayerPhase phase) const;
+    AdaptiveLayerAxis project_axis(unsigned layer, unsigned axis, int anchor, int nominal) const;
     FieldRowScroll published_scroll_{};
     std::uint8_t transition_clock_ = 0;
     FieldColorEffect published_flash_;

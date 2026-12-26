@@ -28,25 +28,29 @@ namespace {
 // The shallow and steep branches differ in when they publish the x step.
 void beam_edge(WorldJudgment& shot, unsigned edge, unsigned start, unsigned end,
                unsigned top) {
+    if(top>=224){
+        for(auto& row:shot.edges)row[edge]=edge?0:255;
+        return;
+    }
     const int step = start >= end ? -1 : 1;
     const unsigned dx = start >= end ? start - end : end - start, dy = 224 - top;
     int x = static_cast<int>(start);
     unsigned row = top;
     for (unsigned y = 0; y < top; ++y) shot.edges[y][edge] = edge ? 0 : 255;
     const auto put = [&] {
-        if (row < 224) shot.edges[row][edge] = wrap8(static_cast<unsigned>(x));
+        shot.edges[row][edge] = static_cast<std::int16_t>(x);
         ++row;
     };
     if (dx > dy) {
         int error = static_cast<int>(dx / 2);
-        for (unsigned i = 0; i < dx; ++i) {
+        while (row < shot.edges.size()) {
             error -= static_cast<int>(dy);
             if (error < 0) { error += static_cast<int>(dx); put(); }
             x += step;
         }
     } else {
         int error = static_cast<int>(dy / 2);
-        for (unsigned i = 0; i < dy; ++i) {
+        while (row < shot.edges.size()) {
             error -= static_cast<int>(dx);
             if (error < 0) { error += static_cast<int>(dy); x += step; }
             put();

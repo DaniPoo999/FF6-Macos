@@ -78,7 +78,7 @@ void apply_lift_haze(const WorldAssets& a, const WorldState& w, AffineLayer& lay
     const auto anchor = [](int v) { return v - int(static_cast<unsigned>(v) & 63U); };
     const unsigned start = 224U - t.ground_rows;
     for (unsigned y = 224U - picture->ground_rows; y < start; ++y) {
-        auto& line = layer.lines[y];
+        auto& line = layer.lines[y+(layer.lines.size()-224)/2];
         const int slope = lift_haze_slope(a, t, start - y, a.sine.at(90));
         line.step_x = line.step_y = 0;
         line.source_x = (absolute ? int(picture->x) : center + picture->x % 16) * 256 + anchor(-t.center_y * slope) +

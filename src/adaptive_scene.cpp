@@ -73,7 +73,7 @@ AdaptiveTileMode battle_ground_mode(std::optional<std::uint8_t> id){
 unsigned battle_floor_row(std::optional<std::uint8_t> id,unsigned y){
     // These are visual continuation boundaries for the original backgrounds;
     // a narrower reflection band avoids repeating upper buildings/props.
-    constexpr std::array<unsigned,56> turn{80,80,80,80,80,80,80,0,100,80,80,80,80,128,96,112,
+    constexpr std::array<unsigned,56> turn{80,80,80,80,80,80,80,0,104,80,80,80,80,128,96,112,
         136,80,80,104,80,80,80,96,104,96,96,88,88,88,112,0,
         144,104,88,96,100,80,96,100,80,80,80,88,80,88,88,80,80,80,80,80,80,80,112,80};
     const unsigned start=id&&*id<turn.size()?turn[*id]:80;

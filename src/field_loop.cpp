@@ -112,6 +112,7 @@ FieldLoopAssets load_field_loop_assets(const ContentPack& pack, std::uint16_t ma
     result.random_encounters = (properties[5] & 128U) != 0;
     result.map_title = properties[0];
     result.waves = load_field_scroll_waves(pack, properties[1]);
+    result.spotlights = (properties[1] & 0x20U) != 0;
     result.menu_permissions = properties[1] & 3U;
     result.battle_background = properties[2];
     require(result.map_title < result.dialogue.titles.size(), "Map title outside table");
@@ -293,8 +294,10 @@ bool FieldLoop::run_events(std::size_t& budget) {
         }
         if (const auto* pyramid = std::get_if<EventPyramid>(&owned_.events.pending_request()->operation)) {
             owned_.pyramid.object = pyramid->object;
-            if (!pyramid->object)
+            if (!pyramid->object) {
                 owned_.pyramid.spans = {};
+                owned_.pyramid.wide_spans = {};
+            }
             owned_.events.complete_request(owned_.events.pending_request()->identity, flags);
             continue;
         }
@@ -711,33 +714,49 @@ void FieldLoop::publish_frame(bool advance_palette, std::optional<std::uint8_t> 
     if(owned_.state.field.current_map==54&&display_.map().adaptive_castle){
         // This is a snapshot of the actual script/scroll publication, not
         // elapsed-time guesses. The sink keeps its phase after scroll stops.
-        if(drawn_scroll_.layers[0][1].background_rate!=0)
+        // The second wing locks with the committed roof patch, before
+        // the pan upward. From then on the roof already belongs to BG1.
+        if(field_map_tile(display_.map(),0,32,16)!=0||drawn_scroll_.layers[0][1].background_rate!=0)
             published_castle_phase_=AdaptiveCastlePhase::sinking;
         else if(published_castle_phase_!=AdaptiveCastlePhase::sinking)
             published_castle_phase_=field_map_tile(display_.map(),0,16,19)!=0?
                 AdaptiveCastlePhase::right_wing:AdaptiveCastlePhase::left_wing;
     }else published_castle_phase_=AdaptiveCastlePhase::left_wing;
-    for(unsigned axis=0;axis<2;++axis)published_bg3_fraction_[axis]=drawn_scroll_.layers[2][axis].background_rate?static_cast<std::uint8_t>(drawn_scroll_.layers[2][axis].position&255U):0;
+    // Keep fractions with the published tile origins. A later action visit
+    // can already have moved the live camera by the time we compose a view.
+    for (unsigned axis=0; axis<2; ++axis) {
+        for (unsigned layer=0; layer<3; ++layer)
+            published_fraction_[layer][axis] =
+                static_cast<std::uint8_t>(drawn_scroll_.layers[layer][axis].position & 255U);
+        published_bg3_drift_[axis] = drawn_scroll_.layers[2][axis].background_rate != 0;
+    }
     published_flash_ = owned_.flash;
     published_mosaic_ = mosaic_size;
+    // Keep the signed displacement until each aperture has made its Classic
+    // and expanded contours. The scroll origin itself can wrap at zero.
+    const auto relative = [](std::uint32_t position, int origin, int adjustment) {
+        return static_cast<std::int16_t>(signed16(wrap16(
+            (position >> 8U) - static_cast<unsigned>(origin) + static_cast<unsigned>(adjustment))));
+    };
     if (owned_.flashlight.active) {
         const auto& object = owned_.state.field.objects[
             owned_.state.field.update_order[0].value_or(FieldObjects::camera)];
-        owned_.flashlight.advance(
-            static_cast<std::uint8_t>(static_cast<std::int32_t>(object.x >> 8) - origins[0].x + FF6_ROM_VALUE_FIELD_WINDOW_ANCHOR_X_0),
-            static_cast<std::uint8_t>(static_cast<std::int32_t>(object.y >> 8) - origins[0].y - FF6_ROM_VALUE_FIELD_FLASHLIGHT_ANCHOR_Y_0));
+        owned_.flashlight.advance(relative(object.x, origins[0].x, FF6_ROM_VALUE_FIELD_WINDOW_ANCHOR_X_0),
+                                  relative(object.y, origins[0].y, -FF6_ROM_VALUE_FIELD_FLASHLIGHT_ANCHOR_Y_0));
     }
-    published_window_ = {owned_.flashlight.active, owned_.flashlight.spans,owned_.flashlight.wide_spans};
+    published_window_.active = false;
+    if (owned_.flashlight.active)
+        published_window_ = {true, owned_.flashlight.spans, owned_.flashlight.wide_spans};
+    // FieldMain updates all three producers in order. Only the last active
+    // one owns the single aperture, even when two effects overlap.
     if (owned_.pyramid.object) {
         const auto& object = owned_.state.field.objects.at(*owned_.pyramid.object);
-        owned_.pyramid.advance(
-            wrap8(static_cast<std::uint32_t>(static_cast<std::int32_t>(object.x >> 8) - origins[0].x + FF6_ROM_VALUE_FIELD_WINDOW_ANCHOR_X_0)),
-            wrap8(static_cast<std::uint32_t>(static_cast<std::int32_t>(object.y >> 8) - origins[0].y)),
-            assets_.window_sine);
-        // FieldMain writes the pyramid after the flashlight. These producers
-        // share an aperture; their masks must not be intersected together.
-        published_window_ = {true, owned_.pyramid.spans,std::nullopt};
+        owned_.pyramid.advance(relative(object.x, origins[0].x, FF6_ROM_VALUE_FIELD_WINDOW_ANCHOR_X_0),
+                               relative(object.y, origins[0].y, 0), assets_.window_sine);
+        published_window_ = {true, owned_.pyramid.spans, owned_.pyramid.wide_spans};
     }
+    if (assets_.spotlights)
+        published_window_ = owned_.spotlights.advance(owned_.pyramid.phase, assets_.window_sine);
     const bool light = published_window_.active;
     // Text-only bands reveal both underlying backgrounds even when the map
     // normally hides them. Including both guarantees their first two indices.

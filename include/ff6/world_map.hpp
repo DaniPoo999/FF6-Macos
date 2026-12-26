@@ -216,7 +216,9 @@ struct WorldJudgment {
                   end_x = (FF6_ROM_VALUE_WORLD_JUDGMENT_FORWARD_VERTICAL_AND_END_0 >> 16U);
     std::uint8_t brightness = 0, random = FF6_ROM_VALUE_WORLD_JUDGMENT_RANDOM_SEED_0, drift = 0, first = 0;
     Rgb555 light = 0;
-    std::array<std::array<std::uint8_t, 2>, 224> edges{};
+    // Continue the same ray for the maximum Adaptive inset below row 223.
+    // Keep signed endpoints so a beam leaving the picture cannot wrap back.
+    std::array<std::array<std::int16_t, 2>, 224 + (262 - 224) / 2> edges{};
     std::array<WorldFalconSplash, 10> particles{};
     std::array<WorldFalconSplash, 5> picture{};
     bool reverse = false, finished = false;

@@ -169,6 +169,14 @@ BattleEffectLibrary load_battle_effects(const ContentPack& pack) {
             "Invalid monster flash delays");
     out.monster_flash_delays.emplace();
     std::ranges::copy(flashes, out.monster_flash_delays->begin());
+    const auto motion = pack.get("battle_monster_dissolve_motion");
+    require(motion.size() == 16, "Invalid monster dissolve motion");
+    auto& offsets = out.monster_dissolve_motion.emplace();
+    for (unsigned i = 0; i < offsets.size(); ++i) {
+        const auto displacement = read16(motion, i * 2);
+        require(displacement <= 2, "Invalid monster dissolve displacement");
+        offsets[i] = static_cast<std::uint8_t>(displacement);
+    }
     const auto masks = pack.get("battle_monster_dissolve_masks");
     require(masks.size() == 112, "Invalid monster dissolve masks");
     out.monster_dissolve_masks.emplace();

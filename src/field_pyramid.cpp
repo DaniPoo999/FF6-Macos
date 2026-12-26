@@ -57,7 +57,7 @@ std::array<std::uint8_t, 256> load_field_window_sine(const ContentPack& pack) {
     std::copy_n(tables.begin() + 512, result.size(), result.begin());
     return result;
 }
-void FieldPyramid::advance(std::uint8_t center_x, std::uint8_t center_y,
+void FieldPyramid::advance(std::int16_t screen_x, std::int16_t screen_y,
                            const std::array<std::uint8_t, 256>& sine) {
     if (!object)
         return;
@@ -69,12 +69,22 @@ void FieldPyramid::advance(std::uint8_t center_x, std::uint8_t center_y,
         const unsigned biased = wrap8(unsigned{sine[wrap8(direction)]} + 128U);
         return static_cast<int>(radius * biased / 256U) - static_cast<int>(radius / 2U);
     };
-    const auto base = [&](unsigned direction) -> FieldWindowPoint {
-        return {wrap8(static_cast<unsigned>(int{center_x} + scaled(direction + 64U, FF6_ROM_VALUE_FIELD_PYRAMID_HORIZONTAL_RADIUS_0) + 256)),
-                wrap8(static_cast<unsigned>(int{center_y} + scaled(direction, FF6_ROM_VALUE_FIELD_PYRAMID_VERTICAL_RADIUS_0) + 256))};
+    const auto triangle = [&](int x, int y) {
+        const auto base = [&](unsigned direction) -> FieldWindowPoint {
+            return {static_cast<std::uint8_t>(x + scaled(direction + 64U, FF6_ROM_VALUE_FIELD_PYRAMID_HORIZONTAL_RADIUS_0)),
+                    static_cast<std::uint8_t>(y + scaled(direction, FF6_ROM_VALUE_FIELD_PYRAMID_VERTICAL_RADIUS_0))};
+        };
+        return field_triangle_spans({
+            FieldWindowPoint{static_cast<std::uint8_t>(x), static_cast<std::uint8_t>(y - FF6_ROM_VALUE_FIELD_PYRAMID_HEIGHT_0)},
+            base(unsigned{angle} + (256U - FF6_ROM_VALUE_FIELD_PYRAMID_SIDE_ANGLE_0)), base(unsigned{angle} + FF6_ROM_VALUE_FIELD_PYRAMID_SIDE_ANGLE_0)});
     };
-    spans = field_triangle_spans({FieldWindowPoint{center_x, wrap8(unsigned{center_y} + (256U - FF6_ROM_VALUE_FIELD_PYRAMID_HEIGHT_0))},
-                                  base(unsigned{angle} + (256U - FF6_ROM_VALUE_FIELD_PYRAMID_SIDE_ANGLE_0)),
-                                  base(unsigned{angle} + FF6_ROM_VALUE_FIELD_PYRAMID_SIDE_ANGLE_0)});
+    spans = triangle(screen_x, screen_y);
+    // Construct the same edges away from byte boundaries. Translate the
+    // finished contour so no vertex wraps to the opposite side of the room.
+    wide_spans = {};
+    const auto local = triangle(128, 104);
+    for (std::size_t row = 0; row < local.size(); ++row)
+        set_field_window_span(wide_spans, int(row) + screen_y - 104,
+                              screen_x - 128 + local[row][0], screen_x - 128 + local[row][1]);
 }
 } // namespace ff6

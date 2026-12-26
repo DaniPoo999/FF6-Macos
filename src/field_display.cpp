@@ -15,7 +15,18 @@ void validate_colors(const std::array<Rgb555, 128>& colors) {
             throw std::invalid_argument("Invalid field palette color");
 }
 } // namespace
-void FieldFlashlight::advance(std::uint8_t center_x, std::uint8_t center_y) {
+void set_field_window_span(FieldWideWindowSpans& spans, int row, int left, int right) {
+    const int index = row + 7 + field_window_padding;
+    if (index < 0 || index >= int(spans.size()) || left >= right) return;
+    const auto endpoint = [](int x) {
+        using Limits = std::numeric_limits<std::int16_t>;
+        return static_cast<std::int16_t>(std::clamp<int>(x, Limits::min(), Limits::max()));
+    };
+    spans[static_cast<std::size_t>(index)] = {endpoint(left), endpoint(right)};
+}
+void FieldFlashlight::advance(std::int16_t screen_x, std::int16_t screen_y) {
+    const auto center_x = static_cast<std::uint8_t>(screen_x);
+    const auto center_y = static_cast<std::uint8_t>(screen_y);
     if (!active) return;
     if (target > 62 || radius > 62 || (target & 1) || (radius & 1))
         throw std::invalid_argument("Invalid field flashlight radius");
@@ -41,9 +52,8 @@ void FieldFlashlight::advance(std::uint8_t center_x, std::uint8_t center_y) {
     auto put = [&](int row, unsigned width) {
         // Retain the same integer-produced contour before the old SNES
         // rectangle clips it. The wide renderer can now show the real arc.
-        if(row+7>=0 && row+7<224)wide_spans[static_cast<std::size_t>(row+7)]={
-            static_cast<std::int16_t>(int{center_x}-static_cast<int>(width)),
-            static_cast<std::int16_t>(int{center_x}+static_cast<int>(width)+1)};
+        set_field_window_span(wide_spans, row + screen_y - center_y,
+                              screen_x - static_cast<int>(width), screen_x + static_cast<int>(width) + 1);
         if (row < 0 || row >= static_cast<int>(spans.size())) return;
         spans[static_cast<std::size_t>(row)] = {
             static_cast<std::uint16_t>(std::max(0, int{center_x} - static_cast<int>(width))),
@@ -55,6 +65,33 @@ void FieldFlashlight::advance(std::uint8_t center_x, std::uint8_t center_y) {
         put(int{center_y} - 1 - static_cast<int>(i), widths[i]);
     for (unsigned i = 0; i < radius; ++i)
         put(int{center_y} - 1 + static_cast<int>(i), widths[i]);
+}
+FieldWindowMask FieldSpotlights::advance(std::uint16_t& phase,
+                                         const std::array<std::uint8_t, 256>& sine) {
+    // C0/0BBD alternates the beams, publishing one opening per display.
+    const unsigned beam = phase & 1U;
+    drift[beam] = wrap16(unsigned{drift[beam]} + (beam ? 30U : 50U));
+    phase = wrap16(unsigned{phase} + 1U);
+    const auto wave = [&](unsigned angle) { return signed8(sine[wrap8(angle + beam * 64U)]); };
+    const int origin = (beam ? 112 : 0) + (wave(drift[beam] >> 8U) + 128) / 2;
+    const int tilt = 2 * wave(phase >> 1U);
+    FieldWindowMask mask;
+    mask.active = true;
+    auto& wide = mask.wide_spans.emplace();
+    // Advance before the first row and then once per pair of lines. Extend
+    // both rays past the old picture edge before clipping for Classic.
+    for (std::size_t i = 0; i < wide.size(); ++i) {
+        const int row = int(i) - field_window_padding - 7;
+        const int step = 1 + (row >> 1);
+        const int left = origin + (((tilt - 24) * step) >> 8);
+        const int right = origin + 12 + (((tilt + 24) * step) >> 8);
+        set_field_window_span(wide, row, left, right + 1);
+        if (row >= 0 && row < int(mask.spans.size()))
+            mask.spans[static_cast<std::size_t>(row)] = {
+                static_cast<std::uint16_t>(std::clamp(left, 0, 255)),
+                static_cast<std::uint16_t>(std::clamp(right, 0, 255) + 1)};
+    }
+    return mask;
 }
 void FieldFlashlight::apply(RasterScene& scene, std::uint8_t mode) const {
     FieldWindowMask{active, spans,wide_spans}.apply(scene, mode);
@@ -103,14 +140,23 @@ void FieldWindowMask::apply(RasterScene& scene, std::uint8_t mode) const {
     }
 }
 void FieldWindowMask::apply_adaptive(RasterScene& scene,std::uint8_t mode,int anchor,
-                                     std::uint16_t left,std::uint16_t right) const {
+                                     std::uint16_t left,std::uint16_t right,int vertical_anchor) const {
     if(!active)return;
-    if(mode>3||scene.layers.size()<3||scene.height!=224||left>right||right>scene.width)
+    if(mode>3||scene.layers.size()<3||scene.height<224||scene.height>262||left>right||right>scene.width)
         throw std::invalid_argument("Invalid adaptive field window scene");
     const auto interval=[&](std::size_t row){
         std::array<int,2> raw{};
-        if(wide_spans){const auto& pair=(*wide_spans)[row];raw={pair[0],pair[1]};}
-        else if(row>=7&&row<215){const auto& pair=spans[row-7];raw={pair[0],pair[1]};}
+        const int source=int(row)-vertical_anchor;
+        if(wide_spans){
+            const int index=source+field_window_padding;
+            if(index>=0&&index<int(wide_spans->size())){
+                const auto& pair=(*wide_spans)[static_cast<std::size_t>(index)];
+                raw={pair[0],pair[1]};
+            }
+        }else if(source>=7&&source<215){
+            const auto& pair=spans[static_cast<std::size_t>(source-7)];
+            raw={pair[0],pair[1]};
+        }
         if(raw[0]>=raw[1])return std::array<std::uint16_t,2>{left,left};
         return std::array<std::uint16_t,2>{
             static_cast<std::uint16_t>(std::clamp(raw[0]+anchor,int(left),int(right))),

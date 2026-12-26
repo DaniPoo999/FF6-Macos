@@ -49,7 +49,8 @@ struct SideEntry { std::uint16_t id; int left,right; };
 constexpr SideEntry scenery_ranges[]{
     {14,2,2},{16,2,2},{93,1,1},{127,1,1},{115,2,4},{131,2,4},{185,4,3},{297,1,1},{396,3,3},
     {159,5,4},{170,5,4},{166,4,4},{177,3,2},{318,3,2},{229,3,3},{389,2,2},
-    {395,2,2},{398,2,1},{400,2,1},{403,2,1},{399,1,1},
+    {395,2,2},{398,2,1},{400,2,1},{403,2,1},
+    {399,1,0}, // keep the cliff's rock grain pointing the same way
     {71,1,1},{99,1,1},{101,1,1},{108,1,1},{129,2,2},{156,2,2},{181,2,2},
     {130,2,2},{133,2,2},{134,4,4},{216,1,1},
     {91,-1,3},{220,-1,3},{122,4,4},
@@ -85,6 +86,61 @@ EdgeCell extend_scenery_column(int x,const AdaptiveScenerySides& sides){
     const int within=distance%extent;
     const int inward=turn?within:extent-1-within;
     return {left?1+inward:sides.end-1-inward,turn};
+}
+// A sloped panorama repeats after a horizontal run and a one-row rise.
+// Accept only complete pages with distinct flat caps and at least three
+// repeats. Unrelated tiles, staged edits and ordinary weather keep wrapping.
+int panorama_run(const FieldMap& map) {
+    const auto& page=map.layouts[1];
+    const auto& layout=map.definition.layouts[1];
+    const int w=layout.width,h=layout.height;
+    if(h<3||h>64||w<3||!map.tile_edits[1].empty()||page.size()<std::size_t(w*h))return 0;
+    const auto first=page.begin(),last=first+(h-1)*w;
+    if(*first==*last||!std::all_of(first,first+w,[&](auto v){return v==*first;})||
+       !std::all_of(last,last+w,[&](auto v){return v==*last;}))return 0;
+    for(int run=1;run<=w/3;++run){
+        int y=1;
+        for(;y<h;++y){
+            const auto row=first+y*w;
+            if(!std::equal(row,row+w-run,row-w+run))break;
+        }
+        if(y==h)return run;
+    }
+    return 0;
+}
+// Keep the full 208-row field in view. A bounded page may shorten the
+// visible interval, but neither an effect nor a caption moves the camera.
+struct VerticalFieldView { int anchor,top,bottom; };
+std::optional<VerticalFieldView> tall_field_view(const FieldMapDefinition& def,int origin,int height) {
+    const int nominal=(int(height)-224)/2;
+    const int raw_origin=mod(origin,65536);
+    const int normalized=raw_origin>=32768?raw_origin-65536:raw_origin;
+    const int map_extent=int(def.layouts[0].height)*16;
+    const bool bounded=def.scroll_bounds[1]!=0;
+    const int size=bounded?std::min(map_extent,std::max<int>(14,def.scroll_bounds[1])*16):map_extent;
+    if(size<208)return {};
+    int anchor=nominal,top=0,bottom=height;
+    if(bounded){
+        const int lo=-normalized,hi=size-normalized;
+        if(lo>7||hi<215)return {};
+        anchor=size>=height?-std::clamp(-nominal,lo,hi-int(height)):(int(height)-size)/2-lo;
+        anchor=std::clamp(anchor,-7,int(height)-215);
+        top=std::max(0,lo+anchor);bottom=std::min<int>(height,hi+anchor);
+    }else{
+        // No duplicate page, even if a 16-metatile layout is shorter than
+        // the current window. Near a page end slide the viewport without
+        // changing any gameplay coordinates.
+        const int before=mod(normalized+7,size);
+        if(size<int(height)){
+            top=(int(height)-size)/2;bottom=top+size;
+        }else if(before+208<=size){
+            const int start=std::clamp(before-7-nominal,0,size-int(height));
+            anchor=before-7-start;
+            anchor=std::clamp(anchor,-7,int(height)-215);
+        }
+    }
+    if(top>7+anchor||bottom<215+anchor)return {};
+    return VerticalFieldView{anchor,top,bottom};
 }
 } // namespace
 bool AdaptiveFieldRoom::contains(int x,int y) const {
@@ -191,6 +247,13 @@ AdaptiveFieldViewport adaptive_field_viewport(const FieldMapDefinition& def,std:
     }
     return result;
 }
+AdaptiveFieldViewport adaptive_map_viewport(const FieldMap& map,FieldOrigin origin,std::uint16_t width,
+                                             std::uint16_t identity){
+    // A composite stage supplies its own scenery outside the map. Its first
+    // plane is a moving prop, so a page-edge clamp here cancels its motion.
+    if(map.adaptive_castle)return {(int(width)-256)/2,0,width};
+    return adaptive_room_viewport(map.definition,origin,width,identity);
+}
 AdaptiveFieldViewport adaptive_room_viewport(const FieldMapDefinition& def,FieldOrigin origin,std::uint16_t width,std::uint16_t identity){
     auto viewport=adaptive_field_viewport(def,origin.x,width,identity);
     viewport.room=adaptive_field_room(identity,origin);
@@ -207,6 +270,35 @@ AdaptiveFieldViewport adaptive_room_viewport(const FieldMapDefinition& def,Field
         viewport.left=0;viewport.right=width;viewport.scenery.reset();
     }
     return viewport;
+}
+AdaptiveLayerAxis adaptive_layer_axis(int anchor, int nominal, std::uint8_t multiplier,
+                                      std::uint8_t layer_fraction, std::uint8_t camera_fraction) {
+    if (anchor == nominal)
+        return {anchor, layer_fraction};
+    // C0/7D2A scales camera travel by multiplier/16. C0/2BD0 then
+    // adds independent drift. Project just the Adaptive camera correction
+    // at that rate, leaving the published drift and event offsets intact.
+    // Split only after combining the phases so a slow pan cannot wobble
+    // one pixel when the integer camera and backdrop tick separately.
+    const int slide = (anchor - nominal) * 256 + camera_fraction;
+    const int phase = layer_fraction - floor_div(slide * multiplier, 16);
+    return {nominal - floor_div(phase, 256), static_cast<std::uint8_t>(mod(phase, 256))};
+}
+AdaptiveLayerAxis FieldLoop::project_axis(unsigned layer, unsigned axis, int anchor, int nominal) const {
+    if (layer == 0) return {anchor, published_fraction_[0][axis]};
+    const auto rate = display_.map().parallax.multiplier[(layer - 1) * 2 + axis];
+    return adaptive_layer_axis(anchor, nominal, rate, published_fraction_[layer][axis],
+                               published_fraction_[0][axis]);
+}
+void refine_field_fade(const std::vector<std::uint8_t>& levels, std::vector<std::uint8_t>& precise,
+                       std::uint8_t brightness, bool extra_rows) {
+    if(brightness>=240||brightness%16U==0)return;
+    precise.resize(levels.size());
+    for(std::size_t y=0;y<levels.size();++y){
+        const auto level=levels[y];
+        precise[y]=static_cast<std::uint8_t>(
+            (y<215||extra_rows)&&level==brightness/16U?brightness:unsigned{level}*16U);
+    }
 }
 void extend_adaptive_field_layer(TileLayer& layer,const FieldMap& map,unsigned index,FieldOrigin origin,int anchor,
                         std::uint16_t width,const std::array<std::int16_t,16>* row_scroll,
@@ -251,8 +343,8 @@ void extend_adaptive_field_layer(TileLayer& layer,const FieldMap& map,unsigned i
     const auto extra=static_cast<unsigned>((std::max(0,anchor)+7)/8)+(mosaic?2U:0U);
     const auto right_extra=static_cast<unsigned>((std::max(0,int(width)-256-anchor)+7)/8);
     const auto columns=static_cast<std::uint16_t>(old_columns+extra+right_extra);
-    // Reproject only the committed field planes when a small room owns a
-    // fixed vertical camera. Keep the retained rows at their real map
+    // Reproject the committed field planes for a fixed room camera or
+    // a taller view. Keep the retained rows at their real map
     // coordinates and populate previously unpublished top/bottom rows.
     const bool reframed=vertical_anchor!=0||height!=224;
     // A reframed screen-space mosaic can sample up to 15 pixels above the
@@ -278,9 +370,38 @@ void extend_adaptive_field_layer(TileLayer& layer,const FieldMap& map,unsigned i
     // the real snowfield at the old viewport in the opening march.
     const bool bounded=map.definition.scroll_bounds[0]!=0;
     const int limit=std::min<int>(layout.width,index==0 && bounded ? std::max<int>(15,map.definition.scroll_bounds[0])+1 : layout.width);
-    const bool continuous=index>0 && map.parallax.autonomous_speed[(index-1)*2]!=0;
-    const bool attached=index==0||(map.parallax.multiplier[(index-1)*2]==16&&!continuous&&map.definition.offsets[(index-1)*2]==0);
+    const bool auto_scroll_x=index>0 && map.parallax.autonomous_speed[(index-1)*2]!=0;
+    const bool attached=index==0||(map.parallax.multiplier[(index-1)*2]==16&&!auto_scroll_x&&map.definition.offsets[(index-1)*2]==0);
     const auto sides=viewport?viewport->scenery:std::nullopt;
+    // InitScrollClip gives each background its own wrap mask. A page
+    // narrower than the view can be a repeating part of a larger map
+    // (rain, lighting) or parallax scenery, even with zero X velocity.
+    // Only keep the small-room guard for the room and its linked artwork.
+    const int view_width=viewport&&!sides?int(viewport->right)-int(viewport->left):int(width);
+    const int page_width=int(layout.width)*16;
+    // Two far landscapes have blank storage columns. A scripted pan
+    // can bring the padding through the old ring as well as either wing.
+    // Keep every authored column and reflect only into the padding.
+    const bool landscape=width>256 && index==1 && !attached && !auto_scroll_x &&
+        layout.width==32 && map.definition.offsets[0]!=0 &&
+        (layout.resource==43 || layout.resource==173);
+    const int first_art=layout.resource==43?1:5;
+    const int last_art=layout.resource==43?30:22;
+    const bool narrow=page_width<view_width;
+    const bool room_page=narrow && attached && layout.width>=map.definition.layouts[0].width;
+    // A single backdrop can reach a page boundary even in a view narrower
+    // than that page. Continue a verified incline, otherwise reflect only
+    // narrow stationary scenery. Never change a wrap visible in Classic.
+    const bool backdrop=index==1&&!auto_scroll_x&&page_width>=240;
+    const int page_start=backdrop?floor_div(first_x+1,2*layout.width)*layout.width:0;
+    const bool single_page=backdrop&&
+        std::int64_t{origin.x}+248<=(std::int64_t{page_start}+layout.width)*16;
+    const bool panorama=single_page&&narrow&&map.parallax.multiplier[0]==0;
+    const bool crosses_edge=first_x-int(extra)<2*page_start||
+        first_x+int(columns)-int(extra)>2*(page_start+layout.width);
+    const int run=single_page&&crosses_edge&&width>256&&!attached&&!landscape&&
+        !map.parallax.autonomous_speed[1]&&map.parallax.multiplier[0]>0?panorama_run(map):0;
+    const int edge=(layout.width+2)/3;
     using Depths=std::array<std::array<std::uint16_t,2>,3>;
     constexpr Depths normal{{{5,8},{4,7},{1,10}}}, overlay{{{4,8},{4,7},{1,5}}};
     const auto& depths=map.composition.background3_below_actors?overlay:normal;
@@ -306,7 +427,9 @@ void extend_adaptive_field_layer(TileLayer& layer,const FieldMap& map,unsigned i
             // exact published ring. Only the Adaptive compositor sees this.
             const bool foreign_room=viewport&&viewport->room&&(index<2||viewport->room->all_layers)&&
                 !viewport->room->contains(mod(mx,layout.width),mod(my,layout.height));
-            if(!foreign_room&&old_row>=0&&old_row<int(old_rows) && original_rows[static_cast<unsigned>(old_row)] && old_col>=0 && old_col<int(old_columns) &&
+            const int local_x=landscape?mod(mx,layout.width):0;
+            const bool continuation=landscape && (local_x<first_art || local_x>last_art);
+            if(!foreign_room&&!continuation&&old_row>=0&&old_row<int(old_rows) && original_rows[static_cast<unsigned>(old_row)] && old_col>=0 && old_col<int(old_columns) &&
                ((left<248&&left+8>8)||(mosaic&&original_columns[static_cast<unsigned>(old_col)]))) {
                 out=layer.cells[std::size_t{static_cast<unsigned>(old_row)}*old_columns+static_cast<unsigned>(old_col)];continue;
             }
@@ -328,18 +451,18 @@ void extend_adaptive_field_layer(TileLayer& layer,const FieldMap& map,unsigned i
                     }
                     const auto cell=extend_scenery_column(mx,*sides);mx=cell.x;mirror=cell.flip;
                 }
-            }else if(sides&&!attached&&index>0&&map.definition.offsets[(index-1)*2]!=0&&(layout.resource==43||layout.resource==173)){
-                // Certain authored far landscapes end inside their 32-column
-                // storage page. Their blank padding and wrap seam were never
-                // intended to enter the visible scene. Extend only newly
-                // exposed columns, leaving the published 240-dot ring intact.
-                mx=mod(mx,layout.width);
-                if(layout.resource==43){ // mountain panorama: repeat its 20-column cycle
-                    if(mx<1)mx+=20;
-                    else if(mx>30)mx-=20;
-                }else if(layout.resource==173){ // desert: reflect the actual picture ends
-                    if(mx<5){mx=9-mx;mirror=true;}
-                    else if(mx>22){mx=45-mx;mirror=true;}
+            }else if(continuation){
+                if(layout.resource==173){
+                    // The desert landmark sits just inside the right edge.
+                    // Use a full reflection of four columns on the right
+                    // and three on the left across the 14-column gap.
+                    const int x=local_x>=31?local_x-32:local_x;
+                    const auto cell=extend_scenery_column(x-first_art+1,{3,4,last_art-first_art+2});
+                    mx=cell.x+first_art-1;
+                    mirror=cell.flip;
+                }else{
+                    mx=local_x<first_art?first_art:last_art;
+                    mirror=true;
                 }
             // Avoid wraparound into a neighboring room or a second copy of a small map.
             }else if(index==0&&bounded) {
@@ -347,9 +470,19 @@ void extend_adaptive_field_layer(TileLayer& layer,const FieldMap& map,unsigned i
                 // Normalize before testing actual map bounds (including -1).
                 mx=mod(mx,4096);if(mx>=2048)mx-=4096;
                 if(mx<1 || mx>=limit) continue;
+            }else if(room_page) continue;
+            else if(run||panorama) {
+                const int local=mx-page_start;
+                if(run&&(local<0||local>=layout.width)){
+                    const int steps=local<0?-floor_div(local,run):-1-(local-layout.width)/run;
+                    mx+=steps*run;
+                    my=std::clamp(mod(my,layout.height)-steps,0,int(layout.height)-1);
+                }else if(local<0||local>=layout.width) {
+                    // The shared edge rules number scenery columns from one.
+                    const auto cell=extend_scenery_column(local+1,{edge,edge,layout.width+1});
+                    mx=cell.x-1;mirror=cell.flip;
+                }
             }
-            else if(!continuous && layout.width*16<(viewport&&!sides?
-                    int(viewport->right)-int(viewport->left):int(width))) continue;
             mx=mod(mx,layout.width);my=mod(my,layout.height);
             if(viewport&&viewport->room&&(index<2||viewport->room->all_layers)&&!viewport->room->contains(mx,my)){
                 mx=viewport->room->empty_x;my=viewport->room->empty_y;
@@ -379,7 +512,7 @@ void extend_adaptive_field_layer(TileLayer& layer,const FieldMap& map,unsigned i
     // on the logical display even when the map camera slides at a boundary.
     // Compensate the source origin so only the sampling grid moves, not the
     // underlying terrain. Ambient/classic mosaics keep their native anchor.
-    const int grid_anchor=screen_anchored_mosaic?(int(width)-256)/2:anchor;
+    const int grid_anchor=screen_anchored_mosaic?(int(width)-256)/2:(viewport?viewport->anchor:anchor);
     if(mosaic){layer.adaptive_mode=AdaptiveTileMode::continued;layer.adaptive_margin=grid_anchor;}
     if(vertical_anchor!=0||height!=224){
         const auto old=layer.lines;layer.lines.resize(height);
@@ -428,11 +561,16 @@ SpriteLayer adaptive_field_sprite_view(const SpriteLayer& published,const Sprite
     return result;
 }
 bool FieldLoop::smooth_parallax(RasterScene& picture) const {
+    return smooth_parallax(picture, published_fraction_[2]);
+}
+bool FieldLoop::smooth_parallax(RasterScene& picture, LayerPhase phase) const {
+    for (unsigned axis=0; axis<2; ++axis)
+        if (!published_bg3_drift_[axis]) phase[axis]=0;
     // Scope the first field experiment to autonomous BG3. BG1/BG2 have
     // actor attachment and camera boundary semantics; do not move them yet.
     if(!display_.displaying()||!dialogue_underlay_||published_window_.active||published_mosaic_!=1||
        published_flash_.rate||owned_.ending_bars||dialogue_backgrounds_||!picture.affine_layers.empty()||
-       (!published_bg3_fraction_[0]&&!published_bg3_fraction_[1]))return false;
+       (!phase[0]&&!phase[1]))return false;
     if(display_.map().adaptive_castle)return false;
     const auto& styles=display_.map().composition.backgrounds;
     if(!styles[2].visible&&!styles[2].operand)return false;
@@ -440,17 +578,20 @@ bool FieldLoop::smooth_parallax(RasterScene& picture) const {
     if(index>=picture.layers.size())return false;
     auto& l=picture.layers[index];
     if(std::ranges::any_of(l.cells,[](const auto& cell){return !cell.available;}))return false;
-    l.presentation_x=published_bg3_fraction_[0];l.presentation_y=published_bg3_fraction_[1];return true;
+    l.presentation_x=phase[0];l.presentation_y=phase[1];return true;
 }
-std::optional<RasterScene> FieldLoop::adaptive_scene(const RasterScene& canonical,std::uint16_t width,std::uint16_t height) const {
+std::optional<RasterScene> FieldLoop::adaptive_scene(const RasterScene& canonical,std::uint16_t width,
+                                                    std::uint16_t height,bool smooth) const {
     if(width<256 || width>512 || width%2 || height<224||height>262||height%2||canonical.width!=256 || canonical.height!=224 ||
        !display_.displaying() || !dialogue_underlay_ ||
        (published_window_.active && (!adaptive_unmasked_field_ || owned_.ending_bars)) ||
        !canonical.affine_layers.empty()) return std::nullopt;
+    const bool tall=height!=224;
+    if(tall&&width!=256)return {};
     const int margin=(int(width)-256)/2;
     if(canonical.layers.empty() && !canonical.objects &&
        std::ranges::all_of(canonical.intensity,[](auto value){return value==0;})) {
-        auto blank=canonical;blank.width=width;return blank;
+        RasterScene blank;blank.width=width;blank.height=height;blank.intensity.resize(height);return blank;
     }
     auto picture=canonical;
     // Transparent narration on SNES changes the subscreen registers for the
@@ -476,7 +617,7 @@ std::optional<RasterScene> FieldLoop::adaptive_scene(const RasterScene& canonica
     if(reveal_vertical)for(unsigned row=215;row<224;++row)picture.intensity[row]=picture.intensity[214];
     const auto& map=display_.map();
     const FieldOrigin display_origin{published_origins_[0].x-8,published_origins_[0].y+1};
-    auto viewport=adaptive_room_viewport(map.definition,display_origin,width,owned_.state.field.current_map);
+    auto viewport=adaptive_map_viewport(map,display_origin,width,owned_.state.field.current_map);
     if(viewport.room&&!audited_room_player_present(*viewport.room,drawn_))viewport.room.reset();
     // Fixed room framing is a camera policy, not an effect policy. Flashes
     // and mosaics operate on the very same map projection as normal frames.
@@ -485,16 +626,38 @@ std::optional<RasterScene> FieldLoop::adaptive_scene(const RasterScene& canonica
     const int vertical_travel=centered?std::max(0,viewport.room->frame_height-int(height)):0;
     const int room_center_y=centered?std::clamp(origin_y+112,viewport.room->frame_y-vertical_travel/2,
         viewport.room->frame_y+vertical_travel/2):0;
-    const int vertical_anchor=centered?int(height)/2-(room_center_y-origin_y):0;
-    if(height!=224&&!centered)return {};
+    VerticalFieldView view{centered?int(height)/2-(room_center_y-origin_y):0,0,height};
+    const bool staged=map.adaptive_castle&&owned_.state.field.current_map==54&&picture.layers.size()>=2&&
+        reveal_vertical&&published_mosaic_==1&&!published_window_.active;
+    if(tall&&staged){
+        // The wing and the keep scroll independently through a fixed aperture.
+        // Clamping either source to the room would move the entire stage.
+        view={(int(height)-224)/2,0,height};
+    }else if(tall&&!reveal_vertical){
+        // Ending captions and their two shaded edges form one fixed frame.
+        // Center the aperture without exposing scenery above or below it.
+        const int inset=(int(height)-224)/2;
+        view={inset,inset+7,inset+215};
+    }else if(tall&&!centered){
+        const auto bounds=tall_field_view(map.definition,display_origin.y,height);
+        if(!bounds)return {};
+        view=*bounds;
+    }
+    const int vertical_anchor=view.anchor;
     if(!centered&&viewport.room&&viewport.room->centered()){
         auto room=viewport.room;viewport=adaptive_field_viewport(map.definition,display_origin.x,width,owned_.state.field.current_map);viewport.room=room;
     }
     std::vector<TileLayer> castle;
-    if(map.adaptive_castle&&owned_.state.field.current_map==54&&picture.layers.size()>=2&&
-       reveal_vertical&&published_mosaic_==1&&!published_window_.active&&!published_flash_.rate)
-        castle=compose_adaptive_castle(map,published_origins_,picture.layers[0],picture.layers[1],
-                                       viewport.anchor,width,published_castle_phase_);
+    if(staged){
+        // HDMA adds shake to each published BG vertically. Rebuilding the
+        // planes discards the original row offsets, so carry the translation
+        // into both sampling origins before choosing tile rows.
+        auto origins=published_origins_;
+        for(unsigned i=0;i<2;++i)origins[i].y+=published_scroll_.offsets[i][0];
+        castle=compose_adaptive_castle(map,origins,picture.layers[0],picture.layers[1],
+                                       viewport.anchor,width,published_castle_phase_,height);
+    }
+    auto drift_phase=published_fraction_[2];
     unsigned next=0;
     for(unsigned i=0;i<3;++i) {
         const auto& style=map.composition.backgrounds[i];
@@ -503,9 +666,12 @@ std::optional<RasterScene> FieldLoop::adaptive_scene(const RasterScene& canonica
         if(!castle.empty()&&i<2){++next;continue;}
         auto origin=published_origins_[i];origin.x-=8;
         origin.y+=1+*std::min_element(published_scroll_.offsets[i].begin(),published_scroll_.offsets[i].end());
-        extend_adaptive_field_layer(picture.layers[next++],map,i,origin,viewport.anchor,width,
+        const auto horizontal=project_axis(i,0,viewport.anchor,margin);
+        const auto vertical=project_axis(i,1,vertical_anchor,(int(height)-224)/2);
+        if(i==2) drift_phase={horizontal.fraction,vertical.fraction};
+        extend_adaptive_field_layer(picture.layers[next++],map,i,origin,horizontal.anchor,width,
                                     reveal_vertical?&published_scroll_.offsets[i]:nullptr,viewport,
-                                    (phase_==Phase::stopped&&stopped_==FieldLoopBoundary::battle)||centered,vertical_anchor,height);
+                                    (phase_==Phase::stopped&&stopped_==FieldLoopBoundary::battle)||centered||tall,vertical.anchor,height);
     }
     if(!castle.empty()){
         picture.layers.erase(picture.layers.begin(),picture.layers.begin()+2);
@@ -515,10 +681,24 @@ std::optional<RasterScene> FieldLoop::adaptive_scene(const RasterScene& canonica
     }
     const auto map_layer_count=next;
     // Text, menus, and dialogue stay in canonical coordinates. Only map planes extend.
-    for(;next<picture.layers.size();++next) for(auto& line:picture.layers[next].lines) {
-        line.offset_x-=margin;
-        line.left=static_cast<std::uint16_t>(line.left+margin);
-        line.right=static_cast<std::uint16_t>(line.right+margin);
+    for(;next<picture.layers.size();++next) {
+        auto& lines=picture.layers[next].lines;
+        if(tall){
+            if(lines.size()!=224)return {};
+            const int inset=(int(height)-224)/2;
+            std::vector<RasterLine> shifted(height);
+            for(auto& line:shifted)line.enabled=false;
+            for(unsigned y=0;y<224;++y){
+                auto& line=shifted[y+static_cast<unsigned>(inset)];
+                line=lines[y];
+                if(!line.sample_row)line.offset_y-=inset;
+            }
+            lines=std::move(shifted);
+        }else for(auto& line:lines){
+            line.offset_x-=margin;
+            line.left=static_cast<std::uint16_t>(line.left+margin);
+            line.right=static_cast<std::uint16_t>(line.right+margin);
+        }
     }
     for(auto& span:picture.blend_spans) {
         if((span[0]==8&&span[1]==248)||(span[0]==0&&span[1]==256))span={viewport.scenery?std::uint16_t{0}:viewport.left,viewport.scenery?width:viewport.right};
@@ -549,9 +729,9 @@ std::optional<RasterScene> FieldLoop::adaptive_scene(const RasterScene& canonica
             line.left=viewport.left;line.right=viewport.right;
         }
     }
-    if(centered&&(vertical_anchor!=0||height!=224)){
+    if(vertical_anchor!=0||tall){
         // The menus and dialogue remain screen anchored. Only map planes and
-        // map actors share the fixed room camera's vertical shift.
+        // map actors share the camera's vertical shift.
         const auto shift_rows=[&]<class T>(std::vector<T>& rows){
             if(rows.empty())return;
             const auto old=rows;rows.resize(height);
@@ -568,6 +748,16 @@ std::optional<RasterScene> FieldLoop::adaptive_scene(const RasterScene& canonica
             shift_rows(picture.blend_rows);shift_rows(picture.blend_spans);
             shift_rows(picture.operand_fallback_rows);shift_rows(picture.color_effect_rows);
             picture.height=height;
+            // Keep the published fractional level until after the projection.
+            // Rows beyond a short page must stay dark even below level one.
+            if(smooth)refine_field_fade(picture.intensity,picture.presentation_intensity,published_brightness_,true);
+            for(int y=0;y<height;++y)if(y<view.top||y>=view.bottom){
+                const auto row=static_cast<unsigned>(y);
+                for(unsigned i=0;i<map_layer_count;++i)picture.layers[i].lines[row].enabled=false;
+                if(picture.objects)picture.objects->lines[row].enabled=false;
+                picture.intensity[row]=0;
+                if(!picture.presentation_intensity.empty())picture.presentation_intensity[row]=0;
+            }
         }
     }
     if(published_window_.active){
@@ -577,157 +767,20 @@ std::optional<RasterScene> FieldLoop::adaptive_scene(const RasterScene& canonica
         auto first=picture.layers.begin()+static_cast<std::ptrdiff_t>(map_layer_count);
         captions.insert(captions.end(),std::make_move_iterator(first),std::make_move_iterator(picture.layers.end()));
         picture.layers.erase(first,picture.layers.end());
-        published_window_.apply_adaptive(picture,map.definition.window_mode,viewport.anchor,viewport.scenery?std::uint16_t{0}:viewport.left,viewport.scenery?width:viewport.right);
+        // The beams sweep the display. Object-bound apertures follow the
+        // projected world even when a short map pushes the camera off center.
+        published_window_.apply_adaptive(picture,map.definition.window_mode,
+            assets_.spotlights?margin:viewport.anchor,
+            viewport.scenery?std::uint16_t{0}:viewport.left,viewport.scenery?width:viewport.right,
+            assets_.spotlights?(int(height)-224)/2:vertical_anchor);
         picture.layers.insert(picture.layers.end(),std::make_move_iterator(captions.begin()),std::make_move_iterator(captions.end()));
     }
+    if(smooth) smooth_parallax(picture,drift_phase);
     return picture;
 }
 
-// Expand the committed field publication vertically. The original 208-row
-// active picture determines the camera anchor; only real map tiles outside it
-// are decoded. Authored windows, scripted shutters and special castle pieces
-// deliberately retain their original framing until individually verified.
-std::optional<RasterScene> FieldLoop::adaptive_tall_scene(const RasterScene& canonical,std::uint16_t height) const {
-    if(height<=224||height>262||height%2||!display_.displaying()||!dialogue_underlay_||
-       published_window_.active||
-       owned_.ending_bars||owned_.dialogue.status().ending_bars||
-       canonical.layers.size()!=dialogue_underlay_->layers.size()||
-       display_.map().adaptive_castle)return {};
-    const auto framed_room=adaptive_field_room(owned_.state.field.current_map,{published_origins_[0].x-8,published_origins_[0].y+1});
-    if(framed_room&&framed_room->centered())return adaptive_scene(canonical,256,height);
-    if(published_mosaic_!=1||published_flash_.rate)return {};
-    auto base=adaptive_scene(canonical,256);
-    if(!base)return {};
-    auto picture=std::move(*base);
-    const auto& map=display_.map();
-    const auto& def=map.definition;
-    auto room=adaptive_room_viewport(def,{published_origins_[0].x-8,published_origins_[0].y+1},256,owned_.state.field.current_map).room;
-    if(room&&!audited_room_player_present(*room,drawn_))room.reset();
-    const int nominal=(int(height)-224)/2;
-    const int raw_origin=mod(published_origins_[0].y+1,65536);
-    const int normalized=raw_origin>=32768?raw_origin-65536:raw_origin;
-    const int map_extent=int(def.layouts[0].height)*16;
-    const bool bounded=def.scroll_bounds[1]!=0;
-    const int size=bounded?std::min(map_extent,std::max<int>(14,def.scroll_bounds[1])*16):map_extent;
-    if(size<208)return {};
-    int anchor=nominal,top=0,bottom=height;
-    if(bounded){
-        const int lo=-normalized,hi=size-normalized;
-        if(lo>7||hi<215)return {};
-        anchor=size>=height?-std::clamp(-nominal,lo,hi-int(height)):(int(height)-size)/2-lo;
-        anchor=std::clamp(anchor,-7,int(height)-215);
-        top=std::max(0,lo+anchor);bottom=std::min<int>(height,hi+anchor);
-    }else{
-        // No duplicate page, even if a 16-metatile layout is shorter than
-        // the current window. Near a page end slide the viewport without
-        // changing any gameplay coordinates.
-        const int before=mod(normalized+7,size);
-        if(size<int(height)){
-            top=(int(height)-size)/2;bottom=top+size;
-        }else if(before+208<=size){
-            const int start=std::clamp(before-7-nominal,0,size-int(height));
-            anchor=before-7-start;
-            anchor=std::clamp(anchor,-7,int(height)-215);
-        }
-    }
-    if(top>7+anchor||bottom<215+anchor)return {};
-    constexpr int padding=8; // enough for either slide, plus cyclic row scroll
-    const auto shift_rows=[&]<class T>(std::vector<T>& rows){
-        if(rows.empty())return;
-        if(rows.size()!=224)throw std::invalid_argument("Invalid field tall row publication");
-        const auto old=rows;rows.resize(height);
-        for(int y=0;y<height;++y)rows[static_cast<unsigned>(y)]=old[static_cast<unsigned>(std::clamp(y-anchor,0,223))];
-    };
-    using Depths=std::array<std::array<std::uint16_t,2>,3>;
-    constexpr Depths normal{{{5,8},{4,7},{1,10}}}, overlay{{{4,8},{4,7},{1,5}}};
-    const auto& depths=map.composition.background3_below_actors?overlay:normal;
-    unsigned next=0;
-    for(unsigned index=0;index<3;++index){
-        const auto& style=map.composition.backgrounds[index];
-        if(!style.visible&&!style.operand&&!(dialogue_backgrounds_&&index<2))continue;
-        if(next>=picture.layers.size())return {};
-        auto& layer=picture.layers[next++];
-        const auto origin=FieldOrigin{published_origins_[index].x-8,published_origins_[index].y+1+
-            *std::min_element(published_scroll_.offsets[index].begin(),published_scroll_.offsets[index].end())};
-        const int first_x=floor_div(origin.x,8),first_y=floor_div(origin.y,8);
-        const auto& layout=def.layouts[index];
-        const unsigned old_rows=layer.rows;
-        const auto blank=static_cast<std::uint32_t>(layer.tiles.size());
-        layer.tiles.emplace_back();
-        layer.rows=static_cast<std::uint16_t>(old_rows+2*padding);
-        std::vector<RasterCell> cells(std::size_t{layer.columns}*layer.rows,{blank,0,1,false,false,true});
-        std::copy(layer.cells.begin(),layer.cells.end(),cells.begin()+std::size_t{padding}*layer.columns);
-        std::map<unsigned,std::uint32_t> indices;
-        const bool attached=index==0||(map.parallax.multiplier[(index-1)*2+1]==16&&
-            map.parallax.autonomous_speed[(index-1)*2+1]==0&&def.offsets[(index-1)*2+1]==0);
-        for(unsigned row=0;row<layer.rows;++row){
-            if(row>=padding&&row<padding+old_rows)continue;
-            const int ty=first_y+int(row)-padding;
-            int my=floor_div(ty,2);
-            if(bounded&&attached){
-                my=mod(my,4096);if(my>=2048)my-=4096;
-                if(my<0||my>=size/16||my>=layout.height)continue;
-            }
-            my=mod(my,layout.height);
-            if(my>=64)continue;
-            for(unsigned col=0;col<layer.columns;++col){
-                const int tx=first_x+int(col);
-                int mx=floor_div(tx,2);
-                if(index==0&&def.scroll_bounds[0]){
-                    mx=mod(mx,4096);if(mx>=2048)mx-=4096;
-                    if(mx<1||mx>=std::min<int>(layout.width,std::max<int>(15,def.scroll_bounds[0])+1))continue;
-                }
-                mx=mod(mx,layout.width);
-                int sample_y=my;
-                if(room&&(index<2||room->all_layers)&&!room->contains(mx,my)){
-                    mx=room->empty_x;sample_y=room->empty_y;
-                }
-                try{
-                    const auto identity=room&&room->audited&&sample_y==room->empty_y&&mx==room->empty_x?
-                        room_void_tile(map,index,*room):field_map_tile(map,static_cast<std::uint8_t>(index),static_cast<unsigned>(mx),static_cast<unsigned>(sample_y));
-                    const auto formation=field_map_metatile(map,static_cast<std::uint8_t>(index),identity);
-                    const auto& desc=formation[static_cast<unsigned>(mod(ty,2)*2+mod(tx,2))];
-                    if(desc.palette>=layer.palettes.size()||
-                       (index==2?desc.character>=map.background3.size():
-                            desc.character>=map.characters.size()||!map.characters[desc.character]))continue;
-                    const auto [it,inserted]=indices.try_emplace(desc.character,static_cast<std::uint32_t>(layer.tiles.size()));
-                    if(inserted)layer.tiles.push_back(index==2?map.background3[desc.character]:*map.characters[desc.character]);
-                    cells[std::size_t{row}*layer.columns+col]={it->second,desc.palette,depths[index][desc.priority?1:0],
-                        desc.flip_x,desc.flip_y,true};
-                }catch(const std::invalid_argument&){ /* unavailable cells stay transparent */ }
-            }
-        }
-        layer.cells=std::move(cells);layer.wrap_y=false;
-        shift_rows(layer.lines);
-        const auto& offsets=published_scroll_.offsets[index];
-        const auto min=*std::min_element(offsets.begin(),offsets.end());
-        for(int y=0;y<height;++y){
-            auto& line=layer.lines[static_cast<unsigned>(y)];
-            const int logical=y-anchor;
-            if(logical<0||logical>=224){
-                line.offset_y=mod(origin.y,8)+offsets[static_cast<unsigned>(mod(logical-7,16))]-min;
-                line.sample_row.reset();line.enabled=true;
-            }
-            line.offset_y+=padding*8-anchor;
-            if(y<top||y>=bottom)line.enabled=false;
-        }
-        layer.clip_operand=true;
-    }
-    if(next!=picture.layers.size())return {};
-    if(picture.objects){
-        shift_rows(picture.objects->lines);
-        for(std::size_t i=0;i<picture.objects->sprites.size();++i)
-            picture.objects->sprites[i].y+=published_field_timer_&&i==0?nominal:anchor;
-        for(int y=0;y<height;++y)if(y<top||y>=bottom)picture.objects->lines[static_cast<unsigned>(y)].enabled=false;
-    }
-    shift_rows(picture.intensity);shift_rows(picture.presentation_intensity);
-    shift_rows(picture.blend_rows);shift_rows(picture.blend_spans);
-    shift_rows(picture.operand_fallback_rows);shift_rows(picture.color_effect_rows);
-    for(int y=0;y<height;++y)if(y<top||y>=bottom){
-        picture.intensity[static_cast<unsigned>(y)]=0;
-        if(!picture.presentation_intensity.empty())picture.presentation_intensity[static_cast<unsigned>(y)]=0;
-    }
-    picture.height=height;
-    return picture;
+std::optional<RasterScene> FieldLoop::adaptive_tall_scene(const RasterScene& canonical,std::uint16_t height,bool smooth) const {
+    if(height<=224)return {};
+    return adaptive_scene(canonical,256,height,smooth);
 }
 } // namespace ff6

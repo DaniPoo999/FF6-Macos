@@ -26,16 +26,20 @@ struct FieldShake {
 using FieldWindowSpans = std::array<std::array<std::uint16_t, 2>, 208>;
 // Signed, unclipped physical aperture spans, including the former scanline
 // overscan. Only Adaptive consumes this presentation-only geometry.
-using FieldWideWindowSpans = std::array<std::array<std::int16_t, 2>, 224>;
-// Shared field aperture: the map selects which layers it reveals. Circle and
-// pyramid producers supply half-open intervals, not hardware window programs.
+// A 262-line view can shift the old 208-line opening to either edge.
+inline constexpr int field_window_padding = 48;
+using FieldWideWindowSpans = std::array<std::array<std::int16_t, 2>, 224 + 2 * field_window_padding>;
+// Rows are relative to the first line of the 208-line opening. Translate
+// to picture space only after the producer has finished the contour.
+void set_field_window_span(FieldWideWindowSpans& spans, int row, int left, int right);
+// The map selects which layers the shared half-open interval reveals.
 struct FieldWindowMask {
     bool active = false;
     FieldWindowSpans spans{};
     std::optional<FieldWideWindowSpans> wide_spans{};
     void apply(RasterScene& scene, std::uint8_t mode) const;
     void apply_adaptive(RasterScene& scene,std::uint8_t mode,int anchor,
-                        std::uint16_t left,std::uint16_t right) const;
+                        std::uint16_t left,std::uint16_t right,int vertical_anchor=0) const;
 };
 // Event 63 / UpdateFlashlight: a retained radius, moving by two pixels per
 // field display. Rows use the original integer circle construction; the scene
@@ -45,7 +49,7 @@ struct FieldFlashlight {
     std::uint8_t radius = 0, target = 0;
     FieldWindowSpans spans{};
     FieldWideWindowSpans wide_spans{};
-    void advance(std::uint8_t center_x, std::uint8_t center_y);
+    void advance(std::int16_t screen_x, std::int16_t screen_y);
     // Requires all three background layers in source order.
     void apply(RasterScene& scene, std::uint8_t mode) const;
 };
@@ -58,8 +62,15 @@ struct FieldPyramid {
     std::optional<std::uint8_t> object;
     std::uint16_t phase = 0;
     FieldWindowSpans spans{};
-    void advance(std::uint8_t center_x, std::uint8_t center_y,
+    FieldWideWindowSpans wide_spans{};
+    void advance(std::int16_t screen_x, std::int16_t screen_y,
                  const std::array<std::uint8_t, 256>& sine);
+};
+// The two sweeping beams have independent origins. Their angles use the
+// same retained phase as the pyramid, advanced once per field publication.
+struct FieldSpotlights {
+    std::array<std::uint16_t, 2> drift{};
+    FieldWindowMask advance(std::uint16_t& phase, const std::array<std::uint8_t, 256>& sine);
 };
 // Retain the published displacement when a dialogue window needs hidden layers
 // later in the same frame. A constant shift is the non-rippling special case.

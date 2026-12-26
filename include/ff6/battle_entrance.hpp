@@ -46,15 +46,17 @@ struct BattleEntranceSeed {
     bool characters_first = false;
     bool hide_names = false;
     std::optional<std::uint8_t> song;
+    BattleBackgroundMotion background_motion;
+    std::uint8_t background_random_index = 0;
 };
 enum class BattleEntrancePhase {
     start,
     music_ready,
     first_stage,
     character_commands,
+    monster_loading,
     monster_commands,
     cleanup_publish,
-    cleanup_finish,
     next_stage,
     final_fade,
     complete
@@ -70,7 +72,7 @@ class BattleEntrance {
   public:
     BattleEntrance(BattleEntranceAssets assets, BattleEntranceSeed seed);
     BattleEntranceTick advance(bool audio_ready, std::size_t command_budget = 1024);
-    void settle_final_tier(std::uint16_t clock, bool monster_entry);
+    void settle_final_tier(std::uint16_t clock, bool monster_entry, int terrain_x);
     void update_gauges(const BattleParty& party, const BattleState& battle);
     const BattleEntranceAssets& scene_assets() const {
         return assets_;
@@ -121,10 +123,12 @@ class BattleEntrance {
     std::optional<BattleAttackAnimation> monsters_;
     std::optional<BattleMonsterTransition> special_monsters_;
     BattleEffectContext special_context_;
+    unsigned waits_ = 0;
     bool second_stage_ = false;
     std::uint32_t frames_ = 0, character_passes_ = 0, monster_passes_ = 0,
                   battle_time_requests_ = 0;
-    void publish_frame(BattleEntranceTick& tick);
+    void publish_frame(BattleEntranceTick& tick,
+                       const BattleAttackAnimation* prepared_sprites = nullptr);
     void start_stage();
     void reset_priorities();
     void finish_commands();

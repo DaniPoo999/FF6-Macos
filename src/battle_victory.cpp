@@ -99,8 +99,7 @@ std::vector<MusicPlayerCommand> BattleVictory::advance(const BattleActorSceneAss
 }
 void BattleVictory::compose(RasterScene& scene, const BattleReadoutAssets& assets,
                             const BattleReadoutView& readout) const {
-    if (finished_) { scene.intensity.assign(scene.height, 0); return; }
-    if (!messages_started_ || message_ >= messages_.size()) return;
+    if (finished_ || !messages_started_ || message_ >= messages_.size()) return;
     compose_battle_message(scene, assets, readout, assets_->messages, messages_[message_]);
 }
 } // namespace ff6
