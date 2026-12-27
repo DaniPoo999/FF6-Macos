@@ -38,6 +38,19 @@ std::optional<AdaptiveFieldRoom> adaptive_field_room(std::uint16_t identity,Fiel
 struct AdaptiveRoomFocus {
     std::optional<FieldOrigin> player_pixels;
     std::optional<FieldOrigin> follow_origin;
+    // A shot that starts detached has page framing, which depends on
+    // the output width. Keep its origin and the range of corrections
+    // reachable by subsequent player travel, independent of render calls.
+    struct PageStart {
+        FieldOrigin origin;
+        int left=0, right=0;
+    };
+    std::optional<PageStart> page_start{};
+    // A menu/battle may rebuild the same shot with a fresh scroll history.
+    // Compare against the actual first publication, including any startup pan.
+    std::optional<FieldOrigin> resume_at{};
+    void publish(const FieldMapDefinition& definition, std::uint16_t identity,
+                 FieldOrigin origin, int dx, bool coupled, bool black);
 };
 struct AdaptiveFieldViewport {
     int anchor=0; // original screen x=0 on the expanded framebuffer

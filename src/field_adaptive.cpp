@@ -206,6 +206,57 @@ static std::optional<AdaptiveFieldRoom> find_field_room(std::uint16_t identity,F
 std::optional<AdaptiveFieldRoom> adaptive_field_room(std::uint16_t identity,FieldOrigin display_origin) {
     return find_field_room(identity,display_origin,nullptr);
 }
+static bool owns_origin(const AdaptiveFieldRoom& room, FieldOrigin origin) {
+    return room.selects(mod(origin.x+128,room.page_width*16)/16,
+                        mod(origin.y+112,room.page_height*16)/16);
+}
+void AdaptiveRoomFocus::publish(const FieldMapDefinition& def, std::uint16_t identity,
+                                FieldOrigin origin, int dx, bool coupled, bool black) {
+    if (resume_at) {
+        if (origin != *resume_at) {
+            // A contact battle or startup event can specify a different shot.
+            follow_origin.reset();
+            page_start.reset();
+        } else {
+            if (black) return;
+            // The new loop's first delta is measured from zero. The camera
+            // itself hasn't moved, so none of that is player follow travel.
+            dx = 0;
+        }
+        resume_at.reset();
+    }
+    if (black) page_start.reset();
+    if (!coupled) {
+        if (!black && !follow_origin && !page_start) page_start=PageStart{origin};
+        return;
+    }
+
+    // C0/9D16 releases the camera without moving it. Only actual follow
+    // travel can change the held correction, in the same direction and by
+    // at most that distance. A stationary handoff has no catch-up drift.
+    const auto previous=follow_origin;
+    follow_origin=origin;
+    if (black || (!page_start && (!previous || previous->x+dx==origin.x))) return;
+    const auto room=find_field_room(identity,origin,&def);
+    if (!room || !room->audited || !room->frame_x ||
+        (previous && !owns_origin(*room,*previous)) ||
+        (page_start && !owns_origin(*room,page_start->origin))) {
+        page_start.reset();
+        return;
+    }
+    if (previous) {
+        const int distance=mod(origin.x-previous->x+32768,65536)-32768;
+        dx=std::clamp(distance,std::min(0,dx),std::max(0,dx));
+        follow_origin->x=mod(previous->x+8+dx,65536)-8;
+    }
+    if (page_start) {
+        // A storage-page clamp and a room clamp need not agree at any
+        // given aspect ratio. Bound the join even after a direction change.
+        const int extent=room->page_width*16;
+        page_start->left=std::max(-extent,page_start->left+std::min(0,dx));
+        page_start->right=std::min(extent,page_start->right+std::max(0,dx));
+    }
+}
 AdaptiveFieldViewport adaptive_field_viewport(const FieldMapDefinition& def,std::int32_t origin,std::uint16_t width,std::uint16_t identity) {
     const int nominal=(int(width)-256)/2;
     AdaptiveFieldViewport result{nominal,0,width};
@@ -313,12 +364,15 @@ AdaptiveFieldViewport adaptive_room_viewport(const FieldMapDefinition& def,Field
             viewport.room.reset();
             return viewport;
         }
-        // Project independent camera motion one-for-one from its last
-        // coupled position. A detached start has no room correction.
-        if(!focus->follow_origin)return viewport;
+        // A lock can survive a map load. Hold the arrival's page slide
+        // while the camera pans, even when it crosses a storage seam.
+        if(!focus->follow_origin){
+            if(width>256 && room.frame_x && focus->page_start && owns_origin(room,focus->page_start->origin))
+                viewport.anchor=adaptive_field_viewport(def,focus->page_start->origin.x,width,identity).anchor;
+            return viewport;
+        }
         origin=*focus->follow_origin;
-        if(!room.selects(mod(origin.x+128,room.page_width*16)/16,
-                         mod(origin.y+112,room.page_height*16)/16))return viewport;
+        if(!owns_origin(room,origin))return viewport;
     }
     if(!room.frame_x||(room.audited&&width<=256))return viewport;
     // Unwrap the center, not the left edge. A room at x=0 can have a
@@ -327,6 +381,11 @@ AdaptiveFieldViewport adaptive_room_viewport(const FieldMapDefinition& def,Field
     const int travel=std::max(0,room.frame_width-int(width));
     const int center=std::clamp(player_center,room.frame_x-travel/2,room.frame_x+travel/2);
     viewport.anchor=(int(width)-256)/2+player_center-center;
+    if(room.audited && focus && focus->page_start){
+        const auto& start=*focus->page_start;
+        const int anchor=adaptive_field_viewport(def,start.origin.x,width,identity).anchor;
+        viewport.anchor=std::clamp(viewport.anchor,anchor+start.left,anchor+start.right);
+    }
     viewport.left=0;viewport.right=width;viewport.scenery.reset();
     return viewport;
 }
@@ -700,6 +759,8 @@ std::optional<RasterScene> FieldLoop::adaptive_scene(const RasterScene& canonica
     const bool overlay=canonical.layers.size()>backgrounds;
     if(published_window_.active || (reveal_vertical && overlay)) {
         picture=published_window_.active?*adaptive_unmasked_field_:*dialogue_underlay_;
+        // The menu fade dims the publication after the underlay was drawn.
+        picture.intensity=canonical.intensity;
         if(overlay) {
             // FieldDialogue has already resolved the visible strips and the
             // first map row below them. Restore only that sampling schedule,

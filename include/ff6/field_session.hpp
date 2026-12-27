@@ -293,6 +293,7 @@ class FieldSession {
     void enter_battle(const ContentPack& pack);
     void change_battle(const ContentPack& pack);
     void advance_final_tier(const ContentPack& pack);
+    void resume_field(PreparedFieldMapEntry&& entry, bool retain_framing);
     void return_from_battle(const ContentPack& pack);
     void return_from_name_menu(const ContentPack& pack);
     void return_from_event_menu(const ContentPack& pack, bool fade_in);

@@ -151,7 +151,8 @@ enum class FieldLoopBoundary {
     map_load,
     encounter,
     battle,
-    menu_or_party
+    menu,
+    party_switch
 };
 struct FieldLoopResult {
     FieldLoopBoundary boundary;

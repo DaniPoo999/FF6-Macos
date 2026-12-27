@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.30 Adaptive staging and caption timing update (2026-12-27). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.31 Adaptive camera continuity update (2026-12-27). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8693872,
-      "signed_prefix_size": 8676640,
-      "masked_prefix_sha256": "33223d5280085032d580c79a7124b03e422eb7593679771481251ecc9ea5f6f6",
-      "restored_prefix_sha256": "a4929085c807259334cf3fbdd2b7ca65e36ec91ac07c0be440990a9b559fb2ed",
+      "image_size": 8694400,
+      "signed_prefix_size": 8677168,
+      "masked_prefix_sha256": "cd6b564719f3429940db3fe5189683eb0322586ad2af69fa450e9d1d1f68de66",
+      "restored_prefix_sha256": "1d909aa8b9691a1c0bc19add9a7227ed9683c3a5dfc8ba8e34bf20dc6f85c85e",
       "fields": {
-        "uuid": "e2f4cd9845653c66860075bc386656b8",
+        "uuid": "f1ef7999da0c310ab390d9c459c84471",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

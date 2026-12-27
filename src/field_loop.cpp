@@ -750,6 +750,8 @@ void FieldLoop::publish_frame(bool advance_palette, std::optional<std::uint8_t> 
     published_scroll_ = assets_.waves.rows(origins, phase, owned_.shake);
     const bool text_only = owned_.dialogue.text_only_visible();
     dialogue_backgrounds_ = text_only;
+    const int camera_dx = signed16(wrap16(static_cast<unsigned>(origins[0].x) -
+                                         static_cast<unsigned>(published_origins_[0].x)));
     published_origins_ = origins;
     // The next action visit can move the party or hand control to a
     // scripted camera before this frame is presented or used by a menu.
@@ -763,9 +765,11 @@ void FieldLoop::publish_frame(bool advance_palette, std::optional<std::uint8_t> 
         // An unbounded field follows seven metatiles behind the leader.
         // Keep the last correction through a hide, lock or detached return.
         // An invisible staging position must not acquire new framing.
-        if (actor.membership.visible && !drawn_camera_locked_ && !drawn_scroll_.layers[0][0].background_rate &&
-            wrap16((actor.x >> 8U) - 7U * 16U) == origins[0].x)
-            published_room_focus_.follow_origin = FieldOrigin{origins[0].x-8, origins[0].y+1};
+        const bool coupled = actor.membership.visible && !drawn_camera_locked_ &&
+            !drawn_scroll_.layers[0][0].background_rate &&
+            wrap16((actor.x >> 8U) - 7U * 16U) == origins[0].x;
+        published_room_focus_.publish(display_.map().definition, drawn_.current_map,
+            {origins[0].x-8, origins[0].y+1}, camera_dx, coupled, published_brightness_ == 0);
     } else if (leader == FieldObjects::camera && drawn_camera_locked_ && owned_.ending_bars) {
         // The ending removes the party before loading its stages. The
         // camera then occupies the arrival slot itself (C0/714A). Use
@@ -1213,9 +1217,11 @@ FieldLoopResult FieldLoop::advance_impl(Buttons first, Buttons second, std::size
             for (auto& axis : layer)
                 axis.follow_rate = 0;
     }
+    // C0/013A checks Y before CheckMenu at C0/0173. Once accepted,
+    // ChangeParty starts a map load, which prevents X on this visit.
     if (check_party_request()) {
         phase_ = Phase::stopped;
-        stopped_ = FieldLoopBoundary::menu_or_party;
+        stopped_ = FieldLoopBoundary::party_switch;
         return {stopped_};
     }
     if (activate_field_contact(owned_.state, owned_.actions, owned_.events, assets_.actions.poses,
@@ -1223,7 +1229,7 @@ FieldLoopResult FieldLoop::advance_impl(Buttons first, Buttons second, std::size
         close_map_title();
     if (menu_requested()) {
         phase_ = Phase::stopped;
-        stopped_ = FieldLoopBoundary::menu_or_party;
+        stopped_ = FieldLoopBoundary::menu;
         return {stopped_};
     }
     phase_ = Phase::frame_begin;

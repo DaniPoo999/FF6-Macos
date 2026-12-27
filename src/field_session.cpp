@@ -362,7 +362,7 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
             } else {
                 auto image=*scene_.visible();
                 image.intensity.assign(image.height,menu_fade_);
-                publish_picture(std::move(image));
+                publish_picture(std::move(image), PictureKind::field);
             }
             advance_game_time(scene_.owned_.menu.time, scene_.owned_.menu.time_frames);
             ++ticks_;
@@ -807,18 +807,17 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
                 battle_transition_.emplace(scene_.state().battle->mosaic);
                 stopped_ = false;
                 break;
-            case FieldLoopBoundary::menu_or_party:
-                if (scene_.menu_requested()) {
-                    menu_fade_ = FF6_ROM_VALUE_FIELD_TRANSITION_BRIGHTNESS_0 >> 4;
-                    stopped_ = false;
-                    append_field_audio(tick.audio);
-                    notice_.clear();
-                } else {
-                    switch_field_party(scene_.owned_);
-                    scene_.phase_ = FieldLoop::Phase::frame_begin;
-                    stopped_ = false;
-                    notice_.clear();
-                }
+            case FieldLoopBoundary::party_switch:
+                switch_field_party(scene_.owned_);
+                scene_.phase_ = FieldLoop::Phase::frame_begin;
+                stopped_ = false;
+                notice_.clear();
+                break;
+            case FieldLoopBoundary::menu:
+                menu_fade_ = FF6_ROM_VALUE_FIELD_TRANSITION_BRIGHTNESS_0 >> 4;
+                stopped_ = false;
+                append_field_audio(tick.audio);
+                notice_.clear();
                 break;
             case FieldLoopBoundary::event_request:
                 if (const auto* cutscene = std::get_if<EventRunCutscene>(
@@ -1182,6 +1181,23 @@ void FieldSession::enter_field_menu(const ContentPack& pack, Buttons buttons) {
                           !retained.world && (scene_.assets_.menu_permissions & 2U) != 0};
     field_menu_.emplace(pack, std::move(values), buttons);
 }
+void FieldSession::resume_field(PreparedFieldMapEntry&& entry, bool retain_framing) {
+    // OpenMenu and ExecBattle reload the saved scroll via LoadMap (C0/BF08).
+    // Carry only the width-independent framing. The new field still owns
+    // the camera, actors, room checks and any scripted relocation.
+    FieldLoop next(std::move(entry.assets), std::move(entry.seed));
+    if (retain_framing && scene_.frames() &&
+        next.state().state.field.current_map == scene_.state().state.field.current_map) {
+        const auto origin = scene_.published_field_origin();
+        next.published_room_focus_ = scene_.published_room_focus_;
+        next.published_room_focus_.resume_at = FieldOrigin{origin.x - 8, origin.y + 1};
+    }
+    scene_ = std::move(next);
+    observed_frames_ = 0;
+    pending_tick_ = loading_ = false;
+    boundary_ = FieldLoopBoundary::frame;
+    notice_.clear();
+}
 void FieldSession::return_from_field_menu(const ContentPack& pack) {
     menu_normal_return_=!field_menu_->item_handoff().has_value();
     auto retained = scene_.owned_;
@@ -1254,12 +1270,8 @@ void FieldSession::return_from_field_menu(const ContentPack& pack) {
         actor.saved_movement = actor.movement;
         actor.movement = {4, 0};
     }
-    scene_ = FieldLoop(std::move(entry.assets), std::move(entry.seed));
-    observed_frames_ = 0;
-    pending_tick_ = loading_ = false;
+    resume_field(std::move(entry), menu_normal_return_);
     field_menu_.reset();
-    boundary_ = FieldLoopBoundary::frame;
-    notice_.clear();
 }
 void FieldSession::return_from_name_menu(const ContentPack& pack) {
     scene_.owned_.state.roster.characters[named_character_].name = name_menu_->name();
@@ -1305,11 +1317,7 @@ void FieldSession::return_from_event_menu(const ContentPack& pack, bool fade_in)
     std::copy_n(scene_.assets_.objects.special_tiles.begin(), 32, assets.scene.objects.special_tiles.begin());
     auto entry = prepare_field_map_entry(std::move(assets), std::move(retained), true);
     entry.seed.actions.scroll = scroll;
-    scene_ = FieldLoop(std::move(entry.assets), std::move(entry.seed));
-    observed_frames_ = 0;
-    pending_tick_ = loading_ = false;
-    boundary_ = FieldLoopBoundary::frame;
-    notice_.clear();
+    resume_field(std::move(entry), true);
 }
 void FieldSession::return_from_battle(const ContentPack& pack) {
     auto retained = scene_.owned_;
@@ -1483,11 +1491,7 @@ void FieldSession::return_from_battle(const ContentPack& pack) {
     // Keep the field song identity: the story override can request that exact
     // song after return. GameSong duplicate suppression belongs to the audio
     // owner, whose current song already reflects the intervening battle.
-    scene_ = FieldLoop(std::move(entry.assets), std::move(entry.seed));
-    observed_frames_ = 0;
-    pending_tick_ = loading_ = false;
-    boundary_ = FieldLoopBoundary::frame;
-    notice_.clear();
+    resume_field(std::move(entry), !arena);
     clear_battle();
     ++maps_loaded_;
 }
