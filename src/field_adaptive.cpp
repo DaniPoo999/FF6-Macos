@@ -1,6 +1,7 @@
 #include "ff6/field_loop.hpp"
 #include "ff6/field_adaptive.hpp"
 #include "ff6/field_overlay.hpp"
+#include "adaptive_room_policies.hpp"
 #include <algorithm>
 #include <map>
 
@@ -11,30 +12,12 @@ int floor_div(int x,int n) { return (x-mod(x,n))/n; }
 // The reference wide-view research identifies these small maps' safe edge
 // strips. Record only the numeric scenery ranges, not its rendering code;
 // all source texels below are decoded from our user's own loaded map.
-// Only independently addressable, visually disconnected room regions on
-// dark, stationary map pages are admitted by the decoded-room audit. More
-// than one region may belong to a map identity (connected by map entrances).
-struct AuditedRoomPolicy {
-    std::uint16_t identity,layout;
-    int width,height,left,top,right,bottom,empty_x,empty_y;
-    std::uint16_t exclusion_first,exclusion_count;
-    bool foreign_only;
-};
+// The decoded-room audit identifies separate interiors on stationary
+// base layers. More than one region may belong to a single map identity.
 struct AuditedRoomSpan {int row,left,right;};
 constexpr AuditedRoomSpan audited_spans[]{
 #include "adaptive_room_exclusions.inc"
 };
-constexpr AuditedRoomPolicy audited_rooms[]{
-#include "adaptive_room_policies.inc"
-};
-bool audited_room_player_present(const AdaptiveFieldRoom& room,const FieldObjects& objects){
-    if(!room.audited)return true;
-    if(!objects.update_order[0])return false;
-    const auto& player=objects.objects[*objects.update_order[0]];
-    const int x=mod(static_cast<int>(player.x/4096U),room.page_width);
-    const int y=mod(static_cast<int>(player.y/4096U),room.page_height);
-    return player.membership.visible&&room.selects(x,y);
-}
 std::uint8_t room_void_tile(const FieldMap& map,unsigned index,const AdaptiveFieldRoom& room){
     // Use original empty layout data rather than a live script's scratch
     // edits to a storage page. The source graphics/palette are still live.
@@ -152,7 +135,8 @@ bool AdaptiveFieldRoom::contains(int x,int y) const {
     }
     return true;
 }
-std::optional<AdaptiveFieldRoom> adaptive_field_room(std::uint16_t identity,FieldOrigin display_origin) {
+static std::optional<AdaptiveFieldRoom> find_field_room(std::uint16_t identity,FieldOrigin display_origin,
+                                                        const FieldMapDefinition* def) {
     // Chocobo stable (map 15) is a small room in a 128x64-metatile shared
     // storage page. Both exterior entrances land at (88,46); the rendered
     // stable art spans x84..92/y32..46, with a large unrelated pot grid
@@ -187,18 +171,40 @@ std::optional<AdaptiveFieldRoom> adaptive_field_room(std::uint16_t identity,Fiel
         return AdaptiveFieldRoom{50,21,64,38,50,38,920,464};
     }
     std::optional<AdaptiveFieldRoom> choice;
-    for(const auto& policy:audited_rooms){
+    for(const auto& policy:detail::audited_rooms){
         if(policy.identity!=identity)continue;
+        if(def){
+            const auto& base=def->layouts[0];
+            if(base.resource!=policy.layout||base.width!=policy.width||base.height!=policy.height||
+               def->scroll_bounds!=policy.scroll_bounds)continue;
+            if(policy.secondary_layout){
+                const auto& second=def->layouts[1];
+                if(second.resource!=policy.secondary_layout||second.width!=base.width||
+                   second.height!=base.height||def->offsets[0]||def->offsets[1])continue;
+            }
+        }
         const int x=mod(display_origin.x+128,policy.width*16)/16;
         const int y=mod(display_origin.y+112,policy.height*16)/16;
         AdaptiveFieldRoom candidate{policy.left,policy.top,policy.right,policy.bottom,policy.empty_x,policy.empty_y,
-            0,0,0,0,true,true,policy.width,policy.height,policy.layout,policy.exclusion_first,policy.exclusion_count,policy.foreign_only};
+            0,0,0,0,!policy.separate_overlay,true,policy.width,policy.height,policy.layout,policy.exclusion_first,policy.exclusion_count,policy.foreign_only};
         if(!candidate.selects(x,y))continue;
+        if(policy.separate_overlay)candidate.overlay_aperture=display_origin;
+        // A sparse mask identifies foreign cells but need not describe
+        // the outline of one room. Only frame complete rectangles.
+        if(!policy.foreign_only&&!policy.exclusion_count){
+            const int left=policy.left+policy.left_gutter;
+            const int right=policy.right-policy.right_gutter;
+            candidate.frame_x=(left+right)*8;
+            candidate.frame_width=(right-left)*16;
+        }
         // Never decide between two possible active rooms in a shared gutter.
         if(choice)return {};
         choice=candidate;
     }
     return choice;
+}
+std::optional<AdaptiveFieldRoom> adaptive_field_room(std::uint16_t identity,FieldOrigin display_origin) {
+    return find_field_room(identity,display_origin,nullptr);
 }
 AdaptiveFieldViewport adaptive_field_viewport(const FieldMapDefinition& def,std::int32_t origin,std::uint16_t width,std::uint16_t identity) {
     const int nominal=(int(width)-256)/2;
@@ -247,28 +253,46 @@ AdaptiveFieldViewport adaptive_field_viewport(const FieldMapDefinition& def,std:
     }
     return result;
 }
+AdaptiveFieldViewport FieldLoop::published_field_viewport(std::uint16_t width) const {
+    const auto origin=published_origins_[0];
+    return adaptive_map_viewport(display_.map(),{origin.x-8,origin.y+1},width,
+                                 owned_.state.field.current_map,&published_room_focus_);
+}
 AdaptiveFieldViewport adaptive_map_viewport(const FieldMap& map,FieldOrigin origin,std::uint16_t width,
-                                             std::uint16_t identity){
+                                             std::uint16_t identity,const AdaptiveRoomFocus* focus){
     // A composite stage supplies its own scenery outside the map. Its first
     // plane is a moving prop, so a page-edge clamp here cancels its motion.
     if(map.adaptive_castle)return {(int(width)-256)/2,0,width};
-    return adaptive_room_viewport(map.definition,origin,width,identity);
+    return adaptive_room_viewport(map.definition,origin,width,identity,focus);
 }
-AdaptiveFieldViewport adaptive_room_viewport(const FieldMapDefinition& def,FieldOrigin origin,std::uint16_t width,std::uint16_t identity){
+AdaptiveFieldViewport adaptive_room_viewport(const FieldMapDefinition& def,FieldOrigin origin,std::uint16_t width,
+                                              std::uint16_t identity,const AdaptiveRoomFocus* focus){
     auto viewport=adaptive_field_viewport(def,origin.x,width,identity);
-    viewport.room=adaptive_field_room(identity,origin);
-    if(viewport.room&&viewport.room->audited&&
-       (def.layouts[0].resource!=viewport.room->layout||def.layouts[0].width!=viewport.room->page_width||
-        def.layouts[0].height!=viewport.room->page_height||def.scroll_bounds[0]||def.scroll_bounds[1]))
-        viewport.room.reset();
-    if(viewport.room&&viewport.room->centered()){
-        const int origin_x=mod(origin.x,int(def.layouts[0].width)*16);
-        const auto& room=*viewport.room;
-        const int travel=std::max(0,room.frame_width-int(width));
-        const int center=std::clamp(origin_x+128,room.frame_x-travel/2,room.frame_x+travel/2);
-        viewport.anchor=int(width)/2-(center-origin_x);
-        viewport.left=0;viewport.right=width;viewport.scenery.reset();
+    viewport.room=find_field_room(identity,origin,&def);
+    if(!viewport.room)return viewport;
+    const auto& room=*viewport.room;
+    if(room.audited&&focus){
+        const auto& player=focus->player_pixels;
+        if(!player||!room.selects(mod(player->x,room.page_width*16)/16,
+                                  mod(player->y,room.page_height*16)/16)){
+            viewport.room.reset();
+            return viewport;
+        }
+        // Project independent camera motion one-for-one from its last
+        // coupled position. A detached start has no room correction.
+        if(!focus->follow_origin)return viewport;
+        origin=*focus->follow_origin;
+        if(!room.selects(mod(origin.x+128,room.page_width*16)/16,
+                         mod(origin.y+112,room.page_height*16)/16))return viewport;
     }
+    if(!room.frame_x||(room.audited&&width<=256))return viewport;
+    // Unwrap the center, not the left edge. A room at x=0 can have a
+    // negative display origin even though its center is on this page.
+    const int player_center=mod(origin.x+128,int(def.layouts[0].width)*16);
+    const int travel=std::max(0,room.frame_width-int(width));
+    const int center=std::clamp(player_center,room.frame_x-travel/2,room.frame_x+travel/2);
+    viewport.anchor=(int(width)-256)/2+player_center-center;
+    viewport.left=0;viewport.right=width;viewport.scenery.reset();
     return viewport;
 }
 AdaptiveLayerAxis adaptive_layer_axis(int anchor, int nominal, std::uint8_t multiplier,
@@ -413,20 +437,30 @@ void extend_adaptive_field_layer(TileLayer& layer,const FieldMap& map,unsigned i
         curtain_palette=static_cast<std::uint32_t>(layer.palettes.size());
         layer.tiles.insert(layer.tiles.end(),art.tiles.begin(),art.tiles.end());layer.palettes.push_back(art.colors);
     }
+    // Independent overlays have their own offset and wrap period. Test
+    // visibility using the base layer's published 8px grid. The overlay's
+    // own grid still supplies every visible tile, including staged edits.
+    const auto* aperture=index==2&&viewport&&viewport->room&&viewport->room->audited&&
+        !viewport->room->all_layers?&*viewport->room:nullptr;
+    const int base_x=aperture?floor_div(aperture->overlay_aperture.x,8):0;
+    const int base_y=aperture?floor_div(aperture->overlay_aperture.y,8):0;
     for(unsigned row=0;row<layer.rows;++row) {
         for(unsigned col=0;col<columns;++col) {
             auto& out=cells[std::size_t{row}*columns+col];
             const int old_col=int(col)-int(extra);
             const int left=old_col*8-mod(origin.x,8);
             const int old_row=int(row)-int(top_extra);
+            if(aperture&&!aperture->contains(mod(floor_div(base_x+old_col,2),aperture->page_width),
+                                           mod(floor_div(base_y+old_row,2),aperture->page_height)))continue;
             const int tx=first_x+int(col)-int(extra),ty=first_y+old_row;
             int mx=floor_div(tx,2),my=floor_div(ty,2);
             // Do not retain a foreign room even when a wider camera's edge
             // or an unusual scripted pose intersects it inside the old ring.
             // Active-room cells, including staged edits, still use the
             // exact published ring. Only the Adaptive compositor sees this.
-            const bool foreign_room=viewport&&viewport->room&&(index<2||viewport->room->all_layers)&&
-                !viewport->room->contains(mod(mx,layout.width),mod(my,layout.height));
+            const auto* room=viewport&&viewport->room&&(index<2||viewport->room->all_layers)?
+                &*viewport->room:nullptr;
+            const bool foreign_room=room&&!room->contains(mod(mx,layout.width),mod(my,layout.height));
             const int local_x=landscape?mod(mx,layout.width):0;
             const bool continuation=landscape && (local_x<first_art || local_x>last_art);
             if(!foreign_room&&!continuation&&old_row>=0&&old_row<int(old_rows) && original_rows[static_cast<unsigned>(old_row)] && old_col>=0 && old_col<int(old_columns) &&
@@ -434,7 +468,13 @@ void extend_adaptive_field_layer(TileLayer& layer,const FieldMap& map,unsigned i
                 out=layer.cells[std::size_t{static_cast<unsigned>(old_row)}*old_columns+static_cast<unsigned>(old_col)];continue;
             }
             bool mirror=false;
-            if(sides&&attached){
+            // A centered room can extend the view past the native page.
+            // Fill the complete stack of attached planes there. Clipping
+            // just BG1 first would expose BG2 through the missing cells.
+            const bool audited_void=foreign_room&&room->audited;
+            if(audited_void){
+                mx=room->empty_x;my=room->empty_y;
+            }else if(sides&&attached){
                 mx=mod(mx,4096);if(mx>=2048)mx-=4096;
                 if(mx<1||mx>=sides->end){
                     const int rule=mx<1?sides->left:sides->right;
@@ -484,13 +524,13 @@ void extend_adaptive_field_layer(TileLayer& layer,const FieldMap& map,unsigned i
                 }
             }
             mx=mod(mx,layout.width);my=mod(my,layout.height);
-            if(viewport&&viewport->room&&(index<2||viewport->room->all_layers)&&!viewport->room->contains(mx,my)){
-                mx=viewport->room->empty_x;my=viewport->room->empty_y;
+            if(room&&!room->audited&&!room->contains(mx,my)){
+                mx=room->empty_x;my=room->empty_y;
             }
             if(my>=64) continue;
             // Unrepresented original material is never patched in from guesswork.
             try {
-                const auto identity=foreign_room&&viewport->room->audited?room_void_tile(map,index,*viewport->room):
+                const auto identity=audited_void?room_void_tile(map,index,*room):
                     field_map_tile(map,static_cast<std::uint8_t>(index),static_cast<unsigned>(mx),static_cast<unsigned>(my));
                 const auto formation=field_map_metatile(map,static_cast<std::uint8_t>(index),identity);
                 auto desc=formation[static_cast<std::size_t>(mod(ty,2)*2+(mod(tx,2)^(mirror?1:0)))];
@@ -647,8 +687,7 @@ std::optional<RasterScene> FieldLoop::adaptive_scene(const RasterScene& canonica
     if(reveal_vertical)for(unsigned row=215;row<224;++row)picture.intensity[row]=picture.intensity[214];
     const auto& map=display_.map();
     const FieldOrigin display_origin{published_origins_[0].x-8,published_origins_[0].y+1};
-    auto viewport=adaptive_map_viewport(map,display_origin,width,owned_.state.field.current_map);
-    if(viewport.room&&!audited_room_player_present(*viewport.room,drawn_))viewport.room.reset();
+    auto viewport=published_field_viewport(width);
     // Fixed room framing is a camera policy, not an effect policy. Flashes
     // and mosaics operate on the very same map projection as normal frames.
     const bool centered=viewport.room&&viewport.room->centered()&&reveal_vertical;

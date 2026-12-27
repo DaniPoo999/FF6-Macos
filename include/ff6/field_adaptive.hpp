@@ -16,7 +16,7 @@ struct AdaptiveScenerySides {
 struct AdaptiveFieldRoom {
     int left=0,top=0,right=0,bottom=0; // metatiles, half-open
     int empty_x=0,empty_y=0;         // genuine empty cell on the same layout
-    int frame_x=0,frame_y=0;         // optional room center in source pixels
+    int frame_x=0,frame_y=0;         // source pixel center, zero for an unconstrained axis
     int frame_width=0,frame_height=0; // scroll only if room exceeds the view
     bool all_layers=false;           // verified shared BG3 artwork, if present
     bool audited=false;              // automatically audited room: guard against roaming script camera
@@ -24,12 +24,21 @@ struct AdaptiveFieldRoom {
     std::uint16_t layout=0;          // expected primary layout identity
     std::uint16_t exclusion_first=0,exclusion_count=0; // exact foreign occupied spans in interleaved bounds
     bool foreign_only=false;         // complex geometry: suppress proven foreign spans only
+    // Separate overlays can wrap more often than the room. Keep their
+    // aperture in the current base plane, even during a detached pan.
+    FieldOrigin overlay_aperture{};
     bool centered() const {return frame_x!=0&&frame_y!=0;}
     bool contains(int x,int y) const;
     bool selects(int x,int y) const{return x>=left&&x<right&&y>=top&&y<bottom&&contains(x,y);}
     bool operator==(const AdaptiveFieldRoom&) const = default;
 };
 std::optional<AdaptiveFieldRoom> adaptive_field_room(std::uint16_t identity,FieldOrigin display_origin);
+// Both positions belong to the published picture. During an independent
+// pan, keep the correction from the last player-following origin.
+struct AdaptiveRoomFocus {
+    std::optional<FieldOrigin> player_pixels;
+    std::optional<FieldOrigin> follow_origin;
+};
 struct AdaptiveFieldViewport {
     int anchor=0; // original screen x=0 on the expanded framebuffer
     std::uint16_t left=0,right=256; // real walkable/world sprite aperture
@@ -44,9 +53,11 @@ AdaptiveFieldViewport adaptive_field_viewport(const FieldMapDefinition& definiti
                                                std::uint16_t width,
                                                std::uint16_t map_identity=65535);
 AdaptiveFieldViewport adaptive_map_viewport(const FieldMap& map,FieldOrigin display_origin,
-                                             std::uint16_t width,std::uint16_t identity);
+                                             std::uint16_t width,std::uint16_t identity,
+                                             const AdaptiveRoomFocus* focus=nullptr);
 AdaptiveFieldViewport adaptive_room_viewport(const FieldMapDefinition& definition,FieldOrigin display_origin,
-                                               std::uint16_t width,std::uint16_t identity);
+                                               std::uint16_t width,std::uint16_t identity,
+                                               const AdaptiveRoomFocus* focus=nullptr);
 struct AdaptiveLayerAxis {
     int anchor;
     std::uint8_t fraction;

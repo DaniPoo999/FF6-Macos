@@ -239,6 +239,7 @@ class FieldLoop {
     FieldPlayerTerrain drawn_terrain_;
     FieldOverlayState drawn_overlay_;
     FieldScroll drawn_scroll_;
+    bool drawn_camera_locked_ = false;
     std::uint8_t drawn_vblank_ = 0;
     std::optional<std::uint8_t> drawn_stride_pose_;
     std::array<std::int8_t, 2> drawn_stride_lag_{}; // Signed preview pixels, independent of rendering frequency.
@@ -254,6 +255,8 @@ class FieldLoop {
     std::optional<RasterScene> adaptive_unmasked_field_;
     bool published_field_timer_=false;
     std::array<FieldOrigin, 3> published_origins_{};
+    AdaptiveRoomFocus published_room_focus_;
+    AdaptiveFieldViewport published_field_viewport(std::uint16_t width) const;
     AdaptiveCastlePhase published_castle_phase_=AdaptiveCastlePhase::left_wing;
     using LayerPhase = std::array<std::uint8_t, 2>;
     using LayerPhases = std::array<LayerPhase, 3>;

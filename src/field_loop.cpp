@@ -639,6 +639,7 @@ void FieldLoop::retain_drawing() {
     drawn_terrain_ = owned_.actions.player_terrain;
     drawn_overlay_ = owned_.player.overlay;
     drawn_scroll_ = owned_.actions.scroll;
+    drawn_camera_locked_ = owned_.actions.camera_locked;
     drawn_vblank_ = owned_.vblank;
 }
 void FieldLoop::smooth_player_stride() {
@@ -750,6 +751,21 @@ void FieldLoop::publish_frame(bool advance_palette, std::optional<std::uint8_t> 
     const bool text_only = owned_.dialogue.text_only_visible();
     dialogue_backgrounds_ = text_only;
     published_origins_ = origins;
+    // The next action visit can move the party or hand control to a
+    // scripted camera before this frame is presented or used by a menu.
+    const auto leader = drawn_.update_order[0];
+    if (leader && *leader != FieldObjects::camera && drawn_.objects[*leader].membership.visible) {
+        const auto& actor = drawn_.objects[*leader];
+        const FieldOrigin position{int(actor.x >> 8U), int(actor.y >> 8U)};
+        published_room_focus_.player_pixels = position;
+        // An unbounded field follows seven metatiles behind the leader.
+        // Keep the last correction through a lock and any detached return.
+        if (!drawn_camera_locked_ && !drawn_scroll_.layers[0][0].background_rate &&
+            wrap16((actor.x >> 8U) - 7U * 16U) == origins[0].x)
+            published_room_focus_.follow_origin = FieldOrigin{origins[0].x-8, origins[0].y+1};
+    } else {
+        published_room_focus_ = {};
+    }
     if(owned_.state.field.current_map==54&&display_.map().adaptive_castle){
         // This is a snapshot of the actual script/scroll publication, not
         // elapsed-time guesses. The sink keeps its phase after scroll stops.

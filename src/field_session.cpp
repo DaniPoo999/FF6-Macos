@@ -35,8 +35,7 @@ bool FieldSession::exploration_picture() const {
 int FieldSession::exploration_anchor(std::uint16_t width)const{
     if(width<=256)return 0;
     if(picture_kind_==PictureKind::field&&published_field_frame_==scene_.frames())
-        return adaptive_map_viewport(scene_.map(),{scene_.published_field_origin().x-8,scene_.published_field_origin().y+1},width,
-                                       scene_.state().state.field.current_map).anchor;
+        return scene_.published_field_viewport(width).anchor;
     return (int(width)-256)/2;
 }
 // A menu return can substitute full brightness, but still uses the same
