@@ -129,6 +129,8 @@ class FieldDialogue {
     std::optional<std::uint16_t> translation_id_;
     std::shared_ptr<const Bytes> translation_script_;
     void update_text(const FieldDialogueAssets&, const FieldDialogueValues&, Buttons);
+    void reveal_next(const FieldDialogueAssets&, const FieldDialogueValues&);
+    std::vector<unsigned> ending_page_ticks(const FieldDialogueAssets&, const FieldDialogueValues&) const;
     void update_window();
     std::uint8_t word_width(const FieldDialogueAssets&, const FieldDialogueValues&) const;
     void paint(const FieldDialogueAssets&, std::uint8_t glyph);

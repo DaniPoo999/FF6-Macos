@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.29 Adaptive room framing update (2026-12-27). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.30 Adaptive staging and caption timing update (2026-12-27). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8692496,
-      "signed_prefix_size": 8675264,
-      "masked_prefix_sha256": "ebc2f154ab757dde2ba3ed1a22b0326ffb2c6a2379e5714518c46879829ba9f3",
-      "restored_prefix_sha256": "0fa20622d0eb7f6efa4f22ea0f4c3182bb6af08c040de413ca47b4c6dfd24827",
+      "image_size": 8693872,
+      "signed_prefix_size": 8676640,
+      "masked_prefix_sha256": "33223d5280085032d580c79a7124b03e422eb7593679771481251ecc9ea5f6f6",
+      "restored_prefix_sha256": "a4929085c807259334cf3fbdd2b7ca65e36ec91ac07c0be440990a9b559fb2ed",
       "fields": {
-        "uuid": "6a547c9edf843680971150ea16287665",
+        "uuid": "e2f4cd9845653c66860075bc386656b8",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

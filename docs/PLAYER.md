@@ -10,7 +10,7 @@ You need an Apple Silicon Mac running macOS 13 or later and your own legally obt
 **Final Fantasy III (USA) (Rev 1)** SNES ROM. [Check your ROM](#supported-rom)
 if the Builder rejects it.
 
-1. Download the Builder ZIP from the [0.6.29 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.29) and check it against the release’s `SHA256SUMS`.
+1. Download the Builder ZIP from the [0.6.30 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.30) and check it against the release’s `SHA256SUMS`.
 2. Unzip it and open **FFVI Builder.app**.
 3. Select the US ROM and choose **Original SNES**, **All Features** or **Custom**.
    Supply the [additional files](#optional-features) for the options you select.
@@ -105,6 +105,8 @@ The graphics settings work independently of the ten optional Builder features.
   sprites. It works on field and world maps, in battles and in supported
   cutscenes. In small interiors the camera stays steady as you walk.
   Larger rooms scroll to their edges, and scripted pans still move the view.
+  Jumping characters and linked sprites stay together at room edges.
+  The view keeps adjacent rooms hidden during scripted camera pans.
   Adaptive also supports narrow windows. Switch out of CRT to use it.
 - **Improved Smoothness** works in every display mode. It smooths scrolling,
   camera motion, particles, fades, water and airship scaling. Rebuild with

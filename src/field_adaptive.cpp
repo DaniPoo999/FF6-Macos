@@ -258,6 +258,41 @@ AdaptiveFieldViewport FieldLoop::published_field_viewport(std::uint16_t width) c
     return adaptive_map_viewport(display_.map(),{origin.x-8,origin.y+1},width,
                                  owned_.state.field.current_map,&published_room_focus_);
 }
+FieldObjectMask FieldLoop::adaptive_room_exclusions(FieldOverlaySprites& terrain) const {
+    // Room selection is independent of output width. Decide on the same
+    // snapshot as DrawObjSprites, before the next visit can move an actor.
+    FieldObjectMask excluded;
+    const auto room = published_field_viewport(256).room;
+    if (!room || !room->audited) return excluded;
+    const auto base = published_origins_[0];
+    for (std::size_t i = 0; i < drawn_.objects.size(); ++i) {
+        const auto& actor = drawn_.objects[i];
+        if (!actor.membership.visible) continue;
+        // C0/5B8B applies jump and shake to the picture, not the actor's
+        // position. C0/64F5 takes linked positions from a common master.
+        // Project that ground point onto the same plane as the room mask.
+        const auto& anchor = field_sprite_anchor(drawn_, actor);
+        const auto plane = published_origins_[anchor.scroll_with_background2 ? 1 : 0];
+        const int x = mod(int(anchor.x >> 8U) + 8 + base.x - plane.x, room->page_width * 16) / 16;
+        const int y = mod(int(anchor.y >> 8U) + 8 + base.y - plane.y, room->page_height * 16) / 16;
+        // Sparse masks omit blank cells, including holes under a sprite.
+        // Keep uncertain space unless another audited room owns the point.
+        if (!room->contains(x,y) ||
+            (room->foreign_only && !room->selects(x,y) &&
+             find_field_room(drawn_.current_map, {x*16-120,y*16-111}, &display_.map().definition)))
+            excluded.set(i);
+    }
+    // Terrain overlays still belong to individual map cells. Their x and y
+    // here precede both the publication margin and viewport displacement.
+    for (auto& band : terrain.bands) {
+        std::erase_if(band, [&](const auto& piece) {
+            const int x = mod(base.x-8+piece.x+int(piece.width)/2,room->page_width*16)/16;
+            const int y = mod(base.y+1+piece.y+int(piece.height)/2,room->page_height*16)/16;
+            return !room->contains(x,y);
+        });
+    }
+    return excluded;
+}
 AdaptiveFieldViewport adaptive_map_viewport(const FieldMap& map,FieldOrigin origin,std::uint16_t width,
                                              std::uint16_t identity,const AdaptiveRoomFocus* focus){
     // A composite stage supplies its own scenery outside the map. Its first
@@ -782,16 +817,6 @@ std::optional<RasterScene> FieldLoop::adaptive_scene(const RasterScene& canonica
             auto retained=*picture.objects;
             for(auto& sprite:retained.sprites) sprite.x+=adaptive_field_sprite_margin;
             picture.objects=adaptive_field_sprite_view(retained,*picture.objects,width,viewport,published_field_timer_);
-        }
-        if(viewport.room&&viewport.room->audited){
-            const auto& room=*viewport.room;
-            auto& sprites=picture.objects->sprites;
-            const auto first=sprites.begin()+(published_field_timer_&&!sprites.empty()?1:0);
-            sprites.erase(std::remove_if(first,sprites.end(),[&](const auto& sprite){
-                const int x=mod(display_origin.x+sprite.x-viewport.anchor+int(sprite.width)/2,room.page_width*16)/16;
-                const int y=mod(display_origin.y+sprite.y+int(sprite.height)/2,room.page_height*16)/16;
-                return !room.contains(x,y);
-            }),sprites.end());
         }
         if(reveal_vertical && adaptive_object_publication_)for(unsigned y=0;y<224;++y)if(y<7||y>=215){
             auto& line=picture.objects->lines[y];line.enabled=true;

@@ -112,6 +112,7 @@ struct MessageRules {
     unsigned choices = 0;
     bool automatic = false, spell = false;
     Bytes deadlines, final_hold;
+    std::vector<unsigned> ending_ticks;
 };
 MessageRules message_rules(const FieldDialogueAssets& a, std::size_t id) {
     MessageRules result;
@@ -378,7 +379,42 @@ class MessageLayout {
         return result;
     }
 
-    void page(std::span<const TextRow> lines, bool timed, bool final, bool spill) {
+    // Ending events resume on the automatic close. Budget the translated
+    // reveal against the original page, changing only the trailing hold.
+    // A translated line break and a centered origin each take one visit.
+    struct CaptionHold {
+        std::size_t offset;
+        unsigned visits;
+    };
+    static std::optional<CaptionHold> caption_hold(ByteView tokens) {
+        unsigned visits = 0;
+        for (std::size_t i = 0; i < tokens.size(); ++i) {
+            const auto at = i;
+            const auto token = tokens[i];
+            ++visits;
+            if (token == 28) ++i;
+            else if (token == 16 || token == 17) {
+                const auto wait = token == 16 ? unsigned{FF6_ROM_VALUE_FIELD_DIALOGUE_FIXED_PAUSE_0} : unsigned{FF6_ROM_VALUE_FIELD_DIALOGUE_PAUSE_UNIT_0} * slice(tokens, ++i, 1)[0];
+                if (i + 1 == tokens.size()) return CaptionHold{at, visits};
+                visits += wait;
+            }
+        }
+        return {};
+    }
+
+    void fit_ending_page(std::size_t start, unsigned budget) {
+        const auto hold = caption_hold(ByteView(out).subspan(start));
+        // Keep at least a second of reading time. If the page cannot
+        // fit, leave the original translated hold and all text intact.
+        if (!hold || budget < hold->visits + 60 || budget - hold->visits > 65535) return;
+        out.resize(start + hold->offset);
+        out.push_back(29); // Internal exact-tick pause, not a ROM control.
+        append16(out, static_cast<std::uint16_t>(budget - hold->visits));
+    }
+
+    void page(std::span<const TextRow> lines, bool timed, bool final, bool spill,
+              unsigned ending_ticks = 0) {
+        const auto start = out.size();
         for (std::size_t i = 0; i < lines.size(); ++i) {
             if (i) out.push_back(1);
             if (lines[i].centered)
@@ -386,6 +422,7 @@ class MessageLayout {
             append(out, lines[i].tokens);
         }
         if (timed) {
+            if (ending_ticks) fit_ending_page(start, ending_ticks);
             if (spill) out.insert(out.end(), {22, 8});
             else if (!rules.deadlines.empty()) {
                 // Additional pages in a skippable speech must also accept A.
@@ -439,6 +476,7 @@ class MessageLayout {
     }
 
     Bytes compile(std::string_view text) {
+        std::vector<Rows> captions;
         const auto first = text.find("<CHOICE>");
         auto options = choices(first == text.npos ? std::string_view{} : text.substr(first));
         if ((rules.choices && options.empty()) || (!rules.choices && first != text.npos)) return {};
@@ -489,12 +527,36 @@ class MessageLayout {
                 }
                 rows.insert(rows.end(), options.begin(), options.end());
             }
+            if (!rules.ending_ticks.empty() && timed && rows.size() <= 4) {
+                captions.push_back(std::move(rows));
+                continue;
+            }
+            if (!rules.ending_ticks.empty()) {
+                // A manual or overflowing page has its own confirmation.
+                rules.ending_ticks.clear();
+                for (const auto& caption : captions) page(caption, true, false, false);
+                captions.clear();
+            }
             for (std::size_t i = 0; i < rows.size(); i += 4) {
                 const bool spill = i + 4 < rows.size();
                 page(std::span(rows).subspan(i, std::min<std::size_t>(4, rows.size() - i)),
                      timed, final && !spill, spill);
             }
         } while (!text.empty());
+        // A translated conversation can split a single source page between
+        // speakers. Join only when both speakers fit on separate lines.
+        if (rules.ending_ticks.size() == 1 && captions.size() == 2 &&
+            captions[0].size() + captions[1].size() <= 4) {
+            auto& tail = captions[0].back().tokens;
+            if (const auto hold = caption_hold(tail)) {
+                tail.resize(hold->offset);
+                captions[0].insert(captions[0].end(), captions[1].begin(), captions[1].end());
+                captions.pop_back();
+            }
+        }
+        for (std::size_t i = 0; i < captions.size(); ++i)
+            page(captions[i], true, i + 1 == captions.size(), false,
+                 captions.size() == rules.ending_ticks.size() ? rules.ending_ticks[i] : 0);
         return out;
     }
 };
@@ -950,10 +1012,48 @@ void FieldDialogue::update_text(const FieldDialogueAssets& a, const FieldDialogu
         translation_script_ = std::make_shared<const Bytes>(std::move(script));
     } else if (translation_id_ && !translation_script_) {
         const auto id = *translation_id_;
-        auto script = MessageLayout(a, values, message_rules(a, id)).compile(a.translation->messages.at(id));
+        auto rules = message_rules(a, id);
+        if (state_.ending_bars && state_.text_only && rules.automatic && !rules.choices &&
+            rules.deadlines.empty())
+            rules.ending_ticks = ending_page_ticks(a, values);
+        auto script = MessageLayout(a, values, std::move(rules)).compile(a.translation->messages.at(id));
         if (script.empty()) translation_id_.reset(); // Never change a branch list's arity.
         else translation_script_ = std::make_shared<const Bytes>(std::move(script));
     }
+    reveal_next(a, values);
+}
+
+std::vector<unsigned> FieldDialogue::ending_page_ticks(const FieldDialogueAssets& a,
+                                                        const FieldDialogueValues& values) const {
+    // Use the ordinary US reader once at layout time. Compressed pairs,
+    // live names and implicit wraps all affect the number of visits before
+    // C0/832A. Skip pause countdowns and the common window/clear phases.
+    FieldDialogue source;
+    source.state_.position = a.messages.at(state_.message);
+    std::vector<unsigned> pages;
+    unsigned ticks = 0;
+    while (source.state_.position < a.script.size()) {
+        source.reveal_next(a, values);
+        if (source.state_.key_wait) return {}; // Input or an implicit page turn.
+        if (source.state_.key_timer) {
+            if (source.state_.key_timer != 0x8001) return {};
+            pages.push_back(ticks);
+            const auto end = a.script.at(source.state_.position++);
+            if (end == 0) return pages;
+            if (end != 19) return {};
+            source.newline(a, true);
+            source.state_.key_timer = 0;
+            source.state_.key_wait = source.state_.clear_region = 0;
+            ticks = 0;
+        } else {
+            ticks += 1U + source.state_.pause;
+            source.state_.pause = 0;
+        }
+    }
+    return {};
+}
+
+void FieldDialogue::reveal_next(const FieldDialogueAssets& a, const FieldDialogueValues& values) {
     if (!translation_script_ && unsigned{state_.x} + word_width(a, values) >= FF6_ROM_VALUE_FIELD_DIALOGUE_TEXT_WIDTH_0) {
         newline(a, false);
         return;
@@ -985,7 +1085,7 @@ void FieldDialogue::update_text(const FieldDialogueAssets& a, const FieldDialogu
     // with the next letter or newline. Translated pauses can intervene there.
     // Use the wait's own visit to publish it without changing cue timing.
     if ((translation_script_ || a.translation || a.recorded_opera) &&
-        (token == 16 || token == 17 || token == 22) &&
+        (token == 16 || token == 17 || token == 22 || token == 29) &&
         state_.line == destination_.line && state_.block == destination_.block + 1U)
         stage();
     switch (token) {
@@ -1064,6 +1164,11 @@ void FieldDialogue::update_text(const FieldDialogueAssets& a, const FieldDialogu
         state_.x = slice(script, at + 1U, 1)[0];
         state_.block = state_.x / 16;
         state_.position += 2;
+        break;
+    case 29:
+        require(translation_script_ && state_.ending_bars, "Invalid ending caption pause");
+        state_.pause = read16(script, at + 1U);
+        state_.position += 3;
         break;
     default:
         throw std::invalid_argument("Unsupported extended dialogue font command");

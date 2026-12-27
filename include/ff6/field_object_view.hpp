@@ -46,6 +46,9 @@ void step_field_objects(FieldObjects& field, const FieldObjectViewAssets& assets
 void latch_field_object_poses(FieldObjects& field);
 void publish_field_objects(const FieldObjects& field, const FieldObjectViewAssets& assets,
                            FieldSpritePublication& publication);
+// DrawObjSpecial positions every linked piece from the same master.
+const FieldObject& field_sprite_anchor(const FieldObjects& field, const FieldObject& object);
+using FieldObjectMask = std::bitset<FieldObjects::camera + 1>;
 struct FieldObjectView {
     std::array<FieldOrigin, 2> origins;
     std::uint16_t shake_y = 0;
@@ -59,6 +62,7 @@ struct FieldObjectView {
     std::optional<std::uint8_t> stride_pose{};
     int margin = 0; // Presentation only; simulation and published pose selection are unchanged.
     int vertical_margin=0; // Fixed small-room camera may expose actors above/below original OAM window.
+    FieldObjectMask excluded{}; // Presentation only, before splitting actors into drawing bands.
 };
 struct FieldOverlaySprites;
 // Produces character, vehicle and special pieces in the game's draw order. Unsupported visible

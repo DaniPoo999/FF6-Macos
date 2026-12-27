@@ -754,15 +754,24 @@ void FieldLoop::publish_frame(bool advance_palette, std::optional<std::uint8_t> 
     // The next action visit can move the party or hand control to a
     // scripted camera before this frame is presented or used by a menu.
     const auto leader = drawn_.update_order[0];
-    if (leader && *leader != FieldObjects::camera && drawn_.objects[*leader].membership.visible) {
+    // C0/A336 hides the sprite without removing the actor or its position.
+    // A hidden leader still identifies the room during a scripted pan.
+    if (leader && *leader != FieldObjects::camera && drawn_.objects[*leader].membership.enabled) {
         const auto& actor = drawn_.objects[*leader];
         const FieldOrigin position{int(actor.x >> 8U), int(actor.y >> 8U)};
         published_room_focus_.player_pixels = position;
         // An unbounded field follows seven metatiles behind the leader.
-        // Keep the last correction through a lock and any detached return.
-        if (!drawn_camera_locked_ && !drawn_scroll_.layers[0][0].background_rate &&
+        // Keep the last correction through a hide, lock or detached return.
+        // An invisible staging position must not acquire new framing.
+        if (actor.membership.visible && !drawn_camera_locked_ && !drawn_scroll_.layers[0][0].background_rate &&
             wrap16((actor.x >> 8U) - 7U * 16U) == origins[0].x)
             published_room_focus_.follow_origin = FieldOrigin{origins[0].x-8, origins[0].y+1};
+    } else if (leader == FieldObjects::camera && drawn_camera_locked_ && owned_.ending_bars) {
+        // The ending removes the party before loading its stages. The
+        // camera then occupies the arrival slot itself (C0/714A). Use
+        // its position to identify the room, never to reframe the shot.
+        const auto& camera = drawn_.objects[FieldObjects::camera];
+        published_room_focus_ = {FieldOrigin{int(camera.x >> 8U), int(camera.y >> 8U)}, std::nullopt};
     } else {
         published_room_focus_ = {};
     }
@@ -827,7 +836,7 @@ void FieldLoop::publish_frame(bool advance_palette, std::optional<std::uint8_t> 
     if (drawing_ready_) {
         auto overlay = overlay_view(drawn_scroll_);
         overlay.shake_y = owned_.shake.offsets[3];
-        const auto masks = make_field_overlay_sprites(
+        auto masks = make_field_overlay_sprites(
             assets_.player.overlay,
             project_field_overlay(drawn_overlay_, overlay),
             owned_.object_colors, assets_.map.composition.objects.mix);
@@ -842,12 +851,14 @@ void FieldLoop::publish_frame(bool advance_palette, std::optional<std::uint8_t> 
         // Presentation-only expansion has to happen here, not after the next
         // movement/pose/event visit. Keep original publication independent.
         try {
+            const auto excluded = adaptive_room_exclusions(masks);
             adaptive_object_publication_ = make_field_object_layer(
                 drawn_, assets_.objects, publication_, {{origins[0], origins[1]},
                 owned_.shake.offsets[3], drawn_terrain_.low_priority,
                 owned_.object_colors, assets_.map.composition.objects,
                 drawn_vblank_, drawn_stride_pose_, adaptive_field_sprite_margin,
-                (owned_.state.field.current_map>=104&&owned_.state.field.current_map<=107)?128:0}, &masks);
+                (owned_.state.field.current_map>=104&&owned_.state.field.current_map<=107)?128:0,
+                excluded}, &masks);
         } catch (const std::invalid_argument&) {
             // An unresolved offscreen sprite must never stop Classic gameplay.
             // Fall back to the published canonical object list for this frame.

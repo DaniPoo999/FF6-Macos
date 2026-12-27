@@ -19,6 +19,13 @@
 #include <utility>
 
 namespace ff6 {
+const FieldObject& field_sprite_anchor(const FieldObjects& field, const FieldObject& object) {
+    const auto link = object.interaction_data;
+    if (object.special_graphics && (link & 0x20000U))
+        return field.objects[16 + ((link >> 8U) & 31U)];
+    return object;
+}
+
 namespace {
 void require(bool condition, const char* message) {
     if (!condition)
@@ -255,7 +262,7 @@ Pieces special(const FieldObjects& field, const FieldObject& object,
     require(object.interaction_data <= 0x3ffffU, "Invalid special NPC graphics link");
     const auto link = object.interaction_data;
     const bool linked = (link & 0x20000U) != 0;
-    const auto& anchor = linked ? field.objects[16 + ((link >> 8U) & 31U)] : object;
+    const auto& anchor = field_sprite_anchor(field, object);
     const unsigned offset = ((link >> 13U) & 7U) * (linked ? 16U : 2U);
     const bool shift_y = (link & 0x10000U) != 0;
     const auto origin = view.origins[object.scroll_with_background2 ? 1 : 0];
@@ -509,8 +516,9 @@ SpriteLayer make_field_object_layer(const FieldObjects& field, const FieldObject
     std::array<Pieces, 3> groups;
     bool adaptive_party_contributed=false;
     for (std::size_t i = 0; i < frame_object_count(field); ++i) {
-        const auto& object = field.objects[ordered_object(field, i)];
-        if (!object.membership.visible)
+        const auto identity = ordered_object(field, i);
+        const auto& object = field.objects[identity];
+        if (!object.membership.visible || view.excluded[identity])
             continue;
         Pieces pieces;
         auto group = object.draw_group;

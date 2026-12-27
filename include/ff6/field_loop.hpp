@@ -257,6 +257,7 @@ class FieldLoop {
     std::array<FieldOrigin, 3> published_origins_{};
     AdaptiveRoomFocus published_room_focus_;
     AdaptiveFieldViewport published_field_viewport(std::uint16_t width) const;
+    FieldObjectMask adaptive_room_exclusions(FieldOverlaySprites& terrain) const;
     AdaptiveCastlePhase published_castle_phase_=AdaptiveCastlePhase::left_wing;
     using LayerPhase = std::array<std::uint8_t, 2>;
     using LayerPhases = std::array<LayerPhase, 3>;
