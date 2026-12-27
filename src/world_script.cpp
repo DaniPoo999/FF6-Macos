@@ -224,8 +224,9 @@ std::optional<WorldEventExit> advance_world_script(ByteView script, WorldScriptS
             world.minimap = false;
             world.vehicle->picture.reset();
             world.vehicle->speed = FF6_ROM_VALUE_WORLD_FALCON_SCENE_SPEED_0;
+            // EE/0C71 fills the 224-row view but leaves the projection
+            // center at the incoming camera position.
             world.vehicle->camera_ground_rows = FF6_ROM_VALUE_WORLD_FALCON_SCENE_EXTENT_0;
-            world.vehicle->center_y = FF6_ROM_VALUE_WORLD_FALCON_SCENE_EXTENT_0;
             return {};
         } else if (world.vehicle && code == 0xf8) {
             e.presentation.ruin.emplace();

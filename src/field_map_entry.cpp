@@ -20,15 +20,33 @@ void extend_ferry_sea(FieldMap& map, ByteView script) {
     constexpr std::array<std::size_t, 3> fills{0x3288a, 0x32908, 0x32990};
     const auto band = slice(script, fills.front(), 5);
     require(band[2] > 0 && band[2] < 64, "Invalid Advance ferry waterline");
+    auto& stage = map.adaptive_stage.emplace();
     for (std::uint8_t layer = 0; layer < fills.size(); ++layer) {
         const auto header = slice(script, fills[layer], 5);
         const auto row = slice(script, fills[layer] + 5, header[3]);
         require(header[0] == 0x73 && header[2] >> 6U == layer && !row.empty() &&
                 std::ranges::all_of(row, [&](auto tile) { return tile == row.front(); }),
                 "Invalid Advance ferry sea edit");
+        stage.backdrop[layer] = row.front();
         apply_field_map_patch(map, layer, band[1], wrap8(band[2] - 1U),
                               {band[3], 1, Bytes(band[3], row.front())});
     }
+    // The edits cover the handheld view on the shared port map. Keep
+    // the whole SNES hull, including its tapered ends and the shadow
+    // below it. Beyond that outline all three planes continue as sea.
+    // This framing never edits collision, the script or the real port.
+    const int left = band[1], right = left + band[3];
+    stage.rows.resize(band[2] - 1U);
+    const auto retain = [&](unsigned count, int bow, int stern) {
+        // BG3 at the bow belongs to the quay's shadow, even where BG1
+        // and BG2 contain the ship. Keep the rigging and wake aft.
+        const AdaptiveFieldStage::Span hull{left - bow, right + stern};
+        stage.rows.insert(stage.rows.end(), count, {hull, hull, {left, right + stern}});
+    };
+    retain(5, 0, 0); // Waterline and mast
+    retain(5, 2, 7); // Bow through stern
+    retain(2, 1, 6);
+    retain(1, 0, 5); // Shadow. Below this, even tall views see only sea.
 }
 } // namespace
 FieldMapEntryAssets load_field_map_entry_assets(const ContentPack& pack, std::uint16_t identity,

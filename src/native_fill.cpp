@@ -374,16 +374,17 @@ std::array<std::uint32_t, 5> native_paired_tile_copy_layout(
 }
 
 Bytes make_native_paired_tile_copy(ByteView operands, std::span<const std::uint32_t> format) {
-    require(format.size()==6 || (format.size()==7 && format[6]==28),"Invalid native paired tile-copy ABI");
+    require(format.size()==6 || (format.size()==7 && (format[6]==25 || format[6]==28)),
+            "Invalid native paired tile-copy ABI");
     const unsigned destination = format.size()==7 ? format[6] : 24;
-    const unsigned assets = format.size()==7 ? 11U : 27U;
+    const unsigned assets = destination==25 ? 22U : destination==28 ? 11U : 27U;
     const auto layout=native_paired_tile_copy_layout(operands,format[0],format[1]);
     const auto begin=format[2], end=format[3], origin=format[4], error=format[5];
     require(begin<=32752 && begin%8==0 && end==begin+8 && origin%4==0 && error%4==0 &&
                 origin<=UINT32_MAX-656U && (error<origin || error>=origin+96+80*(layout[0]-1)),
             "Invalid native paired tile-copy linkage");
-    // Pinned native caller: x27 owns assets, x24 the copied tile vector,
-    // w9 the character's tile origin, consumed by the final copy. x8/x10-x12
+    // The pinned caller selects an asset and destination register pair.
+    // The final copy consumes the tile origin in w9. x8/x10-x12
     // and q0-q3 are scratch.
     // A Tile is 64 decoded bytes; source offsets use 32-byte encoded tiles.
     Bytes code;
@@ -528,12 +529,20 @@ static Bytes make_native_particle_strip_direct(std::span<const std::uint32_t> l,
     const auto draw_arg=f.size()==15?f[14]:28U;
     valid(draw_arg==23 || draw_arg==28);
     const unsigned record=f[0],stride=f[1],kind=f[2],origin=f[3];
+    // The compiler may place another basic block between the particle
+    // update and its draw. Generate each fragment at its own link address.
+    // The gap belongs to the game and is never part of either fragment.
+    const bool separate_draw = kind==2;
+    const bool separate_update = f[5]!=0;
+    const bool alternate = f[13]==22 && f.size()==15 && draw_arg==23;
     valid(l[0]>=2 && l[0]<=255 && l[1]<=255 && l[2]<=255 && l[3]<=255 &&
         std::has_single_bit(l[1]+1U) && std::has_single_bit(l[2]+1U) &&
         record>0 && record<l[0] && stride>=6 && stride<=255 && record*stride+5<=4095 &&
-        (kind==0 || kind==1 || kind==3) && f[5]==0 && origin<=UINT32_MAX-148 &&
+        kind<=3 && origin<=UINT32_MAX-148 &&
         f[10]<=32760 && f[10]%8==0 && f[11]<=32752 && f[11]%8==0 &&
-        f[12]<=4095 && f[13]==27 &&
+        f[12]<=4095 && (f[13]==27 || alternate) &&
+        (!separate_update || (alternate && (kind==1 || kind==3) && f[5]>origin+116)) &&
+        (!separate_draw || (alternate && !f[6])) &&
         ((kind==0 && f[6]==origin+112 && f[7] && f[8]) ||
          (kind!=0 && f[7]==0 && f[8]==0)));
     for (unsigned i=3;i<10;++i) valid(f[i]%4==0);
@@ -552,9 +561,17 @@ static Bytes make_native_particle_strip_direct(std::span<const std::uint32_t> l,
         else word(0x2a1f03e0U|r);
     };
     auto mov=[&](unsigned rd,unsigned rs){word(0xaa0003e0U|(rs<<16)|rd);};
+    const auto emit_draw = [&]() {
+        byte(11,9,p);byte(4,9,p+1);word(0x11000000U|(l[3]<<10)|(8U<<5)|2U);
+        word(0x0b000000U|(11U<<16)|(10U<<5)|3U);mov(0,f[13]);mov(1,draw_arg);branch(f[9],26,0x94000000U,0);
+    };
+    if (separate_draw) {
+        emit_draw();
+        return out;
+    }
     const auto counter=origin+(kind==1?56U:76U),accumulate=counter+12U,
-        carry=origin+(kind==1?92U:56U),draw=origin+(kind==0?120U:116U);
-    byte(8,25,f[12]);branch(f[4],14,0x37000008U,5);
+        carry=origin+(kind==1?92U:56U),draw=separate_update?f[5]:origin+(kind==0?120U:116U);
+    byte(8,alternate?21U:25U,f[12]);branch(f[4],14,0x37000008U,5);
     load(9,f[13],f[10]);byte(8,9,p+2);byte(10,9,p+5);branch(draw,19,0x34000013U,5);
     byte(16,9,p+3);byte(11,9,p+4);load(13,f[13],f[11]+8);load(12,f[13],f[11]);
     word(0xcb000000U|(12U<<16)|(13U<<5)|13U);word(0x52800000U|(1U<<5)|14U);
@@ -573,9 +590,12 @@ static Bytes make_native_particle_strip_direct(std::span<const std::uint32_t> l,
     if(kind==1){emit_carry();branch(counter,26,0x14000000U,0);}
     else if(kind==0){valid(origin+out.size()==f[6]);branch(f[7],26,0x94000000U,0);branch(f[8],26,0x14000000U,0);}
     else branch(f[6],26,0x14000000U,0);
+    if (separate_update) {
+        valid(out.size()==116);
+        return out;
+    }
     valid(origin+out.size()==draw);
-    byte(11,9,p);byte(4,9,p+1);word(0x11000000U|(l[3]<<10)|(8U<<5)|2U);
-    word(0x0b000000U|(11U<<16)|(10U<<5)|3U);mov(0,f[13]);mov(1,draw_arg);branch(f[9],26,0x94000000U,0);
+    emit_draw();
     return out;
 }
 

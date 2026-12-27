@@ -105,12 +105,11 @@ void draw_flight_shadow(const WorldAssets& a, const WorldState& w, const WorldPr
     const auto& picture = v.picture;
     if (p.smoke || p.approach || p.judgment || p.ship ||
         (picture ? picture->settling : v.lift_speed != 0)) return;
-    // EE/19B0, 44AF. A shadow uses the terrain below the displayed hull
-    // and a pair of overlapping mirrored squares from the world animation atlas.
-    const auto x = picture ? picture->x : w.x;
-    const auto y = picture ? picture->y : w.y;
+    // EE/44AF combines the saved surface with the displayed altitude.
+    const auto tile_x = picture ? picture->previous_tile.x : w.x / 16U;
+    const auto tile_y = picture ? picture->previous_tile.y : w.y / 16U;
     const auto altitude = picture ? picture->altitude : v.altitude;
-    const unsigned terrain = a.properties[a.terrain.at((y / 16U) * 256U + x / 16U)];
+    const unsigned terrain = a.properties[a.terrain.at(tile_y * 256U + tile_x)];
     const unsigned tile = FF6_ROM_VALUE_WORLD_FLIGHT_SHADOW_0 + ((altitude / 4096U) & ~1U) - ((terrain & 12U) >> 1U);
     RasterSprite half;
     half.x = FF6_ROM_VALUE_WORLD_FLIGHT_SHADOW_2;
@@ -286,6 +285,9 @@ bool advance_airship_transition(const WorldAssets& a, WorldState& w) {
     // Consuming the remaining entry would advance the waves once too often.
     if (lift ? t.frame == step_count : !t.brightness) {
         if (lift) {
+            // EE/95A3..9652 leaves the final projection endpoint in place.
+            // MoveVehicle updates the start of the curve and the zoom only.
+            w.vehicle->camera_end_scale = t.end_scale;
             w.vehicle->picture.reset();
             w.vehicle->sprite_frame = t.sprite_frame;
             w.vehicle->lift_offset = static_cast<std::uint8_t>(FF6_ROM_VALUE_AIRSHIP_TRANSITION_SPRITE_CENTER_0 - t.sprite_y);

@@ -1451,6 +1451,8 @@ void FieldSession::return_from_battle(const ContentPack& pack) {
             begin_world_event(pack, scene_.owned_.events, world_assets_->gogo_cave_event);
         else if (doom_gaze_encounter_ && (scene_.owned_.state.battle_variables[9] & 1U))
             begin_world_event(pack, scene_.owned_.events, world_assets_->doom_gaze_event);
+        if (auto& vehicle = scene_.owned_.world->vehicle)
+            resume_vehicle_after_battle(*vehicle, doom_gaze_encounter_);
         doom_gaze_encounter_ = false;
         reload_world(pack);
         return;

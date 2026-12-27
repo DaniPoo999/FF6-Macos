@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.31 Adaptive camera continuity update (2026-12-27). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.32 Adaptive world travel update (2026-12-27). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "bundles": {
     "Final Fantasy VI.app": {
       "Contents/Helpers/Final Fantasy VI.app/Contents/Info.plist": "7ff1abf67186f9184c73a035a85a87570dde94656bb96cefdfb58120289f2347",
-      "Contents/Helpers/Final Fantasy VI.app/Contents/MacOS/ff6-game": "fdab66fc39cc05105ee9715f50f1ed2387f7e39ee7c10be8cf70c462481dbf71",
+      "Contents/Helpers/Final Fantasy VI.app/Contents/MacOS/ff6-game": "1b33fe7182377b46d79c3f2e98b0e7c57b8be562844f9a750d5b1e4c68519f64",
       "Contents/Helpers/Final Fantasy VI.app/Contents/Resources/GameIcon.icns": "4b29a99f34cc56b05eacd1511d905a72db87d12446673f52b43f294bb160bb9a",
       "Contents/Helpers/Final Fantasy VI.app/Contents/_CodeSignature/CodeResources": "5f7b1fe24c28d69fefd589c1051fa7c7e5dbe17acf8b2bc00469182662243cb2",
       "Contents/Info.plist": "a1a3448a78a9a1596d399b818d089d31bde641adc0c00b3ed5754ed611e366a8",
-      "Contents/MacOS/ff6-game": "63ddebb15104c9ee5313068842f2a5a72e81979f2e1b4fc1e50ac341e51fcb44",
+      "Contents/MacOS/ff6-game": "9d95bb532a35ce730abea499e89ac1d971a8c3fe3b87b4221813ff35f0cb3bc9",
       "Contents/Resources/GameIcon.icns": "4b29a99f34cc56b05eacd1511d905a72db87d12446673f52b43f294bb160bb9a",
       "Contents/Resources/LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
       "Contents/Resources/SDL-LICENSE.txt": "1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd",
@@ -16,7 +16,7 @@
       "Contents/Resources/content-manifest.json": "84ec8e2f861345afdc149afe68ffa0b7f3588579eaafc492cb0388575ad44295",
       "Contents/Resources/content.ff6pack": "4ed8be0aef3e01f5f7b90148c06de12f216fc0e060d8aff223a9bb7640c6ec88",
       "Contents/Resources/crt.metallib": "2348de6fc87470f42379ebbd85487a3dd4c19e26255519ae0372cc28a572489f",
-      "Contents/_CodeSignature/CodeResources": "8a56bd6c97c635846890be6d0dd25a9f4a7d6b0d05f66a1b57cdfceb320198a9"
+      "Contents/_CodeSignature/CodeResources": "e3862a85784b024e3b64365623298ac9074829f7fe2f0821d5133f8c0d192a88"
     }
   }
 }

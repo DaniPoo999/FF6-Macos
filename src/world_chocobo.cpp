@@ -18,18 +18,15 @@ void enter_world_chocobo(WorldState& world, FieldFacing header_facing) {
 }
 bool advance_world_chocobo(const WorldAssets& assets, WorldState& world, Buttons buttons) {
     auto& c = world.chocobo.value();
+    // VehicleMain (EE/0122) uses the prepared rider, origin and panorama
+    // alongside the new heading and perspective, just as in free flight.
+    prepare_world_vehicle_picture(world);
     if (c.dismount) {
         ++world.clock;
-        // The duration derives from the original phase delay and bird travel
-        // endpoints. Its two-pixel increment is explicit source arithmetic.
-        return ++*c.dismount == FF6_ROM_VALUE_CHOCOBO_DISMOUNT_DURATION_0;
-    }
-    if (held(buttons, Button::b)) {
-        c.dismount = 0;
-        c.speed = 0;
-        c.turn = 0;
-        ++world.clock;
-        return false;
+        // EE/1C56 settles the stopped rider, then EE/986C hands off
+        // the stationary picture. EE/4DE8 owns the subsequent jump.
+        ++*c.dismount;
+        return c.departure_frame() == FF6_ROM_VALUE_CHOCOBO_DISMOUNT_DURATION_0;
     }
     // EE/GetChocoInput selects a symmetric turn bound and four matching
     // acceleration/decay steps. The ROM recipes authenticate those selections.
@@ -49,11 +46,18 @@ bool advance_world_chocobo(const WorldAssets& assets, WorldState& world, Buttons
                                              ? std::min(FF6_ROM_VALUE_CHOCOBO_SPEED_PARAMETERS_0 - 1,
                                                         int(c.speed) + FF6_ROM_VALUE_CHOCOBO_SPEED_PARAMETERS_1)
                                              : std::max(0, int(c.speed) - FF6_ROM_VALUE_CHOCOBO_SPEED_PARAMETERS_2));
-    int heading = static_cast<int>(c.heading) + turn;
+    int heading = static_cast<int>(c.heading);
     if (held(buttons, Button::l) && held(buttons, Button::left))
         heading += 512;
     if (held(buttons, Button::r) && held(buttons, Button::right))
         heading -= 512;
+    // EE/700D..7045 applies direct steering before B clears inertia.
+    if (held(buttons, Button::b)) {
+        c.dismount = 0;
+        c.speed = 0;
+        c.turn = 0;
+    }
+    heading += c.turn;
     c.heading = static_cast<std::uint32_t>((heading + 360 * 256) % (360 * 256));
     const unsigned angle = c.heading / 256;
     const auto x = world.x, y = world.y;

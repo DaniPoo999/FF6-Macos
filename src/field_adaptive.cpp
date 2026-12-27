@@ -348,7 +348,7 @@ AdaptiveFieldViewport adaptive_map_viewport(const FieldMap& map,FieldOrigin orig
                                              std::uint16_t identity,const AdaptiveRoomFocus* focus){
     // A composite stage supplies its own scenery outside the map. Its first
     // plane is a moving prop, so a page-edge clamp here cancels its motion.
-    if(map.adaptive_castle)return {(int(width)-256)/2,0,width};
+    if(map.adaptive_castle||map.adaptive_stage)return {(int(width)-256)/2,0,width};
     return adaptive_room_viewport(map.definition,origin,width,identity,focus);
 }
 AdaptiveFieldViewport adaptive_room_viewport(const FieldMapDefinition& def,FieldOrigin origin,std::uint16_t width,
@@ -548,6 +548,10 @@ void extend_adaptive_field_layer(TileLayer& layer,const FieldMap& map,unsigned i
                                            mod(floor_div(base_y+old_row,2),aperture->page_height)))continue;
             const int tx=first_x+int(col)-int(extra),ty=first_y+old_row;
             int mx=floor_div(tx,2),my=floor_div(ty,2);
+            // Test the unreflected map position so a wide view cannot
+            // bring a second copy of the staged scene in from the edge.
+            const bool backdrop_cell=map.adaptive_stage &&
+                !map.adaptive_stage->contains(index,mod(mx,4096),mod(my,4096));
             // Do not retain a foreign room even when a wider camera's edge
             // or an unusual scripted pose intersects it inside the old ring.
             // Active-room cells, including staged edits, still use the
@@ -557,7 +561,7 @@ void extend_adaptive_field_layer(TileLayer& layer,const FieldMap& map,unsigned i
             const bool foreign_room=room&&!room->contains(mod(mx,layout.width),mod(my,layout.height));
             const int local_x=landscape?mod(mx,layout.width):0;
             const bool continuation=landscape && (local_x<first_art || local_x>last_art);
-            if(!foreign_room&&!continuation&&old_row>=0&&old_row<int(old_rows) && original_rows[static_cast<unsigned>(old_row)] && old_col>=0 && old_col<int(old_columns) &&
+            if(!backdrop_cell&&!foreign_room&&!continuation&&old_row>=0&&old_row<int(old_rows) && original_rows[static_cast<unsigned>(old_row)] && old_col>=0 && old_col<int(old_columns) &&
                ((left<248&&left+8>8)||(mosaic&&original_columns[static_cast<unsigned>(old_col)]))) {
                 out=layer.cells[std::size_t{static_cast<unsigned>(old_row)}*old_columns+static_cast<unsigned>(old_col)];continue;
             }
@@ -566,7 +570,11 @@ void extend_adaptive_field_layer(TileLayer& layer,const FieldMap& map,unsigned i
             // Fill the complete stack of attached planes there. Clipping
             // just BG1 first would expose BG2 through the missing cells.
             const bool audited_void=foreign_room&&room->audited;
-            if(audited_void){
+            if(map.adaptive_stage){
+                // The authored prop can extend past the walkable boundary.
+                // Its own spans replace both page clipping and reflection.
+                if(backdrop_cell) mx=my=0;
+            }else if(audited_void){
                 mx=room->empty_x;my=room->empty_y;
             }else if(sides&&attached){
                 mx=mod(mx,4096);if(mx>=2048)mx-=4096;
@@ -624,7 +632,8 @@ void extend_adaptive_field_layer(TileLayer& layer,const FieldMap& map,unsigned i
             if(my>=64) continue;
             // Unrepresented original material is never patched in from guesswork.
             try {
-                const auto identity=audited_void?room_void_tile(map,index,*room):
+                const auto identity=backdrop_cell?map.adaptive_stage->backdrop[index]:
+                    audited_void?room_void_tile(map,index,*room):
                     field_map_tile(map,static_cast<std::uint8_t>(index),static_cast<unsigned>(mx),static_cast<unsigned>(my));
                 const auto formation=field_map_metatile(map,static_cast<std::uint8_t>(index),identity);
                 auto desc=formation[static_cast<std::size_t>(mod(ty,2)*2+(mod(tx,2)^(mirror?1:0)))];

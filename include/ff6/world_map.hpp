@@ -1,4 +1,6 @@
 #pragma once
+#include "rom-materials/world_projection_ends.macros.inc"
+#include "rom-materials/world_vehicle_battle_duration.macros.inc"
 #include "rom-materials/world_normal_walk_speed.macros.inc"
 #include "rom-materials/world_onfoot_camera_scale.macros.inc"
 #include "rom-materials/airship_liftoff_initial_motion.macros.inc"
@@ -24,16 +26,6 @@
 namespace ff6 {
 // Positions are world pixels (16 per terrain tile), with a toroidal 4096-pixel
 // extent. Field positions remain owned by the retained field, not repurposed.
-struct WorldChocobo {
-    std::uint32_t heading = 0; // Degrees with eight fractional bits, modulo 360.
-    std::int16_t turn = 0;
-    std::uint16_t speed = 0;
-    std::uint8_t fraction_x = 0, fraction_y = 0, phase = FF6_ROM_VALUE_CHOCOBO_IDLE_FRAME_0,
-                 frame = FF6_ROM_VALUE_CHOCOBO_IDLE_FRAME_0, frame_wait = 0,
-                 period = 0;
-    std::optional<std::uint8_t> dismount;
-    bool operator==(const WorldChocobo&) const = default;
-};
 // Authored vehicle travel retains momentum through waits and battles. These
 // are camera/movement quantities, not a machine register image.
 struct WorldVehiclePicture {
@@ -46,7 +38,23 @@ struct WorldVehiclePicture {
     std::uint8_t sprite_frame = 0, lift_offset = 0;
     std::uint32_t clock = 0;
     std::uint8_t fraction_x=0,fraction_y=0; // captured with the integer picture origin
+    FieldTilePosition previous_tile{wrap8(x / 16U), wrap8(y / 16U)};
     bool operator==(const WorldVehiclePicture&) const = default;
+};
+struct WorldChocobo {
+    std::uint32_t heading = 0; // Degrees with eight fractional bits, modulo 360.
+    std::int16_t turn = 0;
+    std::uint16_t speed = 0;
+    std::uint8_t fraction_x = 0, fraction_y = 0, phase = FF6_ROM_VALUE_CHOCOBO_IDLE_FRAME_0, frame = FF6_ROM_VALUE_CHOCOBO_IDLE_FRAME_0, frame_wait = 0,
+                 period = 0;
+    std::optional<std::uint8_t> dismount;
+    std::optional<WorldVehiclePicture> picture = std::nullopt;
+    // The stop and handoff finish before the first departure sprite is
+    // transferred. Keep this count separate from the active jump animation.
+    unsigned departure_frame() const {
+        return dismount && *dismount > 2 ? *dismount - 2U : 0U;
+    }
+    bool operator==(const WorldChocobo&) const = default;
 };
 struct WorldVehicle {
     std::uint32_t heading = 0; // Degrees, eight fractional bits.
@@ -58,6 +66,8 @@ struct WorldVehicle {
     std::uint8_t lift_wait = 1;
     std::int16_t camera_lean = 0;
     std::uint16_t camera_ground_rows = FF6_ROM_VALUE_WORLD_VEHICLE_GROUND_ORIGIN_0;
+    // VehicleMain initializes this on entry. A completed lift leaves its own endpoint.
+    std::uint16_t camera_end_scale = FF6_ROM_VALUE_WORLD_PROJECTION_ENDS_1;
     std::uint8_t center_x = FF6_ROM_VALUE_WORLD_PROJECTION_CENTER_0, center_y = FF6_ROM_VALUE_WORLD_PROJECTION_CENTER_1;
     bool arrows = false, choose_direction = false, left = false;
     bool esper = false;
@@ -205,6 +215,7 @@ struct WorldFalconRise {
                  picture_y = FF6_ROM_VALUE_FALCON_INITIAL_POSITION_1 / 256;
     std::uint8_t rotor = 0, rotor_wait = 1, ship_frame = FF6_ROM_VALUE_FALCON_SHIP_FRAME_0, wake_frame = 0;
     std::uint8_t first = 0, drift = 0, random = 0, brightness = 0;
+    std::uint8_t picture_brightness = 0, spare_emissions = 0;
     std::array<WorldFalconSplash, 10> splashes{};
     std::array<WorldFalconSplash, 5> picture{};
     bool departing = false, finished = false;
@@ -227,6 +238,11 @@ bool advance_world_judgment(const WorldAssets&, WorldJudgment&); // One-shot sou
 void advance_falcon_rise(const WorldAssets& assets, WorldFalconRise& rise);
 bool advance_world_ruin_explosion(WorldRuinExplosion& scene); // One-shot sound cue.
 std::array<std::uint8_t, 256> world_explosion_widths(unsigned radius);
+struct WorldPanorama {
+    std::uint32_t heading;
+    std::int16_t lean;
+    std::uint8_t ground_rows;
+};
 struct WorldPresentation {
     bool actor_visible = true;
     std::uint8_t target_brightness = 15;
@@ -246,6 +262,11 @@ struct WorldPresentation {
     // Render-only phase carry from a normal enhanced menu return. A full
     // cycle of the water texture (256 ticks) and palette (48) is 768 ticks.
     std::uint16_t water_phase_offset = 0;
+    // The final vehicle picture refreshes the terrain split without
+    // scrolling the panorama again. This belongs only to the outgoing view.
+    std::optional<WorldPanorama> held_sky = std::nullopt;
+    // VehicleBattleEffect bypasses the update of the projection matrix.
+    bool hold_vehicle_projection = false;
 };
 struct WorldScriptState {
     std::uint32_t position = 0;
@@ -257,6 +278,13 @@ struct WorldScriptState {
     std::optional<std::pair<std::uint8_t, std::uint8_t>> battle = std::nullopt;
     std::optional<FieldTilePosition> parked_airship = std::nullopt;
 };
+// Ordinary world picture, before advancing the travel clock.
+std::uint8_t advance_world_brightness(const WorldState&, std::uint8_t brightness,
+                                      std::uint8_t target = 15);
+inline constexpr std::uint8_t vehicle_battle_frames = FF6_ROM_VALUE_WORLD_VEHICLE_BATTLE_DURATION_0;
+std::uint8_t advance_vehicle_battle_fade(WorldState&, std::uint8_t brightness,
+                                         std::uint8_t remaining);
+void resume_vehicle_after_battle(WorldVehicle&, bool restart_flight);
 // The outgoing world command selects the fade independently of the
 // destination's startup and fade-in flags.
 enum class WorldExitFade { entrance, event, vehicle };
@@ -286,8 +314,9 @@ WorldAssets load_world_assets(const ContentPack& pack, std::uint8_t map, const F
 std::uint16_t world_tile_properties(const WorldAssets& assets, const WorldState& state, int dx = 0,
                                     int dy = 0);
 void enter_world_chocobo(WorldState& world, FieldFacing header_facing);
-void advance_world_vehicle(const WorldAssets& assets, WorldState& world, Buttons buttons,
-                           FieldFlags& flags, bool player_control = false);
+// The deck remembers navigation after direct steering, before inertial motion.
+WorldFlightResume advance_world_vehicle(const WorldAssets& assets, WorldState& world, Buttons buttons,
+                                        FieldFlags& flags, bool player_control = false);
 void begin_airship_liftoff(WorldState& world);
 void begin_airship_landing(WorldState& world);
 // Returns true at the completed on-foot/flying handoff. Presentation and input

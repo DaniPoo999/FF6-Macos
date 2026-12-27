@@ -232,6 +232,16 @@ std::uint16_t world_tile_properties(const WorldAssets& a, const WorldState& w, i
     return a.properties[a.terrain[wrapped(int(w.y / 16) + dy, 255) * 256 +
                                   wrapped(int(w.x / 16) + dx, 255)]];
 }
+std::uint8_t advance_world_brightness(const WorldState& world, std::uint8_t brightness,
+                                      std::uint8_t target) {
+    // WorldMain starts black. VehicleMain transfers one more prepared
+    // picture before the first lit one (EE/0395, EE/0238, EE/A680).
+    // Commands and steering still run on these visits.
+    const unsigned delay = world.vehicle || world.chocobo ? 1U : 0U;
+    if (brightness < target && world.clock > delay) ++brightness;
+    else if (brightness > target) --brightness;
+    return brightness;
+}
 std::uint8_t advance_world_exit_fade(std::uint8_t brightness, WorldExitFade fade) {
     // EE/2292 and EE/22D7 subtract twice unless the first decrement
     // reached black. Only FadeOutSlow (EE/22B6) takes single steps.

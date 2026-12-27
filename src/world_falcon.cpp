@@ -27,6 +27,9 @@
 
 namespace ff6 {
 void advance_falcon_rise(const WorldAssets& assets, WorldFalconRise& rise) {
+    // EE/0D0A..0D4C presents the moving camera and sprites before
+    // stepping the fade for the next picture, including the last dim one.
+    rise.picture_brightness = rise.brightness;
     if (rise.finished) return;
     if (assets.sine.size() < FF6_ROM_VALUE_FALCON_DEPART_ANGLE_0 + 1)
         throw std::invalid_argument("Missing Falcon departure curve");
@@ -60,14 +63,28 @@ void advance_falcon_rise(const WorldAssets& assets, WorldFalconRise& rise) {
             rise.picture[i] = splash;
         }
         ++rise.random;
-        for (unsigned i = 0; i < rise.picture.size(); ++i) {
-            auto& splash = rise.splashes[rise.first + i];
-            if (splash.phase) continue;
-            const auto noise = [&](unsigned offset) {
-                return assets.battles.random[wrap8(unsigned(rise.random) + offset)];
-            };
+        const auto noise = [&](unsigned offset) {
+            return assets.battles.random[wrap8(unsigned(rise.random) + offset)];
+        };
+        const auto idle = [](const auto& splash) { return !splash.phase; };
+        const auto first = rise.splashes.begin() + rise.first;
+        const auto last = first + rise.picture.size();
+        auto slot = std::find_if(first, last, idle);
+        // EE/505D stops at the end of bank one, even when starting
+        // in bank two. The next 20 unused entries accept one emission
+        // each. Only their effect on the shared drift is visible.
+        const bool spare = slot == last && rise.first && rise.spare_emissions < 20;
+        if (slot == last && rise.first && !spare) {
+            const auto wrapped = std::find_if(rise.splashes.begin(), first, idle);
+            if (wrapped != first) slot = wrapped;
+        }
+        if (spare || slot != last)
             rise.drift = static_cast<std::uint8_t>((noise(1) & unsigned{FF6_ROM_VALUE_FALCON_SPLASH_DRIFT_MASK_0}) +
                 unsigned{FF6_ROM_VALUE_FALCON_SPLASH_DRIFT_BIAS_0});
+        if (spare) {
+            ++rise.spare_emissions;
+        } else if (slot != last) {
+            auto& splash = *slot;
             splash.period = splash.wait = static_cast<std::uint8_t>((noise(2) & unsigned{FF6_ROM_VALUE_FALCON_SPLASH_PERIOD_MASK_0}) + 1U);
             splash.y = static_cast<std::uint8_t>((noise(3) & unsigned{FF6_ROM_VALUE_FALCON_SPLASH_Y_MASK_0}) +
                 unsigned{FF6_ROM_VALUE_FALCON_SPLASH_Y_ORIGIN_0});
@@ -75,7 +92,6 @@ void advance_falcon_rise(const WorldAssets& assets, WorldFalconRise& rise) {
                 unsigned{FF6_ROM_VALUE_FALCON_SPLASH_X_DISPLACEMENT_SOURCE_0} - height -
                 unsigned{FF6_ROM_VALUE_FALCON_SPLASH_X_DISPLACEMENT_SOURCE_1});
             splash.phase = FF6_ROM_VALUE_FALCON_SPLASH_FIRST_PHASE_0;
-            break;
         }
         rise.first = static_cast<std::uint8_t>(FF6_ROM_VALUE_FALCON_SPLASH_BANK_SPAN_0 / 8 - rise.first);
         rise.departing = rise.y == FF6_ROM_VALUE_FALCON_LIFT_BOUNDS_1;

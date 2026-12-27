@@ -71,6 +71,18 @@ struct AdaptiveOperaCurtain {
 struct AdaptiveCastleScenery {
     std::array<Bytes,2> dive, everyday; // Original decoded layouts, never live event edits.
 };
+// A staged cutscene can borrow only part of a larger location. Retain
+// the original metatiles inside each span and continue its backdrop outside.
+struct AdaptiveFieldStage {
+    struct Span { int left, right; }; // Half-open, in map metatiles.
+    std::array<std::uint8_t, 3> backdrop{};
+    std::vector<std::array<Span, 3>> rows;
+    bool contains(unsigned layer, int x, int y) const {
+        if (y < 0 || static_cast<std::size_t>(y) >= rows.size()) return false;
+        const auto& span = rows[static_cast<std::size_t>(y)][layer];
+        return x >= span.left && x < span.right;
+    }
+};
 struct FieldMap {
     FieldComposition composition;
     FieldParallax parallax;
@@ -91,6 +103,7 @@ struct FieldMap {
     std::array<std::uint8_t, 64> background3_controls;
     std::shared_ptr<const AdaptiveCastleScenery> adaptive_castle;
     std::optional<AdaptiveOperaCurtain> adaptive_opera_curtain; // Render-only local artwork, never in the native map cells.
+    std::optional<AdaptiveFieldStage> adaptive_stage;
 };
 // Prepared native scene cells retain formations independently of logical terrain
 // and later table changes. Current character graphics and palettes remain live.

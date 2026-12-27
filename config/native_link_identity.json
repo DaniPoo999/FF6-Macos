@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.31 Adaptive camera continuity update (2026-12-27). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.32 Adaptive world travel update (2026-12-27). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8694400,
-      "signed_prefix_size": 8677168,
-      "masked_prefix_sha256": "cd6b564719f3429940db3fe5189683eb0322586ad2af69fa450e9d1d1f68de66",
-      "restored_prefix_sha256": "1d909aa8b9691a1c0bc19add9a7227ed9683c3a5dfc8ba8e34bf20dc6f85c85e",
+      "image_size": 8712816,
+      "signed_prefix_size": 8695552,
+      "masked_prefix_sha256": "be8fc80065f68b57635cc1af20ce65482c510d129ad6a9091f322b7985305164",
+      "restored_prefix_sha256": "5d583f5c9d783e3da8c04123e442c735e578317f26b82bce42428895227c9e30",
       "fields": {
-        "uuid": "f1ef7999da0c310ab390d9c459c84471",
+        "uuid": "96eb7df576f134f1bf4f54af71c6f924",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

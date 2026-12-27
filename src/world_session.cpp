@@ -3,7 +3,6 @@
 #include "rom-materials/world_veldt_song.macros.inc"
 #include "rom-materials/world_session_effects.macros.inc"
 #include "rom-materials/world_pigeon_frame_period.macros.inc"
-#include "rom-materials/world_vehicle_battle_duration.macros.inc"
 #include "rom-materials/world_vehicle_battle_split.macros.inc"
 #include "rom-materials/world_doom_gaze_selection.macros.inc"
 #include "rom-materials/world_dismount_sound_deadline.macros.inc"
@@ -103,7 +102,9 @@ void FieldSession::reload_world(const ContentPack& pack) {
         seed.travel.return_facing = world.facing;
     if (seed.advance && seed.advance->requires_adventures && !advance_events_)
         advance_events_ = decode_advance_events(pack.get(advance_events_resource));
-    if (world.vehicle)
+    // Only InitAirship reaches EE/8698. InitSnakeRoad reloads its own
+    // tilemap and jumps straight to the vehicle interrupts.
+    if (world.vehicle && world.map != 2)
         doom_gaze_locations_ = initialize_doom_gaze_locations(
             seed.actions.random_index, world_assets_->battles.random);
     world.encounter_origin = {wrap8(world.x / 16), wrap8(world.y / 16)};
@@ -141,9 +142,13 @@ void FieldSession::publish_world_picture(std::optional<std::uint8_t> brightness_
         seed.state.field.objects[*leader].upper.palette,brightness_override.value_or(world_brightness_)};
     // The Trench is controlled by an authored route, but its camera uses
     // the same continuous vehicle coordinates as ordinary free flight.
-    // Fade/exit/battle zoom publications remain intentionally excluded.
-    snapshot.free_motion=!world_exit_&&!world_battle_zoom_&&
-        (!world_script_||(seed.world->map==2&&seed.world->vehicle.has_value()));
+    // A fade preserves the outgoing projection, including the last free
+    // flight picture when an interaction immediately dispatches a map load.
+    const bool fading_travel = world_exit_ && published_world_ && published_world_->free_motion &&
+                               published_world_->state.map == seed.world->map;
+    snapshot.presentation.hold_vehicle_projection = world_battle_zoom_ && seed.world->vehicle;
+    snapshot.free_motion = (!world_battle_zoom_ || snapshot.presentation.hold_vehicle_projection) &&
+        (!world_script_ || fading_travel || (seed.world->map == 2 && seed.world->vehicle));
     publish_picture(compose_world_scene(*world_assets_,snapshot.state,snapshot.graphics,snapshot.palette,
         snapshot.brightness,0x9000,snapshot.presentation),PictureKind::world);
     published_world_=std::move(snapshot);
@@ -169,6 +174,17 @@ void FieldSession::queue_world_exit(FieldMapLoadPlan plan, WorldExitFade fade) {
     world_exit_fade_ = fade;
 }
 void FieldSession::advance_world_exit(const ContentPack& pack) {
+    auto& world = *scene_.owned_.world;
+    if (world_exit_fade_ == WorldExitFade::vehicle && world_script_ && world.map != 2 &&
+        world.vehicle && world.vehicle->picture && !world_script_->presentation.held_sky) {
+        // VehicleMain leaves the panorama at the last pre-move origin
+        // (EE/0122). FadeOutVehicle (EE/22DF) presents the completed move
+        // once, then dims it without another input, script or clock step.
+        const auto& picture = *world.vehicle->picture;
+        world_script_->presentation.held_sky =
+            WorldPanorama{picture.sky_heading, picture.lean, picture.ground_rows};
+        prepare_world_vehicle_picture(world);
+    }
     world_brightness_ = advance_world_exit_fade(world_brightness_, world_exit_fade_);
     publish_world_picture();
     if (world_brightness_) return;
@@ -225,7 +241,7 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
     // A scripted vehicle encounter suspends its continuation and its momentum.
     // VehicleBattleEffect fades for forty pictures without advancing travel.
     if (world_battle_zoom_ && world.vehicle) {
-        if (world_brightness_) --world_brightness_;
+        world_brightness_ = advance_vehicle_battle_fade(world, world_brightness_, world_battle_zoom_);
         publish_world_picture();
         if (!--world_battle_zoom_) enter_battle(pack);
         return tick;
@@ -258,6 +274,9 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
             prepare_world_vehicle_picture(world);
         const auto exit = advance_world_script(scene_.assets_.actions.script, *world_script_, world,
                                                seed.state.flags);
+        // D2/D3 capture the parent during command execution (EE/7345,
+        // EE/73A2), before the last automatic vehicle movement.
+        const FieldTilePosition parent_tile{wrap8(world.x / 16U), wrap8(world.y / 16U)};
         if (!exit && advance_events_ && seed.advance && world_script_->presentation.ship) {
             if (const auto deck = advance_ferry_encounter(*advance_events_, *seed.advance,
                                                           seed.state.flags, world, *world_script_)) {
@@ -272,7 +291,11 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
         }
         if (world.vehicle) {
             if (world_script_->presentation.falcon) {
-                advance_falcon_rise(*world_assets_, *world_script_->presentation.falcon);
+                // EE/5051 draws spray from the shared field random sequence.
+                auto& rise = *world_script_->presentation.falcon;
+                rise.random = seed.actions.random_index;
+                advance_falcon_rise(*world_assets_, rise);
+                seed.actions.random_index = rise.random;
                 advance_world_vehicle(*world_assets_, world, 0, seed.state.flags);
             } else if (world_script_->presentation.judgment) {
                 auto& shot = *world_script_->presentation.judgment;
@@ -302,21 +325,19 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
                 presentation.pigeon_wait = FF6_ROM_VALUE_WORLD_PIGEON_FRAME_PERIOD_0;
             }
         }
-        // WorldCmd_d6..d9 select a target. WorldMain approaches it by one
-        // intensity level per visit, including while the authored script waits.
+        // Dedicated cinematics own their light. Ordinary scripted travel
+        // uses the same picture timing as player control, including waits.
         const auto target = world_script_->presentation.target_brightness;
         if (world_script_->presentation.falcon)
-            world_brightness_ = world_script_->presentation.falcon->brightness;
+            world_brightness_ = world_script_->presentation.falcon->picture_brightness;
         else if (world_script_->presentation.judgment)
             world_brightness_ = world_script_->presentation.judgment->brightness;
         else if (world_script_->presentation.ruin)
             world_brightness_ = world_script_->presentation.ruin->brightness;
         else if (world_script_->presentation.crash)
             world_brightness_ = static_cast<std::uint8_t>(world_script_->presentation.crash->brightness / 256);
-        else if (!exit && world_brightness_ < target)
-            ++world_brightness_;
-        else if (!exit && world_brightness_ > target)
-            --world_brightness_;
+        else if (!exit)
+            world_brightness_ = advance_world_brightness(world, world_brightness_, target);
         ++world.clock;
         if (exit) {
             const auto& entrance = exit->entrance;
@@ -333,8 +354,7 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
                     FieldMapArrival{entrance.destination, static_cast<FieldFacing>(entrance.facing),
                                     entrance.show_name};
             plan.characters = save_field_character_locations(seed.state.field);
-            plan.parent = entrance.set_parent ? FieldDestination{world.map, wrap8(world.x / 16),
-                                                                 wrap8(world.y / 16),
+            plan.parent = entrance.set_parent ? FieldDestination{world.map, parent_tile.x, parent_tile.y,
                                                                  // VehicleCmd_d2/d3 retain parent facing;
                                                                  // only WorldCmd_d2/d3 replace it (EE/7345,7DF4).
                                                                  world.vehicle ? seed.state.field.parent_map.facing
@@ -360,7 +380,7 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
             request.field_return.fade_in = true;
             seed.battle = request;
             world_script_->battle.reset();
-            world_battle_zoom_ = FF6_ROM_VALUE_WORLD_VEHICLE_BATTLE_DURATION_0;
+            world_battle_zoom_ = vehicle_battle_frames;
             tick.audio.push_back(GameSoundEffect{FF6_ROM_VALUE_AUDIO_LOADING_CHOICES_10, 128});
         } else if (!world_script_->wait && !world_script_->movement_visits &&
                    !world_script_->walk_distance &&
@@ -394,10 +414,7 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
             enter_battle(pack);
         return tick;
     }
-    // Both free travel loops start at black and raise brightness after
-    // the first picture (EE/0238, EE/049A). Input already runs then.
-    if (world.clock && world_brightness_ < 15)
-        ++world_brightness_;
+    world_brightness_ = advance_world_brightness(world, world_brightness_);
     if (world.vehicle) {
         auto& v = *world.vehicle;
         std::optional<std::uint32_t> event;
@@ -430,38 +447,41 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
             world.minimap = !world.minimap;
             seed.world_minimap = world.minimap;
         }
-        if (!event && !world.airship_transition && held(seed.input.pressed, Button::x)) {
-            seed.airship_resume = WorldFlightResume{static_cast<std::uint16_t>(v.heading / 256), v.altitude};
-            event = world_assets_->airship_deck_event;
-        }
-        if (event) {
-            begin_world_event(pack, seed.events, *event);
-        } else if (!world.airship_transition) {
-            if (encounters_doom_gaze(world, doom_gaze_locations_, seed.input.held,
+        if (!world.airship_transition) {
+            const bool deck = !event && held(seed.input.pressed, Button::x);
+            if (!event && !deck && encounters_doom_gaze(world, doom_gaze_locations_, seed.input.held,
                                      (seed.state.battle_variables[9] & 1U) != 0)) {
                 // EE/6F3A uses the first event-group entry without a random
-                // formation draw. Suspend free flight, preserving heading/height.
+                // formation draw. Stop velocity without rounding the origin.
+                prepare_world_vehicle_picture(world);
                 v.speed = 0; v.turn = v.climb = 0;
-                v.fraction_x = v.fraction_y = 0;
                 FieldBattleRequest request;
                 request.formation = world_assets_->battles.event_groups[FF6_ROM_VALUE_WORLD_DOOM_GAZE_SELECTION_0 / 4][0];
                 request.background = FF6_ROM_VALUE_WORLD_DOOM_GAZE_SELECTION_1;
                 request.field_return.fade_in = true;
                 seed.battle = request;
                 doom_gaze_encounter_ = true;
-                world_battle_zoom_ = FF6_ROM_VALUE_WORLD_VEHICLE_BATTLE_DURATION_0;
+                world_battle_zoom_ = vehicle_battle_frames;
                 tick.audio.push_back(GameSoundEffect{FF6_ROM_VALUE_AUDIO_LOADING_CHOICES_10, 128});
             } else {
+                // GetVehicleInput queues an event. MoveVehicle still finishes
+                // this pilot step before executing the script on the next visit.
                 prepare_world_vehicle_picture(world);
-                advance_world_vehicle(*world_assets_, world, seed.input.held, seed.state.flags, true);
+                const auto resume = advance_world_vehicle(*world_assets_, world, seed.input.held,
+                                                          seed.state.flags, true);
                 ++world.clock;
+                if (deck) {
+                    seed.airship_resume = resume;
+                    event = world_assets_->airship_deck_event;
+                }
             }
         }
         publish_world_picture();
+        if (event) begin_world_event(pack, seed.events, *event);
         return tick;
     }
     if (world.chocobo) {
-        if (held(seed.input.pressed, Button::start)) {
+        if (!world.chocobo->dismount && held(seed.input.pressed, Button::start)) {
             world.minimap = !world.minimap;
             seed.world_minimap = world.minimap;
         }
@@ -473,12 +493,11 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
             world.y &= 4080;
             reload_world(pack);
         } else if (world.chocobo->dismount) {
-            const auto age = *world.chocobo->dismount;
+            const auto age = world.chocobo->departure_frame();
             if (age == FF6_ROM_VALUE_WORLD_DISMOUNT_SOUND_DEADLINE_0)
                 tick.audio.push_back(GameSoundEffect{FF6_ROM_VALUE_WORLD_SESSION_EFFECTS_2, 128});
-            world_brightness_ =
-                age > FF6_ROM_VALUE_WORLD_DISMOUNT_FADE_DEADLINE_0
-                    ? static_cast<std::uint8_t>(std::max(0, FF6_ROM_VALUE_WORLD_DISMOUNT_FADE_DEADLINE_0 + 15 - int(age))) : 15;
+            if (age > FF6_ROM_VALUE_WORLD_DISMOUNT_FADE_DEADLINE_0)
+                world_brightness_ = static_cast<std::uint8_t>(FF6_ROM_VALUE_WORLD_DISMOUNT_FADE_DEADLINE_0 + 15 - age);
         }
         publish_world_picture();
         return tick;
@@ -536,17 +555,14 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
     if (!world_battle_zoom_ && !world.remaining && seed.parked_airship &&
         seed.state.flags.story[0x1b9] && held(seed.input.pressed, Button::a) &&
         world.x / 16 == seed.parked_airship->x && world.y / 16 == seed.parked_airship->y) {
-        if (!seed.state.flags.story[0x1ba]) {
-            begin_airship_liftoff(world);
-            publish_world_picture();
-            return tick;
-        }
-        // World interaction starts a new event invocation, just like Tent.
-        // The later field return must not inherit the parked idle loop or the
-        // event that originally delivered the party to the world map.
-        begin_world_event(pack, seed.events, world_assets_->airship_ground_event);
+        // Keep the boarding picture until the new owner draws its first
+        // frame. EE/9504 updates the rotor before drawing the empty deck.
         world.dx = world.dy = 0;
         publish_world_picture();
+        if (seed.state.flags.story[0x1ba])
+            begin_world_event(pack, seed.events, world_assets_->airship_ground_event);
+        else
+            begin_airship_liftoff(world);
         return tick;
     }
     if (!world_battle_zoom_) {

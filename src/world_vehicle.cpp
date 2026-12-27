@@ -13,19 +13,85 @@
 #include "rom-materials/world_vehicle_ground_origin.macros.inc"
 
 namespace ff6 {
+namespace {
+void retain_terrain_edge(WorldVehiclePicture& picture, const std::optional<WorldVehiclePicture>& previous) {
+    // The shadow and terrain edges use the tile before the displayed
+    // move (EE/19B0, EE/3363). A single step can cross at most one tile
+    // per axis, including 255 <-> 0. Relocation starts a fresh window.
+    if (previous) {
+        const auto adjacent = [](unsigned from, unsigned to) {
+            return wrap8(to + 1U - from) <= 2U;
+        };
+        const FieldTilePosition prior{wrap8(previous->x / 16U), wrap8(previous->y / 16U)};
+        if (adjacent(prior.x, picture.x / 16U) && adjacent(prior.y, picture.y / 16U))
+            picture.previous_tile = prior;
+    }
+}
+} // namespace
+
 void prepare_world_vehicle_picture(WorldState& world) {
+    if (world.chocobo) {
+        auto& c = *world.chocobo;
+        const int lean = world_vehicle_lean(c.turn, c.speed);
+        WorldVehiclePicture picture{world.x, world.y};
+        picture.lean = static_cast<std::int16_t>(lean);
+        picture.ground_rows = static_cast<std::uint8_t>(banked_ground_rows(lean));
+        picture.sky_heading = c.heading;
+        picture.sprite_frame = c.frame;
+        picture.clock = world.clock;
+        picture.fraction_x = c.fraction_x;
+        picture.fraction_y = c.fraction_y;
+        retain_terrain_edge(picture, c.picture);
+        c.picture = picture;
+        return;
+    }
     auto& v = world.vehicle.value();
-    v.picture = WorldVehiclePicture{world.x, world.y,
+    WorldVehiclePicture picture{world.x, world.y,
         static_cast<std::int16_t>(world_vehicle_camera_lean(v)),
         static_cast<std::uint8_t>(world_vehicle_ground_rows(v)), v.arrow_clock,
         v.arrows, v.left, v.lift_speed != 0, v.heading, v.altitude, v.sprite_frame,
-        v.lift_offset, world.clock,v.fraction_x,v.fraction_y};
+        v.lift_offset, world.clock, v.fraction_x, v.fraction_y};
+    retain_terrain_edge(picture, v.picture);
+    v.picture = picture;
     // The panorama, terrain split and gradient sprites share the displayed
     // ground height ($87). The two camera moves override free-flight pitch.
     using Phase = WorldAirshipTransition::Phase;
     const auto& t = world.airship_transition;
     if (t && (t->phase == Phase::lift_camera || t->phase == Phase::land_camera))
         v.picture->ground_rows = static_cast<std::uint8_t>(std::min<unsigned>(224, t->ground_rows));
+}
+std::uint8_t advance_vehicle_battle_fade(WorldState& world, std::uint8_t brightness,
+                                         std::uint8_t remaining) {
+    // EE/1875 waits for the pending origin transfer. The projection,
+    // gradient and objects remain prepared throughout the fade. Only the
+    // displayed picture moves here, leaving the battle return state alone.
+    if (remaining == vehicle_battle_frames) {
+        auto& vehicle = world.vehicle.value();
+        auto& picture = vehicle.picture.value();
+        picture.x = world.x;
+        picture.y = world.y;
+        picture.fraction_x = vehicle.fraction_x;
+        picture.fraction_y = vehicle.fraction_y;
+        return brightness;
+    }
+    return brightness ? static_cast<std::uint8_t>(brightness - 1) : 0;
+}
+void resume_vehicle_after_battle(WorldVehicle& vehicle, bool restart_flight) {
+    // ReloadMap restores the trip, never its outgoing picture. An ordinary
+    // script (including the Trench) skips the camera setup at EE/004F.
+    vehicle.picture.reset();
+    if (!restart_flight) return;
+
+    // EE/01BE sets the restart flag on both airship outcomes. VehicleMain
+    // clears the integer bearing, keeping the fractional turn and origin
+    // and the altitude restored by InitAirship. Start the projection and
+    // rotor as on fresh entry, even if the lift was still settling.
+    WorldVehicle flight;
+    flight.heading = vehicle.heading & 0xffU;
+    flight.altitude = vehicle.altitude;
+    flight.fraction_x = vehicle.fraction_x;
+    flight.fraction_y = vehicle.fraction_y;
+    vehicle = flight;
 }
 int world_vehicle_lean(std::int16_t turn, std::uint16_t speed) {
     const int magnitude = turn < 0 ? -int(turn) - 1 : int(turn);
@@ -38,7 +104,7 @@ int world_vehicle_ground_rows(const WorldVehicle& v) {
                        (v.speed / 16) / 256) * FF6_ROM_VALUE_WORLD_VEHICLE_CAMERA_SCALE_0) / 256;
     const int base = v.movement_flags & 16U ? v.camera_ground_rows
                                           : FF6_ROM_VALUE_WORLD_VEHICLE_GROUND_ORIGIN_0 + (v.climb < 0 ? pitch : -pitch);
-    return base + (lean < 0 ? -lean - 1 : lean) / 2;
+    return banked_ground_rows(lean, base);
 }
 int world_vehicle_camera_lean(const WorldVehicle& v) {
     return v.movement_flags & 8U ? v.camera_lean : world_vehicle_lean(v.turn, v.speed);
@@ -62,7 +128,8 @@ void advance_airship_sprite(const WorldAssets& a, WorldVehicle& v) {
                                               (v.sprite_phase & 1U));
 }
 
-void advance_world_vehicle(const WorldAssets& a, WorldState& world, Buttons input, FieldFlags& flags, bool player_control) {
+WorldFlightResume advance_world_vehicle(const WorldAssets& a, WorldState& world, Buttons input,
+                                        FieldFlags& flags, bool player_control) {
     auto& v = world.vehicle.value();
     auto controls = v.controls;
     const unsigned strafe_heading = v.heading / 256;
@@ -89,9 +156,12 @@ void advance_world_vehicle(const WorldAssets& a, WorldState& world, Buttons inpu
     if (controls & 4U) v.speed = static_cast<std::uint16_t>(std::min(FF6_ROM_VALUE_WORLD_VEHICLE_FORWARD_MOTION_0 - 1, int(v.speed) + FF6_ROM_VALUE_WORLD_VEHICLE_FORWARD_MOTION_1));
     if (controls & 2U) v.speed = static_cast<std::uint16_t>(std::max(0, int(v.speed) - FF6_ROM_VALUE_WORLD_VEHICLE_FORWARD_MOTION_2));
     int climb = v.climb;
-    if (controls & 64U) climb = std::max(-FF6_ROM_VALUE_WORLD_VEHICLE_ANGULAR_MOTION_0, climb - FF6_ROM_VALUE_WORLD_VEHICLE_ANGULAR_MOTION_1);
-    else if (controls & 32U) climb = std::min(FF6_ROM_VALUE_WORLD_VEHICLE_ANGULAR_MOTION_0, climb + FF6_ROM_VALUE_WORLD_VEHICLE_ANGULAR_MOTION_1);
-    else if (climb) climb += climb < 0 ? FF6_ROM_VALUE_WORLD_VEHICLE_ANGULAR_MOTION_2 : -FF6_ROM_VALUE_WORLD_VEHICLE_ANGULAR_MOTION_2;
+    // Both steering paths reject a whole pitch increment beyond the
+    // limit (EE/6CA2, EE/7678). A pause can leave a half-step at ±496.
+    if (controls & 96U) {
+        const int next = climb + ((controls & 64U) ? -FF6_ROM_VALUE_WORLD_VEHICLE_ANGULAR_MOTION_1 : FF6_ROM_VALUE_WORLD_VEHICLE_ANGULAR_MOTION_1);
+        if (next >= -FF6_ROM_VALUE_WORLD_VEHICLE_ANGULAR_MOTION_0 && next <= FF6_ROM_VALUE_WORLD_VEHICLE_ANGULAR_MOTION_0) climb = next;
+    } else if (climb) climb += climb < 0 ? FF6_ROM_VALUE_WORLD_VEHICLE_ANGULAR_MOTION_2 : -FF6_ROM_VALUE_WORLD_VEHICLE_ANGULAR_MOTION_2;
     v.climb = static_cast<std::int16_t>(climb);
     int heading = static_cast<int>(v.heading);
     if (controls & 1U) {
@@ -102,6 +172,10 @@ void advance_world_vehicle(const WorldAssets& a, WorldState& world, Buttons inpu
         if (held(input, Button::l) && held(input, Button::left)) heading += 512;
         if (held(input, Button::r) && held(input, Button::right)) heading -= 512;
     }
+    // EE/6EAD saves the integer bearing and height on X. A sharp turn
+    // has already changed the bearing, but MoveVehicle still has to run.
+    const WorldFlightResume resume{
+        static_cast<std::uint16_t>(((heading + 360 * 256) % (360 * 256)) / 256), v.altitude};
     if (!(v.movement_flags & 2U)) heading += turn;
     v.heading = static_cast<std::uint32_t>((heading + 360 * 256) % (360 * 256));
     if (v.choose_direction) {
@@ -152,5 +226,6 @@ void advance_world_vehicle(const WorldAssets& a, WorldState& world, Buttons inpu
         const unsigned pair = v.turn >= FF6_ROM_VALUE_WORLD_VEHICLE_SPRITE_THRESHOLD_0 ? FF6_ROM_VALUE_WORLD_VEHICLE_ESPER_FRAMES_1 : v.turn < -FF6_ROM_VALUE_WORLD_VEHICLE_SPRITE_THRESHOLD_0 ? FF6_ROM_VALUE_WORLD_VEHICLE_ESPER_FRAMES_2 : FF6_ROM_VALUE_WORLD_VEHICLE_ESPER_FRAMES_0;
         v.sprite_frame = static_cast<std::uint8_t>(pair + (v.sprite_phase & 1U));
     }
+    return resume;
 }
 } // namespace ff6
