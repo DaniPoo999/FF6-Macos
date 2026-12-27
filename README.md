@@ -5,8 +5,8 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/DaniPoo999/FF6-Macos/releases/download/v0.6.27/FFVI-Builder-0.6.27-macOS-arm64.zip">Download Builder 0.6.27</a></strong> ·
-  <a href="https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.27">Release notes &amp; checksum</a> ·
+  <strong><a href="https://github.com/DaniPoo999/FF6-Macos/releases/download/v0.6.28/FFVI-Builder-0.6.28-macOS-arm64.zip">Download Builder 0.6.28</a></strong> ·
+  <a href="https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.28">Release notes &amp; checksum</a> ·
   <a href="docs/PLAYER.md">Player guide</a> ·
   <a href="docs/BUILDING.md">Build from source</a>
 </p>

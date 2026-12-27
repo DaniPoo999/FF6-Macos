@@ -32,4 +32,19 @@ using BattleTimeWorkTrace = std::vector<BattleTimeWorkItem>;
 bool advance_battle_time(BattleState& state, BattleTimeInput input,
                          const std::array<std::uint8_t, 256>& random_table,
                          BattleTimeWorkTrace* work = nullptr);
+
+// Victory still displays running ATB bars after combat has committed its
+// outcome. Retain only the visible rows, never turn queues or status timers.
+class BattleVictoryClock {
+  public:
+    BattleVictoryClock() = default;
+    BattleVictoryClock(const BattleState&, std::bitset<4> menu_characters);
+    const auto& counters() const { return counters_; }
+    void advance(std::uint8_t clock, bool stopped);
+
+  private:
+    std::array<BattleCounterReadout, 4> counters_{};
+    std::array<std::uint16_t, 4> atb_{}, rates_{};
+    std::uint8_t previous_ = 0;
+};
 } // namespace ff6

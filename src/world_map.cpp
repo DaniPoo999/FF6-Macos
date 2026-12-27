@@ -232,6 +232,12 @@ std::uint16_t world_tile_properties(const WorldAssets& a, const WorldState& w, i
     return a.properties[a.terrain[wrapped(int(w.y / 16) + dy, 255) * 256 +
                                   wrapped(int(w.x / 16) + dx, 255)]];
 }
+std::uint8_t advance_world_exit_fade(std::uint8_t brightness, WorldExitFade fade) {
+    // EE/2292 and EE/22D7 subtract twice unless the first decrement
+    // reached black. Only FadeOutSlow (EE/22B6) takes single steps.
+    const unsigned step = fade == WorldExitFade::event ? 1U : 2U;
+    return brightness > step ? static_cast<std::uint8_t>(brightness - step) : 0;
+}
 WorldEntranceLookup world_entrance_at(const WorldAssets& assets, ByteView script,
                                       const FieldFlags& flags, FieldTilePosition tile) {
     WorldEntranceLookup result;
@@ -243,7 +249,8 @@ WorldEntranceLookup world_entrance_at(const WorldAssets& assets, ByteView script
     }
     for (const auto& entrance : assets.entrances.short_regions) {
         if (entrance.position != tile) continue;
-        result.destination = WorldEventExit{entrance, 0x80};
+        result.destination = WorldEventExit{.entrance = entrance, .flags = 0x80,
+                                            .fade = WorldExitFade::entrance};
         break;
     }
     return result;

@@ -257,11 +257,16 @@ struct WorldScriptState {
     std::optional<std::pair<std::uint8_t, std::uint8_t>> battle = std::nullopt;
     std::optional<FieldTilePosition> parked_airship = std::nullopt;
 };
+// The outgoing world command selects the fade independently of the
+// destination's startup and fade-in flags.
+enum class WorldExitFade { entrance, event, vehicle };
+std::uint8_t advance_world_exit_fade(std::uint8_t brightness, WorldExitFade fade);
 struct WorldEventExit {
     FieldEntrance entrance;
     std::uint8_t flags = 0;
     std::uint32_t resume = 0;
     std::uint8_t vehicle = 0;
+    WorldExitFade fade = WorldExitFade::event;
 };
 // Authored world commands are a data language, distinct from field events.
 // Each call advances one logical picture and returns a map handoff, if any.

@@ -3093,8 +3093,15 @@ void BattleMenuPreview::advance_background() {
     advance_battle_background_motion(seed_.background_motion, assets_.background, index);
     menus_.set_graphics_random_index(index);
 }
-void BattleMenuPreview::compose_victory(std::optional<std::uint16_t> timer) {
+void BattleMenuPreview::advance_victory_picture(std::optional<std::uint16_t> timer) {
     const auto& actor = seed_.actors;
+    // Both reward waits and the termination fade call WaitFrame. Publish
+    // the retained row before ticking the display-only ATB counters.
+    advance_battle_gauge_publication(gauges_, victory_clock_.counters());
+    for (unsigned i = 0; i < 4; ++i)
+        if (seed_.readout.characters[i])
+            seed_.readout.characters[i]->counters = gauges_.visible[i];
+    victory_clock_.advance(wrap8(actor.clock), seed_.rules.battle_time_stopped);
     visible_ = compose_battle_scene(assets_.background, assets_.readouts, seed_.readout,
                                    make_battle_actor_sprites(assets_.actors, actor.publication),
                                    {0, 1, 256, (FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_0 + FF6_ROM_VALUE_FINAL_BATTLE_VIEWPORT_1)}, picture_clock_, timer, seed_.background_motion);
@@ -3113,7 +3120,7 @@ void BattleMenuPreview::advance_termination(std::optional<std::uint16_t> timer) 
     publish_battle_actor_scene(actor, assets_.actors, seed_.rules.hide_characters);
     prepare_battle_actor_scene(assets_.actors, seed_.rules, actor);
     advance_background();
-    if (victory_) compose_victory(timer);
+    if (victory_) advance_victory_picture(timer);
     else compose_picture(timer);
     std::ranges::fill(visible_.intensity, static_cast<std::uint8_t>(level - 1));
 }
@@ -3174,21 +3181,23 @@ std::vector<MusicPlayerCommand> BattleMenuPreview::advance(BattleState& battle,
         menus_.acknowledge_command();
     advance_selected_action(battle, party);
     auto& actor = seed_.actors;
-    if (rewards_ && !menus_.active_character() && menus_.phase() == BattleMenuPhase::idle) {
-        if (!victory_)
-            victory_.emplace(victory_assets_, *rewards_, party, actor, seed_.rules, message_speed_,
-                             victory_animation_, victory_music_);
-        picture_clock_ = wrap8(actor.clock);
-        auto audio = victory_->advance(assets_.actors, actor, seed_.rules, buttons);
-        advance_background();
-        compose_victory(timer);
-        return audio;
-    }
     if (!menu_characters_) {
         menu_characters_.emplace();
         for (unsigned i = 0; i < 4; ++i)
             (*menu_characters_)[i] =
                 party.slots[i].present && party.slots[i].graphics && !party.slots[i].enemy;
+    }
+    if (rewards_ && !menus_.active_character() && menus_.phase() == BattleMenuPhase::idle) {
+        if (!victory_) {
+            victory_.emplace(victory_assets_, *rewards_, party, actor, seed_.rules, message_speed_,
+                             victory_animation_, victory_music_);
+            victory_clock_ = BattleVictoryClock(battle, *menu_characters_);
+        }
+        picture_clock_ = wrap8(actor.clock);
+        auto audio = victory_->advance(assets_.actors, actor, seed_.rules, buttons);
+        advance_background();
+        advance_victory_picture(timer);
+        return audio;
     }
     std::vector<MusicPlayerCommand> event_audio;
     if (event_) {

@@ -93,6 +93,12 @@ std::vector<MusicPlayerCommand> BattleVictory::advance(const BattleActorSceneAss
             audio.push_back(PlaybackVolumeRamp{PlaybackGroup::music, FF6_ROM_VALUE_BATTLE_VICTORY_CHOICES_1, 0});
         finished_ = true;
     }
+    // C1/0117 inhibits running before checking the fanfare flag. It also
+    // takes priority over a scrolling background's forced running pose.
+    rules.forced_running_background = rules.run_buttons = false;
+    // Battle event 1 stops time for the spin, then releases it for the
+    // celebration, reward messages and fade. The pose counters keep moving.
+    rules.battle_time_stopped = animate_ && started_ && !settled_;
     publish_battle_actor_scene(actors, assets, rules.hide_characters);
     prepare_battle_actor_scene(assets, rules, actors);
     return audio;

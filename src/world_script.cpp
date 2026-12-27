@@ -127,7 +127,11 @@ std::optional<WorldEventExit> advance_world_script(ByteView script, WorldScriptS
     for (unsigned budget = 0; budget < 64; ++budget) {
         const auto code = slice(script, e.position, 1)[0];
         if (code == 0xff) return {};
-        if (code == 0xd2 || code == 0xd3) return destination(script, e.position);
+        if (code == 0xd2 || code == 0xd3) {
+            auto exit = destination(script, e.position);
+            if (world.vehicle) exit.fade = WorldExitFade::vehicle;
+            return exit;
+        }
         if (code >= 0xb0 && code <= 0xbf) {
             e.position = branch(script, e.position, flags);
             continue;

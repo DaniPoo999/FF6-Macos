@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.27 battle smoothness update (2026-12-26). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.28 scene transitions update (2026-12-27). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8674928,
-      "signed_prefix_size": 8657728,
-      "masked_prefix_sha256": "9bac7a0d82d5351e613cf9e4c990544fad1a3c6109bf21798b6b0760eb576cc5",
-      "restored_prefix_sha256": "68943d319d9b576181cb8981b52d2d4b7b7761c03bc43b5e094f9262e56be3d2",
+      "image_size": 8675808,
+      "signed_prefix_size": 8658608,
+      "masked_prefix_sha256": "6eaf240b283ac2b3238752fad37dd9387f11e9dbdf82613b396ce0c4f0f0c95e",
+      "restored_prefix_sha256": "890068402e3a102dc116496b27ce70e3d0c35d8957481c418a11ecf7044581f3",
       "fields": {
-        "uuid": "53ad99faeb203f0498220229bcd0dfcc",
+        "uuid": "4b1a672bdcb73d50a7f7c592c0da8a95",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

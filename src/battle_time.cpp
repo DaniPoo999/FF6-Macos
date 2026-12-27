@@ -353,6 +353,23 @@ void open_menu_or_schedule(BattleState& state, std::uint8_t slot, TimeWork& work
     state.turns[slot].weapon_locked = true;
     state.menu_requests.push_back({slot, true, state.links[slot].control_menu});
 }
+bool clock_due(std::uint8_t clock, std::uint8_t previous) {
+    return clock != previous && clock != wrap8(unsigned{previous} + 1U);
+}
+bool turn_blocked(const BattleTurnState& turn) {
+    return turn.weapon_locked || turn.status_actions_blocked || turn.action_ready || turn.actions_blocked;
+}
+bool fill_atb(std::uint16_t& value, std::uint16_t rate) {
+    const auto sum = unsigned{value} + rate;
+    value = wrap16(sum);
+    if (sum <= 65535) return false;
+    value &= 255U;
+    return true;
+}
+std::uint8_t atb_readout(std::uint16_t value) {
+    // C2/5C54 decrements the high byte. Zero therefore displays a full bar.
+    return wrap8((unsigned{value} >> 8U) + 255U);
+}
 void target_time(BattleState& state, std::uint8_t slot, bool escape_held, TimeWork& work) {
     // An escaped actor no longer owns a playable turn. Keep its HP/status for
     // UpdateSRAM, without creating empty automatic actions behind the scene.
@@ -372,7 +389,7 @@ void target_time(BattleState& state, std::uint8_t slot, bool escape_held, TimeWo
         work.add(15, 2);
         return;
     }
-    if (turn.weapon_locked || turn.status_actions_blocked || turn.action_ready || turn.actions_blocked) {
+    if (turn_blocked(turn)) {
         work.add(19, 2); return;
     }
     work.add(turn.atb_stopped ? 22 : 23, 2);
@@ -404,15 +421,12 @@ void target_time(BattleState& state, std::uint8_t slot, bool escape_held, TimeWo
         return;
     }
     work.add(12, 3);
-    const auto sum = unsigned{turn.atb} + turn.rates.atb;
-    turn.atb = wrap16(sum);
-    if (sum <= 65535) {
+    if (!fill_atb(turn.atb, turn.rates.atb)) {
         work.add(31, 8);
         return;
     }
     work.add(slot < 4 ? 34 : 29, slot < 4 ? 8 : 6);
     if (slot < 4) request_escape(state, escape_held, work);
-    turn.atb &= 255U;
     turn.advance_wait &= 255U;
     turn.advance_duration = 255;
     work.add(turn.atb_stopped ? 26 : 25, 4);
@@ -442,8 +456,7 @@ bool advance_battle_time(BattleState& state, BattleTimeInput input,
     }
     // Compare against the previous byte and its successor, including wrap. A
     // large elapsed gap still advances once; this is not a catch-up accumulator.
-    if (input.clock == state.time.previous_clock ||
-        input.clock == wrap8(unsigned{state.time.previous_clock} + 1U)) {
+    if (!clock_due(input.clock, state.time.previous_clock)) {
         work.add(input.clock == state.time.previous_clock ? 34 : 46,
                  input.clock == state.time.previous_clock ? 8 : 9);
         if (output) *output = std::move(work.trace);
@@ -462,11 +475,35 @@ bool advance_battle_time(BattleState& state, BattleTimeInput input,
     }
     work.add(189, 34); // Four counter readouts, saved clock and status/long return.
     for (unsigned i = 0; i < 4; ++i)
-        next.display.counters[i] = {wrap8(static_cast<unsigned>(next.turns[i].atb >> 8U) + 255U),
+        next.display.counters[i] = {atb_readout(next.turns[i].atb),
                                     next.turns[i].morph_display, next.turns[i].condemned};
     next.time.previous_clock = input.clock;
     state = std::move(next);
     if (output) *output = std::move(work.trace);
     return true;
+}
+BattleVictoryClock::BattleVictoryClock(const BattleState& battle, std::bitset<4> shown)
+    : previous_(battle.time.previous_clock) {
+    unsigned row = 0;
+    for (unsigned slot = 0; slot < 4; ++slot) {
+        if (!shown[slot]) continue;
+        const auto& turn = battle.turns[slot];
+        counters_[row] = battle.display.counters[slot];
+        atb_[row] = turn.atb;
+        if (battle.status.targets[slot].present && !battle.departed(slot) &&
+            !(battle.zinger && battle.zinger->attacker == slot) && !turn_blocked(turn))
+            rates_[row] = turn.rates.atb;
+        ++row;
+    }
+}
+void BattleVictoryClock::advance(std::uint8_t clock, bool stopped) {
+    // C1/022A skips UpdateBattleTime during the event. The first wait
+    // after it resumes can advance once, regardless of the elapsed gap.
+    if (stopped || !clock_due(clock, previous_)) return;
+    previous_ = clock;
+    for (unsigned row = 0; row < counters_.size(); ++row) {
+        if (atb_[row] >> 8U) fill_atb(atb_[row], rates_[row]);
+        counters_[row].atb = atb_readout(atb_[row]);
+    }
 }
 } // namespace ff6

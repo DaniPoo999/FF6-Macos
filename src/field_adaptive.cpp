@@ -527,7 +527,13 @@ void extend_adaptive_field_layer(TileLayer& layer,const FieldMap& map,unsigned i
             }
             if(mosaic){
                 const int grid_y=screen_anchored_mosaic?(int(height)-224)/2:vertical_anchor;
-                const int sample=int(y)-mod(int(y)-grid_y,line.sample_width);
+                // Window strips belong to the display, even when the map
+                // camera is clamped. Continue the nearest block phase into
+                // overscan instead of restarting at the viewport boundary.
+                const int row=int(y)-grid_y;
+                const auto& pattern=old[static_cast<unsigned>(std::clamp(row,0,223))];
+                line.sample_width=pattern.sample_width;
+                const int sample=int(y)-mod(row-pattern.sample_row.value_or(0),line.sample_width);
                 line.sample_row=sample-vertical_anchor;
                 line.offset_y+=int(top_extra)*8;
             }else line.offset_y+=int(top_extra)*8-(line.sample_row?0:vertical_anchor);
@@ -614,18 +620,29 @@ std::optional<RasterScene> FieldLoop::adaptive_scene(const RasterScene& canonica
     // Authored ending apertures and opaque dialogue windows retain their rules.
     // The opaque wallpaper window likewise owns only its rectangular area;
     // disabling the whole scanline left black strips on both sides of the box.
-    if(published_window_.active) {
-        picture=*adaptive_unmasked_field_;
-        if(canonical.layers.size()>dialogue_underlay_->layers.size())
-            picture.layers.insert(picture.layers.end(),canonical.layers.begin()+
-                static_cast<std::ptrdiff_t>(dialogue_underlay_->layers.size()),canonical.layers.end());
-    } else if(!owned_.ending_bars && !owned_.dialogue.status().ending_bars &&
-       canonical.layers.size()>dialogue_underlay_->layers.size()) {
-        picture=*dialogue_underlay_;
-        picture.layers.insert(picture.layers.end(),canonical.layers.begin()+
-            static_cast<std::ptrdiff_t>(dialogue_underlay_->layers.size()),canonical.layers.end());
-    }
     const bool reveal_vertical=!owned_.ending_bars && !owned_.dialogue.status().ending_bars;
+    const auto backgrounds=dialogue_underlay_->layers.size();
+    const bool overlay=canonical.layers.size()>backgrounds;
+    if(published_window_.active || (reveal_vertical && overlay)) {
+        picture=published_window_.active?*adaptive_unmasked_field_:*dialogue_underlay_;
+        if(overlay) {
+            // FieldDialogue has already resolved the visible strips and the
+            // first map row below them. Restore only that sampling schedule,
+            // leaving the wider field's coverage and color math intact.
+            if(published_mosaic_>1) {
+                for(std::size_t i=0;i<backgrounds;++i) {
+                    auto& lines=picture.layers.at(i).lines;
+                    const auto& source=canonical.layers[i].lines;
+                    for(std::size_t y=0;y<lines.size();++y) {
+                        lines[y].sample_width=source.at(y).sample_width;
+                        lines[y].sample_row=source[y].sample_row;
+                    }
+                }
+            }
+            picture.layers.insert(picture.layers.end(),canonical.layers.begin()+
+                static_cast<std::ptrdiff_t>(backgrounds),canonical.layers.end());
+        }
+    }
     picture.width=width;
     if(reveal_vertical)for(unsigned row=215;row<224;++row)picture.intensity[row]=picture.intensity[214];
     const auto& map=display_.map();

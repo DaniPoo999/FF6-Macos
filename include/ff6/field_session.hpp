@@ -196,6 +196,9 @@ class FieldSession {
     DoomGazeLocations doom_gaze_locations_{};
     bool doom_gaze_encounter_ = false;
     std::optional<FieldMapLoadPlan> world_exit_;
+    WorldExitFade world_exit_fade_ = WorldExitFade::event;
+    void queue_world_exit(FieldMapLoadPlan plan, WorldExitFade fade);
+    void advance_world_exit(const ContentPack& pack);
     std::optional<WorldScriptState> world_script_;
     void enter_world(const ContentPack& pack, const FieldMapLoadPlan& plan);
     FieldSessionTick advance_world(const ContentPack& pack, Buttons buttons);

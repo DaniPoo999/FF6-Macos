@@ -353,8 +353,14 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
         if (menu_fade_) {
             scene_.advance_external_timers();
             menu_fade_ = static_cast<std::uint8_t>(menu_fade_ > (quick_menu_fade_?3U:2U) ? menu_fade_ - (quick_menu_fade_?3U:2U) : 0);
-            if(scene_.owned_.world)publish_world_picture(menu_fade_);
-            else{
+            if (scene_.owned_.world) {
+                // The blurred backdrop can be captured during a world
+                // reveal. Its underlying picture must never brighten.
+                const auto level = quick_menu_fade_
+                    ? static_cast<std::uint8_t>(unsigned{world_brightness_} * menu_fade_ / 15U)
+                    : menu_fade_;
+                publish_world_picture(level);
+            } else {
                 auto image=*scene_.visible();
                 image.intensity.assign(image.height,menu_fade_);
                 publish_picture(std::move(image));
@@ -1415,7 +1421,7 @@ void FieldSession::return_from_battle(const ContentPack& pack) {
             retained.state.last_battle_lost = true;
             retained.battle.reset();
             scene_.owned_ = std::move(retained);
-            world_exit_ = plan;
+            queue_world_exit(std::move(plan), WorldExitFade::event);
             world_script_.reset();
             world_battle_zoom_ = 0;
             clear_battle();

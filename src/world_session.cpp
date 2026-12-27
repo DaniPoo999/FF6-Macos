@@ -88,7 +88,7 @@ void FieldSession::begin_advance_scene(const AdvanceSceneEntry& encounter) {
                                            scene_.assets_.player.idle_event);
     if (encounter.ferry_direction)
         seed.events.set_advance_flag(advance_events_->ferry.direction_flag, *encounter.ferry_direction);
-    world_exit_ = plan;
+    queue_world_exit(std::move(plan), WorldExitFade::event);
     world_script_.reset();
     seed.world->dx = seed.world->dy = 0;
 }
@@ -164,6 +164,36 @@ std::optional<std::uint8_t> FieldSession::pending_airship_song() const {
     const auto& songs = lifting ? world_assets_->airship_songs : world_assets_->songs;
     return songs[seed.world->map * 2 + unsigned{flags[0x1b8]}];
 }
+void FieldSession::queue_world_exit(FieldMapLoadPlan plan, WorldExitFade fade) {
+    world_exit_ = std::move(plan);
+    world_exit_fade_ = fade;
+}
+void FieldSession::advance_world_exit(const ContentPack& pack) {
+    world_brightness_ = advance_world_exit_fade(world_brightness_, world_exit_fade_);
+    publish_world_picture();
+    if (world_brightness_) return;
+
+    const auto plan = *world_exit_;
+    if (plan.dispatch_world) {
+        world_exit_.reset();
+        enter_world(pack, plan);
+    } else {
+        auto& seed = scene_.owned_;
+        seed.transition.pending = plan;
+        seed.transition.fade = {};
+        seed.world.reset();
+        // Ordinary travel already owns an idle field continuation.
+        // Authored arrivals and Game Over retain their explicit event.
+        auto assets = load_field_map_entry_assets(pack, plan.map, scene_.map(), plan.advance_scene);
+        auto entry = prepare_field_map_entry(std::move(assets), std::move(seed));
+        scene_ = FieldLoop(std::move(entry.assets), std::move(entry.seed));
+        world_exit_.reset();
+        world_script_.reset();
+        world_assets_.reset();
+        observed_frames_ = 0;
+    }
+    ++maps_loaded_;
+}
 FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons buttons) {
     if (!world_assets_)
         reload_world(pack);
@@ -189,31 +219,7 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
         tick.audio.push_back(GameSong{song, 255});
     }
     if (world_exit_) {
-        if (world_brightness_)
-            --world_brightness_;
-        publish_world_picture();
-        if (!world_brightness_) {
-            const auto plan = *world_exit_;
-            if (plan.dispatch_world) {
-                world_exit_.reset();
-                enter_world(pack, plan);
-                ++maps_loaded_;
-                return tick;
-            }
-            seed.transition.pending = *world_exit_;
-            seed.transition.fade = {};
-            seed.world.reset();
-            // Ordinary travel already owns an idle field continuation;
-            // authored arrivals and Game Over retain their explicit event.
-            auto assets = load_field_map_entry_assets(pack, plan.map, scene_.map(), plan.advance_scene);
-            auto entry = prepare_field_map_entry(std::move(assets), std::move(seed));
-            scene_ = FieldLoop(std::move(entry.assets), std::move(entry.seed));
-            world_exit_.reset();
-            world_script_.reset();
-            world_assets_.reset();
-            observed_frames_ = 0;
-            ++maps_loaded_;
-        }
+        advance_world_exit(pack);
         return tick;
     }
     // A scripted vehicle encounter suspends its continuation and its momentum.
@@ -307,9 +313,9 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
             world_brightness_ = world_script_->presentation.ruin->brightness;
         else if (world_script_->presentation.crash)
             world_brightness_ = static_cast<std::uint8_t>(world_script_->presentation.crash->brightness / 256);
-        else if (world_brightness_ < target)
+        else if (!exit && world_brightness_ < target)
             ++world_brightness_;
-        else if (world_brightness_ > target)
+        else if (!exit && world_brightness_ > target)
             --world_brightness_;
         ++world.clock;
         if (exit) {
@@ -338,7 +344,13 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
             plan.fade_in = (exit->flags & 64U) == 0;
             plan.keep_dimensions = (exit->flags & 32U) != 0;
             seed.events.resume_from_world(exit->resume);
-            world_exit_ = plan;
+            queue_world_exit(std::move(plan), exit->fade);
+            // FadeOutVehicle waits for the current picture before dimming.
+            // WorldMain goes directly to the first fade step instead.
+            if (exit->fade != WorldExitFade::vehicle) {
+                advance_world_exit(pack);
+                return tick;
+            }
         } else if (world_script_->battle) {
             const auto [group, background] = *world_script_->battle;
             FieldBattleRequest request;
@@ -382,8 +394,11 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
             enter_battle(pack);
         return tick;
     }
+    // Both free travel loops start at black and raise brightness after
+    // the first picture (EE/0238, EE/049A). Input already runs then.
+    if (world.clock && world_brightness_ < 15)
+        ++world_brightness_;
     if (world.vehicle) {
-        world_brightness_ = std::min<std::uint8_t>(15, world_brightness_ + 1);
         auto& v = *world.vehicle;
         std::optional<std::uint32_t> event;
         // LandAirship tests the tile under the craft before this frame's motion.
@@ -464,14 +479,12 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
             world_brightness_ =
                 age > FF6_ROM_VALUE_WORLD_DISMOUNT_FADE_DEADLINE_0
                     ? static_cast<std::uint8_t>(std::max(0, FF6_ROM_VALUE_WORLD_DISMOUNT_FADE_DEADLINE_0 + 15 - int(age))) : 15;
-        } else
-            world_brightness_ = std::min<std::uint8_t>(15, world_brightness_ + 1);
+        }
         publish_world_picture();
         return tick;
     }
     if (world.remaining && world.poison_flash)
         world.poison_flash -= FF6_ROM_VALUE_WORLD_POISON_MOSAIC_PARAMETERS_0;
-    world_brightness_ = std::min<std::uint8_t>(15, world_brightness_ + 1);
     const bool completed_step = !world.remaining && (world.dx || world.dy);
     if (completed_step) {
         const FieldTilePosition tile{wrap8(world.x / 16), wrap8(world.y / 16)};
@@ -493,10 +506,15 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
             plan.run_startup = (destination->flags & 128U) != 0;
             plan.fade_in = (destination->flags & 64U) == 0;
             plan.keep_dimensions = (destination->flags & 32U) != 0;
-            world_exit_ = plan;
+            queue_world_exit(std::move(plan), destination->fade);
             world.dx = world.dy = 0;
+            // WorldMain updates water once on the entrance visit, then
+            // holds that picture for the remaining fade steps.
+            ++world.clock;
+            advance_world_exit(pack);
+            return tick;
         }
-        if (!world_exit_ && !on_trigger && !seed.state.flags.story[0x1cd]) {
+        if (!on_trigger && !seed.state.flags.story[0x1cd]) {
             // The authored desert interception precedes the rate/RNG visit.
             // A disabled option must consume exactly the native draws.
             if (advance_events_ && seed.advance)
@@ -515,7 +533,7 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
             }
         }
     }
-    if (!world_exit_ && !world_battle_zoom_ && !world.remaining && seed.parked_airship &&
+    if (!world_battle_zoom_ && !world.remaining && seed.parked_airship &&
         seed.state.flags.story[0x1b9] && held(seed.input.pressed, Button::a) &&
         world.x / 16 == seed.parked_airship->x && world.y / 16 == seed.parked_airship->y) {
         if (!seed.state.flags.story[0x1ba]) {
@@ -531,7 +549,7 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
         publish_world_picture();
         return tick;
     }
-    if (!world_exit_ && !world_battle_zoom_) {
+    if (!world_battle_zoom_) {
         if (!world.remaining && held(seed.input.pressed, Button::start)) {
             world.minimap = !world.minimap;
             seed.world_minimap = world.minimap;
@@ -539,8 +557,17 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
         if (!world.remaining && held(seed.input.pressed, Button::x) &&
             !(seed.input.held & (button(Button::up) | button(Button::down) | button(Button::left) |
                                  button(Button::right)))) {
-            menu_fade_ = 15;
             world.dx = world.dy = 0;
+            // EE/03A3 can open the menu before the world has fully faded
+            // in. Start FadeOut at the current level. The optional blur
+            // instead uses 15 as its capture cue and opacity clock.
+            if (!quick_menu_fade_) {
+                menu_fade_ = advance_world_exit_fade(world_brightness_, WorldExitFade::entrance);
+                publish_world_picture(menu_fade_);
+                if (!menu_fade_) enter_field_menu(pack, buttons);
+                return tick;
+            }
+            menu_fade_ = 15;
         } else if (advance_world_walk(*world_assets_, world, seed.input.held)) {
             if (apply_world_step_effects(seed.state.roster, seed.player.effects)) {
                 world.poison_flash = FF6_ROM_VALUE_WORLD_POISON_MOSAIC_PARAMETERS_1;

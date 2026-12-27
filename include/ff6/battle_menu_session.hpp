@@ -18,6 +18,7 @@
 #include "ff6/battle_menu_surfaces.hpp"
 #include "ff6/battle_monster_death.hpp"
 #include "ff6/battle_physical.hpp"
+#include "ff6/battle_time.hpp"
 #include "ff6/battle_victory.hpp"
 #include <deque>
 
@@ -366,7 +367,7 @@ class BattleMenuPreview {
     };
     std::optional<RowMotion> row_motion_;
     void advance_background();
-    void compose_victory(std::optional<std::uint16_t> timer);
+    void advance_victory_picture(std::optional<std::uint16_t> timer);
     void compose_picture(std::optional<std::uint16_t> timer);
     BattleEntranceAssets assets_;
     BattleEntranceSeed seed_;
@@ -412,6 +413,7 @@ class BattleMenuPreview {
     std::shared_ptr<const BattleVictoryAssets> victory_assets_;
     std::optional<BattleRewards> rewards_;
     std::optional<BattleVictory> victory_;
+    BattleVictoryClock victory_clock_;
     std::optional<BattleMessagePresentation> message_;
     std::optional<BattleMessagePresentation> attack_name_;
     std::optional<BattleAutomaticRoulette> automatic_roulette_;
