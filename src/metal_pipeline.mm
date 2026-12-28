@@ -1,4 +1,5 @@
 #include "metal_pipeline.hpp"
+#include <cstring>
 #include <stdexcept>
 
 namespace presentation {
@@ -63,10 +64,32 @@ MetalFrame MetalPipeline::make_frame(unsigned width, unsigned height) const {
     return result;
 }
 void MetalPipeline::upload(MetalFrame& frame, std::span<const std::uint32_t> pixels,
-                           std::uint64_t generation) const {
+                           std::uint64_t generation, const ff6::FieldSamples* field) const {
     const auto width = frame.raw.width, height = frame.raw.height;
     if (pixels.size() != width*height) throw std::invalid_argument("Incorrect CRT frame size");
     if (frame.generation == generation) return;
+    frame.field_grid = {};
+    if (field) {
+        const auto valid = [](const ff6::FieldGrid::Axis& axis) {
+            unsigned last = 0;
+            for (unsigned i = 0; i < 3; ++i) {
+                if (i + 1 < axis[3]) {
+                    if (axis[i] <= last || axis[i] >= 256) return false;
+                    last = axis[i];
+                } else if (axis[i] != 256) return false;
+            }
+            return axis[3] >= 1 && axis[3] <= 4;
+        };
+        if (!valid(field->grid.x) || !valid(field->grid.y) ||
+            field->colors.size() != pixels.size() * field->grid.count())
+            throw std::invalid_argument("Invalid field samples");
+        const auto bytes = field->colors.size() * sizeof(std::uint32_t);
+        if (frame.field_colors.length < bytes)
+            frame.field_colors = [device newBufferWithLength:bytes options:MTLResourceStorageModeShared];
+        if (!frame.field_colors) throw std::runtime_error("Cannot allocate field samples");
+        std::memcpy(frame.field_colors.contents, field->colors.data(), bytes);
+        frame.field_grid = field->grid;
+    }
     const auto bytes = unpack(pixels);
     [frame.raw replaceRegion:MTLRegionMake2D(0,0,width,height) mipmapLevel:0
                   withBytes:bytes.data() bytesPerRow:width*4];
@@ -75,7 +98,25 @@ void MetalPipeline::upload(MetalFrame& frame, std::span<const std::uint32_t> pix
     frame.diffused = false;
 }
 void MetalPipeline::encode(id<MTLCommandBuffer> commands, MetalFrame& frame,
-                           id<MTLTexture> output, const Uniforms& uniforms) const {
+                           id<MTLTexture> output, const Uniforms& uniforms,
+                           std::span<const ff6::HorizontalEdgeRow> edges) const {
+    static_assert(sizeof(ff6::HorizontalEdgeRow) == 32);
+    if (!edges.empty() && frame.raw.height % edges.size() != 0)
+        throw std::invalid_argument("Invalid subpixel edge dimensions");
+    auto params = uniforms;
+    params.edge_scale = edges.empty() ? 0.F : static_cast<float>(frame.raw.height / edges.size());
+    // Send only the occupied band so two meters per row fit Metal's
+    // inline argument buffer even with a high-resolution battlefield.
+    const ff6::HorizontalEdgeRow none{};
+    params.edge_start = 0;
+    while (!edges.empty() && edges.front() == none) {
+        ++params.edge_start;
+        edges = edges.subspan(1);
+    }
+    while (!edges.empty() && edges.back() == none) edges = edges.first(edges.size()-1);
+    if (edges.size_bytes() >= 4096) throw std::invalid_argument("Invalid meter band");
+    params.edge_count = static_cast<std::uint32_t>(edges.size());
+    if (edges.empty()) edges = {&none, 1};
     if (uniforms.mode != 0 && !frame.prepared) {
         auto prepare = encoder(commands, frame.linear);
         [prepare setRenderPipelineState:prepare_];
@@ -98,7 +139,14 @@ void MetalPipeline::encode(id<MTLCommandBuffer> commands, MetalFrame& frame,
     }
     auto present = encoder(commands, output);
     [present setRenderPipelineState:present_.at(uniforms.mode)[uniforms.detail==1 ? 1 : 0]];
-    [present setFragmentBytes:&uniforms length:sizeof(uniforms) atIndex:0];
+    [present setFragmentBytes:&params length:sizeof(params) atIndex:0];
+    [present setFragmentBytes:edges.data() length:edges.size_bytes() atIndex:1];
+    static_assert(sizeof(ff6::FieldGrid) == 32);
+    [present setFragmentBytes:&frame.field_grid length:sizeof(frame.field_grid) atIndex:2];
+    if (frame.field_grid.count() > 1)
+        [present setFragmentBuffer:frame.field_colors offset:0 atIndex:3];
+    else
+        [present setFragmentBytes:&none length:sizeof(none) atIndex:3];
     [present setFragmentTexture:frame.raw atIndex:0];
     [present setFragmentTexture:frame.linear atIndex:1];
     [present setFragmentTexture:frame.diffuse atIndex:2];

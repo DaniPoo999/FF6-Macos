@@ -260,7 +260,8 @@ static CanonicalFrame compose_sample(const RasterScene& scene, unsigned scale,
             if (left == right || (!coverage.visible && !coverage.operand))
                 continue;
             const auto row = dest * scene.width;
-            const auto cells = static_cast<std::size_t>(sy / 8) * layer.columns;
+            const auto* cells = extra && extra->owner == &layer ? extra->cells.data() :
+                layer.cells.data() + static_cast<std::size_t>(sy / 8) * layer.columns;
             const auto ty = static_cast<std::size_t>(sy % 8);
             const auto blend = scene.color_effect_rows.empty() || !scene.color_effect_rows[y]
                                    ? line.blend : ColorBlend::none;
@@ -335,7 +336,7 @@ static CanonicalFrame compose_sample(const RasterScene& scene, unsigned scale,
                     const auto sx=periodic_page&&!displaced?*periodic_page+mod(sample+shift,period):
                         finite&&outside?mod(sample+offset,512):coordinate(sample+offset,width,layer.wrap_x);
                     if(sx<0 || sx>=width)continue;
-                    const auto& cell=layer.cells[cells+static_cast<std::size_t>(sx/8)];
+                    const auto& cell=cells[static_cast<std::size_t>(sx/8)];
                     if(!cell.available) {
                         if(logical>=8 && logical<248) throw std::runtime_error("Adaptive centre samples unavailable retained tile");
                         continue;
@@ -374,7 +375,7 @@ static CanonicalFrame compose_sample(const RasterScene& scene, unsigned scale,
                     x = sample;
                     continue;
                 }
-                const auto& cell = layer.cells[cells + static_cast<std::size_t>(sx / 8)];
+                const auto& cell = cells[static_cast<std::size_t>(sx / 8)];
                 const auto tx = static_cast<unsigned>(sx % 8);
                 const unsigned step = block == 1 ? 8 - tx : block;
                 const auto end = std::min(right, sample + step);
@@ -699,20 +700,24 @@ static CanonicalFrame render_scene_scaled(const RasterScene& scene, unsigned sca
     validate(scene);
     if(scale<1||scale>4||scene.width*scale>4096||scene.height*scale>4096)
         throw std::invalid_argument("Invalid affine presentation scale");
-    // Split each pixel at the exact 8-bit motion phases of both planes.
+    // Split each pixel at the exact 8-bit motion phases of its planes.
     // Compose before weighting so that stationary sprites stay sharp.
     struct Cuts {
-        unsigned first = 0, second = 0;
+        std::array<unsigned, 5> edges{0,256,256,256,256};
+        unsigned intervals = 1;
         void add(unsigned phase) {
-            if (!phase || phase == first || phase == second) return;
-            if (second) throw std::runtime_error("Too many independent motion phases");
-            if (!first) first = phase;
-            else {
-                second = std::max(first, phase);
-                first = std::min(first, phase);
-            }
+            if (std::ranges::find(edges, phase) != edges.end()) return;
+            if (intervals == 4) throw std::runtime_error("Too many independent motion phases");
+            edges[intervals++] = phase;
+            std::ranges::sort(edges);
         }
-        std::array<unsigned, 4> edges() const { return {0, first, second ? second : first, 256}; }
+        FieldGrid::Axis display_axis() const {
+            // Increasing a source offset moves its picture left/up. The
+            // shifted composite fills the right/bottom end of the texel.
+            FieldGrid::Axis axis{256,256,256,intervals};
+            for (unsigned i = 1; i < intervals; ++i) axis[i-1] = 256 - edges[intervals-i];
+            return axis;
+        }
     };
     Cuts horizontal, vertical;
     const auto collect = [&](const auto& layer) {
@@ -722,8 +727,8 @@ static CanonicalFrame render_scene_scaled(const RasterScene& scene, unsigned sca
     for(const auto& l:scene.affine_layers)collect(l);
     for(const auto& l:scene.layers)collect(l);
     if(scene.objects)for(const auto& sprite:scene.objects->sprites)collect(sprite);
-    const auto wx = horizontal.first, wy = vertical.first;
-    if (!wx && !wy) return compose_sample(scene, scale, coverage);
+    if (horizontal.intervals == 1 && vertical.intervals == 1)
+        return compose_sample(scene, scale, coverage);
 
     CanonicalFrame output{};
     PresentationBlend blend;
@@ -733,16 +738,19 @@ static CanonicalFrame render_scene_scaled(const RasterScene& scene, unsigned sca
         std::vector<Rgb555>* colors;
         std::vector<std::uint32_t>* precise;
     };
-    // Two interior cuts on each axis give at most nine rectangles.
+    // Three interior cuts on each axis give at most sixteen rectangles.
     // Sample zero owns the unshifted picture and coverage mask. Reserve
     // all output regions before taking addresses of their color buffers.
-    std::array<Sample, 9> samples{};
+    std::array<Sample, 16> samples{};
     std::size_t count = 1;
-    if (horizontal.second || vertical.second) {
-        const auto xs = horizontal.edges(), ys = vertical.edges();
-        blend.regions.reserve(samples.size() - 1);
-        for (unsigned j = 1; j < ys.size(); ++j) {
-            for (unsigned i = 1; i < xs.size(); ++i) {
+    if (scene.field_motion || horizontal.intervals > 2 || vertical.intervals > 2) {
+        if (scene.field_motion)
+            blend.field_grid = {horizontal.display_axis(), vertical.display_axis()};
+        const auto& xs = horizontal.edges;
+        const auto& ys = vertical.edges;
+        blend.regions.reserve(horizontal.intervals * vertical.intervals - 1);
+        for (unsigned j = 1; j <= vertical.intervals; ++j) {
+            for (unsigned i = 1; i <= horizontal.intervals; ++i) {
                 const auto area = (xs[i] - xs[i - 1]) * (ys[j] - ys[j - 1]);
                 if (!area || (xs[i] == 256 && ys[j] == 256)) continue;
                 auto& region = blend.regions.emplace_back(PresentationBlend::Region{area, {}, {}});
@@ -750,6 +758,8 @@ static CanonicalFrame render_scene_scaled(const RasterScene& scene, unsigned sca
             }
         }
     } else {
+        const unsigned wx = horizontal.intervals == 1 ? 0 : horizontal.edges[1];
+        const unsigned wy = vertical.intervals == 1 ? 0 : vertical.edges[1];
         blend.weight = static_cast<std::uint8_t>(wx);
         blend.palette_weight = static_cast<std::uint8_t>(wy);
         if (wx) samples[count++] = {wx, 256, &blend.next, &blend.next_precise};
@@ -810,7 +820,7 @@ static CanonicalFrame render_scene_scaled(const RasterScene& scene, unsigned sca
     // Pans alternate between one, two and six pictures. Start the base
     // and its neighbours together. HD instead splits each sample into rows.
     if (scale == 1 && scene.affine_layers.empty() && scene.width <= 512 && scene.height <= 262) {
-        std::array<std::exception_ptr, 9> errors{};
+        std::array<std::exception_ptr, samples.size()> errors{};
         auto draw = [&](std::size_t i) noexcept {
             try {
                 if (i == 0) base();
@@ -842,7 +852,7 @@ bool has_battle_motion(const RasterScene& scene) {
             return sprite.battle_motion != SpriteMotion{};
         })) return true;
     return std::ranges::any_of(scene.layers, [](const auto& layer) {
-        return std::ranges::any_of(layer.lines, BattleTileSamples::moves);
+        return !layer.battle_gauges.empty() || std::ranges::any_of(layer.lines, BattleTileSamples::moves);
     });
 }
 CanonicalFrame render_smooth_battle(const RasterScene& scene, unsigned scale) {

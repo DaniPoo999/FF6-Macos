@@ -20,7 +20,7 @@ struct RenderSettings {
     bool operator==(const RenderSettings&) const = default;
 };
 struct Packet {
-    std::shared_ptr<const std::vector<std::uint32_t>> pixels;
+    std::shared_ptr<const ff6::FrameBuffer> pixels;
     std::uint64_t generation{};
     RenderSettings settings;
     double present_at{};
@@ -50,7 +50,7 @@ class MetalBackend final : public Backend {
     Status status_;
     RenderSettings previous_;
     RefreshRange refresh_range_;
-    std::shared_ptr<const std::vector<std::uint32_t>> pixels_;
+    std::shared_ptr<const ff6::FrameBuffer> pixels_;
     std::uint64_t generation_{}, time_{}, last_queued_tick_{};
     float gain_{1};
     std::string overlay_;
@@ -111,7 +111,7 @@ class MetalBackend final : public Backend {
                         const auto& s = packet.settings;
                         if (frame.raw.width != s.source_width || frame.raw.height != s.source_height)
                             frame = pipeline_.make_frame(s.source_width,s.source_height);
-                        pipeline_.upload(frame,*packet.pixels,packet.generation);
+                        pipeline_.upload(frame,packet.pixels->rgba,packet.generation,packet.pixels->field.get());
                         const auto viewport = fit_frame(static_cast<int>(drawable.texture.width),
                                                    static_cast<int>(drawable.texture.height),s.profile,
                                                    static_cast<int>(s.source_width),static_cast<int>(s.source_height));
@@ -122,7 +122,7 @@ class MetalBackend final : public Backend {
                             packet.settings.current,gain,packet.settings.profile,source_height);
                         id<MTLCommandBuffer> commands = [pipeline_.queue commandBuffer];
                         if (!commands) throw std::runtime_error("Cannot create presentation commands");
-                        pipeline_.encode(commands,frame,drawable.texture,parameters);
+                        pipeline_.encode(commands,frame,drawable.texture,parameters,packet.pixels->edges);
                         // Only the packet that survived drawable acquisition owns
                         // a deadline. An untimed or expired request stays immediate.
                         const auto timing = cadence.timing(packet.present_at,CACurrentMediaTime());
@@ -292,9 +292,12 @@ class MetalBackend final : public Backend {
             // a surface. Leave room for that frame and the one on screen.
             // Keep two GPU slots and just one replaceable pending packet.
             if (settings.paced != previous_.paced) layer_.maximumDrawableCount = settings.paced ? 3 : 2;
-            bool changed = !pixels_ || *pixels_ != frame.rgba;
+            // Two different spatial patterns can have the same averaged RGB.
+            const bool changed = !pixels_ || pixels_->rgba != frame.rgba || pixels_->edges != frame.edges ||
+                (pixels_->field != frame.field &&
+                 (!pixels_->field || !frame.field || *pixels_->field != *frame.field));
             if (changed) {
-                pixels_ = std::make_shared<const std::vector<std::uint32_t>>(frame.rgba);
+                pixels_ = std::make_shared<const ff6::FrameBuffer>(frame);
                 ++generation_;
             }
             // Cache unchanged source textures, not the visible EDR presentation.

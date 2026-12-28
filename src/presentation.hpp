@@ -49,14 +49,15 @@ float approach_gain(float previous, float target, float seconds);
 std::vector<std::uint8_t> unpack(std::span<const std::uint32_t> pixels);
 
 // Explicitly matches Metal's constant buffer (all offsets are 32-bit scalars).
-struct Uniforms {
+struct alignas(16) Uniforms {
     Viewport viewport;
     std::uint32_t mode{};
     float gain{1}, headroom{1}, detail{1};
     float curvature{}, sharpness{0.6F}, scanlines{0.85F}, phosphor_size{1};
-    float phosphor_strength{0.85F}, glow{0.04F}, brightness{1}, reserved{};
+    float phosphor_strength{0.85F}, glow{0.04F}, brightness{1}, edge_scale{};
+    std::uint32_t edge_start{}, edge_count{};
 };
-static_assert(sizeof(Uniforms) == 64);
+static_assert(sizeof(Uniforms) == 80);
 Uniforms uniforms(Viewport viewport, Mode mode, float current, float gain, Settings settings,
                   float source_height = 224);
 using RGB = std::array<float, 3>;

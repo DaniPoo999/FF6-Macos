@@ -40,6 +40,8 @@ class BattleVictoryClock {
     BattleVictoryClock() = default;
     BattleVictoryClock(const BattleState&, std::bitset<4> menu_characters);
     const auto& counters() const { return counters_; }
+    const auto& atb() const { return atb_; }
+    const auto& rates() const { return rates_; }
     void advance(std::uint8_t clock, bool stopped);
 
   private:

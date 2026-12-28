@@ -1,5 +1,5 @@
 #pragma once
-#include "ff6/codecs.hpp"
+#include "ff6/video.hpp"
 #include <optional>
 #include <memory>
 
@@ -66,6 +66,14 @@ struct PaletteTween {
     std::uint8_t weight=0;
 };
 struct ColorTween { Rgb555 next=0; std::uint8_t weight=0; };
+// Alternate glyphs for one meter in a battle text canvas. The native
+// cells stay intact. The two samples differ only at the moving edge.
+struct BattleGaugeTiles {
+    unsigned first = 0;
+    std::array<std::uint8_t, 6> lower{}, upper{};
+    std::uint8_t palette = 0, fraction = 0; // 1/256 of a pixel
+    std::uint8_t length = 6; // A complete readout or just the changing command glyph.
+};
 enum class AdaptiveTileMode { none, clipped, continued, mirrored, mirrored_full, periodic_full, finite_effect };
 // Optional presentation-only terrain assembled from locally decoded scene art.
 // Center starts at column 16; the ordinary 256-wide source stays authoritative.
@@ -107,6 +115,7 @@ struct TileLayer {
     // the retained map may be empty even when the picture fills the field.
     std::uint16_t adaptive_surface_height=0;
     std::optional<std::vector<RasterCell>> presentation_next_cells{};
+    std::vector<BattleGaugeTiles> battle_gauges{};
 };
 // Signed remainder after rounding a fractional turn to the native ray.
 // Units are 1/256 of a coefficient unit, relative to sample_origin_x.
@@ -175,6 +184,9 @@ struct RasterSprite {
     std::uint8_t presentation_x=0,presentation_y=0;
     std::int8_t presentation_dx=1,presentation_dy=1;
     SpriteMotion battle_motion{};
+    // Retain the origin used to place each piece, including mounted actors.
+    // Screen-space objects such as the event timer have no field plane.
+    std::uint8_t field_plane = 0, field_fraction_x = 0, field_fraction_y = 0;
 };
 // Replace ordinary layer/composite blending with a fixed color effect on a
 // completed row. Transparent backdrop participation is explicitly selected.
@@ -233,6 +245,7 @@ struct RasterScene {
     // Original horizontal aperture, including the backdrop. Adaptive
     // removes this mask only for scenes that extend their picture.
     std::uint16_t cinematic_inset = 0;
+    bool field_motion = false;
 };
 struct PresentationBlend {
     std::uint8_t weight = 0; // 1..127 of 128, prefix rows only
@@ -251,6 +264,7 @@ struct PresentationBlend {
         std::vector<std::uint32_t> precise;
     };
     std::vector<Region> regions{};
+    FieldGrid field_grid{};
 };
 struct CanonicalFrame {
     std::uint16_t width, height;
@@ -260,6 +274,9 @@ struct CanonicalFrame {
     std::vector<std::uint8_t> presentation_intensity{};
     // Fully composed RGB8 precise pixels; zero means use canonical color.
     std::vector<std::uint32_t> presentation_rgba{};
+    // Independent horizontal boundaries per logical row, zero fraction
+    // for unused entries. The RGB8 image retains area coverage.
+    std::vector<HorizontalEdgeRow> edges{};
 };
 // Semantic layers/coordinates/effects only. No register or device-memory inputs.
 // Palette index zero is transparent; backdrop is explicit. Validate before drawing.

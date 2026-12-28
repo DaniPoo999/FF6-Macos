@@ -1802,7 +1802,7 @@ Bytes derive_rom_material(ByteView source, unsigned source_width, unsigned nativ
         require(wide.size() == output_count*native_width, "Row-band output extent changed");
         return wide;
     } else if (transform == "arm64_palette_initialization") {
-        require(source_width == 2 && native_width == 1 && (output_count == 88 || output_count==96),
+        require(source_width == 2 && native_width == 1 && (output_count == 88 || output_count==96 || output_count==100),
                 "Invalid native palette initialization representation");
         wide = make_native_palette_initialization(source, groups);
         require(wide.size() == output_count, "Native palette initialization changed reviewed extent");
@@ -1912,7 +1912,7 @@ Bytes derive_rom_material(ByteView source, unsigned source_width, unsigned nativ
         return wide;
     } else if (transform == "particle_pair_value" || transform == "arm64_particle_pairs") {
         const bool generated=transform=="arm64_particle_pairs";
-        require(source_width==1 && native_width==(generated?1U:4U) && (generated?(groups.size()==1U || (groups.size()==2U && (groups[1]==1 || groups[1]==2))):groups.size()==2U) &&
+        require(source_width==1 && native_width==(generated?1U:4U) && (generated?(groups.size()==1U || (groups.size()==2U && (groups[1]==1 || groups[1]==2 || groups[1]==3))):groups.size()==2U) &&
                     (generated || (output_count==1 && groups[1]<2)), "Invalid paired-particle representation");
         if(generated) {
             wide=make_native_particle_pairs(source,groups[0],groups.size()==2?groups[1]:0);

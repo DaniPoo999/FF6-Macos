@@ -13,18 +13,28 @@ void copy_game_pixels(const ff6::CanonicalFrame& source, ff6::FrameBuffer& outpu
         output.rgba.size() != source.colors.size())
         throw std::invalid_argument("Mismatched presentation frame dimensions");
 
+    output.edges = source.edges;
+    output.field.reset();
+    std::shared_ptr<ff6::FieldSamples> field;
     const auto& channels = ff6::detail::brightness_channels();
     constexpr unsigned pixel_area = 256U * 256U;
     unsigned base_area = pixel_area;
     if (source.presentation_blend && !source.presentation_blend->regions.empty()) {
         const auto& blend = *source.presentation_blend;
-        if (blend.scale != 256 || blend.weight || blend.palette_weight || blend.regions.size() > 8)
+        if (blend.scale != 256 || blend.weight || blend.palette_weight || blend.regions.size() > 15)
             throw std::invalid_argument("Invalid motion regions");
         for (const auto& region : blend.regions) {
             if (!region.area || region.area >= base_area || region.colors.size() != source.colors.size() ||
                 (!region.precise.empty() && region.precise.size() != source.colors.size()))
                 throw std::invalid_argument("Invalid motion region extent");
             base_area -= region.area;
+        }
+        if (blend.field_grid.count() > 1) {
+            if (blend.field_grid.count() != blend.regions.size() + 1)
+                throw std::invalid_argument("Invalid field motion grid");
+            field = std::make_shared<ff6::FieldSamples>();
+            field->grid = blend.field_grid;
+            field->colors.resize(source.colors.size() * field->grid.count());
         }
     } else if(source.presentation_blend){
         const auto& blend=*source.presentation_blend;
@@ -62,18 +72,24 @@ void copy_game_pixels(const ff6::CanonicalFrame& source, ff6::FrameBuffer& outpu
             unsigned used_bits = 0;
             std::array<unsigned, max_width> red{}, green{}, blue{};
             const auto expand = [](unsigned v) { return (v << 3U) | (v >> 2U); };
-            const auto add = [&](const auto& colors, unsigned area) {
+            const auto add = [&](const auto& colors, unsigned area, std::size_t plane) {
+                auto* dest = field ? field->colors.data() + plane * source.colors.size() + pixel : nullptr;
                 for (unsigned j = 0; j < source.width; ++j) {
                     const unsigned c = colors[pixel + j];
                     used_bits |= c;
-                    red[j] += area * expand(c & 31U);
-                    green[j] += area * expand((c >> 5U) & 31U);
-                    blue[j] += area * expand((c >> 10U) & 31U);
+                    const auto r = expand(c & 31U), g = expand((c >> 5U) & 31U), b = expand((c >> 10U) & 31U);
+                    red[j] += area * r;
+                    green[j] += area * g;
+                    blue[j] += area * b;
+                    if (dest) dest[j] = (r << 24U) | (g << 16U) | (b << 8U) | 255U;
                 }
             };
-            add(source.colors, base_area);
+            // Samples are composed in increasing source phase, the reverse
+            // of display order. The unshifted top-left sample is always 0.
+            add(source.colors, base_area, 0);
+            auto plane = source.presentation_blend->regions.size();
             for (const auto& region : source.presentation_blend->regions)
-                add(region.colors, region.area);
+                add(region.colors, region.area, plane--);
             if (used_bits > 0x7fff) throw std::runtime_error("Motion color exceeds RGB555");
             const auto average = [](unsigned sum) { return (sum + pixel_area / 2U) / pixel_area; };
             for (unsigned j = 0; j < source.width; ++j)
@@ -94,6 +110,8 @@ void copy_game_pixels(const ff6::CanonicalFrame& source, ff6::FrameBuffer& outpu
                 const auto& blend=*source.presentation_blend;
                 if (base_area != pixel_area) {
                     const auto base = output.rgba[pixel];
+                    if (field) field->colors[pixel] = base;
+                    auto plane = blend.regions.size();
                     unsigned r = (base >> 24U) * base_area;
                     unsigned g = ((base >> 16U) & 255U) * base_area;
                     unsigned b = ((base >> 8U) & 255U) * base_area;
@@ -101,9 +119,14 @@ void copy_game_pixels(const ff6::CanonicalFrame& source, ff6::FrameBuffer& outpu
                         const auto color = region.colors[pixel];
                         if (color > 0x7fff) throw std::runtime_error("Invalid motion region color");
                         const auto precise = region.precise.empty() ? 0U : region.precise[pixel];
-                        r += region.area * (precise ? precise >> 24U : sample(color & 31U));
-                        g += region.area * (precise ? (precise >> 16U) & 255U : sample((color >> 5U) & 31U));
-                        b += region.area * (precise ? (precise >> 8U) & 255U : sample(color >> 10U));
+                        const auto red = precise ? precise >> 24U : sample(color & 31U);
+                        const auto green = precise ? (precise >> 16U) & 255U : sample((color >> 5U) & 31U);
+                        const auto blue = precise ? (precise >> 8U) & 255U : sample(color >> 10U);
+                        r += region.area * red;
+                        g += region.area * green;
+                        b += region.area * blue;
+                        if (field) field->colors[plane-- * source.colors.size() + pixel] =
+                            (red << 24U) | (green << 16U) | (blue << 8U) | 255U;
                     }
                     const auto average = [](unsigned sum) { return (sum + pixel_area / 2U) / pixel_area; };
                     output.rgba[pixel] = (average(r) << 24U) | (average(g) << 16U) | (average(b) << 8U) | 255U;
@@ -136,6 +159,7 @@ void copy_game_pixels(const ff6::CanonicalFrame& source, ff6::FrameBuffer& outpu
     ff6::detail::render_rows(source.width, source.height, 1, [&](unsigned first, unsigned last) {
         for (auto y = first; y < last; ++y) convert_row(y);
     });
+    output.field = std::move(field);
 }
 
 namespace {

@@ -25,7 +25,11 @@ BattleReadoutAssets load_battle_readout_assets(const ContentPack& pack);
 struct BattleReadoutCharacter {
     std::array<std::uint8_t, 6> name{};
     CombatVitals hp, mp;
-    BattleCounterReadout counters;
+    // A nonzero published Morph byte takes priority over ATB and max HP.
+    static constexpr BattleCounterReadout initial{255, 0, 255};
+    BattleCounterReadout counters = initial;
+    std::optional<std::uint16_t> smooth_atb{};
+    std::optional<std::uint16_t> smooth_morph{};
 };
 struct BattleReadoutView {
     // Already compacted menu order, distinct from combat/drawing slots.
@@ -41,16 +45,24 @@ struct BattleReadoutView {
 // Closed-menu counter publication in compacted menu order. UpdateCharText
 // prepares one row; the display publishes phase-1 before the next preparation.
 struct BattleGaugePublication {
-    std::array<BattleCounterReadout, 4> prepared{}, visible{};
+    static constexpr auto initial = BattleReadoutCharacter::initial;
+    std::array<BattleCounterReadout, 4> prepared{initial, initial, initial, initial}, visible = prepared;
     std::uint8_t phase = 0;
     std::uint8_t readout_phase = 0;
+    // Presentation history follows compacted rows, including their reset
+    // when an event changes the participants.
+    std::array<std::uint16_t, 4> previous_atb{};
+    std::array<std::uint16_t, 4> previous_morph{};
+    std::uint16_t sample_atb(unsigned row, std::uint16_t value, std::uint16_t rate);
+    std::optional<std::uint16_t> sample_morph(unsigned row, unsigned slot, const BattleMorphState& morph);
 };
 void advance_battle_gauge_publication(BattleGaugePublication& gauges,
                                       const std::array<BattleCounterReadout, 4>& counters,
                                       bool prepare = true, bool hold_hp = false,
                                       std::optional<std::uint8_t> window_transfer_clock = {});
 BattleReadoutView make_battle_readout_view(const BattleParty& party, const BattleState& battle,
-                                           bool hide_names, bool show_gauges);
+                                           bool hide_names, bool show_gauges,
+                                           BattleGaugePublication* gauges = nullptr);
 struct BattleReadoutLayers {
     TileLayer windows, text;
 };
@@ -67,6 +79,7 @@ struct BattleTextNames {
 enum class BattleTextLanguage { menu, list };
 // Shared glyph and frame construction. These draw into a retained 32x8 canvas;
 // the caller owns atomic publication and per-line display sampling.
+void clear_battle_text(TileLayer& canvas);
 void draw_battle_window(const BattleReadoutAssets& assets, BattleReadoutRectangle rectangle,
                         TileLayer& canvas);
 void draw_battle_text(const BattleReadoutAssets& assets, const BattleReadoutView& view,

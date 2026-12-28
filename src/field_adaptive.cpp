@@ -398,23 +398,15 @@ AdaptiveFieldViewport adaptive_room_viewport(const FieldMapDefinition& def,Field
     return viewport;
 }
 AdaptiveLayerAxis adaptive_layer_axis(int anchor, int nominal, std::uint8_t multiplier,
-                                      std::uint8_t layer_fraction, std::uint8_t camera_fraction) {
-    if (anchor == nominal)
-        return {anchor, layer_fraction};
+                                      std::uint8_t layer_fraction, int slide_fraction) {
     // C0/7D2A scales camera travel by multiplier/16. C0/2BD0 then
     // adds independent drift. Project just the Adaptive camera correction
     // at that rate, leaving the published drift and event offsets intact.
     // Split only after combining the phases so a slow pan cannot wobble
     // one pixel when the integer camera and backdrop tick separately.
-    const int slide = (anchor - nominal) * 256 + camera_fraction;
+    const int slide = (anchor - nominal) * 256 + slide_fraction;
     const int phase = layer_fraction - floor_div(slide * multiplier, 16);
     return {nominal - floor_div(phase, 256), static_cast<std::uint8_t>(mod(phase, 256))};
-}
-AdaptiveLayerAxis FieldLoop::project_axis(unsigned layer, unsigned axis, int anchor, int nominal) const {
-    if (layer == 0) return {anchor, published_fraction_[0][axis]};
-    const auto rate = display_.map().parallax.multiplier[(layer - 1) * 2 + axis];
-    return adaptive_layer_axis(anchor, nominal, rate, published_fraction_[layer][axis],
-                               published_fraction_[0][axis]);
 }
 void refine_field_fade(const std::vector<std::uint8_t>& levels, std::vector<std::uint8_t>& precise,
                        std::uint8_t brightness, bool extra_rows) {
@@ -721,14 +713,18 @@ SpriteLayer adaptive_field_sprite_view(const SpriteLayer& published,const Sprite
 bool FieldLoop::smooth_parallax(RasterScene& picture) const {
     return smooth_parallax(picture, published_fraction_);
 }
+bool FieldLoop::can_smooth_parallax(const RasterScene& picture) const {
+    return display_.displaying() && dialogue_underlay_ && !published_window_.active && published_mosaic_==1 &&
+           !published_flash_.rate && !owned_.ending_bars && !dialogue_backgrounds_ &&
+           picture.affine_layers.empty() && !display_.map().adaptive_castle;
+}
 bool FieldLoop::smooth_parallax(RasterScene& picture, const LayerPhases& phases) const {
-    if(!display_.displaying()||!dialogue_underlay_||published_window_.active||published_mosaic_!=1||
-       published_flash_.rate||owned_.ending_bars||dialogue_backgrounds_||!picture.affine_layers.empty()||
-       display_.map().adaptive_castle)return false;
+    if (!can_smooth_parallax(picture)) return false;
     // C0/7D2A and C0/2BD0 combine camera following and autonomous drift.
     // Use their combined published position, including the viewport correction.
-    // Never blend the player plane or move locked scenery away from it.
+    // Keep the published sprite pieces on the same grid as their plane.
     const auto& map = display_.map();
+    LayerPhases applied{};
     bool changed = false;
     unsigned index = 0;
     for (unsigned i = 0; i < phases.size(); ++i) {
@@ -736,19 +732,27 @@ bool FieldLoop::smooth_parallax(RasterScene& picture, const LayerPhases& phases)
         if (!style.visible && !style.operand) continue;
         if (index >= picture.layers.size()) break;
         auto& layer = picture.layers[index++];
-        if (i == 0 || (i == 1 && published_bg2_actors_)) continue;
-        auto phase = phases[i];
-        for (unsigned axis = 0; axis < 2; ++axis) {
-            const auto rate = map.parallax.multiplier[(i - 1) * 2 + axis];
-            if (rate == 16 && phase[axis] == phases[0][axis]) phase[axis] = 0;
-        }
+        const auto phase = phases[i];
         if ((!phase[0] && !phase[1]) ||
             std::ranges::any_of(layer.cells, [](const auto& cell) { return !cell.available; }))
             continue;
         layer.presentation_x = phase[0];
         layer.presentation_y = phase[1];
+        applied[i] = phase;
         changed = true;
     }
+    if (changed && picture.objects) {
+        for (auto& sprite : picture.objects->sprites) {
+            if (!sprite.field_plane) continue;
+            const auto phase = applied.at(sprite.field_plane - 1U);
+            // Equal world and camera remainders cancel on a tracked actor.
+            // The camera samples forward, so scenery moves left and up.
+            sprite.presentation_x = phase[0] == sprite.field_fraction_x ? 0 : phase[0];
+            sprite.presentation_y = phase[1] == sprite.field_fraction_y ? 0 : phase[1];
+            sprite.presentation_dx = sprite.presentation_dy = -1;
+        }
+    }
+    picture.field_motion = changed;
     return changed;
 }
 std::optional<RasterScene> FieldLoop::adaptive_scene(const RasterScene& canonical,std::uint16_t width,
@@ -841,6 +845,35 @@ std::optional<RasterScene> FieldLoop::adaptive_scene(const RasterScene& canonica
                                        viewport.anchor,width,published_castle_phase_,height);
     }
     auto phases=published_fraction_;
+    const int vertical_margin=(int(height)-224)/2;
+    const bool spatial=smooth && can_smooth_parallax(picture);
+    int slide_x=viewport.anchor!=margin, slide_y=vertical_anchor!=vertical_margin;
+    if (spatial && published_fraction_[0][0] && width>256) {
+        // A held script offset can be nonzero while the view is moving.
+        // Conversely a clamp can start exactly at the nominal anchor.
+        // Project the next pixel of the same view, without advancing time.
+        const auto adjacent=adaptive_map_viewport(map,{display_origin.x+1,display_origin.y},
+            width,owned_.state.field.current_map,&published_room_focus_);
+        // The two wrap margins can both relax across the same pixel.
+        // Larger discontinuities are room changes, never a pan.
+        const int delta=adjacent.anchor-viewport.anchor;
+        if (delta>=-2 && delta<=1) slide_x=delta;
+    }
+    if (spatial && published_fraction_[0][1]) {
+        if (centered)
+            slide_y=origin_y+112 < viewport.room->frame_y-vertical_travel/2 ||
+                    origin_y+112 >= viewport.room->frame_y+vertical_travel/2;
+        else if (tall && reveal_vertical) {
+            const auto adjacent=tall_field_view(map.definition,display_origin.y+1,height);
+            slide_y=adjacent && adjacent->anchor==vertical_anchor+1;
+        }
+    }
+    const auto project=[&](unsigned layer,unsigned axis,int anchor,int nominal,int slope) {
+        const auto fraction=published_fraction_[layer][axis];
+        const auto rate=layer ? map.parallax.multiplier[(layer-1)*2+axis] : std::uint8_t{16};
+        return adaptive_layer_axis(anchor,nominal,rate,fraction,slope*published_fraction_[0][axis]);
+    };
+    std::array<FieldOrigin,3> plane_shift{};
     unsigned next=0;
     for(unsigned i=0;i<3;++i) {
         const auto& style=map.composition.backgrounds[i];
@@ -849,9 +882,10 @@ std::optional<RasterScene> FieldLoop::adaptive_scene(const RasterScene& canonica
         if(!castle.empty()&&i<2){++next;continue;}
         auto origin=published_origins_[i];origin.x-=8;
         origin.y+=1+*std::min_element(published_scroll_.offsets[i].begin(),published_scroll_.offsets[i].end());
-        const auto horizontal=project_axis(i,0,viewport.anchor,margin);
-        const auto vertical=project_axis(i,1,vertical_anchor,(int(height)-224)/2);
+        const auto horizontal=project(i,0,viewport.anchor,margin,slide_x);
+        const auto vertical=project(i,1,vertical_anchor,vertical_margin,slide_y);
         phases[i]={horizontal.fraction,vertical.fraction};
+        plane_shift[i]={horizontal.anchor-viewport.anchor,vertical.anchor-vertical_anchor};
         extend_adaptive_field_layer(picture.layers[next++],map,i,origin,horizontal.anchor,width,
                                     reveal_vertical?&published_scroll_.offsets[i]:nullptr,viewport,
                                     (phase_==Phase::stopped&&stopped_==FieldLoopBoundary::battle)||centered||tall,vertical.anchor,height);
@@ -896,6 +930,13 @@ std::optional<RasterScene> FieldLoop::adaptive_scene(const RasterScene& canonica
             auto retained=*picture.objects;
             for(auto& sprite:retained.sprites) sprite.x+=adaptive_field_sprite_margin;
             picture.objects=adaptive_field_sprite_view(retained,*picture.objects,width,viewport,published_field_timer_);
+        }
+        // A signed correction may cross a whole pixel. Use the same
+        // integer carry as the plane before applying its fractional part.
+        if (spatial) for (auto& piece : picture.objects->sprites) if (piece.field_plane) {
+            const auto shift=plane_shift.at(piece.field_plane-1U);
+            piece.x+=shift.x;
+            piece.y+=shift.y;
         }
         if(reveal_vertical && adaptive_object_publication_)for(unsigned y=0;y<224;++y)if(y<7||y>=215){
             auto& line=picture.objects->lines[y];line.enabled=true;

@@ -73,7 +73,8 @@ void prepare_battle_stance_surface(BattleMenuSurfaces& surfaces,
                                    const BattleMenuSurfaceAssets& assets, std::uint8_t row,
                                    bool short_form, bool defend);
 void prepare_battle_bushido_surface(BattleMenuSurfaces&, const BattleMenuSurfaceAssets&,
-                                    unsigned known, std::uint8_t counter);
+                                    unsigned known, std::uint8_t counter,
+                                    std::optional<std::uint8_t> clock = {});
 // Scoped initialization for closed, command and list menus. Other menu families
 // need their own bank initialization before their transitions can be presented.
 BattleMenuTransition make_battle_command_transition();

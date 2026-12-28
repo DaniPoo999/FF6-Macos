@@ -5,7 +5,8 @@ struct Vertex { float4 position [[position]]; };
 struct Uniforms {
     float4 viewport; uint mode; float gain; float headroom; float detail;
     float curvature; float sharpness; float scanlines; float phosphor_size;
-    float phosphor_strength; float glow; float brightness; float reserved;
+    float phosphor_strength; float glow; float brightness; float edge_scale;
+    uint edge_start; uint edge_count;
 };
 constant uint crt_mode [[function_constant(0)]];
 constant bool full_detail [[function_constant(1)]];
@@ -69,18 +70,89 @@ float3 beam_integral(float distance,float3 signal) {
     return distance<0 ? -value : value;
 }
 float3 pulse_integral(float3 p) { return floor(p)*.25f+clamp(fract(p),0.0f,.25f); }
+float3 edge_color(uint rgba) {
+    return float3(rgba>>24,(rgba>>16)&255u,(rgba>>8)&255u)/255.0f;
+}
+// Split just the tap under the moving edge. Approximate the Gaussian
+// integral with a logistic CDF, normalized to the tap's original weight.
+float edge_weight(float x, float split, float center, float sigma) {
+    if (split<=x) return 0;
+    if (split>=x+1) return 1;
+    float3 t=clamp((float3(x,split,x+1)-center)/sigma,-6.0f,6.0f);
+    float3 cdf=1.0f/(1.0f+exp(-1.7f*t));
+    return saturate((cdf.y-cdf.x)/max(cdf.z-cdf.x,1e-6f));
+}
+struct FieldGrid { uint4 x, y; };
+// The grid partitions a single source texel. Samples already contain
+// the winning terrain, objects and color math for their own rectangle.
+float4 intervals(float3 cumulative) {
+    return float4(cumulative,1)-float4(0,cumulative);
+}
+float4 field_beam(uint4 axis, float origin, float center, float sigma) {
+    float3 cdf=1;
+    for (uint i=0;i+1<axis.w;++i)
+        cdf[i]=edge_weight(origin,origin+float(axis[i])/256,center,sigma);
+    return intervals(cdf);
+}
+float3 field_color(device const uint* colors, constant FieldGrid& grid, uint2 p,
+                   uint2 size, float4 wx, float4 wy) {
+    const uint pixel=p.y*size.x+p.x, stride=size.x*size.y;
+    float3 result=0;
+    for (uint y=0;y<grid.y.w;++y) {
+        if (wy[y]<=0) continue;
+        for (uint x=0;x<grid.x.w;++x) {
+            if (wx[x]<=0) continue;
+            const float3 rgb=edge_color(colors[pixel+(y*grid.x.w+x)*stride]);
+            result+=(wx[x]*wy[y])*(crt_mode==0 ? rgb : pow(rgb,float3(2.22f)));
+        }
+    }
+    return result;
+}
 fragment half4 present_frame(Vertex in [[stage_in]], constant Uniforms& u [[buffer(0)]],
+                            constant uint4* edges [[buffer(1)]],
+                            constant FieldGrid& grid [[buffer(2)]], device const uint* colors [[buffer(3)]],
                             texture2d<float> raw [[texture(0)]], texture2d<half> linear [[texture(1)]],
                             texture2d<half> diffuse [[texture(2)]]) {
     const float2 local=in.position.xy-u.viewport.xy;
     if (any(local<0) || any(local>=u.viewport.zw)) return half4(0,0,0,1);
     const float2 p=local*2/u.viewport.zw-1;
     const float2 size=float2(raw.get_width(),raw.get_height());
+    const bool field=grid.x.w>1 || grid.y.w>1;
     constexpr sampler bilinear(coord::normalized,address::clamp_to_edge,filter::linear);
     if (crt_mode==0) {
         // Keep unfiltered movies smooth and game pixels sharp.
-        const float3 rgb=raw.get_height()==240 ? raw.sample(bilinear,local/u.viewport.zw).rgb :
-                                               raw.read(uint2(local*size/u.viewport.zw)).rgb;
+        const uint2 texel=uint2(local*size/u.viewport.zw);
+        float3 rgb;
+        if (field) {
+            // Pin both ends to the same physical pixels as nearest scaling.
+            // At a fractional zoom adjacent texels need not be equally wide.
+            const float2 scale=u.viewport.zw/size;
+            const float2 lo=ceil(u.viewport.xy+float2(texel)*scale-.5f);
+            const float2 hi=ceil(u.viewport.xy+(float2(texel)+1)*scale-.5f);
+            const float2 start=lo-in.position.xy+.5f, step=(hi-lo)/256;
+            const float4 wx=intervals(saturate(start.x+step.x*float3(grid.x.xyz)));
+            const float4 wy=intervals(saturate(start.y+step.y*float3(grid.y.xyz)));
+            rgb=field_color(colors,grid,texel,uint2(size),wx,wy);
+        } else if (raw.get_width()==320 && raw.get_height()==240) {
+            rgb=raw.sample(bilinear,local/u.viewport.zw).rgb;
+        } else rgb=raw.read(texel).rgb;
+        if (u.edge_count) {
+            const uint2 cell=texel/uint(u.edge_scale);
+            const uint row=cell.y-u.edge_start;
+            uint4 e=0;
+            if (row<u.edge_count) {
+                e=edges[2*row];
+                if (e.x!=cell.x) e=edges[2*row+1];
+            }
+            if (e.y && cell.x==e.x) {
+                // Match nearest sampling at both ends, including fractional
+                // viewport scales. Only one physical pixel can be partial.
+                const float scale=u.viewport.z*u.edge_scale/size.x;
+                const float2 bounds=ceil(u.viewport.x+float2(e.x,e.x+1)*scale-.5f);
+                const float split=mix(bounds.x,bounds.y,float(e.y)/256);
+                rgb=mix(edge_color(e.w),edge_color(e.z),saturate(split-in.position.x+.5f));
+            }
+        }
         return half4(half3(decode_srgb(rgb)),1);
     }
     const auto projected=surface(p,u.viewport.zw,u.curvature,size);
@@ -99,7 +171,33 @@ fragment half4 present_frame(Vertex in [[stage_in]], constant Uniforms& u [[buff
         const float distance=source.y-(float(pixel.y+row)+.5f);
         if (row!=0 && abs(distance)>=.45f+footprint.y*.5f) continue;
         float3 signal=0;
-        for (int tap=0;tap<4;++tap) signal+=read_edge(linear,pixel+int2(tap-1,row))*weights[tap];
+        float4 wy=0;
+        if (field) wy=field_beam(grid.y,float(pixel.y+row),source.y,max(.25f,footprint.y*.5f));
+        uint4 e=0;
+        if (u.edge_count) {
+            const uint line=uint(clamp(pixel.y+row,0,int(size.y)-1))/uint(u.edge_scale)-u.edge_start;
+            if (line<u.edge_count) {
+                e=edges[2*line];
+                // Command and readout columns are farther apart than the beam.
+                if (pixel.x+2<float(e.x)*u.edge_scale || pixel.x-1>=float(e.x+1)*u.edge_scale)
+                    e=edges[2*line+1];
+            }
+        }
+        for (int tap=0;tap<4;++tap) {
+            const int2 pos=pixel+int2(tap-1,row);
+            float3 color;
+            if (field) {
+                const float4 wx=field_beam(grid.x,float(pos.x),source.x,max(sigma,footprint.x*.5f));
+                const uint2 sample=uint2(clamp(pos,int2(0),int2(size)-1));
+                color=field_color(colors,grid,sample,uint2(size),wx,wy);
+            } else color=read_edge(linear,pos);
+            if (e.y && pos.x>=float(e.x)*u.edge_scale && pos.x<float(e.x+1)*u.edge_scale) {
+                const float split=(float(e.x)+float(e.y)/256)*u.edge_scale;
+                const float fill=edge_weight(float(pos.x),split,source.x,max(sigma,footprint.x*.5f));
+                color=mix(pow(edge_color(e.w),float3(2.22f)),pow(edge_color(e.z),float3(2.22f)),fill);
+            }
+            signal+=color*weights[tap];
+        }
         if (row==0) base=signal;
         beam+=signal*.585f/((.45f+.45f*signal)*(.5f+.15f*signal))*
             (beam_integral(distance+footprint.y*.5f,signal)-beam_integral(distance-footprint.y*.5f,signal))/footprint.y;

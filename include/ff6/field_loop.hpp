@@ -263,9 +263,8 @@ class FieldLoop {
     using LayerPhase = std::array<std::uint8_t, 2>;
     using LayerPhases = std::array<LayerPhase, 3>;
     LayerPhases published_fraction_{};
-    bool published_bg2_actors_ = false;
+    bool can_smooth_parallax(const RasterScene& scene) const;
     bool smooth_parallax(RasterScene& scene, const LayerPhases& phases) const;
-    AdaptiveLayerAxis project_axis(unsigned layer, unsigned axis, int anchor, int nominal) const;
     FieldRowScroll published_scroll_{};
     std::uint8_t transition_clock_ = 0;
     FieldColorEffect published_flash_;

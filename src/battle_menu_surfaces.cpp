@@ -244,7 +244,7 @@ BattleMenuSurfaces make_battle_menu_surfaces(const BattleMenuSurfaceAssets& a,
     draw_battle_window(a.readout, a.windows[2], list);
     out.windows[index(BattleWindowCanvas::list)] = std::move(list);
     auto list_text = closed.text;
-    list_text.cells.assign(256, RasterCell{255, 0, 10});
+    clear_battle_text(list_text);
     out.text[index(BattleTextCanvas::list)] = std::move(list_text);
     out.text[index(BattleTextCanvas::readout)] = std::move(closed.text);
     return out;
@@ -317,7 +317,7 @@ void copy_battle_spell_cost(const TileLayer& source, TileLayer& destination) {
 void prepare_battle_mp(BattleMenuSurfaces& s, const BattleMenuSurfaceAssets& a, CombatVitals mp,
                        std::uint8_t cost) {
     auto layer = *s.text[index(BattleTextCanvas::list)];
-    layer.cells.assign(256, RasterCell{255, 0, 10});
+    clear_battle_text(layer);
     for (unsigned row = 0; row < 3; ++row)
         for (unsigned column = 0; column < 7; ++column) {
             const auto code = a.mp_layout[row * 7 + column];
@@ -388,7 +388,7 @@ void prepare_battle_summon_surface(BattleMenuSurfaces& s, const BattleMenuSurfac
         program.insert(program.begin() + 9, translated_summon.first - 9U, 255);
     }
     auto layer = *s.text[index(BattleTextCanvas::list)];
-    layer.cells.assign(256, RasterCell{255, 0, 10});
+    clear_battle_text(layer);
     draw_battle_text(a.readout, {}, {0, 0, 32, 2}, program, layer, &a.names,
                      BattleTextLanguage::list, std::span{&spell.bank, 1});
     s.text[index(BattleTextCanvas::esper)] = std::move(layer);
@@ -396,7 +396,7 @@ void prepare_battle_summon_surface(BattleMenuSurfaces& s, const BattleMenuSurfac
 void prepare_battle_equipment_surface(BattleMenuSurfaces& s, const BattleMenuSurfaceAssets& a,
                                        const std::array<BattleItemStack, 2>& hands) {
     auto layer = *s.text[index(BattleTextCanvas::list)];
-    layer.cells.assign(256, RasterCell{255, 0, 10});
+    clear_battle_text(layer);
     // English DrawEquipListText C1/4BBA: white 13-cell names at columns 2/17.
     // The separately initialized hand labels precede the mutable item row.
     // Only layout/control values are native; all labels stay in extracted data.
@@ -478,7 +478,8 @@ void prepare_battle_stance_surface(BattleMenuSurfaces& s, const BattleMenuSurfac
     s.text[index(BattleTextCanvas::auxiliary)] = std::move(text);
 }
 void prepare_battle_bushido_surface(BattleMenuSurfaces& s, const BattleMenuSurfaceAssets& a,
-                                    unsigned known, std::uint8_t counter) {
+                                    unsigned known, std::uint8_t counter,
+                                    std::optional<std::uint8_t> clock) {
     require(known >= 1 && known <= 8 && (counter >> 5U) < known, "Invalid SwdTech charge");
     auto text = s.command_work;
     const auto& readout = present(s.text[index(BattleTextCanvas::readout)]);
@@ -499,6 +500,20 @@ void prepare_battle_bushido_surface(BattleMenuSurfaces& s, const BattleMenuSurfa
     }
     text.cells[FF6_ROM_VALUE_BATTLE_BUSHIDO_CELL_BYTES_1 / 16 - 1] = {249, FF6_ROM_VALUE_BATTLE_BUSHIDO_GAUGE_PALETTE_0, 10};
     text.cells[FF6_ROM_VALUE_BATTLE_BUSHIDO_CELL_BYTES_1 / 16 + 8] = {250, FF6_ROM_VALUE_BATTLE_BUSHIDO_GAUGE_PALETTE_0, 10};
+    if (clock) {
+        // C1/7D25 charges on phase zero of each four-frame interval.
+        // Each technique occupies one 8-dot cell for 128 pictures. Start
+        // the first cell at its opening dot and finish each cell exactly
+        // before the next numeral lights or the learned list wraps.
+        const unsigned phase = (counter & 31U) * 4U + (*clock & 3U);
+        const unsigned fill = counter < 32 ? 256U + phase * (7U * 256U) / 127U : (phase + 1U) * 16U;
+        const unsigned at = FF6_ROM_VALUE_BATTLE_BUSHIDO_CELL_BYTES_1 / 16 + (counter >> 5U);
+        const auto lower = static_cast<std::uint8_t>(240U + (fill >> 8U));
+        const auto fraction = static_cast<std::uint8_t>(fill & 255U);
+        if (fraction || lower != text.cells[at].tile)
+            text.battle_gauges.push_back({at, {lower}, {static_cast<std::uint8_t>(lower + 1U)},
+                                           FF6_ROM_VALUE_BATTLE_BUSHIDO_GAUGE_PALETTE_0, fraction, 1});
+    }
     s.text[index(BattleTextCanvas::auxiliary)] = std::move(text);
     (void)a;
 }

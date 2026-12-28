@@ -797,11 +797,6 @@ void FieldLoop::publish_frame(bool advance_palette, std::optional<std::uint8_t> 
             published_fraction_[layer][axis] =
                 static_cast<std::uint8_t>(drawn_scroll_.layers[layer][axis].position & 255U);
     }
-    // Keep scenery carrying an actor on the same integer grid as its sprite.
-    // The next visit can already have changed the actor's attachment.
-    published_bg2_actors_ = drawing_ready_ && std::ranges::any_of(drawn_.objects, [](const auto& actor) {
-        return actor.scroll_with_background2 && actor.membership.visible;
-    });
     published_flash_ = owned_.flash;
     published_mosaic_ = mosaic_size;
     // Keep the signed displacement until each aperture has made its Classic

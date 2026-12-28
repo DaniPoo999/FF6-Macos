@@ -20,9 +20,12 @@ struct BattleTileSamples {
     };
     struct ExtraRow {
         unsigned y, fx, fy;
+        const TileLayer* owner = nullptr;
+        std::vector<RasterCell> cells{};
     };
     std::vector<std::vector<Region>> regions;
     std::vector<ExtraRow> extra;
+    bool has_edges = false;
 
     static int displacement(unsigned phase, int scroll) {
         const int value = static_cast<int>(phase) + scroll;
@@ -36,10 +39,68 @@ struct BattleTileSamples {
     static bool moves(const RasterLine& line) {
         return line.enabled && line.battle_scroll != SpriteMotion{};
     }
+    // The text page may change during a menu slide. Follow its actual
+    // binding, replacing only the gauge cells in the two extra samples.
+    // This lets transparent texels reveal the live window and preserves
+    // cursor priority, brightness and the original indexed picture.
+    void sample_gauges(const RasterScene& scene, const TileLayer& layer) {
+        if (layer.battle_gauges.empty()) return;
+        for (const auto& g : layer.battle_gauges)
+            if (g.first >= layer.cells.size() || !g.length || g.length > g.lower.size() ||
+                g.first % layer.columns + g.length > layer.columns || g.palette >= layer.palettes.size())
+                throw std::runtime_error("Invalid battle gauge extent");
+        std::vector<unsigned> cuts;
+        for (unsigned y = 151; y < scene.height; ++y) {
+            const auto& line = layer.lines[y];
+            if (!line.enabled || !regions[y].empty()) continue;
+            const auto sy = coordinate(std::int64_t{line.sample_row.value_or(static_cast<int>(y))} +
+                                       line.offset_y, layer.rows * 8, layer.wrap_y);
+            if (sy < 0) continue;
+            // Partition the row at every independent fractional boundary.
+            // Bushido and the party meters belong to the same text page.
+            cuts.clear();
+            for (const auto& g : layer.battle_gauges) {
+                if (sy / 8 != g.first / layer.columns) continue;
+                if (cuts.empty()) cuts = {0, 256};
+                cut(cuts, g.fraction);
+            }
+            if (cuts.empty()) continue;
+            std::ranges::sort(cuts);
+            const auto first = layer.cells.begin() + sy / 8 * layer.columns;
+            for (std::size_t n = 1; n < cuts.size(); ++n) {
+                auto index = y;
+                for (const auto& g : layer.battle_gauges) {
+                    if (sy / 8 != g.first / layer.columns) continue;
+                    const auto column = g.first % layer.columns;
+                    const auto& tiles = cuts[n - 1] < g.fraction ? g.upper : g.lower;
+                    for (unsigned i = 0; i < g.length; ++i) {
+                        const auto& cell = first[column + i];
+                        const auto offset = (cell.flip_y ? 7 - sy % 8 : sy % 8) * 8;
+                        const auto a = layer.tiles[cell.tile].begin() + offset;
+                        const auto b = layer.tiles.at(tiles[i]).begin() + offset;
+                        if (cell.palette == g.palette && std::equal(a, a + 8, b)) continue;
+                        if (index == y) {
+                            index = scene.height + static_cast<unsigned>(extra.size());
+                            extra.push_back({y, 0, 0, &layer, {first, first + layer.columns}});
+                        }
+                        auto& dest = extra.back().cells[column + i];
+                        dest.tile = tiles[i];
+                        dest.palette = g.palette;
+                    }
+                }
+                regions[y].push_back({cuts[n - 1], cuts[n], 0, 256, index});
+            }
+            if (std::ranges::all_of(regions[y], [y](const auto& r) { return r.row == y; }))
+                regions[y].clear();
+            if (regions[y].size() > 1) has_edges = true;
+        }
+    }
     explicit BattleTileSamples(const RasterScene& scene, bool smooth) {
         if (!smooth) return;
         const unsigned limit = std::min<unsigned>(scene.height, 151);
-        regions.resize(limit);
+        regions.resize(scene.height);
+        for (const auto& layer : scene.layers)
+            sample_gauges(scene, layer);
         std::vector<unsigned> xs, ys;
         std::vector<SpriteMotion> shifts;
         for (unsigned y = scene.width == 256 ? 4 : 0; y < limit; ++y) {
@@ -143,7 +204,7 @@ class BattleMotionRow {
     template<class Resolve>
     std::uint32_t color(const SpriteLayer* layer, unsigned x, unsigned y,
                         std::span<const BattleTileSamples::Region> regions,
-                        const HdObject& stationary, Resolve resolve) {
+                        const HdObject& stationary, HorizontalEdgeRow* edges, Resolve resolve) {
         const auto& cell = cells[x];
         const BattleTileSamples::Region whole{0, 256, 0, 256, y};
         if (regions.empty()) regions = {&whole, 1};
@@ -163,9 +224,20 @@ class BattleMotionRow {
             green += ((pixel >> 16U) & 255U) * area;
             blue += ((pixel >> 8U) & 255U) * area;
         };
+        std::uint32_t left_color = 0;
         for (const auto& r : regions) {
             if (!cell.moving) {
-                accumulate((r.right - r.left) * (r.bottom - r.top), resolve(stationary, r.row));
+                const auto color = resolve(stationary, r.row);
+                // Adjacent gauge glyphs differ at just the advancing column.
+                // Retain both samples there before reducing to a single pixel.
+                if (edges) {
+                    if (r.left && color != left_color) {
+                        auto& edge = (*edges)[edges->front().fraction ? 1 : 0];
+                        edge = {x, r.left, left_color, color};
+                    }
+                    left_color = color;
+                }
+                accumulate((r.right - r.left) * (r.bottom - r.top), color);
                 continue;
             }
             for (std::size_t v = 1; v < ys.size(); ++v) {
@@ -247,6 +319,7 @@ void compose_hd(const RasterScene& s,CanonicalFrame& out,
     }
     const auto& channels = detail::brightness_channels();
     constexpr auto denominator=std::int64_t{256}*Scale*Scale;
+    if (tiles.has_edges) out.edges.resize(h);
     detail::render_rows(w, h, Scale, [&](unsigned first, unsigned last) {
         BattleMotionRow motion(smooth_objects ? w : 0);
         std::vector<HdRow> rows;rows.reserve(s.affine_layers.size());
@@ -399,7 +472,9 @@ void compose_hd(const RasterScene& s,CanonicalFrame& out,
                 std::uint32_t pixel = 0;
                 out.colors[j] = composite(i, object[i], pixel);
                 if (smooth_objects && motion.active(x, !regions.empty())) {
-                    pixel = motion.color(s.objects ? &*s.objects : nullptr, x, y, regions, object[i],
+                    auto* edges = y >= 151 && regions.size() > 1 && !phase && X % Scale == 0
+                                     ? &out.edges[y] : nullptr;
+                    pixel = motion.color(s.objects ? &*s.objects : nullptr, x, y, regions, object[i], edges,
                                          [&](const HdObject& o, unsigned row) {
                         std::uint32_t tinted = 0;
                         const auto c = composite(std::size_t{row} * w + x, o, tinted);

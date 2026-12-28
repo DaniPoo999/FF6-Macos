@@ -76,10 +76,10 @@ struct AdaptiveLayerAxis {
     int anchor;
     std::uint8_t fraction;
 };
-// Project the camera's displacement only. Fractions are the low eight
-// bits from the same publication as the tile ring, in units of 1/256 px.
+// The signed slide is the viewport correction within this camera pixel.
+// Both quantities use units of 1/256 px from the published tile origin.
 AdaptiveLayerAxis adaptive_layer_axis(int anchor, int nominal, std::uint8_t multiplier,
-                                      std::uint8_t layer_fraction, std::uint8_t camera_fraction);
+                                      std::uint8_t layer_fraction, int slide_fraction);
 // Only refine rows at the field's current level. Keep authored dark rows.
 void refine_field_fade(const std::vector<std::uint8_t>& levels, std::vector<std::uint8_t>& precise,
                        std::uint8_t brightness, bool extra_rows);

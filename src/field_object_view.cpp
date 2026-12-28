@@ -563,6 +563,17 @@ SpriteLayer make_field_object_layer(const FieldObjects& field, const FieldObject
                     std::to_string(ordered_object(field, i)) + " ride " + std::to_string(unsigned(object.ride)) +
                     " at " + std::to_string(pixel(object.x)) + "," + std::to_string(pixel(object.y)));
         }
+        // Retain the same transform as the integer placement above. A linked
+        // part uses its parent's coordinates. Vehicle assemblies use BG1.
+        const auto& anchor = object.special_graphics ? field_sprite_anchor(field, object) : object;
+        const bool bg2 = object.scroll_with_background2 &&
+            (object.special_graphics || object.special_pose || object.ride == FieldRide::none);
+        for (auto* band : {&pieces.upper, &pieces.lower})
+            for (auto& piece : *band) if (piece) {
+                piece->field_plane = bg2 ? 2 : 1;
+                piece->field_fraction_x = static_cast<std::uint8_t>(anchor.x);
+                piece->field_fraction_y = static_cast<std::uint8_t>(anchor.y);
+            }
         auto& target = groups[static_cast<std::size_t>(group)];
         const auto capacity = group == FieldObject::DrawGroup::normal ? 40U : 8U;
         if(view.margin && i==0 && group==FieldObject::DrawGroup::normal && !pieces.upper.empty()) adaptive_party_contributed=true;

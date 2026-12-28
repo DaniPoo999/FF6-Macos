@@ -382,7 +382,7 @@ def load_specs(path):
             if native:
                 f=g[5:]; kind=f[2]
                 if len(f) in (14,15):
-                    direct = f[13:]==[20,24]
+                    direct = f[13:] in ([20,24], [25,376])
                     if len(f)==15 and not direct and f[14] not in (23,28):
                         raise ValueError('Invalid particle strip draw register')
                     stacked = len(f)==15 and f[13:]==[12,23]
@@ -819,16 +819,19 @@ def load_specs(path):
                 raise ValueError('Invalid row-band vector identity')
         elif row['transform'] == 'arm64_palette_initialization':
             g = row['groups']
-            if (any(type(row[k]) is not int for k in ('source_count','count','source_width','native_width')) or
-                    (row['source_count'],row['count'],row['source_width'],row['native_width']) != (18,96 if len(g)==8 else 88,2,1) or
+            indirect = len(g)==8 and g[7]==2
+            alignment = 8 if indirect else 16
+            size = 100 if indirect else 96 if len(g)==8 else 88
+            if (any(type(row[k]) is not int for k in ('source_count', 'count', 'source_width', 'native_width')) or
+                    (row['source_count'],row['count'],row['source_width'],row['native_width']) != (18,size,2,1) or
                     row['native_representation'] != 'generated_native_block' or
-                    (len(g) != 7 and not (len(g)==8 and g[7]==1)) or any(type(value) is not int for value in g) or
+                    (len(g) != 7 and not (len(g)==8 and g[7] in (1,2))) or any(type(value) is not int for value in g) or
                     not 0 <= g[0] <= 65536-512 or not 1 <= g[2] <= 16 or
                     not 0 <= g[1] <= 65536-g[2]*32 or not 0 <= g[3] <= 65535 or
                     g[1] <= g[3] < g[1]+g[2]*32 or
                     not 0 <= g[4] <= 4095-15*32 or g[4] % 2 or
-                    not 0 <= g[5] <= (1504 if len(g)==8 else 1024)-g[2]*32 or g[5] % 16 or
-                    not 0 <= g[6] <= (1472 if len(g)==8 else 992) or g[6] % 16):
+                    not 0 <= g[5] <= (1504 if len(g)==8 else 1024)-g[2]*32 or g[5] % alignment or
+                    not 0 <= g[6] <= (1472 if len(g)==8 else 992) or g[6] % alignment):
                 raise ValueError('Invalid native palette initialization format')
             spans = [(g[4],512),(g[5],g[2]*32),(g[6],32)]
             if any(a < b+m and b < a+n for i,(a,n) in enumerate(spans) for b,m in spans[i+1:]):
@@ -1041,8 +1044,9 @@ def load_specs(path):
                     (row['source_count'],row['source_width'],row['native_width'])!=(6,1,1 if native else 4) or
                     row['native_representation']!=('generated_native_block' if native else 'generated_block_input') or
                     len(g) not in ((1,2) if native else (2,)) or any(type(v) is not int for v in g) or not 0<g[0]<=65535 or
-                    (native and len(g)==2 and g[1] not in (1,2)) or (not native and g[1] not in (0,1)) or
+                    (native and len(g)==2 and g[1] not in (1,2,3)) or (not native and g[1] not in (0,1)) or
                     row['count'] not in ((1,) if not native else
+                                         range(360,1441,216) if g[1:]==[3] else
                                          range(324,1125,160) if g[1:]==[2] else range(348,1289,188))):
                 raise ValueError('Invalid paired-particle representation')
         elif row['transform'] in ('paired_tile_copy_layout', 'arm64_paired_tile_copy'):

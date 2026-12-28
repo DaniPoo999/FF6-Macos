@@ -221,6 +221,7 @@ FieldOverlaySprites make_field_overlay_sprites(const FieldOverlaySet& assets,
             if (y + 16 <= 0 || y >= FF6_ROM_VALUE_FIELD_VIEWPORT_BOUNDS_2)
                 continue;
             RasterSprite sprite;
+            sprite.field_plane = 1;
             sprite.x = entry.x;
             sprite.y = y;
             sprite.width = sprite.height = 16;

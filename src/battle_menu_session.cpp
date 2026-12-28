@@ -114,6 +114,12 @@ void copy_rows(const TileLayer& from, TileLayer& to, unsigned row, unsigned coun
                 from.cells.size() == 256 && to.cells.size() == 256 && row + count <= 8,
             "Invalid battle menu publication extent");
     std::copy_n(from.cells.begin() + row * 32, count * 32, to.cells.begin() + row * 32);
+    const auto copied = [=](const BattleGaugeTiles& g) {
+        return g.first / 32 >= row && g.first / 32 < row + count;
+    };
+    std::erase_if(to.battle_gauges, copied);
+    for (const auto& g : from.battle_gauges)
+        if (copied(g)) to.battle_gauges.push_back(g);
 }
 void finish_anchor_death(BattleState& battle, unsigned slot) {
     battle.status.targets[slot].pending.apply |= status_mask(BattleStatus::dead);
@@ -205,7 +211,7 @@ void BattleMenuSession::start_text(BattleTextCanvas destination) {
     text_rows_left_ = 8;
     if (!published_.text[index(destination)]) {
         auto blank = *work_.text[index(destination)];
-        blank.cells.assign(256, RasterCell{255, 0, 10});
+        clear_battle_text(blank);
         published_.text[index(destination)] = std::move(blank);
     }
 }
@@ -301,7 +307,7 @@ void BattleMenuSession::window_step(const BattleState& battle, const BattleMenuC
         slot_previous_list_ = bank;
         for (auto& line : bank) line = {BattleTextCanvas::list, 0, 0};
         auto blank = work_.command_work;
-        blank.cells.assign(256, RasterCell{255, 0, 10});
+        clear_battle_text(blank);
         work_.text[index(BattleTextCanvas::list)] = blank;
         published_.text[index(BattleTextCanvas::list)] = std::move(blank);
         start(2, 2, BattleWindowMotion::opening);
@@ -983,7 +989,7 @@ void BattleMenuSession::input_step(BattleState& battle, const BattleMenuContext&
             if (!(context.clock & unsigned{FF6_ROM_VALUE_BATTLE_BUSHIDO_CHARGE_MASK_0})) bushido_charge_ = wrap8(unsigned{bushido_charge_} + 1U);
             if ((bushido_charge_ >> 5U) >= battle.skills.bushido_count) bushido_charge_ = 0;
             prepare_battle_bushido_surface(work_, assets_.surfaces,
-                                           battle.skills.bushido_count, bushido_charge_);
+                                           battle.skills.bushido_count, bushido_charge_, context.clock);
             // The original publishes these two short rows every charging frame.
             published_.text[index(BattleTextCanvas::auxiliary)] =
                 work_.text[index(BattleTextCanvas::auxiliary)];
@@ -1330,9 +1336,20 @@ std::optional<RasterScene> BattleMenuSession::responsive_picture(
     sprites.insert(sprites.end(), ready.after_actors.begin(), ready.after_actors.end());
     return picture;
 }
-void BattleMenuSession::publish_readout_region(const TileLayer& fresh,
-                                                BattleReadoutRectangle region) {
+void BattleMenuSession::publish_readout_region(const TileLayer& fresh, unsigned region_index) {
+    const auto region = assets_.surfaces.readout.text_regions.at(region_index);
     const auto copy = [&](TileLayer& text) {
+        if (region_index == 3) {
+            // A held or closing Bushido window shares this text page.
+            // Refresh only the meters owned by the party rectangle.
+            std::erase_if(text.battle_gauges, [&](const BattleGaugeTiles& g) {
+                const auto x = g.first % 32, y = g.first / 32;
+                return x >= region.x && x < unsigned{region.x} + region.width &&
+                       y >= region.y && y < unsigned{region.y} + region.height;
+            });
+            text.battle_gauges.insert(text.battle_gauges.end(), fresh.battle_gauges.begin(),
+                                      fresh.battle_gauges.end());
+        }
         for (unsigned y = 0; y < region.height && region.y + y < 8; ++y)
             for (unsigned x = 0; x < region.width; ++x) {
                 const auto at = (region.y + y) * 32 + region.x + x;
@@ -1356,14 +1373,14 @@ void BattleMenuSession::update_counters(const BattleReadoutView& readout) {
     // Counter publication has its own retained row cadence. Command glyphs
     // and selected-name colors must survive its independent updates.
     const auto fresh = make_battle_readout_layers(assets_.surfaces.readout, readout);
-    publish_readout_region(fresh.text, assets_.surfaces.readout.text_regions[3]);
+    publish_readout_region(fresh.text, 3);
 }
 void BattleMenuSession::publish_action_readout(const BattleReadoutView& readout) {
     const auto fresh = make_battle_readout_layers(assets_.surfaces.readout, readout);
     // TfrCharHPText updates the HP rectangle in both closed and open menus.
     // An active command/list selection must never discard a resolved outcome.
     // Pending text strips read the refreshed working copy as they publish.
-    publish_readout_region(fresh.text, assets_.surfaces.readout.text_regions[2]);
+    publish_readout_region(fresh.text, 2);
     if (!active_ && windows_.empty() && !text_rows_left_)
         for (auto* surfaces : {&work_, &published_})
             surfaces->text[index(BattleTextCanvas::readout)] = fresh.text;
@@ -3099,8 +3116,10 @@ void BattleMenuPreview::advance_victory_picture(std::optional<std::uint16_t> tim
     // the retained row before ticking the display-only ATB counters.
     advance_battle_gauge_publication(gauges_, victory_clock_.counters());
     for (unsigned i = 0; i < 4; ++i)
-        if (seed_.readout.characters[i])
-            seed_.readout.characters[i]->counters = gauges_.visible[i];
+        if (auto& character = seed_.readout.characters[i]) {
+            character->counters = gauges_.visible[i];
+            character->smooth_atb = gauges_.sample_atb(i, victory_clock_.atb()[i], victory_clock_.rates()[i]);
+        }
     victory_clock_.advance(wrap8(actor.clock), seed_.rules.battle_time_stopped);
     visible_ = compose_battle_scene(assets_.background, assets_.readouts, seed_.readout,
                                    make_battle_actor_sprites(assets_.actors, actor.publication),
@@ -3306,7 +3325,7 @@ std::vector<MusicPlayerCommand> BattleMenuPreview::advance(BattleState& battle,
     for (unsigned i = 0; i < 4; ++i)
         displayed_party.slots[i].present = (*menu_characters_)[i];
     auto readout = make_battle_readout_view(displayed_party, battle, seed_.hide_names,
-                                            seed_.readout.show_gauges);
+                                            seed_.readout.show_gauges, &gauges_);
     readout.flashback = seed_.readout.flashback;
     readout.window = seed_.readout.window;
     readout.font_color = seed_.readout.font_color;
@@ -3378,8 +3397,11 @@ std::vector<MusicPlayerCommand> BattleMenuPreview::advance(BattleState& battle,
     advance_battle_gauge_publication(gauges_, counters, update_text, hold_hp,
         menus_.text_publications_left() ? std::optional{display_clock} : std::nullopt);
     for (unsigned i = 0; i < 4; ++i)
-        if (seed_.readout.characters[i])
-            seed_.readout.characters[i]->counters = gauges_.visible[i];
+        if (auto& character = seed_.readout.characters[i]) {
+            character->counters = gauges_.visible[i];
+            character->smooth_atb = readout.characters[i] ? readout.characters[i]->smooth_atb : std::nullopt;
+            character->smooth_morph = readout.characters[i] ? readout.characters[i]->smooth_morph : std::nullopt;
+        }
     menus_.update_counters(seed_.readout);
     BattleMenuContext context;
     context.joker_doom = joker_doom_;

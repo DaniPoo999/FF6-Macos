@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.34 Mode 7 update (2026-12-28). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.35 subpixel update (2026-12-28). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8787232,
-      "signed_prefix_size": 8769808,
-      "masked_prefix_sha256": "cbd7102080469f948cb5f06d86c4c52de8eba4e649f01b59c63c4f05fdeedcc6",
-      "restored_prefix_sha256": "ed86564e50ed3daa8c6076cbc4e4c1da1e59054835615dd6ab7417b60ae76904",
+      "image_size": 8790080,
+      "signed_prefix_size": 8772656,
+      "masked_prefix_sha256": "b577f526529b06f3865e81ae4f9b1a0174310fa043042d5f44aa9709c1552989",
+      "restored_prefix_sha256": "96349ce6e83ad637051ff6a72c55f823df4ce4043fd7ff5eac364fb338d1d215",
       "fields": {
-        "uuid": "e539b3be96a03587a32b6da737722dc9",
+        "uuid": "68d7c233837437a2ac8c017d3871d6cc",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

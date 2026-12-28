@@ -123,10 +123,16 @@ void BattleEntrance::settle_final_tier(std::uint16_t clock, bool monster_entry, 
     fade_.brightness = 15; fade_.remaining = 0; fade_.subtraction.fill(0);
 }
 void BattleEntrance::update_gauges(const BattleParty& party, const BattleState& battle) {
-    const auto view = make_battle_readout_view(party, battle, seed_.hide_names, seed_.readout.show_gauges);
+    const auto view = make_battle_readout_view(party, battle, seed_.hide_names, seed_.readout.show_gauges,
+                                               &gauges_);
     for (unsigned i = 0; i < 4; ++i)
-        if (view.characters[i])
+        if (view.characters[i]) {
             counters_[i] = view.characters[i]->counters;
+            if (seed_.readout.characters[i]) {
+                seed_.readout.characters[i]->smooth_atb = view.characters[i]->smooth_atb;
+                seed_.readout.characters[i]->smooth_morph = view.characters[i]->smooth_morph;
+            }
+        }
 }
 void BattleEntrance::publish_frame(BattleEntranceTick& tick,
                                      const BattleAttackAnimation* prepared_sprites) {

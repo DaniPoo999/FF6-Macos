@@ -409,12 +409,32 @@ class ReadoutText {
         for (unsigned n = 4 - digits; n < 4; ++n)
             glyph(text[n]);
     }
-    void gauge(std::uint8_t value) {
-        glyph(249);
-        const int filled = (value >> 3U) + 1;
-        for (int column = 0; column < 4; ++column)
-            glyph(static_cast<std::uint8_t>(240 + std::clamp(filled - column * 8, 0, 8)));
-        glyph(250);
+    static std::array<std::uint8_t, 6> gauge_tiles(int filled) {
+        std::array<std::uint8_t, 6> tiles{249, 0, 0, 0, 0, 250};
+        for (unsigned column = 1; column <= 4; ++column, filled -= 8)
+            tiles[column] = static_cast<std::uint8_t>(240 + std::clamp(filled, 0, 8));
+        return tiles;
+    }
+    void gauge(std::uint8_t value, std::optional<std::uint16_t> sample = {}, bool morph = false) {
+        const auto native = gauge_tiles((value >> 3U) + 1);
+        if (sample && (!morph || *sample >= 256)) {
+            // Both gauges span one through 32 dots. Only ATB wraps to
+            // yellow when its high byte reaches zero.
+            const bool ready = *sample < 256;
+            const unsigned fill = ready || *sample == 65535 ? 32U * 256U : 256U + (*sample - 256U) * 31U / 255U;
+            const auto lower = gauge_tiles(static_cast<int>(fill >> 8U));
+            const auto palette = static_cast<std::uint8_t>(
+                ((morph ? FF6_ROM_VALUE_BATTLE_ATB_PALETTE_FLAGS_2
+                        : ready ? FF6_ROM_VALUE_BATTLE_ATB_PALETTE_FLAGS_0
+                                : FF6_ROM_VALUE_BATTLE_ATB_PALETTE_FLAGS_1) >> 2U) & 7U);
+            const auto fraction = static_cast<std::uint8_t>(fill & 255U);
+            if (fraction || lower != native || palette != ((flags_ >> 2U) & 7U)) {
+                const unsigned first = (region_.y + row_ + 1U) * 32U + region_.x + column_;
+                output_.battle_gauges.push_back({first, lower, gauge_tiles(static_cast<int>(fill >> 8U) + 1),
+                                                 palette, fraction});
+            }
+        }
+        for (auto tile : native) glyph(tile);
     }
     void character(unsigned slot, std::uint8_t kind) {
         constexpr std::array<unsigned, 7> widths{
@@ -435,11 +455,19 @@ class ReadoutText {
             number(c->hp.current, 4);
             break;
         case 2:
-            if (view_.show_gauges) {
+            if (c->counters.morph) {
+                // C1/4A97 selects the Morph program before consulting the
+                // gauge setting. It replaces this row only, in palette six.
                 const auto saved = flags_;
-                // The ROM attributes, rather than the stale palette comment, select the colors.
-                flags_ = c->counters.atb == 255 ? FF6_ROM_VALUE_BATTLE_ATB_PALETTE_FLAGS_0 : FF6_ROM_VALUE_BATTLE_ATB_PALETTE_FLAGS_1;
-                gauge(c->counters.atb);
+                flags_ = FF6_ROM_VALUE_BATTLE_ATB_PALETTE_FLAGS_2;
+                gauge(c->counters.morph, c->smooth_morph, true);
+                flags_ = saved;
+            } else if (view_.show_gauges) {
+                const auto saved = flags_;
+                // Use the original tile attributes for both display paths.
+                flags_ = c->counters.atb == 255 ? FF6_ROM_VALUE_BATTLE_ATB_PALETTE_FLAGS_0
+                                                : FF6_ROM_VALUE_BATTLE_ATB_PALETTE_FLAGS_1;
+                gauge(c->counters.atb, c->smooth_atb);
                 flags_ = saved;
             } else {
                 glyph(206);
@@ -454,7 +482,7 @@ class ReadoutText {
             number(c->mp.maximum, 3);
             break;
         case 5:
-            gauge(c->counters.morph);
+            gauge(c->counters.morph, c->smooth_morph, true);
             break;
         case 6:
             gauge(c->counters.condemned);
@@ -523,6 +551,31 @@ void draw_battle_window(const BattleReadoutAssets& assets, BattleReadoutRectangl
     set(rectangle.width - 1U, rectangle.height - 1U, 27);
 }
 
+std::uint16_t BattleGaugePublication::sample_atb(unsigned row, std::uint16_t value, std::uint16_t rate) {
+    const unsigned prior = previous_atb.at(row);
+    previous_atb[row] = value;
+    // Battle time can advance once per two pictures. Split only an
+    // observed normal increment. The following held picture reaches the
+    // exact value. Never project past a pause, reset or ready transition.
+    if (prior >= 256 && prior + rate == value)
+        return static_cast<std::uint16_t>((prior + value) / 2U);
+    return value;
+}
+std::optional<std::uint16_t> BattleGaugePublication::sample_morph(
+    unsigned row, unsigned slot, const BattleMorphState& morph) {
+    auto& previous = previous_morph.at(row);
+    if (morph.owner != slot || morph.counter < 256) {
+        previous = 0;
+        return {};
+    }
+    // Interpolate only a confirmed depletion. Revert, expiration and an
+    // interrupted transformation can all leave an unrelated low byte.
+    const unsigned prior = previous;
+    previous = morph.counter;
+    if (prior == unsigned{morph.counter} + morph.rate)
+        return static_cast<std::uint16_t>((prior + morph.counter) / 2U);
+    return morph.counter;
+}
 void advance_battle_gauge_publication(BattleGaugePublication& gauges,
                                       const std::array<BattleCounterReadout, 4>& counters,
                                       bool prepare, bool hold_hp,
@@ -602,7 +655,7 @@ BattleReadoutAssets load_battle_readout_assets(const ContentPack& pack) {
     return a;
 }
 BattleReadoutView make_battle_readout_view(const BattleParty& party, const BattleState& battle,
-                                           bool hide_names, bool show_gauges) {
+                                           bool hide_names, bool show_gauges, BattleGaugePublication* gauges) {
     BattleReadoutView view;
     view.show_gauges = show_gauges;
     unsigned row = 0;
@@ -611,13 +664,26 @@ BattleReadoutView make_battle_readout_view(const BattleParty& party, const Battl
             const auto& slot = party.slots[i];
             if (slot.graphics && slot.present && !slot.enemy) {
                 const auto& display = battle.character_display[i];
-                view.characters[row++] = BattleReadoutCharacter{slot.name, display.hp, display.mp,
-                                                                battle.display.counters[i]};
+                auto& character = view.characters[row];
+                character = BattleReadoutCharacter{slot.name, display.hp, display.mp, battle.display.counters[i]};
+                if (gauges) {
+                    const auto& turn = battle.turns[i];
+                    if (show_gauges)
+                        character->smooth_atb = gauges->sample_atb(row, turn.atb, turn.rates.atb);
+                    character->smooth_morph = gauges->sample_morph(row, i, battle.morph);
+                }
+                ++row;
             }
         }
     for (unsigned i = 0; i < 4; ++i)
         view.monsters[i] = battle.display.names[i].identity;
     return view;
+}
+void clear_battle_text(TileLayer& canvas) {
+    // List, equipment and Slot pages reuse the party's font and palettes.
+    // The animation belongs to the old glyphs, not the shared font.
+    canvas.cells.assign(256, RasterCell{255, 0, 10});
+    canvas.battle_gauges.clear();
 }
 void draw_battle_event_timer(TileLayer& readout, std::uint16_t frames) {
     // C1/0BEA writes five cells at $78E4 in the $7800 page. The menu's
@@ -667,7 +733,7 @@ BattleReadoutLayers make_battle_readout_layers(const BattleReadoutAssets& assets
     text.tiles.assign(assets.font.begin(), assets.font.end());
     if (assets.labels)
         text.tiles.insert(text.tiles.end(), assets.labels->extra.begin(), assets.labels->extra.end());
-    text.cells.assign(256, RasterCell{255, 0, 10});
+    clear_battle_text(text);
     text.palettes.resize(8);
     for (unsigned palette = 0; palette < 8; ++palette)
         for (unsigned c = 0; c < 4; ++c)

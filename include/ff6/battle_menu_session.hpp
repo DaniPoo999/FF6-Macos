@@ -246,7 +246,7 @@ class BattleMenuSession {
     bool active_sound_ = false, indicator_ = false, closing_ = false, fast_window_ = false,
          wait_for_menu_ = false;
     std::string notice_;
-    void publish_readout_region(const TileLayer& fresh, BattleReadoutRectangle region);
+    void publish_readout_region(const TileLayer& fresh, unsigned index);
     void publish(std::uint8_t clock, bool active, bool hide_characters);
     void sample_buttons(Buttons first, Buttons second);
     void window_step(const BattleState& battle, const BattleMenuContext& context);
