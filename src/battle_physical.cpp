@@ -1,6 +1,7 @@
 #include "rom-materials/physical_monster_steal_chance.macros.inc"
 #include "rom-materials/physical_monster_steal_low_byte.macros.inc"
 #include "ff6/battle_physical.hpp"
+#include "battle_target_presence.hpp"
 #include "rom-materials/physical_desperation_wait.macros.inc"
 #include "rom-materials/physical_desperation_lottery.macros.inc"
 #include "rom-materials/physical_tempest_chance.macros.inc"
@@ -307,6 +308,11 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
         rules.policy.no_retarget = false;
     if (umaro && umaro->ally) rules.policy.exclude_attacker = true; // C2/1700.
     rules.policy.force_retarget = rules.policy.force_retarget || env.random_retarget;
+    // Fight checks presence before saving its initial targets (C2/162A–162F).
+    // Otherwise an empty retarget can bring back a departed actor through
+    // the unfiltered backup at C2/58D6. Keep earlier hits' history intact.
+    if (!technique)
+        command.parameters = battle_present_targets(b, command.parameters);
     if (!env.random_retarget) env.targets.backup_targets = command.parameters;
     auto targets = choose_battle_targets(b, attacker, command.parameters, rules, env.targets,
                                          data.targeting.random, b.random);

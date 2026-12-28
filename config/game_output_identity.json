@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.35 subpixel update (2026-12-28). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.36 camera, battle and music fixes (2026-12-28). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "bundles": {
     "Final Fantasy VI.app": {
       "Contents/Helpers/Final Fantasy VI.app/Contents/Info.plist": "7ff1abf67186f9184c73a035a85a87570dde94656bb96cefdfb58120289f2347",
-      "Contents/Helpers/Final Fantasy VI.app/Contents/MacOS/ff6-game": "5addc6bbeff501b6c08134490c48ad2e2cef80e3cd1453800a9ce017614f8a88",
+      "Contents/Helpers/Final Fantasy VI.app/Contents/MacOS/ff6-game": "319624a01f2c1df6c9093ce9988342e189a58f7356e338f53c219493dc12663c",
       "Contents/Helpers/Final Fantasy VI.app/Contents/Resources/GameIcon.icns": "4b29a99f34cc56b05eacd1511d905a72db87d12446673f52b43f294bb160bb9a",
       "Contents/Helpers/Final Fantasy VI.app/Contents/_CodeSignature/CodeResources": "5f7b1fe24c28d69fefd589c1051fa7c7e5dbe17acf8b2bc00469182662243cb2",
       "Contents/Info.plist": "a1a3448a78a9a1596d399b818d089d31bde641adc0c00b3ed5754ed611e366a8",
-      "Contents/MacOS/ff6-game": "7d0695bdab29fe4a5f241e79b8091fb27952de03b3c23b6acbe3903367ebef0c",
+      "Contents/MacOS/ff6-game": "b16f04cf86c5110727bbf79556328d7a00db428d35f61bdf494df12007648649",
       "Contents/Resources/GameIcon.icns": "4b29a99f34cc56b05eacd1511d905a72db87d12446673f52b43f294bb160bb9a",
       "Contents/Resources/LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
       "Contents/Resources/SDL-LICENSE.txt": "1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd",
@@ -16,7 +16,7 @@
       "Contents/Resources/content-manifest.json": "84ec8e2f861345afdc149afe68ffa0b7f3588579eaafc492cb0388575ad44295",
       "Contents/Resources/content.ff6pack": "4ed8be0aef3e01f5f7b90148c06de12f216fc0e060d8aff223a9bb7640c6ec88",
       "Contents/Resources/crt.metallib": "0916ce040473f3bbe3817e7a526c487b77fd598ee11fb8ad6a29096075ae3b60",
-      "Contents/_CodeSignature/CodeResources": "6a017d745e1d42b6491ff667d3a63beb93cb1eadb86efe63a96b62299d3109dd"
+      "Contents/_CodeSignature/CodeResources": "b4d0ac1cac69334f4324fce48a9cffea305b9c042393ef3b527a686d9c514956"
     }
   }
 }

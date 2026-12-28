@@ -1,5 +1,6 @@
 #include "ff6/advance_items.hpp"
 #include "ff6/battle_action_preparation.hpp"
+#include "battle_target_presence.hpp"
 #include "ff6/advance.hpp"
 #include <algorithm>
 #include <bit>
@@ -57,13 +58,8 @@ std::uint16_t choose(const BattleState& battle, std::uint8_t attacker, std::uint
             targets &= static_cast<std::uint16_t>(~mask(attacker));
     };
     const auto present = [&] {
-        if (policy.allow_dead)
-            return;
-        for (unsigned i = 0; i < 10; ++i)
-            if (!battle.status.targets[i].present || has(battle, i, BattleStatus::dead) ||
-                has(battle, i, BattleStatus::hide) ||
-                (i >= 4 && (has(battle, i, BattleStatus::petrify) || has(battle, i, BattleStatus::zombie))))
-                targets &= static_cast<std::uint16_t>(~mask(i));
+        if (!policy.allow_dead)
+            targets = battle_present_targets(battle, targets);
     };
     filter();
     if (!policy.force_retarget) {

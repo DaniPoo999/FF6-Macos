@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.35 subpixel update (2026-12-28). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.36 camera, battle and music fixes (2026-12-28). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8790080,
-      "signed_prefix_size": 8772656,
-      "masked_prefix_sha256": "b577f526529b06f3865e81ae4f9b1a0174310fa043042d5f44aa9709c1552989",
-      "restored_prefix_sha256": "96349ce6e83ad637051ff6a72c55f823df4ce4043fd7ff5eac364fb338d1d215",
+      "image_size": 8806496,
+      "signed_prefix_size": 8789040,
+      "masked_prefix_sha256": "35d31c328782acbef2d004b6475b09543130a668f09eaa8d8a5445477659dc90",
+      "restored_prefix_sha256": "e60c7d64f6dfed3365ffc627bf2113a44701f4c74ea2d0bf4ea85db27cdfba21",
       "fields": {
-        "uuid": "68d7c233837437a2ac8c017d3871d6cc",
+        "uuid": "66b403ebedb53377b7a9d294db9e0171",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

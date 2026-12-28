@@ -2,6 +2,7 @@
 #include "ff6/field_map.hpp"
 
 namespace ff6 {
+struct FieldObjects;
 // Scenery-only extent beyond a small map: >0 reflects that many local
 // edge metatiles, 0 repeats the nearest column without reflection, -1 repeats
 // column zero, -2 retains up to three map columns, -3 extends the stage curtain.
@@ -44,11 +45,17 @@ struct AdaptiveRoomFocus {
     struct PageStart {
         FieldOrigin origin;
         int left=0, right=0;
+        enum class Entrance { none, left, right };
+        Entrance riders=Entrance::none;
+        void observe_riders(const FieldObjects& field, unsigned leader);
     };
     std::optional<PageStart> page_start{};
     // A menu/battle may rebuild the same shot with a fresh scroll history.
     // Compare against the actual first publication, including any startup pan.
     std::optional<FieldOrigin> resume_at{};
+    // Keep the room witness paired with its last player-following origin.
+    // A detached script can send the actor through the edge of the map.
+    std::optional<FieldOrigin> followed_player{};
     void publish(const FieldMapDefinition& definition, std::uint16_t identity,
                  FieldOrigin origin, int dx, bool coupled, bool black);
 };

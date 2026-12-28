@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "scope": "0.6.35 field motion and battle meters. The supplied ROM determines the source material and original operands. Linked images and generated blocks must match their reviewed hashes.",
+  "scope": "0.6.36 camera, battle and music fixes. The supplied ROM determines the source material and original operands. Linked images and generated blocks must match their reviewed hashes.",
   "materials": [
     {
       "id": "battle_readout_widths",
@@ -1129,12 +1129,12 @@
       "source_width": 1,
       "native_width": 1,
       "sha256": "9594b8aaa9e4045c3e8f789ce2b7abeacd4010a85a11e5b921fc4468a6ce4cf0",
-      "native_sha256": "7a315bf754b7e76ea6504b3f5dae589c5bdbf2aee5f451e7103d5a51562decd9",
+      "native_sha256": "d2ca446cebe24224b1bc829cda1912d751f3e4dff3f91fb45703093f2181e46a",
       "transform": "arm64_gray_fill",
       "groups": [
-        1645152,
-        4865024,
-        4639372,
+        1645560,
+        4866656,
+        4641020,
         1
       ],
       "owner": "src/ending_flight.cpp / EndingFlight::scene native game fill fragment",
@@ -4776,7 +4776,7 @@
       "native_sha256": "67abdd721024f0ff4e0b3f4c2fc13bc5bad42d0b7851d456d88d203d15aaa450",
       "owner": "src/battle_readout.cpp",
       "status": "verified_text_layout_build",
-      "evidence": "InitBattleGfx selects the closed timer cells’ priority from the high byte of their initial tile word. The relative native depth comes from this ROM bit. Both folded priority stores are included in the native fields. The small-font digit and punctuation codes are encoding metadata."
+      "evidence": "InitBattleGfx selects the closed timer cells\u2019 priority from the high byte of their initial tile word. The relative native depth comes from this ROM bit. Both folded priority stores are included in the native fields. The small-font digit and punctuation codes are encoding metadata."
     },
     {
       "id": "battle_window_palette_lift",
@@ -11974,7 +11974,7 @@
       "sha256": "e60b3ebc8c75934b222c36d1a196cafb588dfb81de59b11a751e0c6c131c75f2",
       "owner": "src/ending_finale.cpp",
       "status": "verified_ending_final_tile_runs_build",
-      "evidence": "E5/F694–F7A7 tile row destination/start/endpoint operands. Canonical and linked ROM windows match. All ten original row records validate as two regular native rectangles with a blank prefix. No original instructions are retained. Whole native row fill, including unrolled columns and branches, is stripped and independently generated from selected row data. Reconstructed scene choreography remains unresolved. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved.",
+      "evidence": "E5/F694\u2013F7A7 tile row destination/start/endpoint operands. Canonical and linked ROM windows match. All ten original row records validate as two regular native rectangles with a blank prefix. No original instructions are retained. Whole native row fill, including unrolled columns and branches, is stripped and independently generated from selected row data. Reconstructed scene choreography remains unresolved. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved.",
       "id": "ending_final_tile_runs",
       "count": 8,
       "native_width": 4,
@@ -12031,7 +12031,7 @@
       "sha256": "e60b3ebc8c75934b222c36d1a196cafb588dfb81de59b11a751e0c6c131c75f2",
       "owner": "src/ending_finale.cpp",
       "status": "reviewed_0633",
-      "evidence": "E5/F694–F7A7 tile row destination/start/endpoint operands. Canonical and linked ROM windows match. All ten original row records validate as two regular native rectangles with a blank prefix. No original instructions are retained. Whole native row fill, including unrolled columns and branches, is stripped and independently generated from selected row data. Reconstructed scene choreography remains unresolved. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved.",
+      "evidence": "E5/F694\u2013F7A7 tile row destination/start/endpoint operands. Canonical and linked ROM windows match. All ten original row records validate as two regular native rectangles with a blank prefix. No original instructions are retained. Whole native row fill, including unrolled columns and branches, is stripped and independently generated from selected row data. Reconstructed scene choreography remains unresolved. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved.",
       "id": "ending_final_tile_runs_native_game",
       "count": 680,
       "native_width": 1,
@@ -12860,8 +12860,8 @@
       "native_width": 1,
       "transform": "arm64_trail_draw",
       "groups": [
-        1675284,
-        1675804,
+        1675692,
+        1676212,
         4040
       ],
       "native_representation": "generated_native_block",
@@ -12887,7 +12887,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/opening.cpp",
       "status": "verified_opening_march_assets_build",
-      "evidence": "Selected immediate data operands in authenticated decoded cutscene program. OpeningState_00 at 7E/59D7–5A36 supplies armor waits, durations and signed-word rate encodings. LoadOpeningGfx at 7E/7AF5–7B42 supplies map priority and blank-cell extent/word; the low ten bits are the tile identity. Only selected data leaves the transient container; no original CPU program is emitted. Source records/canvas formats and palette-pointer low-byte residues remain functional metadata. Reconstructed loader and choreography provenance remain unresolved. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
+      "evidence": "Selected immediate data operands in authenticated decoded cutscene program. OpeningState_00 at 7E/59D7\u20135A36 supplies armor waits, durations and signed-word rate encodings. LoadOpeningGfx at 7E/7AF5\u20137B42 supplies map priority and blank-cell extent/word; the low ten bits are the tile identity. Only selected data leaves the transient container; no original CPU program is emitted. Source records/canvas formats and palette-pointer low-byte residues remain functional metadata. Reconstructed loader and choreography provenance remain unresolved. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
     },
     {
       "id": "opening_march_durations",
@@ -12909,7 +12909,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/opening.cpp",
       "status": "verified_opening_march_assets_build",
-      "evidence": "Selected immediate data operands in authenticated decoded cutscene program. OpeningState_00 at 7E/59D7–5A36 supplies armor waits, durations and signed-word rate encodings. LoadOpeningGfx at 7E/7AF5–7B42 supplies map priority and blank-cell extent/word; the low ten bits are the tile identity. Only selected data leaves the transient container; no original CPU program is emitted. Source records/canvas formats and palette-pointer low-byte residues remain functional metadata. Reconstructed loader and choreography provenance remain unresolved. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
+      "evidence": "Selected immediate data operands in authenticated decoded cutscene program. OpeningState_00 at 7E/59D7\u20135A36 supplies armor waits, durations and signed-word rate encodings. LoadOpeningGfx at 7E/7AF5\u20137B42 supplies map priority and blank-cell extent/word; the low ten bits are the tile identity. Only selected data leaves the transient container; no original CPU program is emitted. Source records/canvas formats and palette-pointer low-byte residues remain functional metadata. Reconstructed loader and choreography provenance remain unresolved. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
     },
     {
       "id": "opening_march_rates",
@@ -12931,7 +12931,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/opening.cpp",
       "status": "verified_opening_march_assets_build",
-      "evidence": "Selected immediate data operands in authenticated decoded cutscene program. OpeningState_00 at 7E/59D7–5A36 supplies armor waits, durations and signed-word rate encodings. LoadOpeningGfx at 7E/7AF5–7B42 supplies map priority and blank-cell extent/word; the low ten bits are the tile identity. Only selected data leaves the transient container; no original CPU program is emitted. Source records/canvas formats and palette-pointer low-byte residues remain functional metadata. Reconstructed loader and choreography provenance remain unresolved. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
+      "evidence": "Selected immediate data operands in authenticated decoded cutscene program. OpeningState_00 at 7E/59D7\u20135A36 supplies armor waits, durations and signed-word rate encodings. LoadOpeningGfx at 7E/7AF5\u20137B42 supplies map priority and blank-cell extent/word; the low ten bits are the tile identity. Only selected data leaves the transient container; no original CPU program is emitted. Source records/canvas formats and palette-pointer low-byte residues remain functional metadata. Reconstructed loader and choreography provenance remain unresolved. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
     },
     {
       "id": "opening_town_blank_word",
@@ -12951,7 +12951,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/opening_assets.cpp",
       "status": "verified_opening_march_assets_build",
-      "evidence": "Selected immediate data operands in authenticated decoded cutscene program. OpeningState_00 at 7E/59D7–5A36 supplies armor waits, durations and signed-word rate encodings. LoadOpeningGfx at 7E/7AF5–7B42 supplies map priority and blank-cell extent/word; the low ten bits are the tile identity. Only selected data leaves the transient container; no original CPU program is emitted. Source records/canvas formats and palette-pointer low-byte residues remain functional metadata. Reconstructed loader and choreography provenance remain unresolved. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
+      "evidence": "Selected immediate data operands in authenticated decoded cutscene program. OpeningState_00 at 7E/59D7\u20135A36 supplies armor waits, durations and signed-word rate encodings. LoadOpeningGfx at 7E/7AF5\u20137B42 supplies map priority and blank-cell extent/word; the low ten bits are the tile identity. Only selected data leaves the transient container; no original CPU program is emitted. Source records/canvas formats and palette-pointer low-byte residues remain functional metadata. Reconstructed loader and choreography provenance remain unresolved. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
     },
     {
       "id": "opening_town_blank_tile",
@@ -12974,7 +12974,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/opening_assets.cpp",
       "status": "verified_opening_march_assets_build",
-      "evidence": "Selected immediate data operands in authenticated decoded cutscene program. OpeningState_00 at 7E/59D7–5A36 supplies armor waits, durations and signed-word rate encodings. LoadOpeningGfx at 7E/7AF5–7B42 supplies map priority and blank-cell extent/word; the low ten bits are the tile identity. Only selected data leaves the transient container; no original CPU program is emitted. Source records/canvas formats and palette-pointer low-byte residues remain functional metadata. Reconstructed loader and choreography provenance remain unresolved. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
+      "evidence": "Selected immediate data operands in authenticated decoded cutscene program. OpeningState_00 at 7E/59D7\u20135A36 supplies armor waits, durations and signed-word rate encodings. LoadOpeningGfx at 7E/7AF5\u20137B42 supplies map priority and blank-cell extent/word; the low ten bits are the tile identity. Only selected data leaves the transient container; no original CPU program is emitted. Source records/canvas formats and palette-pointer low-byte residues remain functional metadata. Reconstructed loader and choreography provenance remain unresolved. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
     },
     {
       "id": "opening_town_blank_extent",
@@ -12994,7 +12994,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/opening_assets.cpp",
       "status": "verified_opening_march_assets_build",
-      "evidence": "Selected immediate data operands in authenticated decoded cutscene program. OpeningState_00 at 7E/59D7–5A36 supplies armor waits, durations and signed-word rate encodings. LoadOpeningGfx at 7E/7AF5–7B42 supplies map priority and blank-cell extent/word; the low ten bits are the tile identity. Only selected data leaves the transient container; no original CPU program is emitted. Source records/canvas formats and palette-pointer low-byte residues remain functional metadata. Reconstructed loader and choreography provenance remain unresolved. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
+      "evidence": "Selected immediate data operands in authenticated decoded cutscene program. OpeningState_00 at 7E/59D7\u20135A36 supplies armor waits, durations and signed-word rate encodings. LoadOpeningGfx at 7E/7AF5\u20137B42 supplies map priority and blank-cell extent/word; the low ten bits are the tile identity. Only selected data leaves the transient container; no original CPU program is emitted. Source records/canvas formats and palette-pointer low-byte residues remain functional metadata. Reconstructed loader and choreography provenance remain unresolved. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
     },
     {
       "id": "opening_town_map_priority",
@@ -13017,7 +13017,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/opening_assets.cpp",
       "status": "verified_opening_march_assets_build",
-      "evidence": "Selected immediate data operands in authenticated decoded cutscene program. OpeningState_00 at 7E/59D7–5A36 supplies armor waits, durations and signed-word rate encodings. LoadOpeningGfx at 7E/7AF5–7B42 supplies map priority and blank-cell extent/word; the low ten bits are the tile identity. Only selected data leaves the transient container; no original CPU program is emitted. Source records/canvas formats and palette-pointer low-byte residues remain functional metadata. Reconstructed loader and choreography provenance remain unresolved. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
+      "evidence": "Selected immediate data operands in authenticated decoded cutscene program. OpeningState_00 at 7E/59D7\u20135A36 supplies armor waits, durations and signed-word rate encodings. LoadOpeningGfx at 7E/7AF5\u20137B42 supplies map priority and blank-cell extent/word; the low ten bits are the tile identity. Only selected data leaves the transient container; no original CPU program is emitted. Source records/canvas formats and palette-pointer low-byte residues remain functional metadata. Reconstructed loader and choreography provenance remain unresolved. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
     },
     {
       "id": "opening_initial_fade_routes",
@@ -13073,7 +13073,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/opening.cpp:OpeningAnimation::initialize",
       "status": "verified_opening_fades_build",
-      "evidence": "OpeningState_00 7E/5964–59C7 selects all nine palette destinations and fade periods. Canonical and linked compressed cutscene container and decoded source window agree. Palette addresses normalize through the documented 32-byte bank layout; all selected periods are authenticated, including repeated background creators. Shared compiler pools are aliases to separately authenticated scene recipes, never saved replacement values. Initializer group residual bytes are bank-address low bytes; zero-register encoding, palette stride and native enum/layout positions are functional metadata. Other opening phases and reconstructed algorithms remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
+      "evidence": "OpeningState_00 7E/5964\u201359C7 selects all nine palette destinations and fade periods. Canonical and linked compressed cutscene container and decoded source window agree. Palette addresses normalize through the documented 32-byte bank layout; all selected periods are authenticated, including repeated background creators. Shared compiler pools are aliases to separately authenticated scene recipes, never saved replacement values. Initializer group residual bytes are bank-address low bytes; zero-register encoding, palette stride and native enum/layout positions are functional metadata. Other opening phases and reconstructed algorithms remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
     },
     {
       "id": "opening_snow_first_fade_period",
@@ -13093,7 +13093,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/opening.cpp:OpeningAnimation::initialize",
       "status": "verified_opening_fades_build",
-      "evidence": "OpeningState_00 7E/5964–59C7 selects all nine palette destinations and fade periods. Canonical and linked compressed cutscene container and decoded source window agree. Palette addresses normalize through the documented 32-byte bank layout; all selected periods are authenticated, including repeated background creators. Shared compiler pools are aliases to separately authenticated scene recipes, never saved replacement values. Initializer group residual bytes are bank-address low bytes; zero-register encoding, palette stride and native enum/layout positions are functional metadata. Other opening phases and reconstructed algorithms remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
+      "evidence": "OpeningState_00 7E/5964\u201359C7 selects all nine palette destinations and fade periods. Canonical and linked compressed cutscene container and decoded source window agree. Palette addresses normalize through the documented 32-byte bank layout; all selected periods are authenticated, including repeated background creators. Shared compiler pools are aliases to separately authenticated scene recipes, never saved replacement values. Initializer group residual bytes are bank-address low bytes; zero-register encoding, palette stride and native enum/layout positions are functional metadata. Other opening phases and reconstructed algorithms remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
     },
     {
       "id": "opening_snow_landscape_fade_period",
@@ -13116,7 +13116,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/opening.cpp:OpeningAnimation::initialize",
       "status": "verified_opening_fades_build",
-      "evidence": "OpeningState_00 7E/5964–59C7 selects all nine palette destinations and fade periods. Canonical and linked compressed cutscene container and decoded source window agree. Palette addresses normalize through the documented 32-byte bank layout; all selected periods are authenticated, including repeated background creators. Shared compiler pools are aliases to separately authenticated scene recipes, never saved replacement values. Initializer group residual bytes are bank-address low bytes; zero-register encoding, palette stride and native enum/layout positions are functional metadata. Other opening phases and reconstructed algorithms remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
+      "evidence": "OpeningState_00 7E/5964\u201359C7 selects all nine palette destinations and fade periods. Canonical and linked compressed cutscene container and decoded source window agree. Palette addresses normalize through the documented 32-byte bank layout; all selected periods are authenticated, including repeated background creators. Shared compiler pools are aliases to separately authenticated scene recipes, never saved replacement values. Initializer group residual bytes are bank-address low bytes; zero-register encoding, palette stride and native enum/layout positions are functional metadata. Other opening phases and reconstructed algorithms remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
     },
     {
       "id": "opening_snow_town_fade_period",
@@ -13137,7 +13137,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/opening.cpp:OpeningAnimation::initialize",
       "status": "verified_opening_fades_build",
-      "evidence": "OpeningState_00 7E/5964–59C7 selects all nine palette destinations and fade periods. Canonical and linked compressed cutscene container and decoded source window agree. Palette addresses normalize through the documented 32-byte bank layout; all selected periods are authenticated, including repeated background creators. Shared compiler pools are aliases to separately authenticated scene recipes, never saved replacement values. Initializer group residual bytes are bank-address low bytes; zero-register encoding, palette stride and native enum/layout positions are functional metadata. Other opening phases and reconstructed algorithms remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
+      "evidence": "OpeningState_00 7E/5964\u201359C7 selects all nine palette destinations and fade periods. Canonical and linked compressed cutscene container and decoded source window agree. Palette addresses normalize through the documented 32-byte bank layout; all selected periods are authenticated, including repeated background creators. Shared compiler pools are aliases to separately authenticated scene recipes, never saved replacement values. Initializer group residual bytes are bank-address low bytes; zero-register encoding, palette stride and native enum/layout positions are functional metadata. Other opening phases and reconstructed algorithms remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
     },
     {
       "id": "opening_snow_final_fade_period",
@@ -13157,7 +13157,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/opening.cpp:OpeningAnimation::initialize",
       "status": "verified_opening_fades_build",
-      "evidence": "OpeningState_00 7E/5964–59C7 selects all nine palette destinations and fade periods. Canonical and linked compressed cutscene container and decoded source window agree. Palette addresses normalize through the documented 32-byte bank layout; all selected periods are authenticated, including repeated background creators. Shared compiler pools are aliases to separately authenticated scene recipes, never saved replacement values. Initializer group residual bytes are bank-address low bytes; zero-register encoding, palette stride and native enum/layout positions are functional metadata. Other opening phases and reconstructed algorithms remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
+      "evidence": "OpeningState_00 7E/5964\u201359C7 selects all nine palette destinations and fade periods. Canonical and linked compressed cutscene container and decoded source window agree. Palette addresses normalize through the documented 32-byte bank layout; all selected periods are authenticated, including repeated background creators. Shared compiler pools are aliases to separately authenticated scene recipes, never saved replacement values. Initializer group residual bytes are bank-address low bytes; zero-register encoding, palette stride and native enum/layout positions are functional metadata. Other opening phases and reconstructed algorithms remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
     },
     {
       "id": "opening_armor_fade_period",
@@ -13177,7 +13177,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/opening.cpp:OpeningAnimation::initialize",
       "status": "verified_opening_fades_build",
-      "evidence": "OpeningState_00 7E/5964–59C7 selects all nine palette destinations and fade periods. Canonical and linked compressed cutscene container and decoded source window agree. Palette addresses normalize through the documented 32-byte bank layout; all selected periods are authenticated, including repeated background creators. Shared compiler pools are aliases to separately authenticated scene recipes, never saved replacement values. Initializer group residual bytes are bank-address low bytes; zero-register encoding, palette stride and native enum/layout positions are functional metadata. Other opening phases and reconstructed algorithms remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
+      "evidence": "OpeningState_00 7E/5964\u201359C7 selects all nine palette destinations and fade periods. Canonical and linked compressed cutscene container and decoded source window agree. Palette addresses normalize through the documented 32-byte bank layout; all selected periods are authenticated, including repeated background creators. Shared compiler pools are aliases to separately authenticated scene recipes, never saved replacement values. Initializer group residual bytes are bank-address low bytes; zero-register encoding, palette stride and native enum/layout positions are functional metadata. Other opening phases and reconstructed algorithms remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
     },
     {
       "id": "approach_duration",
@@ -13196,7 +13196,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/world_approach.cpp",
       "status": "verified_world_approach_build",
-      "evidence": "VectorApproach EE/07C3–0B2F and InitWorldPPU EE/8FAF–9020 select the cinematic schedule, movement, angles, palette, window endpoints and gradient operands. Canonical and source-linked ROM windows agree. Selected data is extracted; native packing, signed-word conversion, palette record size, fixed-point units and one-based sample origin are format/arithmetic metadata. Shared completion callers and folded gradient/copy bounds are included. Compositing flags, world camera parameters and reconstructed control flow remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
+      "evidence": "VectorApproach EE/07C3\u20130B2F and InitWorldPPU EE/8FAF\u20139020 select the cinematic schedule, movement, angles, palette, window endpoints and gradient operands. Canonical and source-linked ROM windows agree. Selected data is extracted; native packing, signed-word conversion, palette record size, fixed-point units and one-based sample origin are format/arithmetic metadata. Shared completion callers and folded gradient/copy bounds are included. Compositing flags, world camera parameters and reconstructed control flow remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
     },
     {
       "id": "approach_skyline_scroll",
@@ -13217,7 +13217,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/world_approach.cpp",
       "status": "verified_world_approach_build",
-      "evidence": "VectorApproach EE/07C3–0B2F and InitWorldPPU EE/8FAF–9020 select the cinematic schedule, movement, angles, palette, window endpoints and gradient operands. Canonical and source-linked ROM windows agree. Selected data is extracted; native packing, signed-word conversion, palette record size, fixed-point units and one-based sample origin are format/arithmetic metadata. Shared completion callers and folded gradient/copy bounds are included. Compositing flags, world camera parameters and reconstructed control flow remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
+      "evidence": "VectorApproach EE/07C3\u20130B2F and InitWorldPPU EE/8FAF\u20139020 select the cinematic schedule, movement, angles, palette, window endpoints and gradient operands. Canonical and source-linked ROM windows agree. Selected data is extracted; native packing, signed-word conversion, palette record size, fixed-point units and one-based sample origin are format/arithmetic metadata. Shared completion callers and folded gradient/copy bounds are included. Compositing flags, world camera parameters and reconstructed control flow remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
     },
     {
       "id": "approach_forward_step",
@@ -13237,7 +13237,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/world_approach.cpp",
       "status": "verified_world_approach_build",
-      "evidence": "VectorApproach EE/07C3–0B2F and InitWorldPPU EE/8FAF–9020 select the cinematic schedule, movement, angles, palette, window endpoints and gradient operands. Canonical and source-linked ROM windows agree. Selected data is extracted; native packing, signed-word conversion, palette record size, fixed-point units and one-based sample origin are format/arithmetic metadata. Shared completion callers and folded gradient/copy bounds are included. Compositing flags, world camera parameters and reconstructed control flow remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
+      "evidence": "VectorApproach EE/07C3\u20130B2F and InitWorldPPU EE/8FAF\u20139020 select the cinematic schedule, movement, angles, palette, window endpoints and gradient operands. Canonical and source-linked ROM windows agree. Selected data is extracted; native packing, signed-word conversion, palette record size, fixed-point units and one-based sample origin are format/arithmetic metadata. Shared completion callers and folded gradient/copy bounds are included. Compositing flags, world camera parameters and reconstructed control flow remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
     },
     {
       "id": "approach_spotlight_angles",
@@ -13263,7 +13263,7 @@
       "native_representation": "constant_array",
       "owner": "include/ff6/world_map.hpp:WorldApproach",
       "status": "verified_world_approach_build",
-      "evidence": "VectorApproach EE/07C3–0B2F and InitWorldPPU EE/8FAF–9020 select the cinematic schedule, movement, angles, palette, window endpoints and gradient operands. Canonical and source-linked ROM windows agree. Selected data is extracted; native packing, signed-word conversion, palette record size, fixed-point units and one-based sample origin are format/arithmetic metadata. Shared completion callers and folded gradient/copy bounds are included. Compositing flags, world camera parameters and reconstructed control flow remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
+      "evidence": "VectorApproach EE/07C3\u20130B2F and InitWorldPPU EE/8FAF\u20139020 select the cinematic schedule, movement, angles, palette, window endpoints and gradient operands. Canonical and source-linked ROM windows agree. Selected data is extracted; native packing, signed-word conversion, palette record size, fixed-point units and one-based sample origin are format/arithmetic metadata. Shared completion callers and folded gradient/copy bounds are included. Compositing flags, world camera parameters and reconstructed control flow remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
     },
     {
       "id": "approach_spotlight_height",
@@ -13283,7 +13283,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/world_approach.cpp",
       "status": "verified_world_approach_build",
-      "evidence": "VectorApproach EE/07C3–0B2F and InitWorldPPU EE/8FAF–9020 select the cinematic schedule, movement, angles, palette, window endpoints and gradient operands. Canonical and source-linked ROM windows agree. Selected data is extracted; native packing, signed-word conversion, palette record size, fixed-point units and one-based sample origin are format/arithmetic metadata. Shared completion callers and folded gradient/copy bounds are included. Compositing flags, world camera parameters and reconstructed control flow remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
+      "evidence": "VectorApproach EE/07C3\u20130B2F and InitWorldPPU EE/8FAF\u20139020 select the cinematic schedule, movement, angles, palette, window endpoints and gradient operands. Canonical and source-linked ROM windows agree. Selected data is extracted; native packing, signed-word conversion, palette record size, fixed-point units and one-based sample origin are format/arithmetic metadata. Shared completion callers and folded gradient/copy bounds are included. Compositing flags, world camera parameters and reconstructed control flow remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
     },
     {
       "id": "approach_fade_threshold",
@@ -13302,7 +13302,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/world_approach.cpp",
       "status": "verified_world_approach_build",
-      "evidence": "VectorApproach EE/07C3–0B2F and InitWorldPPU EE/8FAF–9020 select the cinematic schedule, movement, angles, palette, window endpoints and gradient operands. Canonical and source-linked ROM windows agree. Selected data is extracted; native packing, signed-word conversion, palette record size, fixed-point units and one-based sample origin are format/arithmetic metadata. Shared completion callers and folded gradient/copy bounds are included. Compositing flags, world camera parameters and reconstructed control flow remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
+      "evidence": "VectorApproach EE/07C3\u20130B2F and InitWorldPPU EE/8FAF\u20139020 select the cinematic schedule, movement, angles, palette, window endpoints and gradient operands. Canonical and source-linked ROM windows agree. Selected data is extracted; native packing, signed-word conversion, palette record size, fixed-point units and one-based sample origin are format/arithmetic metadata. Shared completion callers and folded gradient/copy bounds are included. Compositing flags, world camera parameters and reconstructed control flow remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
     },
     {
       "id": "approach_initial_camera",
@@ -13322,7 +13322,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/world_script.cpp:advance_world_script",
       "status": "verified_world_approach_build",
-      "evidence": "VectorApproach EE/07C3–0B2F and InitWorldPPU EE/8FAF–9020 select the cinematic schedule, movement, angles, palette, window endpoints and gradient operands. Canonical and source-linked ROM windows agree. Selected data is extracted; native packing, signed-word conversion, palette record size, fixed-point units and one-based sample origin are format/arithmetic metadata. Shared completion callers and folded gradient/copy bounds are included. Compositing flags, world camera parameters and reconstructed control flow remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
+      "evidence": "VectorApproach EE/07C3\u20130B2F and InitWorldPPU EE/8FAF\u20139020 select the cinematic schedule, movement, angles, palette, window endpoints and gradient operands. Canonical and source-linked ROM windows agree. Selected data is extracted; native packing, signed-word conversion, palette record size, fixed-point units and one-based sample origin are format/arithmetic metadata. Shared completion callers and folded gradient/copy bounds are included. Compositing flags, world camera parameters and reconstructed control flow remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
     },
     {
       "id": "approach_palette_bank",
@@ -13345,7 +13345,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/world_approach.cpp",
       "status": "verified_world_approach_build",
-      "evidence": "VectorApproach EE/07C3–0B2F and InitWorldPPU EE/8FAF–9020 select the cinematic schedule, movement, angles, palette, window endpoints and gradient operands. Canonical and source-linked ROM windows agree. Selected data is extracted; native packing, signed-word conversion, palette record size, fixed-point units and one-based sample origin are format/arithmetic metadata. Shared completion callers and folded gradient/copy bounds are included. Compositing flags, world camera parameters and reconstructed control flow remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
+      "evidence": "VectorApproach EE/07C3\u20130B2F and InitWorldPPU EE/8FAF\u20139020 select the cinematic schedule, movement, angles, palette, window endpoints and gradient operands. Canonical and source-linked ROM windows agree. Selected data is extracted; native packing, signed-word conversion, palette record size, fixed-point units and one-based sample origin are format/arithmetic metadata. Shared completion callers and folded gradient/copy bounds are included. Compositing flags, world camera parameters and reconstructed control flow remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
     },
     {
       "id": "approach_viewport",
@@ -13365,7 +13365,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/world_approach.cpp",
       "status": "verified_world_approach_build",
-      "evidence": "VectorApproach EE/07C3–0B2F and InitWorldPPU EE/8FAF–9020 select the cinematic schedule, movement, angles, palette, window endpoints and gradient operands. Canonical and source-linked ROM windows agree. Selected data is extracted; native packing, signed-word conversion, palette record size, fixed-point units and one-based sample origin are format/arithmetic metadata. Shared completion callers and folded gradient/copy bounds are included. Compositing flags, world camera parameters and reconstructed control flow remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
+      "evidence": "VectorApproach EE/07C3\u20130B2F and InitWorldPPU EE/8FAF\u20139020 select the cinematic schedule, movement, angles, palette, window endpoints and gradient operands. Canonical and source-linked ROM windows agree. Selected data is extracted; native packing, signed-word conversion, palette record size, fixed-point units and one-based sample origin are format/arithmetic metadata. Shared completion callers and folded gradient/copy bounds are included. Compositing flags, world camera parameters and reconstructed control flow remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
     },
     {
       "id": "approach_red_gradient",
@@ -13385,7 +13385,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/world_approach.cpp",
       "status": "verified_world_approach_build",
-      "evidence": "VectorApproach EE/07C3–0B2F and InitWorldPPU EE/8FAF–9020 select the cinematic schedule, movement, angles, palette, window endpoints and gradient operands. Canonical and source-linked ROM windows agree. Selected data is extracted; native packing, signed-word conversion, palette record size, fixed-point units and one-based sample origin are format/arithmetic metadata. Shared completion callers and folded gradient/copy bounds are included. Compositing flags, world camera parameters and reconstructed control flow remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
+      "evidence": "VectorApproach EE/07C3\u20130B2F and InitWorldPPU EE/8FAF\u20139020 select the cinematic schedule, movement, angles, palette, window endpoints and gradient operands. Canonical and source-linked ROM windows agree. Selected data is extracted; native packing, signed-word conversion, palette record size, fixed-point units and one-based sample origin are format/arithmetic metadata. Shared completion callers and folded gradient/copy bounds are included. Compositing flags, world camera parameters and reconstructed control flow remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
     },
     {
       "id": "approach_cyan_step",
@@ -13404,7 +13404,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/world_approach.cpp",
       "status": "verified_world_approach_build",
-      "evidence": "VectorApproach EE/07C3–0B2F and InitWorldPPU EE/8FAF–9020 select the cinematic schedule, movement, angles, palette, window endpoints and gradient operands. Canonical and source-linked ROM windows agree. Selected data is extracted; native packing, signed-word conversion, palette record size, fixed-point units and one-based sample origin are format/arithmetic metadata. Shared completion callers and folded gradient/copy bounds are included. Compositing flags, world camera parameters and reconstructed control flow remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
+      "evidence": "VectorApproach EE/07C3\u20130B2F and InitWorldPPU EE/8FAF\u20139020 select the cinematic schedule, movement, angles, palette, window endpoints and gradient operands. Canonical and source-linked ROM windows agree. Selected data is extracted; native packing, signed-word conversion, palette record size, fixed-point units and one-based sample origin are format/arithmetic metadata. Shared completion callers and folded gradient/copy bounds are included. Compositing flags, world camera parameters and reconstructed control flow remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
     },
     {
       "id": "approach_cyan_intercept",
@@ -13425,7 +13425,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/world_approach.cpp",
       "status": "verified_world_approach_build",
-      "evidence": "VectorApproach EE/07C3–0B2F and InitWorldPPU EE/8FAF–9020 select the cinematic schedule, movement, angles, palette, window endpoints and gradient operands. Canonical and source-linked ROM windows agree. Selected data is extracted; native packing, signed-word conversion, palette record size, fixed-point units and one-based sample origin are format/arithmetic metadata. Shared completion callers and folded gradient/copy bounds are included. Compositing flags, world camera parameters and reconstructed control flow remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
+      "evidence": "VectorApproach EE/07C3\u20130B2F and InitWorldPPU EE/8FAF\u20139020 select the cinematic schedule, movement, angles, palette, window endpoints and gradient operands. Canonical and source-linked ROM windows agree. Selected data is extracted; native packing, signed-word conversion, palette record size, fixed-point units and one-based sample origin are format/arithmetic metadata. Shared completion callers and folded gradient/copy bounds are included. Compositing flags, world camera parameters and reconstructed control flow remain open. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and startup smoke pass. Original reconstructed behavior remains unresolved."
     },
     {
       "id": "approach_skyline_blend",
@@ -13444,7 +13444,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/world_approach.cpp:compose_world_approach",
       "status": "verified_world_approach_blend_build",
-      "evidence": "VectorApproach EE/09E9–0A0C selects skyline arithmetic; VectorApproachIRQ EE/A707–A727 selects terrain arithmetic. Both source-linked windows match the canonical ROM. Original add/subtract/halve selection is projected to the native ColorBlend enum. Three SIMD fields cover backdrop and all terrain stores. The skyline word shares the already removed monster-death pool, and its value is authenticated against the independently extracted haze blend. No blend value or native word is retained in public metadata. Other literals in this owner describe tile/coordinate/color formats, record counts, midpoint-line arithmetic, invalid-window sentinels, native surface routing/ranks and fractional units. Reconstructed algorithms remain unresolved. World projection choices are a separate source owner. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and isolated startup pass. The owner retains unresolved reconstructed-code provenance."
+      "evidence": "VectorApproach EE/09E9\u20130A0C selects skyline arithmetic; VectorApproachIRQ EE/A707\u2013A727 selects terrain arithmetic. Both source-linked windows match the canonical ROM. Original add/subtract/halve selection is projected to the native ColorBlend enum. Three SIMD fields cover backdrop and all terrain stores. The skyline word shares the already removed monster-death pool, and its value is authenticated against the independently extracted haze blend. No blend value or native word is retained in public metadata. Other literals in this owner describe tile/coordinate/color formats, record counts, midpoint-line arithmetic, invalid-window sentinels, native surface routing/ranks and fractional units. Reconstructed algorithms remain unresolved. World projection choices are a separate source owner. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and isolated startup pass. The owner retains unresolved reconstructed-code provenance."
     },
     {
       "id": "approach_terrain_blend",
@@ -13463,7 +13463,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/world_approach.cpp:compose_world_approach",
       "status": "verified_world_approach_blend_build",
-      "evidence": "VectorApproach EE/09E9–0A0C selects skyline arithmetic; VectorApproachIRQ EE/A707–A727 selects terrain arithmetic. Both source-linked windows match the canonical ROM. Original add/subtract/halve selection is projected to the native ColorBlend enum. Three SIMD fields cover backdrop and all terrain stores. The skyline word shares the already removed monster-death pool, and its value is authenticated against the independently extracted haze blend. No blend value or native word is retained in public metadata. Other literals in this owner describe tile/coordinate/color formats, record counts, midpoint-line arithmetic, invalid-window sentinels, native surface routing/ranks and fractional units. Reconstructed algorithms remain unresolved. World projection choices are a separate source owner. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and isolated startup pass. The owner retains unresolved reconstructed-code provenance."
+      "evidence": "VectorApproach EE/09E9\u20130A0C selects skyline arithmetic; VectorApproachIRQ EE/A707\u2013A727 selects terrain arithmetic. Both source-linked windows match the canonical ROM. Original add/subtract/halve selection is projected to the native ColorBlend enum. Three SIMD fields cover backdrop and all terrain stores. The skyline word shares the already removed monster-death pool, and its value is authenticated against the independently extracted haze blend. No blend value or native word is retained in public metadata. Other literals in this owner describe tile/coordinate/color formats, record counts, midpoint-line arithmetic, invalid-window sentinels, native surface routing/ranks and fractional units. Reconstructed algorithms remain unresolved. World projection choices are a separate source owner. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and isolated startup pass. The owner retains unresolved reconstructed-code provenance."
     },
     {
       "id": "battle_sprite_clip_bottom",
@@ -13491,7 +13491,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/battle_drawing.cpp",
       "status": "verified_battle_sprite_anchors_build",
-      "evidence": "Canonical C1/0659–070A selects monster bottom/cursor and character cursor/center/bottom offsets. DrawCharShadow, armor/status/character sprite publication and DrawMonsterSprite independently select the same clipping operands; all ten lower-bound/sentinel sites and five wrap tests authenticate. Selected source windows match canonical and source-linked ROMs. Coordinate widths, tile units, native depth ordering and measured sort-work coefficients remain format/algorithm metadata. All source-geometry consumers are stripped, including unrolled actor stores and the compiler-folded word-carry threshold. Header defaults and reconstructed projection/sorting provenance remain separate. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and isolated startup pass. The source owner retains unresolved reconstructed-code provenance."
+      "evidence": "Canonical C1/0659\u2013070A selects monster bottom/cursor and character cursor/center/bottom offsets. DrawCharShadow, armor/status/character sprite publication and DrawMonsterSprite independently select the same clipping operands; all ten lower-bound/sentinel sites and five wrap tests authenticate. Selected source windows match canonical and source-linked ROMs. Coordinate widths, tile units, native depth ordering and measured sort-work coefficients remain format/algorithm metadata. All source-geometry consumers are stripped, including unrolled actor stores and the compiler-folded word-carry threshold. Header defaults and reconstructed projection/sorting provenance remain separate. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and isolated startup pass. The source owner retains unresolved reconstructed-code provenance."
     },
     {
       "id": "battle_sprite_wrap_top",
@@ -13514,7 +13514,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/battle_drawing.cpp",
       "status": "verified_battle_sprite_anchors_build",
-      "evidence": "Canonical C1/0659–070A selects monster bottom/cursor and character cursor/center/bottom offsets. DrawCharShadow, armor/status/character sprite publication and DrawMonsterSprite independently select the same clipping operands; all ten lower-bound/sentinel sites and five wrap tests authenticate. Selected source windows match canonical and source-linked ROMs. Coordinate widths, tile units, native depth ordering and measured sort-work coefficients remain format/algorithm metadata. All source-geometry consumers are stripped, including unrolled actor stores and the compiler-folded word-carry threshold. Header defaults and reconstructed projection/sorting provenance remain separate. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and isolated startup pass. The source owner retains unresolved reconstructed-code provenance."
+      "evidence": "Canonical C1/0659\u2013070A selects monster bottom/cursor and character cursor/center/bottom offsets. DrawCharShadow, armor/status/character sprite publication and DrawMonsterSprite independently select the same clipping operands; all ten lower-bound/sentinel sites and five wrap tests authenticate. Selected source windows match canonical and source-linked ROMs. Coordinate widths, tile units, native depth ordering and measured sort-work coefficients remain format/algorithm metadata. All source-geometry consumers are stripped, including unrolled actor stores and the compiler-folded word-carry threshold. Header defaults and reconstructed projection/sorting provenance remain separate. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and isolated startup pass. The source owner retains unresolved reconstructed-code provenance."
     },
     {
       "id": "battle_monster_anchor_offset",
@@ -13534,7 +13534,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/battle_drawing.cpp",
       "status": "verified_battle_sprite_anchors_build",
-      "evidence": "Canonical C1/0659–070A selects monster bottom/cursor and character cursor/center/bottom offsets. DrawCharShadow, armor/status/character sprite publication and DrawMonsterSprite independently select the same clipping operands; all ten lower-bound/sentinel sites and five wrap tests authenticate. Selected source windows match canonical and source-linked ROMs. Coordinate widths, tile units, native depth ordering and measured sort-work coefficients remain format/algorithm metadata. All source-geometry consumers are stripped, including unrolled actor stores and the compiler-folded word-carry threshold. Header defaults and reconstructed projection/sorting provenance remain separate. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and isolated startup pass. The source owner retains unresolved reconstructed-code provenance. The two independent monster-offset operands authenticate equally; no contiguous source table is claimed. Their single native value has explicit coverage in every unrolled consumer."
+      "evidence": "Canonical C1/0659\u2013070A selects monster bottom/cursor and character cursor/center/bottom offsets. DrawCharShadow, armor/status/character sprite publication and DrawMonsterSprite independently select the same clipping operands; all ten lower-bound/sentinel sites and five wrap tests authenticate. Selected source windows match canonical and source-linked ROMs. Coordinate widths, tile units, native depth ordering and measured sort-work coefficients remain format/algorithm metadata. All source-geometry consumers are stripped, including unrolled actor stores and the compiler-folded word-carry threshold. Header defaults and reconstructed projection/sorting provenance remain separate. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and isolated startup pass. The source owner retains unresolved reconstructed-code provenance. The two independent monster-offset operands authenticate equally; no contiguous source table is claimed. Their single native value has explicit coverage in every unrolled consumer."
     },
     {
       "id": "battle_character_anchor_offsets",
@@ -13556,7 +13556,7 @@
       "native_representation": "reviewed_fields",
       "owner": "src/battle_drawing.cpp",
       "status": "verified_battle_sprite_anchors_build",
-      "evidence": "Canonical C1/0659–070A selects monster bottom/cursor and character cursor/center/bottom offsets. DrawCharShadow, armor/status/character sprite publication and DrawMonsterSprite independently select the same clipping operands; all ten lower-bound/sentinel sites and five wrap tests authenticate. Selected source windows match canonical and source-linked ROMs. Coordinate widths, tile units, native depth ordering and measured sort-work coefficients remain format/algorithm metadata. All source-geometry consumers are stripped, including unrolled actor stores and the compiler-folded word-carry threshold. Header defaults and reconstructed projection/sorting provenance remain separate. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and isolated startup pass. The source owner retains unresolved reconstructed-code provenance."
+      "evidence": "Canonical C1/0659\u2013070A selects monster bottom/cursor and character cursor/center/bottom offsets. DrawCharShadow, armor/status/character sprite publication and DrawMonsterSprite independently select the same clipping operands; all ten lower-bound/sentinel sites and five wrap tests authenticate. Selected source windows match canonical and source-linked ROMs. Coordinate widths, tile units, native depth ordering and measured sort-work coefficients remain format/algorithm metadata. All source-geometry consumers are stripped, including unrolled actor stores and the compiler-folded word-carry threshold. Header defaults and reconstructed projection/sorting provenance remain separate. Actual Builder with empty PATH reproduces all eighteen frozen app files and valid signatures. Focused extraction/restoration and isolated startup pass. The source owner retains unresolved reconstructed-code provenance."
     },
     {
       "id": "battle_monster_imp_graphic",
@@ -18365,8 +18365,8 @@
         3,
         8,
         4,
-        2228588,
-        2234992
+        2230236,
+        2236640
       ],
       "native_representation": "generated_native_block",
       "sha256": "09fc96082d34c2dfc1295d92073b5ea1dc8ef8da95f14dfded011ffb96d3e54b",
@@ -20498,8 +20498,8 @@
         21,
         0,
         0,
-        2390564,
-        2324092
+        2392212,
+        2325740
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -20543,8 +20543,8 @@
         21,
         1,
         14,
-        2390592,
-        2324092
+        2392240,
+        2325740
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -20588,8 +20588,8 @@
         21,
         0,
         0,
-        2390632,
-        2324092
+        2392280,
+        2325740
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -20633,8 +20633,8 @@
         21,
         1,
         18,
-        2390660,
-        2324092
+        2392308,
+        2325740
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -20678,8 +20678,8 @@
         21,
         0,
         0,
-        2390700,
-        2324092
+        2392348,
+        2325740
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -20723,8 +20723,8 @@
         21,
         1,
         18,
-        2390728,
-        2324092
+        2392376,
+        2325740
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -20768,8 +20768,8 @@
         21,
         0,
         0,
-        2390768,
-        2324092
+        2392416,
+        2325740
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -20813,8 +20813,8 @@
         21,
         1,
         14,
-        2390796,
-        2324092
+        2392444,
+        2325740
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -20858,8 +20858,8 @@
         21,
         0,
         0,
-        2390836,
-        2324092
+        2392484,
+        2325740
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -20903,8 +20903,8 @@
         21,
         1,
         16,
-        2390864,
-        2324092
+        2392512,
+        2325740
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -20948,8 +20948,8 @@
         21,
         1,
         15,
-        2390900,
-        2324092
+        2392548,
+        2325740
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -20993,8 +20993,8 @@
         21,
         0,
         0,
-        2390936,
-        2324092
+        2392584,
+        2325740
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -21038,8 +21038,8 @@
         21,
         0,
         0,
-        2390972,
-        2324092
+        2392620,
+        2325740
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -21083,8 +21083,8 @@
         21,
         1,
         19,
-        2391000,
-        2324092
+        2392648,
+        2325740
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -21302,8 +21302,8 @@
         1,
         1,
         1,
-        2391508,
-        2329932
+        2393156,
+        2331580
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
@@ -21379,8 +21379,8 @@
         2,
         1,
         1,
-        2391580,
-        2329932
+        2393228,
+        2331580
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
@@ -21456,8 +21456,8 @@
         3,
         1,
         1,
-        2391652,
-        2329932
+        2393300,
+        2331580
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
@@ -21533,8 +21533,8 @@
         4,
         1,
         1,
-        2391724,
-        2329932
+        2393372,
+        2331580
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
@@ -21610,8 +21610,8 @@
         5,
         1,
         1,
-        2391796,
-        2329932
+        2393444,
+        2331580
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
@@ -21687,8 +21687,8 @@
         6,
         1,
         1,
-        2391868,
-        2329932
+        2393516,
+        2331580
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
@@ -21764,8 +21764,8 @@
         1,
         1,
         1,
-        2391544,
-        2329932
+        2393192,
+        2331580
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
@@ -21841,8 +21841,8 @@
         2,
         1,
         1,
-        2391616,
-        2329932
+        2393264,
+        2331580
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
@@ -21918,8 +21918,8 @@
         3,
         1,
         1,
-        2391688,
-        2329932
+        2393336,
+        2331580
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
@@ -21995,8 +21995,8 @@
         4,
         1,
         1,
-        2391760,
-        2329932
+        2393408,
+        2331580
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
@@ -22072,8 +22072,8 @@
         5,
         1,
         1,
-        2391832,
-        2329932
+        2393480,
+        2331580
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
@@ -22149,8 +22149,8 @@
         6,
         1,
         1,
-        2391904,
-        2329932
+        2393552,
+        2331580
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
@@ -22380,8 +22380,8 @@
         1,
         1,
         1,
-        2388704,
-        2329752
+        2390352,
+        2331400
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -22461,8 +22461,8 @@
         2,
         1,
         1,
-        2388740,
-        2329752
+        2390388,
+        2331400
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -22542,8 +22542,8 @@
         3,
         1,
         1,
-        2388776,
-        2329752
+        2390424,
+        2331400
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -22623,8 +22623,8 @@
         4,
         1,
         1,
-        2388812,
-        2329752
+        2390460,
+        2331400
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -22704,8 +22704,8 @@
         5,
         1,
         1,
-        2388848,
-        2329752
+        2390496,
+        2331400
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -22785,8 +22785,8 @@
         6,
         1,
         1,
-        2388884,
-        2329752
+        2390532,
+        2331400
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -22866,8 +22866,8 @@
         1,
         1,
         1,
-        2389436,
-        2329752
+        2391084,
+        2331400
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -22947,8 +22947,8 @@
         2,
         1,
         1,
-        2389472,
-        2329752
+        2391120,
+        2331400
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -23028,8 +23028,8 @@
         3,
         1,
         1,
-        2389508,
-        2329752
+        2391156,
+        2331400
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -23109,8 +23109,8 @@
         4,
         1,
         1,
-        2389544,
-        2329752
+        2391192,
+        2331400
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -23190,8 +23190,8 @@
         5,
         1,
         1,
-        2389580,
-        2329752
+        2391228,
+        2331400
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -23271,8 +23271,8 @@
         6,
         1,
         1,
-        2389616,
-        2329752
+        2391264,
+        2331400
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -23352,8 +23352,8 @@
         7,
         1,
         1,
-        2389652,
-        2329752
+        2391300,
+        2331400
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -23433,8 +23433,8 @@
         8,
         1,
         1,
-        2389688,
-        2329752
+        2391336,
+        2331400
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -23477,14 +23477,14 @@
         3,
         1,
         32,
-        5193348,
+        5195284,
         14,
-        2389724,
-        2324092
+        2391372,
+        2325740
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
-      "native_sha256": "36a92371a0c9ed8ab789bd6b7c8d12f730a4220a38d24284e7fbf46018611c5a",
+      "native_sha256": "06de3617875c50191c7edb472cafbbba92eb6114f45de78f39eb4529ac725aae",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_font_choice_build",
       "evidence": "C3/4133-418C selects both Font/Window colors. Its canonical palette entries match the already-extracted compact palette choices; shared signed scroll is C3/38A4. Generate the complete native condition/argument/call fragment from those three existing projections. Resource-key address/length identify independent lookup strings; condition, stack and helper linkage are native ABI metadata. No original CPU execution or retained replacement words. Actual empty-PATH Builder reproduces all eighteen frozen app files/signatures. Focused flag-caption and existing numbered-call semantics, private extraction/restoration, metadata guards, payload scan and isolated startup pass; main unchanged. Both Font/Window captions now reuse the existing three ROM projections and generate their complete native calls. Controller choices and reconstructed behavior remain open."
@@ -23523,14 +23523,14 @@
         3,
         0,
         32,
-        5193363,
+        5195299,
         16,
-        2389764,
-        2324092
+        2391412,
+        2325740
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
-      "native_sha256": "3a5d97204c960ad12af09f8006f192470bc6aebb456ab1cefaa464b957e3dda5",
+      "native_sha256": "3c624af8232ee33a4da18f1a9fb47e71e40810bde19a04ebd4d6c12a712db10f",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_font_choice_build",
       "evidence": "C3/4133-418C selects both Font/Window colors. Its canonical palette entries match the already-extracted compact palette choices; shared signed scroll is C3/38A4. Generate the complete native condition/argument/call fragment from those three existing projections. Resource-key address/length identify independent lookup strings; condition, stack and helper linkage are native ABI metadata. No original CPU execution or retained replacement words. Actual empty-PATH Builder reproduces all eighteen frozen app files/signatures. Focused flag-caption and existing numbered-call semantics, private extraction/restoration, metadata guards, payload scan and isolated startup pass; main unchanged. Both Font/Window captions now reuse the existing three ROM projections and generate their complete native calls. Controller choices and reconstructed behavior remain open."
@@ -24543,14 +24543,14 @@
         15616,
         224,
         1490,
-        1523528,
-        4864208,
-        4864224,
-        4864240
+        1523936,
+        4865840,
+        4865856,
+        4865872
       ],
       "native_representation": "generated_native_block",
       "sha256": "85314e6d7a18cec71f05d65a6deda0f0d3f535c5857d59a7c3bc1c3c3e84cd81",
-      "native_sha256": "6f3d55070f0514d0559648ee9160e731ab3a53b0426e1fc02798260e473acb10",
+      "native_sha256": "00263379f9b713a6fb87ba4a6558466cde0da329685fbb53d5c5a3ad8272c13f",
       "owner": "src/title_animation.cpp",
       "status": "verified_title_row_bands_build",
       "evidence": "Bounded native C++ array-fill lowering derives its store schedule from selected row-band operands; vector values are independently ROM-derived. Format records native member/pool/link addresses. No original CPU instruction is translated and no replacement code blob is stored. Only the reviewed mixed-boundary lowering is supported. Actual empty-PATH Builder reproduces all eighteen frozen app files/signatures. Focused extraction/restoration, tooling guards, payload scan and isolated startup pass; main unchanged. Selected initial row-band values own the whole 248-byte native fill and three vector pools. Expansion geometry, task priorities and reconstructed choreography remain open."
@@ -27830,13 +27830,13 @@
         1,
         6,
         0,
-        481160,
-        482396,
+        481164,
+        482400,
         0,
-        481272,
+        481276,
         122528,
-        492020,
-        496440,
+        492024,
+        496444,
         12008,
         11984,
         5,
@@ -27845,7 +27845,7 @@
       ],
       "native_representation": "generated_native_block",
       "sha256": "3ad023401327ba0965ef2bae28a058f65aa5fd6b0afad17cded51f150dd7e228",
-      "native_sha256": "74a09d11cece1597fc374dd11142ca1133e5985da28066fabbebae49d77b673d",
+      "native_sha256": "c3af47f67d6d417a4b68d57de7c87ea781374178199555210a1d13708fda5527",
       "owner": "src/world_scene.cpp",
       "status": "reviewed_0633",
       "evidence": "The supplied layout drives the particle record, cycle masks and draw offset. Each native fragment ends before any unrelated camera code."
@@ -27883,13 +27883,13 @@
         2,
         6,
         1,
-        481308,
-        482396,
-        481476,
-        481272,
+        481312,
+        482400,
+        481480,
+        481276,
         0,
         0,
-        496440,
+        496444,
         12008,
         11984,
         5,
@@ -27936,13 +27936,13 @@
         3,
         6,
         3,
-        481504,
-        482396,
-        482052,
-        481272,
+        481508,
+        482400,
+        482056,
+        481276,
         0,
         0,
-        496440,
+        496444,
         12008,
         11984,
         5,
@@ -27989,13 +27989,13 @@
         4,
         6,
         1,
-        482080,
-        482396,
-        482216,
-        481272,
+        482084,
+        482400,
+        482220,
+        481276,
         0,
         0,
-        496440,
+        496444,
         12008,
         11984,
         5,
@@ -28042,13 +28042,13 @@
         5,
         6,
         3,
-        482244,
-        482396,
-        482368,
-        481272,
+        482248,
+        482400,
+        482372,
+        481276,
         0,
         0,
-        496440,
+        496444,
         12008,
         11984,
         5,
@@ -34231,8 +34231,8 @@
         14,
         15,
         16,
-        2381336,
-        2383520
+        2382984,
+        2385168
       ],
       "native_representation": "generated_native_block",
       "sha256": "bb7208bc9b5d7c04f1236a82a0093a5e33f40423d5ba8d4266f7092c3ba43b62",
@@ -34264,8 +34264,8 @@
         12,
         15,
         16,
-        2381496,
-        2383600
+        2383144,
+        2385248
       ],
       "native_representation": "generated_native_block",
       "sha256": "bb7208bc9b5d7c04f1236a82a0093a5e33f40423d5ba8d4266f7092c3ba43b62",
@@ -34297,8 +34297,8 @@
         12,
         15,
         16,
-        2382448,
-        2383828
+        2384096,
+        2385476
       ],
       "native_representation": "generated_native_block",
       "sha256": "bb7208bc9b5d7c04f1236a82a0093a5e33f40423d5ba8d4266f7092c3ba43b62",
@@ -34330,8 +34330,8 @@
         11,
         15,
         16,
-        2381548,
-        2383640
+        2383196,
+        2385288
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
@@ -34360,8 +34360,8 @@
         20,
         31,
         0,
-        2382356,
-        2383100
+        2384004,
+        2384748
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
@@ -34390,12 +34390,12 @@
         3,
         19,
         1,
-        2383044,
-        862964
+        2384692,
+        863400
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "08cc8edd63523a0e1204e0e6513fe40ee625e99b375cccb5f4a528bc29613f79",
+      "native_sha256": "67200dd6af84124afa7f2890be4333b01dff15f091fda30fe9ad8ffd1b4962da",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_cue_publication_build",
       "evidence": "Original menu system command operands select the lower five-bit cue identity. The complete native byte-publication fragments derive from that extracted value, including zero-register and reused-unit compiler forms. Native register/stack/link addresses are ABI metadata. The existing unit is established by native Boolean/bit-mask operations, not a retained cue value. No original executable stream is included. Actual empty-PATH Builder reproduces all eighteen frozen app files and valid signatures. Synthetic byte-publication semantics/metadata guards, private restoration, payload scan and isolated startup pass. All main source hashes/status remain unchanged. Configuration owner closes its recorded data findings while reconstructed behavior/provenance remains unresolved."
@@ -34420,12 +34420,12 @@
         21,
         31,
         1,
-        2383176,
-        862964
+        2384824,
+        863400
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "624dd48b5b6a06d8c89b605b03cd5430ce9b4b137da88c8f54758df6f6f03fab",
+      "native_sha256": "26bf7f6c0bd79ecb35b8d251f834ef53e4ff48463d1e5d1abf7d43407cd86061",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_cue_publication_build",
       "evidence": "Original menu system command operands select the lower five-bit cue identity. The complete native byte-publication fragments derive from that extracted value, including zero-register and reused-unit compiler forms. Native register/stack/link addresses are ABI metadata. The existing unit is established by native Boolean/bit-mask operations, not a retained cue value. No original executable stream is included. Actual empty-PATH Builder reproduces all eighteen frozen app files and valid signatures. Synthetic byte-publication semantics/metadata guards, private restoration, payload scan and isolated startup pass. All main source hashes/status remain unchanged. Configuration owner closes its recorded data findings while reconstructed behavior/provenance remains unresolved."
@@ -34450,12 +34450,12 @@
         3,
         31,
         1,
-        2383264,
-        862964
+        2384912,
+        863400
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "b2dbcb3ecf8bd6bd36b9009ee3f0e5cac5595ad537e297e1b0d022374cf31f20",
+      "native_sha256": "4588ed213013d7cb32ff14f82880c061b9b8eb959d8ce19ee3cddbc6b62348af",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_cue_publication_build",
       "evidence": "Original menu system command operands select the lower five-bit cue identity. The complete native byte-publication fragments derive from that extracted value, including zero-register and reused-unit compiler forms. Native register/stack/link addresses are ABI metadata. The existing unit is established by native Boolean/bit-mask operations, not a retained cue value. No original executable stream is included. Actual empty-PATH Builder reproduces all eighteen frozen app files and valid signatures. Synthetic byte-publication semantics/metadata guards, private restoration, payload scan and isolated startup pass. All main source hashes/status remain unchanged. Configuration owner closes its recorded data findings while reconstructed behavior/provenance remains unresolved."
@@ -34581,7 +34581,7 @@
       "sha256": "747c1fc102014c7f2fc7d2eefb079bda1d77589422eb58bc96358f698f4980c7",
       "owner": "src/world_scene.cpp",
       "status": "verified_world_rider_copy_build",
-      "evidence": "InitChoco EE/8928–89B0 selects both source intervals, their shared pose origin and destination word addresses. Complete source window matches the canonical/source-linked ROM. Both nonempty tile-aligned intervals must agree; selected extent and locations feed the complete native checked-copy lowering. Native vector ABI and decoded tile stride are format metadata. No original CPU instruction or previously compiled fragment is packaged. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Synthetic checked-copy execution, metadata guards, private restoration, payload scan and isolated startup pass. All main source hashes/status remain unchanged. The world renderer closes its recorded embedded-data findings; reconstructed composition and native divergences remain unresolved provenance.",
+      "evidence": "InitChoco EE/8928\u201389B0 selects both source intervals, their shared pose origin and destination word addresses. Complete source window matches the canonical/source-linked ROM. Both nonempty tile-aligned intervals must agree; selected extent and locations feed the complete native checked-copy lowering. Native vector ABI and decoded tile stride are format metadata. No original CPU instruction or previously compiled fragment is packaged. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Synthetic checked-copy execution, metadata guards, private restoration, payload scan and isolated startup pass. All main source hashes/status remain unchanged. The world renderer closes its recorded embedded-data findings; reconstructed composition and native divergences remain unresolved provenance.",
       "id": "world_rider_copy_layout",
       "count": 5,
       "native_width": 4,
@@ -34616,7 +34616,7 @@
       "sha256": "747c1fc102014c7f2fc7d2eefb079bda1d77589422eb58bc96358f698f4980c7",
       "owner": "src/world_scene.cpp",
       "status": "reviewed_0633",
-      "evidence": "InitChoco EE/8928–89B0 selects both source intervals, their shared pose origin and destination word addresses. Complete source window matches the canonical/source-linked ROM. Both nonempty tile-aligned intervals must agree; selected extent and locations feed the complete native checked-copy lowering. Native vector ABI and decoded tile stride are format metadata. No original CPU instruction or previously compiled fragment is packaged. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Synthetic checked-copy execution, metadata guards, private restoration, payload scan and isolated startup pass. All main source hashes/status remain unchanged. The world renderer closes its recorded embedded-data findings; reconstructed composition and native divergences remain unresolved provenance.",
+      "evidence": "InitChoco EE/8928\u201389B0 selects both source intervals, their shared pose origin and destination word addresses. Complete source window matches the canonical/source-linked ROM. Both nonempty tile-aligned intervals must agree; selected extent and locations feed the complete native checked-copy lowering. Native vector ABI and decoded tile stride are format metadata. No original CPU instruction or previously compiled fragment is packaged. Actual empty-PATH Builder reproduces all eighteen frozen app files with valid signatures. Synthetic checked-copy execution, metadata guards, private restoration, payload scan and isolated startup pass. All main source hashes/status remain unchanged. The world renderer closes its recorded embedded-data findings; reconstructed composition and native divergences remain unresolved provenance.",
       "id": "world_rider_copy_native_game",
       "count": 176,
       "native_width": 1,
@@ -34626,8 +34626,8 @@
         512,
         4648,
         4656,
-        480700,
-        491616,
+        480704,
+        491620,
         23
       ],
       "native_representation": "generated_native_block",
@@ -34653,12 +34653,12 @@
         20,
         31,
         1,
-        2398824,
-        862964
+        2400472,
+        863400
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "c7b5ca726da1895938c28cf63957823b17c0e8396b1d8c607cd53d7a0660c350",
+      "native_sha256": "694228acbbf86af6589f9e3fcd2e30cfbe72d7eec2d23580791836dd47ae98e8",
       "owner": "src/field_menu_skills.cpp",
       "status": "verified_skills_cue_publication_build",
       "evidence": "ROM input and native compiler layout reviewed for the updated field menus. Native operand locations, registers, stack offsets and link targets describe the compiled implementation."
@@ -34683,12 +34683,12 @@
         20,
         31,
         1,
-        2399960,
-        862964
+        2401608,
+        863400
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "183706bd92af857e322a627200588ac39038ff57027c4aa8d827b6e910fd88c0",
+      "native_sha256": "3501306160415a5121f10eda05c9abe8cb13d10561307a62f3a92e45ff66a40f",
       "owner": "src/field_menu_skills.cpp",
       "status": "verified_skills_cue_publication_build",
       "evidence": "ROM input and native compiler layout reviewed for the updated field menus. Native operand locations, registers, stack offsets and link targets describe the compiled implementation."
@@ -34713,12 +34713,12 @@
         20,
         31,
         1,
-        2399628,
-        862964
+        2401276,
+        863400
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "461c2a73c1aa43911c9db9799681b0877b6a0d1404b5ca80d7691ea85ea8466c",
+      "native_sha256": "8eba9515b95007895dbd0ed5af20c51f7b747ce53cec5b9f53a9e0fb2354a6a5",
       "owner": "src/field_menu_skills.cpp",
       "status": "verified_skills_cue_publication_build",
       "evidence": "ROM input and native compiler layout reviewed for the updated field menus. Native operand locations, registers, stack offsets and link targets describe the compiled implementation."
@@ -34743,12 +34743,12 @@
         20,
         31,
         1,
-        2400608,
-        862964
+        2402256,
+        863400
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "d613ffae2da1e2d58604cf53cb3cfe51b8f82510edc3d6a9696cdb7fb044e9f9",
+      "native_sha256": "83a72612b1ea1dc4981b0398b6ec70e5bf7f366b27cd2dd2a73cc0b95d38d7a9",
       "owner": "src/field_menu_skills.cpp",
       "status": "verified_skills_cue_publication_build",
       "evidence": "ROM input and native compiler layout reviewed for the updated field menus. Native operand locations, registers, stack offsets and link targets describe the compiled implementation."
@@ -34773,12 +34773,12 @@
         20,
         31,
         1,
-        2399324,
-        862964
+        2400972,
+        863400
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "71b297dfc19f331ead185c298091c843fa8b073fc6772041ac599a3c57b2c20d",
+      "native_sha256": "6baed1facf0e6e0ddb0162761eb695d4d5846c00d73d8f9e06771318cddbc441",
       "owner": "src/field_menu_skills.cpp",
       "status": "verified_skills_cue_publication_build",
       "evidence": "ROM input and native compiler layout reviewed for the updated field menus. Native operand locations, registers, stack offsets and link targets describe the compiled implementation."
@@ -35166,8 +35166,8 @@
         8,
         0,
         15,
-        2402360,
-        2324092
+        2404008,
+        2325740
       ],
       "native_representation": "generated_native_block",
       "sha256": "fb97345e76d5c1ceca73883499f7687f5ba01d79b4b262f71d7cd62d2e260b4d",
@@ -35199,8 +35199,8 @@
         8,
         0,
         15,
-        2402396,
-        2324092
+        2404044,
+        2325740
       ],
       "native_representation": "generated_native_block",
       "sha256": "fb97345e76d5c1ceca73883499f7687f5ba01d79b4b262f71d7cd62d2e260b4d",
@@ -35232,8 +35232,8 @@
         8,
         0,
         17,
-        2402432,
-        2324092
+        2404080,
+        2325740
       ],
       "native_representation": "generated_native_block",
       "sha256": "fb97345e76d5c1ceca73883499f7687f5ba01d79b4b262f71d7cd62d2e260b4d",
@@ -35265,8 +35265,8 @@
         8,
         0,
         15,
-        2402468,
-        2324092
+        2404116,
+        2325740
       ],
       "native_representation": "generated_native_block",
       "sha256": "fb97345e76d5c1ceca73883499f7687f5ba01d79b4b262f71d7cd62d2e260b4d",
@@ -35298,8 +35298,8 @@
         8,
         0,
         14,
-        2402508,
-        2324092
+        2404156,
+        2325740
       ],
       "native_representation": "generated_native_block",
       "sha256": "fb97345e76d5c1ceca73883499f7687f5ba01d79b4b262f71d7cd62d2e260b4d",
@@ -35331,8 +35331,8 @@
         8,
         0,
         14,
-        2402548,
-        2324092
+        2404196,
+        2325740
       ],
       "native_representation": "generated_native_block",
       "sha256": "fb97345e76d5c1ceca73883499f7687f5ba01d79b4b262f71d7cd62d2e260b4d",
@@ -35364,8 +35364,8 @@
         8,
         0,
         15,
-        2402584,
-        2324092
+        2404232,
+        2325740
       ],
       "native_representation": "generated_native_block",
       "sha256": "fb97345e76d5c1ceca73883499f7687f5ba01d79b4b262f71d7cd62d2e260b4d",
@@ -47246,12 +47246,12 @@
         3,
         31,
         1,
-        2383088,
-        862964
+        2384736,
+        863400
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "4dc48a33c3b902e30511b42f1dd1acdf47bc7a635922ddfb00817055e4306364",
+      "native_sha256": "37c204dd87176180e423e690870030132053cf73cfb0214aeb5da9631869850d",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_cue_publication_build",
       "evidence": "The Config Bestiary option uses the same five-bit menu confirmation cue as the existing choices. The two confirmation paths have separate stack-byte publication sites and share the native vector helper."
@@ -47357,13 +47357,13 @@
         4,
         6,
         2,
-        482216,
-        482396,
+        482220,
+        482400,
         0,
         0,
         0,
         0,
-        496440,
+        496444,
         12008,
         11984,
         5,
@@ -47410,13 +47410,13 @@
         5,
         6,
         2,
-        482368,
-        482396,
+        482372,
+        482400,
         0,
         0,
         0,
         0,
-        496440,
+        496444,
         12008,
         11984,
         5,
@@ -47492,13 +47492,13 @@
         2,
         6,
         2,
-        481476,
-        482396,
+        481480,
+        482400,
         0,
         0,
         0,
         0,
-        496440,
+        496444,
         12008,
         11984,
         5,
@@ -47545,13 +47545,13 @@
         3,
         6,
         2,
-        482052,
-        482396,
+        482056,
+        482400,
         0,
         0,
         0,
         0,
-        496440,
+        496444,
         12008,
         11984,
         5,

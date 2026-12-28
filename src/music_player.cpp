@@ -346,14 +346,16 @@ class ReplacementMusic {
         // that bypass suspension. Do not duplicate its game-specific rules.
         const bool same_resume = resumed && current_ && current_->identity == command.identity;
         if (!same_resume) {
-            // Leave the first attack of a fresh cue from silence exact.
-            if (last_ != StereoFrame{}) begin_join();
-            else join_ = 0;
             ramp_ = {};
             previous_countdown_ = 0;
             if (current_ && saved_identity == current_->identity)
                 suspended_ = std::move(current_);
-            if (resumed && suspended_ && suspended_->identity == command.identity) {
+            const bool restore = resumed && suspended_ && suspended_->identity == command.identity;
+            // A silent jingle tail can lead straight into a nonzero sample at
+            // the suspended cursor. Keep fresh attacks from silence exact.
+            if (last_ != StereoFrame{} || (restore && rate_ == recorded_music_rate)) begin_join();
+            else join_ = 0;
+            if (restore) {
                 current_ = std::move(suspended_);
             } else {
                 const auto key = preview_movement ? tower_continuations.at(preview_movement - 1U)

@@ -100,6 +100,14 @@ void require(bool ok, const char* why) {
     if (!ok)
         throw std::invalid_argument(why);
 }
+// C2/144F runs after departure graphics and before the next counter.
+// The actor's vitals still belong to the roster for battle return.
+void finish_battle_departure(BattleState& battle, unsigned slot) {
+    auto& target = battle.status.targets[slot];
+    target.present = false;
+    target.active |= status_mask(BattleStatus::hide);
+    release_battle_target_links(battle, static_cast<std::uint8_t>(slot));
+}
 // ChangeDanceBattleBG stops after subtracting two. CopyPal takes that
 // last displayed terrain as the baseline for the next animation.
 constexpr std::uint8_t dance_fade_endpoint = 2;
@@ -1631,7 +1639,10 @@ void BattleMenuPreview::advance_selected_action(BattleState& battle, const Battl
         jumping_characters_.reset();
         if (departing_characters_.any()) {
             for (unsigned i = 0; i < 4; ++i)
-                if (departing_characters_[i]) seed_.rules.shown_characters[i] = false;
+                if (departing_characters_[i]) {
+                    seed_.rules.shown_characters[i] = false;
+                    finish_battle_departure(battle, i);
+                }
             departing_characters_.reset();
             update_battle_participation(battle);
             // Departure graphics finish here; the common loop boundary below
@@ -1667,10 +1678,8 @@ void BattleMenuPreview::advance_selected_action(BattleState& battle, const Battl
         }
         for (unsigned i = 0; i < 4; ++i)
             if (event_departures_[i]) {
-                battle.status.targets[i].present = false;
-                battle.status.targets[i].active |= status_mask(BattleStatus::hide);
+                finish_battle_departure(battle, i);
                 battle.untargetable.reset(i);
-                release_battle_target_links(battle, static_cast<std::uint8_t>(i));
             }
         event_arrivals_.reset();
         event_departures_.reset();
@@ -3046,9 +3055,14 @@ void BattleMenuPreview::finish_selected_action(BattleState& battle) {
     }
     pending_hide_.reset();
     pending_show_.reset();
-    if (action_result_)
-        for (unsigned i = 0; i < 4; ++i)
-            if (action_result_->departures[i]) seed_.rules.shown_characters[i] = false;
+    if (action_result_) {
+        for (unsigned i = 0; i < 10; ++i) {
+            if (!action_result_->departures[i]) continue;
+            if (i < 4) seed_.rules.shown_characters[i] = false;
+            // Temporary hides such as Possess have a separate return path.
+            if (battle.departed(i)) finish_battle_departure(battle, i);
+        }
+    }
     if (action_result_ && action_result_->jumping.any()) {
         begin_battle_summon_jumps(battle, queue_context_, action_result_->jumping);
         for (unsigned i = 0; i < 4; ++i)

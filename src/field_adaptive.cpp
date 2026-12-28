@@ -197,9 +197,12 @@ static std::optional<AdaptiveFieldRoom> find_field_room(std::uint16_t identity,F
             candidate.frame_x=(left+right)*8;
             candidate.frame_width=(right-left)*16;
         }
-        // Never decide between two possible active rooms in a shared gutter.
-        if(choice)return {};
-        choice=candidate;
+        // A sparse mask only rules out occupied foreign cells. A hole
+        // inside a bounded room (e.g. the Zone Eater entrance floor)
+        // can pass both tests without belonging to the larger cave.
+        // Prefer the positive boundary. Equal claims remain ambiguous.
+        if (choice && choice->foreign_only == candidate.foreign_only) return {};
+        if (!choice || choice->foreign_only) choice=candidate;
     }
     return choice;
 }
@@ -210,12 +213,35 @@ static bool owns_origin(const AdaptiveFieldRoom& room, FieldOrigin origin) {
     return room.selects(mod(origin.x+128,room.page_width*16)/16,
                         mod(origin.y+112,room.page_height*16)/16);
 }
+void AdaptiveRoomFocus::PageStart::observe_riders(const FieldObjects& field, unsigned leader) {
+    // Before the CA/632F pursuit the party is mounted and visible, but waiting
+    // outside the shot. Decide once, before the camera and riders move.
+    // Don't crop ordinary companions, individual riders or passing NPCs.
+    if (leader >= 16) return;
+    const auto& first = field.objects[leader];
+    if (!first.membership.enabled || !first.membership.visible || first.ride != FieldRide::chocobo) return;
+    unsigned count = 0;
+    bool left_of_shot = true, right_of_shot = true;
+    for (unsigned i = 0; i < 16; ++i) {
+        const auto& actor = field.objects[i];
+        if (!actor.membership.enabled || !actor.membership.visible ||
+            actor.membership.party != first.membership.party) continue;
+        if (actor.ride != FieldRide::chocobo) return;
+        const int x = mod(int(actor.x >> 8U) - origin.x + 32768, 65536) - 32768;
+        left_of_shot &= x + 32 <= 0;
+        right_of_shot &= x >= 256;
+        ++count;
+    }
+    if (count >= 2 && left_of_shot) riders = Entrance::left;
+    if (count >= 2 && right_of_shot) riders = Entrance::right;
+}
 void AdaptiveRoomFocus::publish(const FieldMapDefinition& def, std::uint16_t identity,
                                 FieldOrigin origin, int dx, bool coupled, bool black) {
     if (resume_at) {
         if (origin != *resume_at) {
             // A contact battle or startup event can specify a different shot.
             follow_origin.reset();
+            followed_player.reset();
             page_start.reset();
         } else {
             if (black) return;
@@ -236,6 +262,7 @@ void AdaptiveRoomFocus::publish(const FieldMapDefinition& def, std::uint16_t ide
     // at most that distance. A stationary handoff has no catch-up drift.
     const auto previous=follow_origin;
     follow_origin=origin;
+    followed_player=player_pixels;
     if (black || (!page_start && (!previous || previous->x+dx==origin.x))) return;
     const auto room=find_field_room(identity,origin,&def);
     if (!room || !room->audited || !room->frame_x ||
@@ -260,13 +287,17 @@ void AdaptiveRoomFocus::publish(const FieldMapDefinition& def, std::uint16_t ide
 AdaptiveFieldViewport adaptive_field_viewport(const FieldMapDefinition& def,std::int32_t origin,std::uint16_t width,std::uint16_t identity) {
     const int nominal=(int(width)-256)/2;
     AdaptiveFieldViewport result{nominal,0,width};
-    // A zero horizontal bound is the unbounded-axis encoding. Malformed or
-    // scripted out-of-range camera poses retain authored framing instead.
-    // CA/27EE drives two independent looping planes through their page
-    // seams. Unlike a small room, the full width of each page is scenery.
-    // Keep this policy for the whole shot, even before the first scroll.
-    if(width>256 && identity==259 && !def.scroll_bounds[0] &&
-       def.layouts[0].width==16 && def.layouts[1].width==32){
+    // A zero horizontal bound is the unbounded-axis encoding.
+    // CA/27EE drives two independent looping planes. CB/BCE0 accelerates
+    // the train on BG1 past a stationary platform on BG2. A page crossing
+    // is scenery motion in both shots, not a camera hitting a wall. Keep
+    // the same framing before the first scroll and through the fade.
+    const auto& base = def.layouts[0];
+    const auto& rear = def.layouts[1];
+    const bool panorama = identity == 259 && base.width == 16 && rear.width == 32;
+    const bool departure = identity == 139 && base.resource == 64 && rear.resource == 156 &&
+                           base.width == 128 && rear.width == 32;
+    if (width > 256 && !def.scroll_bounds[0] && (panorama || departure)) {
         result.looping_panorama=true;
         return result;
     }
@@ -301,8 +332,16 @@ AdaptiveFieldViewport adaptive_field_viewport(const FieldMapDefinition& def,std:
     const int world_left=16;
     const int world_right=(result.scenery?result.scenery->end:std::min<int>(def.layouts[0].width,std::max<int>(15,def.scroll_bounds[0])+1))*16;
     const int normalized=mod(origin,65536)>=32768?mod(origin,65536)-65536:mod(origin,65536);
-    const int min_x=world_left-normalized,max_x=world_right-normalized;
-    if(min_x>8 || max_x<248 || max_x-min_x<240){result.scenery.reset();return result;}
+    // Stairs and scripted pans can carry the visible 240 pixels beyond the
+    // ordinary walking limit. Keep the authored strip, but extend only toward
+    // the interior. Dropping the slide here snaps back to center for the last
+    // step of the Opera stairs and the pan across Zozo.
+    if (world_right-world_left < 240 || normalized+248 <= world_left || normalized+8 >= world_right) {
+        result.scenery.reset();
+        return result;
+    }
+    const int min_x=std::min(8,world_left-normalized);
+    const int max_x=std::max(248,world_right-normalized);
     const int extent=max_x-min_x;
     if(extent>=width) result.anchor=-std::clamp(-nominal,min_x,max_x-int(width));
     else {
@@ -363,10 +402,30 @@ AdaptiveFieldViewport adaptive_room_viewport(const FieldMapDefinition& def,Field
                                               std::uint16_t identity,const AdaptiveRoomFocus* focus){
     auto viewport=adaptive_field_viewport(def,origin.x,width,identity);
     viewport.room=find_field_room(identity,origin,&def);
-    if(!viewport.room)return viewport;
+    if (!viewport.room) {
+        // Put the extra scenery on the opposite side until the pan reveals
+        // the convoy. Use actual camera travel, not elapsed time. The same
+        // projection drives actors, backgrounds and fractional scroll.
+        if (width > 256 && focus && focus->page_start && !focus->follow_origin) {
+            const auto& shot = *focus->page_start;
+            using Entrance = AdaptiveRoomFocus::PageStart::Entrance;
+            const int dx = mod(origin.x - shot.origin.x + 32768, 65536) - 32768;
+            if (shot.riders == Entrance::left)
+                viewport.anchor = std::min(viewport.anchor, std::max(0, -dx));
+            if (shot.riders == Entrance::right)
+                viewport.anchor = std::max(viewport.anchor, int(width)-256-std::max(0, dx));
+        }
+        return viewport;
+    }
     const auto& room=*viewport.room;
     if(room.audited&&focus){
-        const auto& player=focus->player_pixels;
+        // A staged exit (e.g. CA/A2A2) can move the party out of the
+        // room while the camera is independently panning inside it.
+        // Keep only an already witnessed room, never acquire a new one
+        // from the stale position after the camera leaves that room.
+        const auto& player=focus->player_pixels && focus->follow_origin &&
+            focus->followed_player && owns_origin(room,*focus->follow_origin)
+            ? focus->followed_player : focus->player_pixels;
         if(!player||!room.selects(mod(player->x,room.page_width*16)/16,
                                   mod(player->y,room.page_height*16)/16)){
             viewport.room.reset();

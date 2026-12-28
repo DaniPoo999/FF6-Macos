@@ -768,8 +768,11 @@ void FieldLoop::publish_frame(bool advance_palette, std::optional<std::uint8_t> 
         const bool coupled = actor.membership.visible && !drawn_camera_locked_ &&
             !drawn_scroll_.layers[0][0].background_rate &&
             wrap16((actor.x >> 8U) - 7U * 16U) == origins[0].x;
+        const bool starting_shot = !published_room_focus_.page_start;
         published_room_focus_.publish(display_.map().definition, drawn_.current_map,
             {origins[0].x-8, origins[0].y+1}, camera_dx, coupled, published_brightness_ == 0);
+        if (starting_shot && drawn_camera_locked_ && published_room_focus_.page_start)
+            published_room_focus_.page_start->observe_riders(drawn_, *leader);
     } else if (leader == FieldObjects::camera && drawn_camera_locked_ && owned_.ending_bars) {
         // The ending removes the party before loading its stages. The
         // camera then occupies the arrival slot itself (C0/714A). Use

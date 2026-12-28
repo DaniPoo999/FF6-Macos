@@ -1,4 +1,5 @@
 #include "ff6/battle_ai.hpp"
+#include "battle_target_presence.hpp"
 #include "ff6/advance.hpp"
 #include "ff6/advance_formations.hpp"
 #include <algorithm>
@@ -43,23 +44,13 @@ std::uint16_t random_target(std::uint16_t targets, const BattleAiData& data,
 bool has(const BattleState& battle, unsigned i, BattleStatus status) {
     return (battle.status.targets[i].active & status_mask(status)) != 0;
 }
-std::uint16_t present_targets(std::uint16_t targets, const BattleState& battle) {
-    for (unsigned i = 0; i < 10; ++i) {
-        if (!battle.status.targets[i].present || has(battle, i, BattleStatus::dead) ||
-            has(battle, i, BattleStatus::hide) ||
-            (i >= 4 && (has(battle, i, BattleStatus::petrify) ||
-                        has(battle, i, BattleStatus::zombie))))
-            targets &= static_cast<std::uint16_t>(~mask(i));
-    }
-    return targets;
-}
 std::uint16_t select(std::uint8_t selector, bool condition, unsigned self,
                      const BattleAiData& data, const BattleState& battle,
                      BattleAiEnvironment& environment, BattleRandom& random) {
     require(selector <= 0x4d, "Unsupported AI target selector");
     auto targets = encoded(environment.allocated);
     if (!condition)
-        targets = present_targets(targets, battle) & encoded(environment.selectable);
+        targets = battle_present_targets(battle, targets) & encoded(environment.selectable);
     // Named actors and explicit monster slots intentionally replace the initial
     // filtered set. These selectors can name absent/dead participants.
     if (selector < 0x30) {
@@ -84,7 +75,7 @@ std::uint16_t select(std::uint8_t selector, bool condition, unsigned self,
     if (selector == 0x4d) {
         const auto target = environment.preferred_targets[self];
         environment.preferred_targets[self].reset();
-        return target ? present_targets(mask(*target), battle) : 0;
+        return target ? battle_present_targets(battle, mask(*target)) : 0;
     }
     if (selector >= 0x3b && selector <= 0x42) {
         targets = 0;
