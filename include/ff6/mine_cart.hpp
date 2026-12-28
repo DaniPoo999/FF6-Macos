@@ -39,6 +39,7 @@ class MineCartRide {
     RasterScene hd_scene() const; // Optional projection of the retained original stamp artwork.
     bool complete() const { return complete_; }
     bool battle_ready() const;
+    unsigned battle_mosaic_size() const;
     std::optional<std::uint8_t> battle_group() const { return battle_; }
     std::size_t next_segment() const { return next_; }
     std::uint8_t sample() const { return sample_; }

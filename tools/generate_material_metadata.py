@@ -7,6 +7,29 @@ import re
 import sys
 
 
+def validate_strided_row(row):
+    """Check the extraction geometry and compiler register assignments."""
+    if row['transform'] not in ('strided_row_layout', 'arm64_strided_row_fragment'):
+        raise ValueError('Unknown strided-row transform')
+    g = row['groups']; native = row['transform'] == 'arm64_strided_row_fragment'
+    if (any(type(row[k]) is not int for k in
+            ('source_count', 'count', 'source_width', 'native_width')) or
+            row['source_width'] != 1 or row['native_width'] != (1 if native else 4) or
+            len(g) != (10 if native else 4) or any(type(v) is not int for v in g) or
+            not 1 <= g[0] <= 256 or not 1 <= g[1] <= 256 or
+            not 1 <= g[2] <= 256 or not 2 <= g[3] <= 256 or
+            row['source_count'] != 10 + 2*g[1] + g[2] + g[3] or
+            (not native and row['count'] != 6) or
+            (native and (row['native_representation'] != 'generated_native_block' or
+                g[4] not in (0,1,2,3) or any(not 0 <= v < 31 for v in g[5:9]) or
+                (g[8] and (g[4] not in (1,3) or g[8]==g[7] or g[9]>252)) or
+                row['count'] != (4 if g[4] == 0 else 12 if g[4] == 3 else 8) or
+                (g[4] == 0 and (g[9] != 0 or g[6] == g[7])) or
+                (g[4] in (1,3) and (not 0 <= g[9] <= 16380 or g[9]%4 or g[6] == g[7])) or
+                (g[4] == 2 and (not 0 < g[9] <= 4095 or g[5] == g[6]))))):
+        raise ValueError('Invalid strided-row representation')
+
+
 def validate_byte_publication(row):
     """Validate content-free native byte-publication ABI and extraction format."""
     if row['transform'] not in ('arm64_inline_byte_append', 'arm64_stack_byte_argument'):
@@ -359,10 +382,11 @@ def load_specs(path):
             if native:
                 f=g[5:]; kind=f[2]
                 if len(f) in (14,15):
-                    if len(f)==15 and f[14] not in (23,28):
+                    direct = f[13:]==[20,24]
+                    if len(f)==15 and not direct and f[14] not in (23,28):
                         raise ValueError('Invalid particle strip draw register')
                     stacked = len(f)==15 and f[13:]==[12,23]
-                    alternate = stacked or (len(f)==15 and f[13:]==[22,23])
+                    alternate = direct or stacked or f[13:]==[22,23]
                     split = f[5]!=0
                     size = (24 if stacked else 28) if kind==2 else (120 if stacked else 116) if split else 148 if kind==0 else 144
                     if (kind not in (0,1,2,3) or not 1<=f[0]<=254 or f[1]!=g[0] or
@@ -370,7 +394,7 @@ def load_specs(path):
                             f[3]>2**32-1-148 or row['count']!=size or
                             not 0<=f[10]<=32760 or f[10]%8 or not 0<=f[11]<=32752 or f[11]%8 or
                             not 0<=f[12]<=4095 or (f[13]!=27 and not alternate) or
-                            (split and (not alternate or kind not in (1,3) or f[5]<=f[3]+116)) or
+                            (split and (not alternate or kind not in (1,3) or f[5]<f[3]+(120 if stacked else 116))) or
                             (kind==2 and (not alternate or f[6]!=0)) or
                             (kind==0 and (f[6]!=f[3]+(116 if stacked else 112) or not f[7] or not f[8])) or
                             (kind!=0 and (f[7]!=0 or f[8]!=0))):
@@ -406,23 +430,7 @@ def load_specs(path):
                         not 0<=g[4]<=32760 or g[4]%8 or not 0<=g[5]<=8192-2*g[1] or g[5]%2):
                     raise ValueError('Invalid palette cycle ABI')
         elif row['transform'] in ('strided_row_layout', 'arm64_strided_row_fragment'):
-            g = row['groups']; native = row['transform'] == 'arm64_strided_row_fragment'
-            if (any(type(row[k]) is not int for k in
-                    ('source_count', 'count', 'source_width', 'native_width')) or
-                    row['source_width'] != 1 or row['native_width'] != (1 if native else 4) or
-                    len(g) != (10 if native else 4) or any(type(v) is not int for v in g) or
-                    not 1 <= g[0] <= 256 or not 1 <= g[1] <= 256 or
-                    not 1 <= g[2] <= 256 or not 2 <= g[3] <= 256 or
-                    row['source_count'] != 10 + 2*g[1] + g[2] + g[3] or
-                    (not native and row['count'] != 6) or
-                    (native and (row['native_representation'] != 'generated_native_block' or
-                        g[4] not in (0,1,2,3) or any(not 0 <= v < 31 for v in g[5:9]) or
-                        (g[8] and (g[4] not in (1,3) or g[8]==g[7] or g[9]>252)) or
-                        row['count'] != (4 if g[4] == 0 else 12 if g[4] == 3 else 8) or
-                        (g[4] == 0 and (g[9] != 0 or g[6] == g[7])) or
-                        (g[4] in (1,3) and (not 0 <= g[9] <= 16380 or g[9]%4 or g[6] == g[7])) or
-                        (g[4] == 2 and (not 0 < g[9] <= 4095 or g[5] == g[6]))))):
-                raise ValueError('Invalid strided-row representation')
+            validate_strided_row(row)
         elif row['transform'] == 'offset_span_duration':
             if (any(type(row[k]) is not int for k in
                     ('source_count', 'count', 'source_width', 'native_width')) or
@@ -1043,7 +1051,7 @@ def load_specs(path):
             if (any(type(row[k]) is not int for k in ('source_count','count','source_width','native_width')) or
                     (row['source_count'],row['source_width'],row['native_width'])!=(14,1,1 if native else 4) or
                     row['native_representation']!=('generated_native_block' if native else 'generated_block_input') or
-                    (len(g)!=(6 if native else 2) and not (native and len(g)==7 and g[6] in (22,25,28))) or any(type(v) is not int for v in g) or
+                    (len(g)!=(6 if native else 2) and not (native and len(g)==7 and g[6] in (22,23,25,28))) or any(type(v) is not int for v in g) or
                     not 0<=g[0]<65536 or g[0]%16 or not 1<=g[1]<=512 or g[1]*16>65536-g[0] or
                     (not native and row['count']!=5)):
                 raise ValueError('Invalid paired tile-copy representation')

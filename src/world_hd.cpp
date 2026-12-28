@@ -1,12 +1,14 @@
 #include "world_hd.hpp"
+#include "raster_color.hpp"
+#include "raster_rows.hpp"
 #include <algorithm>
-#include <limits>
+#include <cstdlib>
 
 namespace ff6 {
 namespace {
 struct ColorSample {
     Rgb555 color=0,next=0;
-    unsigned weight=0;
+    std::uint8_t weight=0;
     bool opaque=false;
 };
 struct Overlay {
@@ -39,7 +41,7 @@ ColorSample sample(const AffineLayer& l,int sx,int sy) {
     if(l.presentation_water_phase&&(tile==68||tile==69||tile==84||tile==85)) {
         const unsigned first=tile<84?68U:84U,nx=((tile-first)*8U+px+1U)%16U;
         const auto next=l.tiles[first+nx/8U][py*8U+nx%8U];
-        if(next){value.next=l.colors[next];value.weight=(*l.presentation_water_phase)[(tile<84?0U:8U)+py]/2U;}
+        if(next){value.next=l.colors[next];value.weight=static_cast<std::uint8_t>((*l.presentation_water_phase)[(tile<84?0U:8U)+py]/2U);}
     }
     return value;
 }
@@ -51,20 +53,91 @@ void apply(Overlay& o,ColorSample c,unsigned main,unsigned sub,CompositeBlend mi
 Rgb555 compose(Rgb555 main,Rgb555 operand,ColorBlend op) {
     return op==ColorBlend::none?main:blend_color(main,operand,op);
 }
-std::uint32_t precise_color(ColorSample m,ColorSample s,ColorBlend op,unsigned level) {
-    if(op==ColorBlend::none)s.weight=0;
-    if(!m.weight&&!s.weight)return 0;
-    const auto a=compose(m.color,s.color,op),b=compose(m.weight?m.next:m.color,s.color,op),
-               c=compose(m.color,s.weight?s.next:s.color,op),d=compose(m.weight?m.next:m.color,s.weight?s.next:s.color,op);
-    const auto expand=[level](Rgb555 v,unsigned shift){const unsigned n=((v>>shift)&31U)*level/15U;return (n<<3U)|(n>>2U);};
-    const auto mix=[&](unsigned shift){return (expand(a,shift)*(128U-m.weight)*(128U-s.weight)+expand(b,shift)*m.weight*(128U-s.weight)+
-        expand(c,shift)*(128U-m.weight)*s.weight+expand(d,shift)*m.weight*s.weight+8192U)/16384U;};
-    return (mix(0)<<24U)|(mix(5)<<16U)|(mix(10)<<8U)|255U;
+struct Ray {
+    std::int64_t x=0, y=0, dx=0, dy=0;
+};
+struct GroundRow {
+    const AffineLayer* plane=nullptr;
+    const AffineLine* line=nullptr;
+    Ray start, advance;
+};
+// Keep the signed low byte through both axes of the HD projection. In a
+// wider view, the producer extended the *rounded* step to the left margin.
+// Extend its remainder by the same amount to keep the center invariant.
+Ray ground_ray(const AffineLayer& plane, const AffineLine& line, unsigned scale) {
+    const auto r = line.presentation_turn.value_or(AffineRemainder{});
+    const std::int64_t margin = line.sample_origin_x;
+    const auto x = std::int64_t{line.source_x} + plane.presentation_x * plane.presentation_dx;
+    const auto y = std::int64_t{line.source_y} + plane.presentation_y * plane.presentation_dy;
+    return {(x * 256 + r.x - margin * r.dx) * scale, (y * 256 + r.y - margin * r.dy) * scale,
+            std::int64_t{line.step_x} * 256 + r.dx, std::int64_t{line.step_y} * 256 + r.dy};
+}
+std::vector<GroundRow> ground_rows(const RasterScene& s, std::size_t first, unsigned scale) {
+    std::vector<GroundRow> rows(s.height);
+    for (unsigned y = 0; y < s.height; ++y) {
+        for (auto i = first; i < s.affine_layers.size(); ++i) {
+            const auto& plane = s.affine_layers[i];
+            const auto& line = plane.lines[y];
+            if (!line.enabled) continue;
+            auto& current = rows[y];
+            current = {&plane, &line, ground_ray(plane, line, scale), {}};
+            if (!y || !rows[y-1].line || line.projection_break_before) break;
+            // Chocobo color math switches planes partway down the same
+            // surface. Take both endpoints in the departing plane's map
+            // coordinates, even if the arriving plane has a smaller crop.
+            auto& previous = rows[y-1];
+            const auto& prev = *previous.line;
+            if (prev.left >= line.left && prev.right <= line.right &&
+                prev.coverage.has_value() == line.coverage.has_value()) {
+                const auto& a = previous.start;
+                const auto b = previous.plane == &plane ? current.start :
+                    ground_ray(*previous.plane, previous.plane->lines[y], scale);
+                previous.advance = {b.x-a.x, b.y-a.y, b.dx-a.dx, b.dy-a.dy};
+            }
+            break;
+        }
+    }
+    return rows;
+}
+struct Pixel {
+    Rgb555 color;
+    std::uint32_t precise;
+    std::uint32_t rgba(const detail::BrightnessRow& row) const {
+        if (precise) return precise;
+        return (row[color & 31U] << 24U) | (row[(color >> 5U) & 31U] << 16U) |
+               (row[(color >> 10U) & 31U] << 8U) | 255U;
+    }
+};
+// Each side of the projected footprint can have a different slope at a
+// native row boundary. Bring in the two outer thirds only where a single
+// HD pixel skips terrain texels. Keep magnified pixel art point-sampled.
+template<std::int64_t Unit, class Shade>
+std::uint32_t resolve_terrain(const Pixel& center, const detail::BrightnessRow& row,
+                              std::int64_t x, std::int64_t y, unsigned column,
+                              const Ray& above, const Ray& below, const Shade& shade) {
+    const auto weight = [](std::int64_t dx, std::int64_t dy) {
+        const auto span = std::max(std::abs(dx), std::abs(dy));
+        return static_cast<unsigned>(std::clamp<std::int64_t>(span - Unit, 0, Unit) * 256 / Unit);
+    };
+    const auto ax = above.x + above.dx * column, ay = above.y + above.dy * column;
+    const auto bx = below.x + below.dx * column, by = below.y + below.dy * column;
+    const auto wa = weight(ax, ay), wb = weight(bx, by);
+    if (!wa && !wb) return center.precise;
+    const auto c = center.rgba(row);
+    const auto a = wa ? shade(x - ax/3, y - ay/3).rgba(row) : c;
+    const auto b = wb ? shade(x + bx/3, y + by/3).rgba(row) : c;
+    if (a == c && b == c) return center.precise;
+    const auto channel = [&](unsigned shift) {
+        return (((a >> shift) & 255U) * wa + ((b >> shift) & 255U) * wb +
+                ((c >> shift) & 255U) * (768U-wa-wb) + 384U) / 768U;
+    };
+    return (channel(24) << 24U) | (channel(16) << 16U) | (channel(8) << 8U) | 255U;
 }
 template<unsigned Scale>
 CanonicalFrame render(const RasterScene& s,unsigned terrain_count) {
     const unsigned w=s.width,h=s.height,W=w*Scale,H=h*Scale;
     const auto first_terrain=s.affine_layers.size()-terrain_count;
+    const auto ground=ground_rows(s,first_terrain,Scale);
     const auto logical_count=std::size_t{w}*h;
     // The sky and every object are still sampled at original pixel centers.
     // Keep ownership, opacity and both color-math planes explicit so that
@@ -98,47 +171,72 @@ CanonicalFrame render(const RasterScene& s,unsigned terrain_count) {
         }
     }
     CanonicalFrame out{static_cast<std::uint16_t>(W),static_cast<std::uint16_t>(H),std::vector<Rgb555>(std::size_t{W}*H),std::vector<std::uint8_t>(H)};
-    const bool water=std::ranges::any_of(s.affine_layers,[](const auto& l){return l.presentation_water_phase.has_value();});
-    if(water)out.presentation_rgba.resize(out.colors.size());
+    const bool precise = std::ranges::any_of(ground, [](const GroundRow& r) {
+        return r.line && (r.line->presentation_turn || r.plane->presentation_water_phase);
+    });
+    if(precise)out.presentation_rgba.resize(out.colors.size());
     // Each high-resolution row is a fractional point between the two native
     // affine matrices. Preserve every original integer anchor, do not blend
     // two finished images, and never interpolate across a disabled IRQ span.
     // The common denominator keeps both subpixel coordinates exact until the
-    // final nearest authored source texel is selected.
-    constexpr auto denominator=std::int64_t{256}*Scale*Scale;
-    for(unsigned Y=0;Y<H;++Y){
-        const unsigned y=Y/Scale,phase=Y%Scale;
-        out.intensity[Y]=s.intensity[y];
-        const AffineLayer* terrain=nullptr;
-        for(std::size_t i=first_terrain;i<s.affine_layers.size();++i)
-            if(s.affine_layers[i].lines[y].enabled){terrain=&s.affine_layers[i];break;}
-        const AffineLine* a=terrain?&terrain->lines[y]:nullptr;
-        const AffineLine* b=a;
-        if(a&&y+1U<h&&(terrain->depth!=2||y!=123U+(h-224U)/2U)){
-            const auto& candidate=terrain->lines[y+1U];
-            if(candidate.enabled&&a->left==candidate.left&&a->right==candidate.right&&a->coverage.has_value()==candidate.coverage.has_value())b=&candidate;
-        }
-        const auto interpolate=[phase](int p,int q){return std::int64_t{p}*(Scale-phase)+std::int64_t{q}*phase;};
-        std::int64_t fx=0,fy=0,dx=0,dy=0;RasterCoverage coverage{};
-        if(a){
-            coverage=a->coverage.value_or(RasterCoverage{terrain->visible,terrain->operand});
-            fx=interpolate(a->source_x,b->source_x)*Scale+std::int64_t{terrain->presentation_x}*terrain->presentation_dx*Scale*Scale;
-            fy=interpolate(a->source_y,b->source_y)*Scale+std::int64_t{terrain->presentation_y}*terrain->presentation_dy*Scale*Scale;
-            dx=interpolate(a->step_x,b->step_x);dy=interpolate(a->step_y,b->step_y);
-        }
-        for(unsigned X=0;X<W;++X,fx+=dx,fy+=dy){
-            const unsigned x=X/Scale;const auto logical=std::size_t{y}*w+x,pos=std::size_t{Y}*W+X;
-            auto p=base[logical];
-            if(a&&x>=a->left&&x<a->right){
-                const auto texel=sample(*terrain,int(floor_div(fx,denominator)),int(floor_div(fy,denominator)));
-                apply(p,texel,coverage.visible?terrain->depth:0U,coverage.operand?terrain->depth:0U,terrain->mix);
+    // final terrain samples are selected.
+    constexpr auto denominator=std::int64_t{65536}*Scale*Scale;
+    const auto& channels = detail::brightness_channels();
+    // The few distant rows can cost three times as much as the foreground.
+    // Split into smaller jobs so one worker doesn't own most of the horizon.
+    detail::render_rows<64>(w, h, Scale, [&](unsigned first, unsigned last) {
+        for(unsigned Y=first*Scale;Y<last*Scale;++Y){
+            const unsigned y=Y/Scale,phase=Y%Scale;
+            out.intensity[Y]=s.intensity[y];
+            const auto& row = channels.at(unsigned{out.intensity[Y]} * 16U);
+            const auto& [terrain,a,start,advance]=ground[y];
+            auto fx=start.x*Scale+advance.x*phase;
+            auto fy=start.y*Scale+advance.y*phase;
+            const auto dx=start.dx*Scale+advance.dx*phase;
+            const auto dy=start.dy*Scale+advance.dy*phase;
+            // A widening bank reveals new columns. At their first sample
+            // there is no preceding ray inside the aperture.
+            const auto* prev = y ? ground[y-1].line : nullptr;
+            const auto above = phase ? advance :
+                a && prev && prev->left == a->left && prev->right == a->right ?
+                    ground[y-1].advance : Ray{};
+            const auto skips_texels = [W](const Ray& step) {
+                return std::max({std::abs(step.x), std::abs(step.y),
+                                 std::abs(step.x + step.dx * (W-1)),
+                                 std::abs(step.y + step.dy * (W-1))}) > denominator;
+            };
+            const bool filter = a && a->presentation_turn &&
+                                (skips_texels(advance) || skips_texels(above));
+            RasterCoverage coverage{};
+            if(a)coverage=a->coverage.value_or(RasterCoverage{terrain->visible,terrain->operand});
+            for(unsigned X=0;X<W;++X,fx+=dx,fy+=dy){
+                const unsigned x=X/Scale;const auto logical=std::size_t{y}*w+x,pos=std::size_t{Y}*W+X;
+                const bool inside = a && x >= a->left && x < a->right;
+                // Every tap uses this pixel's sky, objects, fog and water
+                // clock. Resolve after color math so saturation stays local.
+                const auto shade = [&](std::int64_t u, std::int64_t v) {
+                    auto p=base[logical];
+                    if (inside) {
+                        const auto texel=sample(*terrain,int(floor_div(u,denominator)),int(floor_div(v,denominator)));
+                        apply(p,texel,coverage.visible?terrain->depth:0U,coverage.operand?terrain->depth:0U,terrain->mix);
+                    }
+                    const auto& obj=objects[logical];apply(p,obj.color,obj.main_depth,obj.operand_depth,obj.mix);
+                    const auto op=p.operand_depth?p.mix.covered:p.mix.uncovered;
+                    Pixel pixel{compose(p.main.color,p.operand.color,op),0};
+                    if (p.main.weight || p.operand.weight)
+                        pixel.precise = detail::tween_pixel(row, pixel.color,
+                            p.main.color, p.operand.color, op, {p.main.next, p.main.weight},
+                            {p.operand.next, p.operand.weight});
+                    return pixel;
+                };
+                const auto center = shade(fx,fy);
+                out.colors[pos] = center.color;
+                if (precise)
+                    out.presentation_rgba[pos] = filter && inside ?
+                        resolve_terrain<denominator>(center,row,fx,fy,X,above,advance,shade) : center.precise;
             }
-            const auto& obj=objects[logical];apply(p,obj.color,obj.main_depth,obj.operand_depth,obj.mix);
-            const auto op=p.operand_depth?p.mix.covered:p.mix.uncovered;
-            out.colors[pos]=compose(p.main.color,p.operand.color,op);
-            if(water)out.presentation_rgba[pos]=precise_color(p.main,p.operand,op,out.intensity[Y]);
         }
-    }
+    });
     return out;
 }
 }

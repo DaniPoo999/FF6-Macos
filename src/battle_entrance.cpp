@@ -429,7 +429,7 @@ void BattleEntranceResources::prepare_next(const ContentPack& pack) {
         else if (!readouts)
             readouts = std::make_shared<BattleReadoutAssets>(load_battle_readout_assets(pack));
     } catch (const std::exception&) {
-        // A partial pack must still finish the field transition. Let the
+        // A partial pack must still finish the transition. Let the
         // actual consumer load and report any required missing resource.
         unavailable_ = true;
     }

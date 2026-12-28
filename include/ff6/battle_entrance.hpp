@@ -17,7 +17,8 @@ std::optional<std::uint8_t> select_battle_song(const BattleEntranceData& data,
                                                const BattleFormation& formation,
                                                bool continue_field_music,
                                                std::optional<std::uint8_t> scripted_song = {});
-// Pack-only inputs can be decoded during the existing field transition.
+// Decode one pack-only input per tick during the field or vehicle
+// transition, including the world zoom and mine-cart mosaic.
 // No formation, palette override, party state or random choice is staged.
 struct BattleEntranceResources {
     std::shared_ptr<const BattleMonsterGraphicsData> monsters;

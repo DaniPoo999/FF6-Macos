@@ -10,7 +10,7 @@ You need an Apple Silicon Mac running macOS 13 or later and your own legally obt
 **Final Fantasy III (USA) (Rev 1)** SNES ROM. [Check your ROM](#supported-rom)
 if the Builder rejects it.
 
-1. Download the Builder ZIP from the [0.6.33 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.33) and check it against the release’s `SHA256SUMS`.
+1. Download the Builder ZIP from the [0.6.34 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.34) and check it against the release’s `SHA256SUMS`.
 2. Unzip it and open **FFVI Builder.app**.
 3. Select the US ROM and choose **Original SNES**, **All Features** or **Custom**.
    Supply the [additional files](#optional-features) for the options you select.
@@ -120,7 +120,8 @@ The graphics settings work independently of the ten optional Builder features.
   Serpent Trench, the opening, the ending, flight, mine carts and other
   supported effects. Try **3×** first. Choose **1×** for the original
   resolution, **2×** for lighter processing or **4×** for maximum detail.
-  CRT always uses the original resolution.
+  At 3× and 4×, enable **Improved Smoothness** to reduce shimmer on
+  distant terrain during flight. CRT always uses the original resolution.
 - **Blurred Field Menus** keeps the menu sharp over a softly blurred, animated
   view of the field or world map. When you close the menu, the background
   animation continues from the same point. Available outside CRT.

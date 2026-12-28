@@ -77,9 +77,9 @@ class FieldSession {
     const FieldLoop& scene() const {
         return scene_;
     }
-    const std::optional<CanonicalFrame>& visible() const {
-        return visible_;
-    }
+    // The Classic view of the last publication. World and terrain cinematic
+    // views (including credits) are rasterized on first use or HD fallback.
+    const std::optional<CanonicalFrame>& visible() const;
     // Read-only reconstruction of the last published picture, never a game tick.
     std::optional<CanonicalFrame> adaptive_picture(std::uint16_t width, bool improved_smoothness = true, unsigned world_resolution=1) const;
     std::optional<CanonicalFrame> adaptive_picture(std::uint16_t width,bool improved_smoothness,unsigned world_resolution,std::uint16_t height) const;
@@ -103,6 +103,8 @@ class FieldSession {
     std::uint8_t field_menu_fade() const { return menu_fade_; }
     bool field_menu_normal_return() const { return menu_normal_return_; }
     bool exploration_picture() const;
+    // Middle row of the published scene, zero outside exploration.
+    std::uint8_t exploration_brightness() const;
     int exploration_anchor(std::uint16_t width) const;
     std::uint64_t ticks() const {
         return ticks_;
@@ -208,7 +210,7 @@ class FieldSession {
     void clear_battle();
     OriginalSram storage_;
     std::uint64_t new_game_entries_ = 0;
-    std::optional<CanonicalFrame> visible_;
+    mutable std::optional<CanonicalFrame> cached_visible_;
     enum class PictureKind { classic, field, world, battle, menu, title, opening, terrain_cinematic, cast_cinematic, book, end, cinematic };
     PictureKind picture_kind_ = PictureKind::classic;
     std::uint64_t published_field_frame_ = 0;

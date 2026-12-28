@@ -237,6 +237,10 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
         advance_world_exit(pack);
         return tick;
     }
+    // Both the vehicle fade and the on-foot zoom bypass the field mosaic.
+    // Share its incremental decoding, leaving the last tick for entry.
+    if (world_battle_zoom_ > 1)
+        preparing_battle_.prepare_next(pack);
     // A scripted vehicle encounter suspends its continuation and its momentum.
     // VehicleBattleEffect fades for forty pictures without advancing travel.
     if (world_battle_zoom_ && world.vehicle) {

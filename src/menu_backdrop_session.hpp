@@ -64,9 +64,8 @@ class FieldMenuPresentation {
         if(!return_wait_)return_wait_=session.ticks();
         // The last sharp composite and normal frame use the same publication.
         // On this tick let the ordinary presenter take over without rendering twice.
-        if(return_started_&&session.ticks()-*return_started_>=6&&session.exploration_picture()&&session.visible()){
-            const auto& levels=session.visible()->intensity;
-            if(!levels.empty()&&levels[levels.size()/2]==15){clear();return {};}
+        if(return_started_&&session.ticks()-*return_started_>=6&&session.exploration_brightness()==15){
+            clear();return {};
         }
         const auto current=session.menu_return_picture(width,profile.improved_smoothness,profile.effective_world_resolution(),height);
         if(!current){

@@ -1,5 +1,7 @@
 #include "ff6/raster.hpp"
 #include "affine_hd.hpp"
+#include "raster_color.hpp"
+#include "raster_rows.hpp"
 #include <algorithm>
 #ifdef __APPLE__
 #include <dispatch/dispatch.h>
@@ -186,7 +188,8 @@ static CanonicalFrame render_scene_scaled(const RasterScene& scene, unsigned sca
 // any motion samples begin. They differ only in their sampling coordinates.
 static CanonicalFrame compose_sample(const RasterScene& scene, unsigned scale,
                                      std::vector<std::uint8_t>* coverage = nullptr,
-                                     bool smooth_objects = false) {
+                                     bool smooth_objects = false,
+                                     const HdMotionSample& reuse = {}) {
     const BattleTileSamples tiles(scene, smooth_objects);
     const auto tile_rows = scene.height + tiles.extra.size();
     const auto count = std::size_t{scene.width} * tile_rows;
@@ -428,7 +431,7 @@ static CanonicalFrame compose_sample(const RasterScene& scene, unsigned scale,
     if (scale > 1 || smooth_objects) {
         const auto draw = [&]<unsigned Scale>() {
             compose_hd<Scale>(scene, output, depths, operand_depths, operands, mixes,
-                              effect_allowed, main_tween, operand_tween, precise, smooth_objects, tiles);
+                              effect_allowed, main_tween, operand_tween, precise, smooth_objects, tiles, reuse);
         };
         switch (scale) {
         case 1: draw.template operator()<1>(); break;
@@ -759,6 +762,13 @@ static CanonicalFrame render_scene_scaled(const RasterScene& scene, unsigned sca
     };
     const auto shifted = [&](RasterScene& next, const Sample& sample) {
         const auto x = sample.x, y = sample.y;
+        // HD always finishes the base first. The parallel 1x path has no
+        // such dependency and never reads from another sample.
+        HdMotionSample reuse;
+        if (scale > 1) {
+            reuse.base = &output;
+            reuse.changed.resize(scene.height);
+        }
         for(std::size_t i=0;i<next.affine_layers.size();++i){
             auto& dest=next.affine_layers[i];const auto& src=scene.affine_layers[i];
             dest.presentation_x=dest.presentation_y=0;
@@ -766,6 +776,11 @@ static CanonicalFrame render_scene_scaled(const RasterScene& scene, unsigned sca
             for(unsigned row=0;row<scene.height;++row){
                 dest.lines[row].source_x=src.lines[row].source_x+(x <= src.presentation_x ? 256*src.presentation_dx:0);
                 dest.lines[row].source_y=src.lines[row].source_y+(y <= src.presentation_y ? 256*src.presentation_dy:0);
+                // The displacement is uniform across the layer. Any row
+                // interpolating towards its neighbour is itself enabled.
+                if (reuse.base && src.lines[row].enabled &&
+                    (x <= src.presentation_x || y <= src.presentation_y))
+                    reuse.changed[row] = 1;
             }
         }
         for(std::size_t i=0;i<next.layers.size();++i){
@@ -774,19 +789,26 @@ static CanonicalFrame render_scene_scaled(const RasterScene& scene, unsigned sca
             for(unsigned row=0;row<scene.height;++row){
                 dest.lines[row].offset_x=src.lines[row].offset_x+(x <= src.presentation_x ? src.presentation_dx:0);
                 dest.lines[row].offset_y=src.lines[row].offset_y+(y <= src.presentation_y ? src.presentation_dy:0);
+                if (reuse.base && src.lines[row].enabled &&
+                    (x <= src.presentation_x || y <= src.presentation_y))
+                    reuse.changed[row] = 1;
             }
         }
         if(next.objects)for(std::size_t i=0;i<next.objects->sprites.size();++i){
             auto& dest=next.objects->sprites[i];const auto& src=scene.objects->sprites[i];dest.presentation_x=dest.presentation_y=0;
             dest.x=src.x+(x <= src.presentation_x ? src.presentation_dx:0);dest.y=src.y+(y <= src.presentation_y ? src.presentation_dy:0);
+            if (reuse.base && (dest.x != src.x || dest.y != src.y)) {
+                reuse.mark_sprite(src);
+                reuse.mark_sprite(dest);
+            }
         }
-        auto part = compose_sample(next, scale);
+        auto part = compose_sample(next, scale, nullptr, false, reuse);
         *sample.colors = std::move(part.colors);
         *sample.precise = std::move(part.presentation_rgba);
     };
 #ifdef __APPLE__
     // Pans alternate between one, two and six pictures. Start the base
-    // and its neighbours together. Keep affine and large views serial.
+    // and its neighbours together. HD instead splits each sample into rows.
     if (scale == 1 && scene.affine_layers.empty() && scene.width <= 512 && scene.height <= 262) {
         std::array<std::exception_ptr, 9> errors{};
         auto draw = [&](std::size_t i) noexcept {

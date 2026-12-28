@@ -10,7 +10,7 @@ import struct
 import json
 import re
 
-from generate_material_metadata import load_specs, validate_byte_publication, validate_palette_pair
+from generate_material_metadata import load_specs, validate_byte_publication, validate_palette_pair, validate_strided_row
 from native_fields import PROJECTIONS, block_plan, field_plan, load_profiles, material_field_coverage, symbol_offsets
 
 
@@ -729,7 +729,7 @@ def check_extraction_group_matches(data, matches, specs, symbols):
     intervals += coreaudio_pcm_format_intervals(data, symbols, sections)
     for row in specs:
         if row['transform'] not in ('grouped_equal_unsigned', 'unsigned_bit_fields', 'arm64_number_choice',
-                                    'arm64_banked_word_copy', 'palette_group_index',
+                                    'arm64_banked_word_copy', 'arm64_strided_row_fragment', 'palette_group_index',
                                     'palette_pair_value', 'arm64_palette_boolean_value', 'arm64_palette_boolean_result', 'arm64_palette_optional_search',
                                     'arm64_inline_byte_append', 'arm64_stack_byte_argument'):
             continue
@@ -767,6 +767,8 @@ def check_extraction_group_matches(data, matches, specs, symbols):
                     row['source_count'] <= g[0] or (row['source_count']-g[0]) % 2 or
                     not (g[6]-1)*g[4]+g[5] <= (row['source_count']-g[0])//2 <= 65536):
                 raise ValueError('Invalid palette-group extraction metadata')
+        elif row['transform'] == 'arm64_strided_row_fragment':
+            validate_strided_row(row)
         elif row['transform'] == 'arm64_banked_word_copy':
             g = groups
             if ((len(g) != 7 and not (len(g) == 8 and g[7] == 1)) or any(type(n) is not int for n in g) or
@@ -809,6 +811,14 @@ def check_extraction_group_matches(data, matches, specs, symbols):
                 not any(start <= at and at + len(expected) <= end for start, end in sections) or
                 data[at:at + len(expected)] != expected):
             raise ValueError('Generated extraction metadata differs from its reviewed recipe')
+        if row['transform'] == 'arm64_strided_row_fragment':
+            # A combined row selection and paired load can match a short
+            # probe in its two input register numbers (b, c). Only those
+            # words in the verified symbol qualify. Exclude row geometry,
+            # the operation selector, the stack offset and adjacent bytes.
+            if groups[4] == 3 and groups[8]:
+                intervals.append((at + 6 * 4, at + 8 * 4))
+            continue
         # Only the four ABI words qualify for this copy profile. The selected
         # destination and extent are ROM operands, never metadata exceptions.
         # Paired palettes admit only the eight representation words. The

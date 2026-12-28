@@ -22,8 +22,18 @@
 #include "ff6/game_time.hpp"
 
 namespace ff6 {
+const std::optional<CanonicalFrame>& FieldSession::visible() const {
+    if (!cached_visible_ && published_picture_)
+        cached_visible_ = render_scene(*published_picture_);
+    return cached_visible_;
+}
 void FieldSession::publish_picture(RasterScene image, PictureKind kind) {
-    visible_ = render_scene(image);
+    // HD renders directly from the scene. Retain the exact Classic snapshot
+    // for visible(), even if the cinematic owner finishes on this tick.
+    if (kind == PictureKind::world || kind == PictureKind::opening || kind == PictureKind::terrain_cinematic)
+        cached_visible_.reset();
+    else
+        cached_visible_ = render_scene(image);
     picture_kind_ = kind;
     published_field_frame_ = scene_.frames();
     published_picture_ = std::move(image);
@@ -31,6 +41,11 @@ void FieldSession::publish_picture(RasterScene image, PictureKind kind) {
 }
 bool FieldSession::exploration_picture() const {
     return picture_kind_==PictureKind::field||picture_kind_==PictureKind::world;
+}
+std::uint8_t FieldSession::exploration_brightness() const {
+    if (!exploration_picture() || !published_picture_) return 0;
+    const auto& levels = published_picture_->intensity;
+    return levels.empty() ? 0 : levels[levels.size()/2];
 }
 int FieldSession::exploration_anchor(std::uint16_t width)const{
     if(width<=256)return 0;
@@ -70,12 +85,11 @@ std::optional<FieldSession::MenuOverlay> FieldSession::field_menu_overlay(std::u
     return overlay;
 }
 std::optional<CanonicalFrame> FieldSession::menu_return_picture(std::uint16_t width,bool smooth,unsigned resolution) const {
-    if(!exploration_picture()||!visible_||visible_->intensity.empty())return {};
-    const auto level=visible_->intensity[visible_->intensity.size()/2];
+    const auto level = exploration_brightness();
     if(!level)return {}; // the reload has not yet produced a visible scene
     if(level==15){
         auto current=adaptive_picture(width,smooth,resolution);
-        return current?current:visible_;
+        return current?current:visible();
     }
     if(picture_kind_==PictureKind::world&&published_world_&&world_assets_)
         return render_published_world(width,224,smooth,resolution,15);
@@ -94,8 +108,8 @@ std::optional<CanonicalFrame> FieldSession::menu_return_picture(std::uint16_t wi
 }
 std::optional<CanonicalFrame> FieldSession::menu_return_picture(std::uint16_t width,bool smooth,unsigned resolution,std::uint16_t height) const {
     if(height==224)return menu_return_picture(width,smooth,resolution);
-    if(width!=256||height<=224||height>262||height%2||!exploration_picture()||!visible_||visible_->intensity.empty())return {};
-    const auto level=visible_->intensity[visible_->intensity.size()/2];
+    if (width!=256 || height<=224 || height>262 || height%2) return {};
+    const auto level = exploration_brightness();
     if(!level)return {};
     if(level==15){
         auto picture=adaptive_picture(width,smooth,resolution,height);
@@ -119,7 +133,7 @@ std::optional<CanonicalFrame> FieldSession::responsive_field_picture(std::uint16
     // motion. No future held-button guess, event visit, timer dispatch, random
     // draw, music update or persistence access is needed to remove this lag.
     if (height < 224 || height > 262 || height % 2 || (height != 224 && width != 256) ||
-        width < 256 || width > 512 || width % 2 || !visible_ ||
+        width < 256 || width > 512 || width % 2 || !published_picture_ ||
         picture_kind_ != PictureKind::field || boundary_ != FieldLoopBoundary::frame ||
         stopped_ || pending_tick_ || loading_ || menu_fade_ || field_menu_ || save_menu_ ||
         battle_transition_ || battle_menus_ || battle_entry_ || scene_.owned_.world ||
@@ -178,7 +192,7 @@ bool FieldSession::fractional_field_fade(bool smooth) const {
         published_field_frame_==scene_.frames()&&brightness<240&&brightness%16U;
 }
 std::optional<CanonicalFrame> FieldSession::adaptive_picture(std::uint16_t width, bool improved_smoothness,unsigned world_resolution) const {
-    if(!visible_||width<256)return std::nullopt;
+    if(!published_picture_||width<256)return std::nullopt;
     // The last tier picture still belongs to the scroll after the live
     // transition has handed control back to the battle.
     const bool tier = picture_kind_ == PictureKind::cinematic;
@@ -195,26 +209,32 @@ std::optional<CanonicalFrame> FieldSession::adaptive_picture(std::uint16_t width
             return std::nullopt;
         return render_published_world(width,224,improved_smoothness,world_resolution,published_world_->brightness);
     }
-    if(world_resolution>1){
-        // Native cinematic/battle snapshots own the same exact affine
-        // geometry the ordinary compositor sees, including their color math.
-        std::optional<RasterScene> picture;
+    const auto smooth_terrain = [&]() -> std::optional<RasterScene> {
+        if (continent_rise_) return continent_rise_->scene(true);
+        if (world_ruin_) return world_ruin_->scene(true);
+        if (ending_flight_) return ending_flight_->scene(true);
+        return {};
+    };
+    // Flat interludes and loading frames stay on the ordinary path. Only
+    // rebuild the published scene for additional detail or a smooth phase.
+    if (world_resolution > 1 && !published_picture_->affine_layers.empty()) {
+        std::optional<RasterScene> enhanced;
         std::optional<AdaptiveScene> kind;
-        if(picture_kind_==PictureKind::opening&&credits_){
-            picture=improved_smoothness?credits_->adaptive_visible():credits_->visible();kind=AdaptiveScene::opening;
-        }else if(picture_kind_==PictureKind::terrain_cinematic){
-            if(mine_cart_)picture=mine_cart_->hd_scene();
-            else if(continent_rise_)picture=continent_rise_->scene(improved_smoothness);
-            else if(world_ruin_)picture=world_ruin_->scene(improved_smoothness);
-            else if(ending_flight_)picture=ending_flight_->scene(improved_smoothness);
-            else if(published_picture_)picture=*published_picture_;
-            kind=AdaptiveScene::terrain_cinematic;
-        }else if(picture_kind_==PictureKind::battle&&published_picture_&&!published_picture_->affine_layers.empty()){
-            picture=*published_picture_;kind=AdaptiveScene::battle;
+        if (picture_kind_ == PictureKind::opening && credits_) {
+            if (improved_smoothness) enhanced = credits_->adaptive_visible();
+            kind = AdaptiveScene::opening;
+        } else if (picture_kind_ == PictureKind::terrain_cinematic) {
+            if (mine_cart_) enhanced = mine_cart_->hd_scene();
+            else if (improved_smoothness) enhanced = smooth_terrain();
+            kind = AdaptiveScene::terrain_cinematic;
+        } else if (picture_kind_ == PictureKind::battle) {
+            kind = AdaptiveScene::battle;
         }
-        if(picture&&kind&&!picture->affine_layers.empty()){
-            if(width>256)*picture=expand_adaptive_scene(*picture,width,*kind);
-            return render_affine_hd(*picture,world_resolution);
+        if (kind) {
+            const auto& picture = enhanced ? *enhanced : *published_picture_;
+            if (width > 256)
+                return render_affine_hd(expand_adaptive_scene(picture, width, *kind), world_resolution);
+            return render_affine_hd(picture, world_resolution);
         }
     }
     if(width==256&&!improved_smoothness)return std::nullopt;
@@ -230,9 +250,7 @@ std::optional<CanonicalFrame> FieldSession::adaptive_picture(std::uint16_t width
         if(picture_kind_==PictureKind::title&&title_){
             enhanced=title_->smooth_visible();kind=title_->adaptive_town_scene()?AdaptiveScene::title_town:AdaptiveScene::title;
         }else if(picture_kind_==PictureKind::terrain_cinematic){
-            if(continent_rise_)enhanced=continent_rise_->scene(true);
-            else if(world_ruin_)enhanced=world_ruin_->scene(true);
-            else if(ending_flight_)enhanced=ending_flight_->scene(true);
+            enhanced=smooth_terrain();
             kind=AdaptiveScene::terrain_cinematic;
         }else if(picture_kind_==PictureKind::cast_cinematic&&ending_characters_){
             enhanced=ending_characters_->scene(true);kind=AdaptiveScene::cast_cinematic;
@@ -262,14 +280,16 @@ std::optional<CanonicalFrame> FieldSession::adaptive_picture(std::uint16_t width
         if(improved_smoothness&&picture_kind_==PictureKind::field&&published_picture_&&published_field_frame_==scene_.frames()){
             auto picture=*published_picture_;if(scene_.smooth_parallax(picture))return smooth_field(render_scene(picture),false);
         }
-        if(fractional_field)return smooth_field(*visible_,false);
+        if(fractional_field)return smooth_field(*visible(),false);
         return std::nullopt;
     }
     // Fully faded/loading frames are still a wide picture. In particular the
     // field-to-battle handoff publishes a blank Classic-kind frame before the
     // battle owner has a semantic scene; don't resize the presenter here.
-    if(!fractional_field&&std::ranges::all_of(visible_->intensity,[](auto level){return level==0;}))
-        return CanonicalFrame{width,visible_->height,std::vector<Rgb555>(std::size_t{width}*visible_->height),visible_->intensity};
+    if(!fractional_field&&std::ranges::all_of(published_picture_->intensity,[](auto level){return level==0;})){
+        const auto height=published_picture_->height;
+        return CanonicalFrame{width,height,std::vector<Rgb555>(std::size_t{width}*height),published_picture_->intensity};
+    }
     if(picture_kind_==PictureKind::opening&&credits_){
         if(auto picture=improved_smoothness?credits_->adaptive_visible():credits_->visible()){
             if(width==256)return render_scene(*picture);
@@ -287,19 +307,20 @@ std::optional<CanonicalFrame> FieldSession::adaptive_picture(std::uint16_t width
                 town?AdaptiveScene::title_town:AdaptiveScene::title));
             if(!town){
                 const unsigned margin=(width-256U)/2U;
-                for(unsigned y=0;y<visible_->height;++y)
-                    std::copy_n(visible_->colors.begin()+y*256U,256,picture.colors.begin()+y*width+margin);
+                const auto& original=*visible();
+                for(unsigned y=0;y<original.height;++y)
+                    std::copy_n(original.colors.begin()+y*256U,256,picture.colors.begin()+y*width+margin);
             }
             return picture;
         }
-        return expand_finite_title_picture(*visible_,width);
+        return expand_finite_title_picture(*visible(),width);
     }
     if (picture_kind_ == PictureKind::field && published_picture_ &&
         published_field_frame_ == scene_.frames()) {
         if (auto expanded=scene_.adaptive_scene(*published_picture_,width,224,improved_smoothness)) {
             return smooth_field(render_scene(*expanded),true);
         }
-        if(fractional_field)return smooth_field(*visible_,false);
+        if(fractional_field)return smooth_field(*visible(),false);
     }
     if(published_picture_) {
         std::optional<AdaptiveScene> kind;
@@ -321,10 +342,10 @@ std::optional<CanonicalFrame> FieldSession::adaptive_picture(std::uint16_t width
     return std::nullopt;
 }
 std::optional<CanonicalFrame> FieldSession::adaptive_picture(std::uint16_t width,bool improved_smoothness,unsigned world_resolution,std::uint16_t height) const {
-    if(!visible_||width!=256||height<=224||height>262||height%2)
+    if(!published_picture_||width!=256||height<=224||height>262||height%2)
         return adaptive_picture(width,improved_smoothness,world_resolution);
     const bool fractional_field=fractional_field_fade(improved_smoothness);
-    if(!fractional_field&&std::ranges::all_of(visible_->intensity,[](auto level){return level==0;}))
+    if(!fractional_field&&std::ranges::all_of(published_picture_->intensity,[](auto level){return level==0;}))
         return CanonicalFrame{width,height,std::vector<Rgb555>(std::size_t{width}*height),std::vector<std::uint8_t>(height)};
     if(picture_kind_==PictureKind::world&&published_world_&&world_assets_)
         return render_published_world(width,height,improved_smoothness,world_resolution,published_world_->brightness);
@@ -683,7 +704,7 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
             // A completed outcome only waits for the display. Never resubmit
             // commands, award items again or resume ATB while fading out.
             if (battle_menus_->return_ready()) {
-                if (std::ranges::all_of(visible_->intensity, [](auto level) { return !level; }))
+                if (std::ranges::all_of(published_picture_->intensity, [](auto level) { return !level; }))
                     return_from_battle(pack);
                 return tick;
             }

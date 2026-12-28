@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.33 Adaptive cinematics update (2026-12-28). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.34 Mode 7 update (2026-12-28). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8732064,
-      "signed_prefix_size": 8714768,
-      "masked_prefix_sha256": "572d53499740a0185ad78780934298f46a42851e7035b3e2a6d6a2c2713b0f80",
-      "restored_prefix_sha256": "bb9cf5f57e00fa727a63176c10014aa77a459c2fe5874ff2123061066961a9dd",
+      "image_size": 8787232,
+      "signed_prefix_size": 8769808,
+      "masked_prefix_sha256": "cbd7102080469f948cb5f06d86c4c52de8eba4e649f01b59c63c4f05fdeedcc6",
+      "restored_prefix_sha256": "ed86564e50ed3daa8c6076cbc4e4c1da1e59054835615dd6ab7417b60ae76904",
       "fields": {
-        "uuid": "69a500cd0f4539aeab6dbbad32197417",
+        "uuid": "e539b3be96a03587a32b6da737722dc9",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

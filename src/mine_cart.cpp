@@ -147,6 +147,9 @@ void MineCartRide::load_segment(unsigned half) {
 bool MineCartRide::battle_ready() const {
     return battle_ && transition_ == assets_.battle_mosaic.size();
 }
+unsigned MineCartRide::battle_mosaic_size() const {
+    return battle_ && transition_ ? (assets_.battle_mosaic[transition_ - 1] >> 4U) + 1U : 1U;
+}
 bool MineCartRide::take_battle_sound() {
     const bool result = battle_sound_;
     battle_sound_ = false;
@@ -251,8 +254,7 @@ RasterScene MineCartRide::scene() const {
     image.tiles.resize(256);
     for (unsigned i = 0; i < 256; ++i) image.tiles[i].fill(static_cast<std::uint8_t>(i));
     image.lines.resize(224);
-    const unsigned block = battle_ && transition_
-        ? (assets_.battle_mosaic[transition_ - 1] >> 4U) + 1U : 1U;
+    const unsigned block = battle_mosaic_size();
     for (unsigned y = 0; y < 224; ++y) {
         auto& line = image.lines[y];
         line.enabled = y >= FF6_ROM_VALUE_MINE_CART_VISIBLE_ROWS_1 && y < FF6_ROM_VALUE_MINE_CART_VISIBLE_ROWS_0;

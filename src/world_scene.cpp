@@ -288,13 +288,13 @@ std::array<int,4> vehicle_ray(int x, int y, int cx, int cy, int row, int scale, 
             y * 256 + anchor(cx * ay) + anchor(-cy * ax) + anchor((row + 1) * ax), ax, -ay};
 }
 void prepare_adaptive_terrain(const WorldAssets& a, AffineLayer& layer,
-                              int margin, std::uint16_t width, unsigned map_side) {
+                              int margin, unsigned map_side) {
     int x0=0,x1=0,y0=0,y1=0;bool first=true;
     for(auto& line:layer.lines){
         line.source_x-=margin*line.step_x;line.source_y-=margin*line.step_y;
-        line.left=0;line.right=width;line.sample_origin_x=margin;
+        line.sample_origin_x=margin;
         if(!line.enabled)continue;
-        for(int edge:{0,int(width)-1}){
+        for(int edge:{int(line.left),int(line.right)-1}){
             const int sample=margin+floor_div(edge-margin,line.sample_width)*line.sample_width;
             const int x=floor_div(std::int64_t{line.source_x}+std::int64_t{sample}*line.step_x,4096);
             const int y=floor_div(std::int64_t{line.source_y}+std::int64_t{sample}*line.step_y,4096);
@@ -409,10 +409,11 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
             const auto ray = vehicle_ray(camera_x - origin_x * 16, camera_y - origin_y * 16,
                                          cx, cy, row, scale, cosine, sine);
             auto& line = layer.lines[y];
+            line.right = view_width;
             line.source_x = ray[0]; line.source_y = ray[1];
             line.step_x = ray[2]; line.step_y = ray[3];
         }
-        if(expanded)prepare_adaptive_terrain(a,layer,margin,view_width,map_side);
+        if(expanded)prepare_adaptive_terrain(a,layer,margin,map_side);
         // The cinematic owns the full opaque world plane, with no vehicle,
         // sky, minimap or fog. Its circular flash adds a fixed light color.
         for (auto& tile : layer.tiles)
@@ -489,8 +490,8 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
         const int row = floor_div(logical_y,static_cast<int>(block))*static_cast<int>(block);
         const int scale = camera_scale / ((int(FF6_ROM_VALUE_WORLD_ONFOOT_PROJECTION_ORIGIN_0) + row * int(FF6_ROM_VALUE_WORLD_ONFOOT_PROJECTION_STEP_0)) >> 8);
         auto& line = layer.lines[y];
-        line.left = presentation.approach ? 0 : FF6_ROM_VALUE_WORLD_VIEWPORT_EDGES_0;
-        line.right = presentation.approach ? view_width : FF6_ROM_VALUE_WORLD_VIEWPORT_EDGES_1 + 1;
+        line.left = expanded || presentation.approach ? 0 : FF6_ROM_VALUE_WORLD_VIEWPORT_EDGES_0;
+        line.right = expanded || presentation.approach ? view_width : FF6_ROM_VALUE_WORLD_VIEWPORT_EDGES_1 + 1;
         line.step_x = scale;
         line.step_y = 0;
         line.sample_width = static_cast<std::uint8_t>(block);
@@ -619,6 +620,7 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
             if(picture){layer.presentation_x=picture->fraction_x;layer.presentation_y=picture->fraction_y;}
             else if(w.chocobo){layer.presentation_x=w.chocobo->fraction_x;layer.presentation_y=w.chocobo->fraction_y;}
         }
+        int previous_origin = 0;
         for (unsigned y = 0; y < view_height; ++y) {
             const int logical_y=int(y)-vmargin;
             auto& line = layer.lines[y];
@@ -630,45 +632,48 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
             // (EE/0569, EE/3A80). Both spans of a camera move use the new
             // scale origin while the horizon still follows the published height.
             const int curve_start = static_cast<int>(transition_camera || logical_y >= int(FF6_ROM_VALUE_WORLD_PROJECTION_FIRST_SPAN_0) ? 224 - rows : horizon);
+            line.projection_break_before = y != 0 && curve_start != previous_origin;
+            previous_origin = curve_start;
             const int row = full_plane ? logical_y : std::max(0,logical_y-curve_start);
             const auto divisor=static_cast<unsigned>(int(denominator)+row*int(denominator_step))>>8U;
-            const int scale = int((falcon ? (FF6_ROM_VALUE_WORLD_FALCON_PROJECTION_CURVE_0+0U) : crash ? crash->scale : transition_camera ? transition->numerator : (FF6_ROM_VALUE_WORLD_VEHICLE_PROJECTION_NUMERATOR_0+0U) + (presentation.approach ? 0U : altitude)) / divisor);
+            int scale = int((falcon ? (FF6_ROM_VALUE_WORLD_FALCON_PROJECTION_CURVE_0+0U) : crash ? crash->scale : transition_camera ? transition->numerator : (FF6_ROM_VALUE_WORLD_VEHICLE_PROJECTION_NUMERATOR_0+0U) + (presentation.approach ? 0U : altitude)) / divisor);
+            // Only a bank outside the original view can expose these rays.
+            // Continue the slope at the horizon. A constant scale stretches
+            // the coast vertically, and reversing the perspective divisor
+            // indefinitely can cross zero at low altitude.
+            if (margin && !line.enabled && !transition_camera && !presentation.approach &&
+                !crash && !falcon && w.map != 2) {
+                const int above = int(horizon) - logical_y;
+                scale += int(std::int64_t{scale} * above * denominator_step / denominator);
+            }
             const auto project=[&](int c,int s){
                 return vehicle_ray(camera_x - origin_x * 16, camera_y - origin_y * 16,
                                    center_x, center_y, logical_y, scale, c, s);
             };
             auto coeff=project(cosine,sine);
-            if(ground_fraction){const auto next=project(next_cosine,next_sine);for(unsigned i=0;i<4;++i)coeff[i]=lerp(coeff[i],next[i],ground_fraction);}
+            if (fine_turn) {
+                // Rounding a step here moves the far end of a wide row by
+                // almost a texel. Keep the discarded fraction for HD, even
+                // across north. Native rendering still uses the rounded ray.
+                AffineRemainder remainder;
+                if (ground_fraction) {
+                    const auto next = project(next_cosine, next_sine);
+                    const auto turn = [&](unsigned i) {
+                        const int start = coeff[i];
+                        coeff[i] = lerp(start, next[i], ground_fraction);
+                        const int delta = (next[i] - start) * int(ground_fraction);
+                        return static_cast<std::int8_t>(delta - (coeff[i] - start) * 256);
+                    };
+                    remainder = {turn(0), turn(1), turn(2), turn(3)};
+                }
+                line.presentation_turn = remainder;
+            }
             line.source_x=coeff[0];line.source_y=coeff[1];line.step_x=coeff[2];line.step_y=coeff[3];
         }
     }
     // Fix the authored liftoff's extra haze rays before deriving the footprint.
     if(transition && transition->phase==AirshipPhase::lift_camera)
         apply_lift_haze(a,w,layer,expanded);
-    if(expanded)prepare_adaptive_terrain(a,layer,margin,view_width,map_side);
-    layer.depth = vehicle_view ? 2 : 1;
-    // EE/0B30 shows the terrain on both planes while the normal additive
-    // flight mix is still active. The crash has no separate fog sprites.
-    layer.operand = !vehicle_view || crash;
-    if (w.map == 2) {
-        // Underwater terrain subtracts the authored fog colors; it does not
-        // inherit the chocobo/airship lower-screen half-add minimap split.
-        layer.mix = {static_cast<ColorBlend>(FF6_ROM_VALUE_WORLD_SCENE_UNDERWATER_ARITHMETIC_0), ColorBlend::none};
-    } else if (w.chocobo) {
-        auto near = layer;
-        near.mix = {static_cast<ColorBlend>(FF6_ROM_VALUE_WORLD_SCENE_CHOCOBO_NEAR_ARITHMETIC_0), ColorBlend::none};
-        layer.mix = {static_cast<ColorBlend>(FF6_ROM_VALUE_WORLD_SCENE_VEHICLE_ARITHMETIC_0), ColorBlend::none};
-        for (unsigned y = 0; y < view_height; ++y) {
-            near.lines[y].enabled &= int(y)-vmargin >= int(FF6_ROM_VALUE_WORLD_CHOCOBO_BLEND_DEADLINE_0);
-            layer.lines[y].enabled &= int(y)-vmargin < int(FF6_ROM_VALUE_WORLD_CHOCOBO_BLEND_DEADLINE_0);
-        }
-        scene.affine_layers.push_back(std::move(near));
-    } else if (w.vehicle) {
-        // AirshipIRQ only changes the projection. Unlike ChocoIRQ it never
-        // halves the lower picture's color addition (EE/A6B7 vs EE/A6CF).
-        layer.mix = {static_cast<ColorBlend>(FF6_ROM_VALUE_WORLD_SCENE_VEHICLE_ARITHMETIC_0), ColorBlend::none};
-    }
-    scene.affine_layers.push_back(std::move(layer));
     scene.objects.emplace();
     scene.objects->lines.resize(view_height);
     for (auto& line : scene.objects->lines) {
@@ -987,10 +992,10 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
             return size ? int((column + 1) * unsigned(size + 1) / 32) : 0;
         };
         const int extra = expanded ? (margin+23)/16 : 0;
-        // Beyond the native aperture the sloped fog can begin below the
-        // horizontal IRQ terrain split. Remember its actual first opaque
-        // texel; otherwise the exposed dark terrain forms a black dash.
+        // Outside the native aperture the tilted fog can cross the original
+        // split in either direction. Follow both edges of the opaque band.
         std::vector<int> fog_top(expanded?view_width:0U,224);
+        std::vector<int> ground_top(expanded?view_width:0U,224);
         const auto signed_slope = [size](int column) {
             if (!size) return 0;
             const int n = (column+1)*(size+1);
@@ -1023,13 +1028,13 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
                             const int hidden = std::clamp(224 - rows - piece.y, 0, 8);
                             std::fill_n(piece.pixels.begin(), hidden * 8, 0);
                         }
-                        if(expanded&&row<2){
+                        if(expanded && w.map!=2 && row<=2){
                             for(unsigned tx=0;tx<8;++tx){
                                 const int screen_x=piece.x+margin+int(tx);
                                 if(screen_x<0||screen_x>=view_width||
                                    (screen_x>=margin+8&&screen_x<margin+248))continue;
                                 for(unsigned ty=0;ty<8;++ty)if(piece.pixels[ty*8+tx]){
-                                    auto& top=fog_top[static_cast<unsigned>(screen_x)];
+                                    auto& top=(row<2?fog_top:ground_top)[static_cast<unsigned>(screen_x)];
                                     top=std::min(top,piece.y+int(ty));break;
                                 }
                             }
@@ -1046,12 +1051,32 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
             }
         }
         if(expanded&&w.map!=2&&!scene.affine_layers.empty()){
+            auto& sky=scene.affine_layers.front();
+            const unsigned horizon=224U-static_cast<unsigned>(rows);
+            // On the high side, the lower (additive) fog would otherwise
+            // blend with empty panorama padding until the horizontal split.
+            // Expose the projected ground behind it in the extra columns.
+            for (unsigned x = 0; x < view_width; ++x) {
+                const bool left = int(x) < margin + 8;
+                if (left ? lean >= 0 : lean <= 0) continue;
+                for (int y = std::max(-vmargin, ground_top[x]); y < int(horizon); ++y) {
+                    const auto index = static_cast<unsigned>(y + vmargin);
+                    auto& sky_line = sky.lines[index];
+                    auto& ground = layer.lines[index];
+                    ground.enabled = true;
+                    if (left) {
+                        sky_line.left = static_cast<std::uint16_t>(x+1);
+                        ground.right = sky_line.left;
+                    } else {
+                        sky_line.right = std::min(sky_line.right, static_cast<std::uint16_t>(x));
+                        ground.left = sky_line.right;
+                    }
+                }
+            }
             // The panorama was decoded for all rows, even those ordinarily
             // hidden by the horizontal terrain IRQ. Reveal only the small
             // newly exposed wedge up to actual opaque fog coverage. Keep the
             // entire original aperture and every fog/terrain pixel intact.
-            auto& sky=scene.affine_layers.front();
-            const unsigned horizon=224U-static_cast<unsigned>(rows);
             for(unsigned y=horizon+static_cast<unsigned>(vmargin);y<view_height;++y){
                 bool extended=false;
                 for(unsigned x=0;x<view_width;++x){
@@ -1065,6 +1090,37 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
             }
         }
     }
+    layer.depth = vehicle_view ? 2 : 1;
+    // EE/0B30 shows the terrain on both planes while the normal additive
+    // flight mix is still active. The crash has no separate fog sprites.
+    layer.operand = !vehicle_view || crash;
+    if (w.map == 2) {
+        // Underwater terrain subtracts the authored fog colors; it does not
+        // inherit the chocobo/airship lower-screen half-add minimap split.
+        layer.mix = {static_cast<ColorBlend>(FF6_ROM_VALUE_WORLD_SCENE_UNDERWATER_ARITHMETIC_0), ColorBlend::none};
+    } else if (w.chocobo) {
+        auto near = layer;
+        near.mix = {static_cast<ColorBlend>(FF6_ROM_VALUE_WORLD_SCENE_CHOCOBO_NEAR_ARITHMETIC_0), ColorBlend::none};
+        layer.mix = {static_cast<ColorBlend>(FF6_ROM_VALUE_WORLD_SCENE_VEHICLE_ARITHMETIC_0), ColorBlend::none};
+        for (unsigned y = 0; y < view_height; ++y) {
+            near.lines[y].enabled &= int(y)-vmargin >= int(FF6_ROM_VALUE_WORLD_CHOCOBO_BLEND_DEADLINE_0);
+        }
+        // The small foreground strip doesn't need a second copy of the
+        // distant map. Keep both sets of rays in their own local coordinates.
+        if (expanded) prepare_adaptive_terrain(a,near,margin,map_side);
+        scene.affine_layers.push_back(std::move(near));
+    } else if (w.vehicle) {
+        // AirshipIRQ only changes the projection. Unlike ChocoIRQ it never
+        // halves the lower picture's color addition (EE/A6B7 vs EE/A6CF).
+        layer.mix = {static_cast<ColorBlend>(FF6_ROM_VALUE_WORLD_SCENE_VEHICLE_ARITHMETIC_0), ColorBlend::none};
+    }
+    // Include the complete visible bank and the first ray below the
+    // Chocobo mix change before bounding the distant map.
+    if (expanded) prepare_adaptive_terrain(a,layer,margin,map_side);
+    if (w.chocobo && w.map != 2)
+        for (unsigned y = unsigned{FF6_ROM_VALUE_WORLD_CHOCOBO_BLEND_DEADLINE_0} + static_cast<unsigned>(vmargin); y < view_height; ++y)
+            layer.lines[y].enabled = false;
+    scene.affine_layers.push_back(std::move(layer));
     if (presentation.approach) compose_world_approach(a, *presentation.approach, scene);
     if (expanded && scene.objects) {
         for (auto& sprite : scene.objects->sprites) {sprite.x += margin;sprite.y += vmargin;}

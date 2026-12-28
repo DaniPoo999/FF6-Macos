@@ -1,4 +1,6 @@
 #include "game_presenter.hpp"
+#include "raster_color.hpp"
+#include "raster_rows.hpp"
 #include <array>
 #include <iostream>
 #include <stdexcept>
@@ -11,29 +13,7 @@ void copy_game_pixels(const ff6::CanonicalFrame& source, ff6::FrameBuffer& outpu
         output.rgba.size() != source.colors.size())
         throw std::invalid_argument("Mismatched presentation frame dimensions");
 
-    // Brightness acts on each five-bit channel independently. Use the same
-    // quantization and expansion as the scalar path, once per possible input.
-    static const auto channels = [] {
-        std::array<std::array<std::uint32_t,32>,16> rows{};
-        for (std::uint8_t level = 0; level < rows.size(); ++level) {
-            for (ff6::Rgb555 red = 0; red < rows[level].size(); ++red) {
-                const auto color = ff6::quantize_intensity_rgb555(red, level);
-                rows[level][red] = ff6::rgba8(ff6::decode_color(color)) >> 24U;
-            }
-        }
-        // Moving layers can sample several composites per pixel. Interpolate
-        // the sixteen brightness levels once, preserving exact RGB8 rounding.
-        std::array<std::array<std::uint8_t,32>,241> table{};
-        for (unsigned fixed = 0; fixed < table.size(); ++fixed) {
-            const auto& lower = rows[fixed / 16U];
-            const auto& upper = rows[std::min(15U, fixed / 16U + 1U)];
-            const auto fraction = fixed % 16U;
-            for (unsigned i = 0; i < lower.size(); ++i)
-                table[fixed][i] = static_cast<std::uint8_t>(
-                    (lower[i] * (16U - fraction) + upper[i] * fraction + 8U) / 16U);
-        }
-        return table;
-    }();
+    const auto& channels = ff6::detail::brightness_channels();
     constexpr unsigned pixel_area = 256U * 256U;
     unsigned base_area = pixel_area;
     if (source.presentation_blend && !source.presentation_blend->regions.empty()) {
@@ -69,11 +49,12 @@ void copy_game_pixels(const ff6::CanonicalFrame& source, ff6::FrameBuffer& outpu
         source.presentation_rgba.empty() &&
         std::ranges::all_of(source.presentation_blend->regions,
                             [](const auto& region) { return region.precise.empty(); });
-    std::size_t pixel = 0;
-    for (const auto level : source.intensity) {
+    const auto convert_row = [&](unsigned y) {
+        std::size_t pixel = std::size_t{y} * source.width;
+        const auto level = source.intensity[y];
         if (level >= 16) throw std::runtime_error("Invalid raster intensity");
         const unsigned fixed = source.presentation_intensity.empty() ? unsigned{level} * 16U :
-                               source.presentation_intensity[pixel/source.width];
+                               source.presentation_intensity[y];
         if (fixed >= channels.size()) throw std::runtime_error("Invalid fractional brightness");
         if (plain_regions && fixed == 240) {
             // Areas sum to 65536. Even full white fits in 24 bits per
@@ -98,8 +79,7 @@ void copy_game_pixels(const ff6::CanonicalFrame& source, ff6::FrameBuffer& outpu
             for (unsigned j = 0; j < source.width; ++j)
                 output.rgba[pixel + j] = (average(red[j]) << 24U) | (average(green[j]) << 16U) |
                                          (average(blue[j]) << 8U) | 255U;
-            pixel += source.width;
-            continue;
+            return;
         }
         const auto& row = channels[fixed];
         const auto sample = [&](unsigned index) -> unsigned { return row[index]; };
@@ -152,7 +132,10 @@ void copy_game_pixels(const ff6::CanonicalFrame& source, ff6::FrameBuffer& outpu
                 }
             }
         }
-    }
+    };
+    ff6::detail::render_rows(source.width, source.height, 1, [&](unsigned first, unsigned last) {
+        for (auto y = first; y < last; ++y) convert_row(y);
+    });
 }
 
 namespace {
@@ -242,9 +225,12 @@ void GamePresenter::select(Mode mode, bool save) {
 void GamePresenter::configure(Settings settings, bool save) {
     settings = sanitized(settings);
     if (settings == settings_) return;
+    // The overlay only describes the display mode. Resizing the terrain or
+    // tuning a shader shouldn't show and hide an unchanged native label.
+    if (settings.adaptive != settings_.adaptive || settings.mode() != requested_)
+        notice_until_ = SDL_GetTicks() + 3000;
     settings_ = settings;
     requested_ = settings_.mode();
-    notice_until_ = SDL_GetTicks() + 3000;
     if (save && persist_) {
         try { save_settings(preferences_,settings_); }
         catch (const std::exception& e) {

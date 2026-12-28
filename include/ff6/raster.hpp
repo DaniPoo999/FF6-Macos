@@ -108,6 +108,11 @@ struct TileLayer {
     std::uint16_t adaptive_surface_height=0;
     std::optional<std::vector<RasterCell>> presentation_next_cells{};
 };
+// Signed remainder after rounding a fractional turn to the native ray.
+// Units are 1/256 of a coefficient unit, relative to sample_origin_x.
+struct AffineRemainder {
+    std::int8_t x = 0, y = 0, dx = 0, dy = 0;
+};
 struct AffineLine {
     // Source position at destination x=0, followed by the per-pixel increment.
     // All four values have eight fractional bits. Negative fractions floor.
@@ -120,6 +125,10 @@ struct AffineLine {
     // Optional midpoint between two actual affine source rows, used only
     // for the held 60 Hz interval of adaptive Mode 7 credits.
     std::optional<std::array<std::int32_t,2>> adaptive_vertical_blend_y{};
+    // HD terrain can use the full turn precision. A change of projection
+    // origin breaks vertical interpolation even when coverage stays constant.
+    std::optional<AffineRemainder> presentation_turn{};
+    bool projection_break_before = false;
 };
 struct AffineLayer {
     // Ordinary row-major tile identities and eight-bit indexed texels. Neither

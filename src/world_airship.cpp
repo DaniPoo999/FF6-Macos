@@ -77,8 +77,13 @@ void apply_lift_haze(const WorldAssets& a, const WorldState& w, AffineLayer& lay
     const int center = int(layer.columns / 2) * 8;
     const auto anchor = [](int v) { return v - int(static_cast<unsigned>(v) & 63U); };
     const unsigned start = 224U - t.ground_rows;
+    // The haze repeats one sample along a whole line. Its last sample
+    // cannot be interpolated into the first ordinary perspective ray.
+    const auto offset = (layer.lines.size() - 224) / 2;
+    if (start + offset < layer.lines.size())
+        layer.lines[start + offset].projection_break_before = true;
     for (unsigned y = 224U - picture->ground_rows; y < start; ++y) {
-        auto& line = layer.lines[y+(layer.lines.size()-224)/2];
+        auto& line = layer.lines[y + offset];
         const int slope = lift_haze_slope(a, t, start - y, a.sine.at(90));
         line.step_x = line.step_y = 0;
         line.source_x = (absolute ? int(picture->x) : center + picture->x % 16) * 256 + anchor(-t.center_y * slope) +

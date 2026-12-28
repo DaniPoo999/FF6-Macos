@@ -374,10 +374,19 @@ std::array<std::uint32_t, 5> native_paired_tile_copy_layout(
 }
 
 Bytes make_native_paired_tile_copy(ByteView operands, std::span<const std::uint32_t> format) {
-    require(format.size()==6 || (format.size()==7 && (format[6]==22 || format[6]==25 || format[6]==28)),
-            "Invalid native paired tile-copy ABI");
+    require(format.size()==6 || format.size()==7, "Invalid native paired tile-copy ABI");
     const unsigned destination = format.size()==7 ? format[6] : 24;
-    const unsigned assets = destination==25 ? 22U : (destination==28 || destination==22) ? 11U : 27U;
+    unsigned assets;
+    switch(destination) {
+    case 22: case 28: assets=11; break;
+    case 23: assets=20; break;
+    case 24:
+        require(format.size()==6, "Invalid implicit tile-copy destination");
+        assets=27;
+        break;
+    case 25: assets=22; break;
+    default: throw std::invalid_argument("Invalid native paired tile-copy ABI");
+    }
     const auto layout=native_paired_tile_copy_layout(operands,format[0],format[1]);
     const auto begin=format[2], end=format[3], origin=format[4], error=format[5];
     const unsigned prefix=destination==22?100U:96U;
@@ -529,7 +538,10 @@ static Bytes make_native_particle_strip_direct(std::span<const std::uint32_t> l,
     valid(l.size()==4 && (f.size()==14 || f.size()==15));
     // Older layouts pinned the second draw argument to x28.
     const auto draw_arg=f.size()==15?f[14]:28U;
-    valid(draw_arg==23 || draw_arg==28);
+    // The terrain pass can leave the asset and scene pointers in x20/x24.
+    // Accept that pair together and retain the existing x25 flag base.
+    const bool direct = f[13]==20 && draw_arg==24;
+    valid(direct || draw_arg==23 || draw_arg==28);
     const unsigned record=f[0],stride=f[1],kind=f[2],origin=f[3];
     // The compiler may place another basic block between the particle
     // update and its draw. Generate each fragment at its own link address.
@@ -538,14 +550,16 @@ static Bytes make_native_particle_strip_direct(std::span<const std::uint32_t> l,
     const bool separate_update = f[5]!=0;
     const bool stacked = f[13]==12 && f.size()==15 && draw_arg==23;
     const bool alternate = stacked || (f[13]==22 && f.size()==15 && draw_arg==23);
+    const bool split_capable = alternate || direct;
+    const unsigned update_size = stacked ? 120U : 116U;
     valid(l[0]>=2 && l[0]<=255 && l[1]<=255 && l[2]<=255 && l[3]<=255 &&
         std::has_single_bit(l[1]+1U) && std::has_single_bit(l[2]+1U) &&
         record>0 && record<l[0] && stride>=6 && stride<=255 && record*stride+5<=4095 &&
         kind<=3 && origin<=UINT32_MAX-148 &&
         f[10]<=32760 && f[10]%8==0 && f[11]<=32752 && f[11]%8==0 &&
-        f[12]<=4095 && (f[13]==27 || alternate) &&
-        (!separate_update || (alternate && (kind==1 || kind==3) && f[5]>origin+116)) &&
-        (!separate_draw || (alternate && !f[6])) &&
+        f[12]<=4095 && (f[13]==27 || alternate || direct) &&
+        (!separate_update || (split_capable && (kind==1 || kind==3) && f[5]>=origin+update_size)) &&
+        (!separate_draw || (split_capable && !f[6])) &&
         ((kind==0 && f[6]==origin+(stacked?116U:112U) && f[7] && f[8]) ||
          (kind!=0 && f[7]==0 && f[8]==0)));
     for (unsigned i=3;i<10;++i) valid(f[i]%4==0);
@@ -599,7 +613,7 @@ static Bytes make_native_particle_strip_direct(std::span<const std::uint32_t> l,
     else if(kind==0){valid(origin+out.size()==f[6]);branch(f[7],26,0x94000000U,0);branch(f[8],26,0x14000000U,0);}
     else branch(f[6],26,0x14000000U,0);
     if (separate_update) {
-        valid(out.size()==(stacked?120U:116U));
+        valid(out.size()==update_size);
         return out;
     }
     valid(origin+out.size()==draw);
