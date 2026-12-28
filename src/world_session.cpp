@@ -10,7 +10,6 @@
 #include "rom-materials/world_poison_mosaic_parameters.macros.inc"
 #include "rom-materials/world_battle_zoom_span.macros.inc"
 #include "rom-materials/approach_duration.macros.inc"
-#include "rom-materials/approach_fade_threshold.macros.inc"
 #include "rom-materials/audio_loading_choices.macros.inc"
 #include "ff6/game_time.hpp"
 #include <algorithm>
@@ -268,9 +267,11 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
     }
     if (world_script_) {
         // Publish the camera origin and sprites before the next authored
-        // movement/perspective update, independently of host refresh rate.
+        // movement/perspective update. Judgment moves under the beam this
+        // way too. Vector instead publishes the already advanced origin
+        // and propeller frame with its skyline (EE/09E9).
         if (world.vehicle && !world_script_->presentation.crash && !world_script_->presentation.ruin &&
-            !world_script_->presentation.falcon && !world_script_->presentation.judgment)
+            !world_script_->presentation.falcon && !world_script_->presentation.approach)
             prepare_world_vehicle_picture(world);
         const auto exit = advance_world_script(scene_.assets_.actions.script, *world_script_, world,
                                                seed.state.flags);
@@ -313,9 +314,6 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
                 // The cinematic advances the normal airship propellers, but
                 // owns its camera position independently of steering input.
                 advance_world_vehicle(*world_assets_, world, 0, seed.state.flags);
-                const unsigned remaining = unsigned{FF6_ROM_VALUE_APPROACH_DURATION_0} - world_script_->presentation.approach->frame;
-                if (remaining < FF6_ROM_VALUE_APPROACH_FADE_THRESHOLD_0)
-                    world_script_->presentation.target_brightness = static_cast<std::uint8_t>(remaining / 16);
             } else advance_world_vehicle(*world_assets_, world, seed.input.held, seed.state.flags);
             if (world_script_->presentation.smoke)
                 advance_airship_smoke(*world_assets_, *world_script_->presentation.smoke);
@@ -331,11 +329,13 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
         if (world_script_->presentation.falcon)
             world_brightness_ = world_script_->presentation.falcon->picture_brightness;
         else if (world_script_->presentation.judgment)
-            world_brightness_ = world_script_->presentation.judgment->brightness;
+            world_brightness_ = world_script_->presentation.judgment->picture_brightness;
+        else if (world_script_->presentation.approach)
+            world_brightness_ = world_script_->presentation.approach->brightness;
         else if (world_script_->presentation.ruin)
             world_brightness_ = world_script_->presentation.ruin->brightness;
         else if (world_script_->presentation.crash)
-            world_brightness_ = static_cast<std::uint8_t>(world_script_->presentation.crash->brightness / 256);
+            world_brightness_ = world_script_->presentation.crash->picture_brightness;
         else if (!exit)
             world_brightness_ = advance_world_brightness(world, world_brightness_, target);
         ++world.clock;

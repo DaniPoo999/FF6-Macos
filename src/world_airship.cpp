@@ -103,11 +103,11 @@ void draw_flight_shadow(const WorldAssets& a, const WorldState& w, const WorldPr
                         RasterScene& scene) {
     const auto& v = *w.vehicle;
     const auto& picture = v.picture;
-    if (p.smoke || p.approach || p.judgment || p.ship ||
+    if (p.smoke || p.judgment || p.ship ||
         (picture ? picture->settling : v.lift_speed != 0)) return;
     // EE/44AF combines the saved surface with the displayed altitude.
-    const auto tile_x = picture ? picture->previous_tile.x : w.x / 16U;
-    const auto tile_y = picture ? picture->previous_tile.y : w.y / 16U;
+    const auto tile_x = p.approach ? p.approach->shadow_tile.x : picture ? picture->previous_tile.x : w.x / 16U;
+    const auto tile_y = p.approach ? p.approach->shadow_tile.y : picture ? picture->previous_tile.y : w.y / 16U;
     const auto altitude = picture ? picture->altitude : v.altitude;
     const unsigned terrain = a.properties[a.terrain.at(tile_y * 256U + tile_x)];
     const unsigned tile = FF6_ROM_VALUE_WORLD_FLIGHT_SHADOW_0 + ((altitude / 4096U) & ~1U) - ((terrain & 12U) >> 1U);

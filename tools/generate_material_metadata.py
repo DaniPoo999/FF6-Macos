@@ -136,7 +136,7 @@ def load_specs(path):
                 not 0 < row['source_count'] <= 65536 or
                 row['offset'] + row['source_count'] * row['source_width'] > extent):
             raise ValueError('Unsupported material conversion/range')
-        if row['transform'] not in ('repeating_tile_pages', 'fixed_fraction_term', 'unsigned_values', 'equal_unsigned', 'doubling_series_base', 'zero_extend_bytes', 'set_bit_indices', 'signed_values',
+        if row['transform'] not in ('repeating_tile_pages', 'fixed_fraction_term', 'previous_camera_x', 'unsigned_values', 'equal_unsigned', 'doubling_series_base', 'zero_extend_bytes', 'set_bit_indices', 'signed_values',
                                     'cumulative_unsigned', 'color_channel_5', 'color_arithmetic_mode', 'tile_index_6',
                                     'pairwise_unsigned_differences', 'equal_unsigned_differences',
                                     'grouped_unsigned_sums', 'grouped_equal_unsigned', 'grouped_equal_bit_fields', 'grouped_consecutive_bit_field_base', 'equal_unsigned_fill_pattern', 'grouped_consecutive_base', 'coordinate_combination', 'scrolled_positions', 'linear_coordinate_series', 'strided_clip_layout', 'affine_coordinate_grid', 'fixed_color_lengths', 'fixed_color_shades',
@@ -148,7 +148,7 @@ def load_specs(path):
                                     'condition_choice_value', 'arm64_condition_choice', 'condition_cell_value', 'arm64_cell_condition', 'arm64_coordinate_pair', 'text_field_metric', 'arm64_text_column_fragment', 'text_field_columns', 'arm64_dimension_choice', 'number_choice_values', 'arm64_number_choice', 'arm64_bit_number_prefix', 'arm64_palette_initialization', 'row_band_pattern', 'arm64_row_band_fill', 'arm64_flag_caption', 'caption_choice_value', 'arm64_caption_choice', 'arm64_tagged_byte_constant', 'arm64_boolean_argument', 'arm64_inline_byte_append', 'arm64_stack_byte_argument', 'arm64_short_fill', 'arm64_vector_fill', 'arm64_vector_rows', 'banked_word_copy_value', 'arm64_banked_word_copy', 'label_region_extent', 'coalesced_text_region', 'arm64_text_region_copy', 'arm64_text_region_clear', 'paired_tile_copy_layout', 'arm64_paired_tile_copy', 'particle_pair_value', 'arm64_particle_pairs', 'arm64_split_index_branch', 'arm64_selection_branch', 'arm64_strided_row_fragment', 'arm64_gray_fill', 'arm64_inline_gray_fill', 'arm64_tile_runs', 'tile_run_layout',
                                     'affine_copy_layout', 'arm64_affine_copy', 'mosaic_envelope', 'scrolled_row_cells', 'scrolled_grid_cells', 'scrolled_cell_coordinates', 'palette_group_index', 'palette_pair_value', 'arm64_palette_boolean_value', 'arm64_palette_boolean_result', 'arm64_palette_optional_search', 'unique_value_index', 'row_active_boundary', 'scaled_endpoint_span', 'affine_view_origin',
                                     'trail_layout', 'arm64_trail_update', 'arm64_trail_draw', 'attribute_rectangle_words',
-                                    'unsigned_pair_product', 'unsigned_pair_quotient', 'descending_ramp_iterations', 'scaled_span_duration', 'linear_gradient_intercept', 'position_cycle_offset', 'rgb555_channel_values',
+                                    'unsigned_pair_product', 'unsigned_pair_quotient', 'descending_ramp_iterations', 'byte_ramp_intercept', 'scaled_span_duration', 'linear_gradient_intercept', 'position_cycle_offset', 'rgb555_channel_values',
                                     'offset_span_duration', 'delayed_linear_motion', 'delayed_cycle_phase',
                                     'unit_acceleration_motion', 'packed_bit_fields', 'byte_power_geometry', 'opposite_word_magnitude',
                                     'byte_phase_span', 'byte_countdown_periods', 'signed_word_divisor_parameters', 'signed_halfword_divisor_parameters', 'tiled_transfer_schedule', 'strided_row_layout', 'palette_cycle_layout', 'arm64_palette_cycle', 'byte_choice_value', 'arm64_byte_choice', 'clamped_phase_value', 'arm64_clamped_phase', 'particle_strip_layout', 'arm64_particle_strip', 'compressed_row_layout', 'compressed_text_layout'):
@@ -162,7 +162,7 @@ def load_specs(path):
                                     'attribute_rectangle_words', 'fade_scroll_schedule', 'scaled_le_values', 'wrapped_text_layout', 'wrapped_scroll_schedule',
                                     'cell_run_origins', 'arm64_cell_apertures', 'bit_transition_index', 'record_loop_tail', 'equal_bit_field', 'equal_color_arithmetic_mode',
                                     'framed_rectangle_metric', 'scaled_record_sum', 'indexed_record_pair', 'unsigned_pair_product', 'unsigned_pair_quotient',
-                                    'descending_ramp_iterations', 'scaled_span_duration', 'linear_gradient_intercept', 'position_cycle_offset', 'rgb555_channel_values',
+                                    'descending_ramp_iterations', 'byte_ramp_intercept', 'scaled_span_duration', 'linear_gradient_intercept', 'position_cycle_offset', 'rgb555_channel_values',
                                     'offset_span_duration', 'delayed_linear_motion', 'delayed_cycle_phase',
                                     'packed_bit_fields', 'byte_power_geometry', 'opposite_word_magnitude', 'byte_phase_span', 'byte_countdown_periods', 'signed_word_divisor_parameters', 'signed_halfword_divisor_parameters', 'tiled_transfer_schedule', 'strided_row_layout', 'palette_cycle_layout', 'arm64_palette_cycle', 'byte_choice_value', 'arm64_byte_choice', 'clamped_phase_value', 'arm64_clamped_phase', 'particle_strip_layout', 'arm64_particle_strip', 'compressed_row_layout', 'compressed_text_layout') and row['source_count'] != row['count']:
             raise ValueError('Unsigned projection changes the element count')
@@ -250,7 +250,13 @@ def load_specs(path):
                 row['source_count'] != 3 or row['count'] != 2 or
                 row['source_width'] not in (1,2) or row['native_width'] != 4 or row['groups']):
             raise ValueError('Invalid cyclic coordinate representation')
-        if row['transform'] in ('unsigned_pair_product', 'unsigned_pair_quotient', 'descending_ramp_iterations', 'scaled_span_duration', 'linear_gradient_intercept'):
+        if row['transform'] == 'previous_camera_x' and (
+                (row['source_width'], row['native_width'], row['source_count'], row['count']) != (1, 1, 8, 8)
+                or row['native_representation'] != 'constant_array' or row['groups']):
+            raise ValueError('Invalid paired camera coordinates')
+        if row['transform'] == 'byte_ramp_intercept' and row['native_representation'] != 'reviewed_fields':
+            raise ValueError('Invalid palette ramp representation')
+        if row['transform'] in ('unsigned_pair_product', 'unsigned_pair_quotient', 'descending_ramp_iterations', 'byte_ramp_intercept', 'scaled_span_duration', 'linear_gradient_intercept'):
             expected = 2 if row['transform'] in ('unsigned_pair_product', 'unsigned_pair_quotient') else 3
             if (any(type(row[k]) is not int for k in
                     ('source_count', 'count', 'source_width', 'native_width')) or
@@ -355,9 +361,10 @@ def load_specs(path):
                 if len(f) in (14,15):
                     if len(f)==15 and f[14] not in (23,28):
                         raise ValueError('Invalid particle strip draw register')
-                    alternate = len(f)==15 and f[13:]==[22,23]
+                    stacked = len(f)==15 and f[13:]==[12,23]
+                    alternate = stacked or (len(f)==15 and f[13:]==[22,23])
                     split = f[5]!=0
-                    size = 28 if kind==2 else 116 if split else 148 if kind==0 else 144
+                    size = (24 if stacked else 28) if kind==2 else (120 if stacked else 116) if split else 148 if kind==0 else 144
                     if (kind not in (0,1,2,3) or not 1<=f[0]<=254 or f[1]!=g[0] or
                             f[0]*f[1]+5>4095 or any(not 0<=v<=2**32-1 or v%4 for v in f[3:10]) or
                             f[3]>2**32-1-148 or row['count']!=size or
@@ -365,7 +372,7 @@ def load_specs(path):
                             not 0<=f[12]<=4095 or (f[13]!=27 and not alternate) or
                             (split and (not alternate or kind not in (1,3) or f[5]<=f[3]+116)) or
                             (kind==2 and (not alternate or f[6]!=0)) or
-                            (kind==0 and (f[6]!=f[3]+112 or not f[7] or not f[8])) or
+                            (kind==0 and (f[6]!=f[3]+(116 if stacked else 112) or not f[7] or not f[8])) or
                             (kind!=0 and (f[7]!=0 or f[8]!=0))):
                         raise ValueError('Invalid register particle strip ABI')
                 else:
@@ -376,7 +383,7 @@ def load_specs(path):
                             not 0<=f[12]<=4095 or
                             (kind==2 and any(f[i]!=0 for i in (*range(4,9),10,11,12))) or
                             (kind in (0,3) and f[5]!=0) or (kind!=0 and (f[7]!=0 or f[8]!=0)) or
-                            (kind==0 and f[6]!=f[3]+112)):
+                            (kind==0 and f[6]!=f[3]+(116 if stacked else 112))):
                         raise ValueError('Invalid native particle strip ABI')
         elif row['transform'] in ('palette_cycle_layout', 'arm64_palette_cycle'):
             g=row['groups']; native=row['transform']=='arm64_palette_cycle'
@@ -391,9 +398,9 @@ def load_specs(path):
                 raise ValueError('Invalid palette cycle representation')
             if native:
                 if len(g)==7:
-                    if (row['count']!=96 or g[2:4]!=[11,0] or g[6]!=1 or
+                    if (row['count']!=96 or g[2:4]!=[10,0] or g[6]!=2 or
                             not 0<=g[4]<=32760 or g[4]%8 or not 0<=g[5]<=8192-2*g[1] or g[5]%2):
-                        raise ValueError('Invalid 64-bit palette cycle ABI')
+                        raise ValueError('Invalid 32-bit palette cycle ABI')
                 elif (not 32<=row['count']<=4096 or row['count']%4 or
                         not 0<=g[2]<=16380 or g[2]%4 or not 0<=g[3]<=16380 or g[3]%4 or
                         not 0<=g[4]<=32760 or g[4]%8 or not 0<=g[5]<=8192-2*g[1] or g[5]%2):
@@ -409,7 +416,8 @@ def load_specs(path):
                     row['source_count'] != 10 + 2*g[1] + g[2] + g[3] or
                     (not native and row['count'] != 6) or
                     (native and (row['native_representation'] != 'generated_native_block' or
-                        g[4] not in (0,1,2,3) or any(not 0 <= v < 31 for v in g[5:8]) or g[8] != 0 or
+                        g[4] not in (0,1,2,3) or any(not 0 <= v < 31 for v in g[5:9]) or
+                        (g[8] and (g[4] not in (1,3) or g[8]==g[7] or g[9]>252)) or
                         row['count'] != (4 if g[4] == 0 else 12 if g[4] == 3 else 8) or
                         (g[4] == 0 and (g[9] != 0 or g[6] == g[7])) or
                         (g[4] in (1,3) and (not 0 <= g[9] <= 16380 or g[9]%4 or g[6] == g[7])) or
@@ -1031,17 +1039,18 @@ def load_specs(path):
                 raise ValueError('Invalid paired-particle representation')
         elif row['transform'] in ('paired_tile_copy_layout', 'arm64_paired_tile_copy'):
             g=row['groups']; native=row['transform']=='arm64_paired_tile_copy'
+            prefix = 100 if len(g)==7 and g[6]==22 else 96
             if (any(type(row[k]) is not int for k in ('source_count','count','source_width','native_width')) or
                     (row['source_count'],row['source_width'],row['native_width'])!=(14,1,1 if native else 4) or
                     row['native_representation']!=('generated_native_block' if native else 'generated_block_input') or
-                    (len(g)!=(6 if native else 2) and not (native and len(g)==7 and g[6] in (25,28))) or any(type(v) is not int for v in g) or
+                    (len(g)!=(6 if native else 2) and not (native and len(g)==7 and g[6] in (22,25,28))) or any(type(v) is not int for v in g) or
                     not 0<=g[0]<65536 or g[0]%16 or not 1<=g[1]<=512 or g[1]*16>65536-g[0] or
                     (not native and row['count']!=5)):
                 raise ValueError('Invalid paired tile-copy representation')
-            if native and (not 96<=row['count']<=656 or (row['count']-96)%80 or
+            if native and (not (180 if prefix==100 else 96)<=row['count']<=prefix+560 or (row['count']-prefix)%80 or
                     not 0<=g[2]<=32752 or g[2]%8 or g[3]!=g[2]+8 or
                     any(not 0<=v<=2**32-1 or v%4 for v in g[4:6]) or
-                    g[4]>2**32-1-656 or g[4]<=g[5]<g[4]+row['count'] or
+                    g[4]>2**32-1-prefix-560 or g[4]<=g[5]<g[4]+row['count'] or
                     not -262144<=(g[5]-g[4]-row['count']+4)//4 or
                     (g[5]-g[4])//4>=262144):
                 raise ValueError('Invalid native paired tile-copy ABI')

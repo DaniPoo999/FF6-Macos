@@ -346,6 +346,19 @@ Bytes derive_rom_material(ByteView source, unsigned source_width, unsigned nativ
                 transform == "arm64_palette_boolean_value" ||
                 transform == "arm64_palette_boolean_result" || transform == "arm64_palette_optional_search",
             "Unexpected material groups");
+    if (transform == "previous_camera_x") {
+        require(source_width == 1 && native_width == 1 && output_count == 8 && source.size() == 8,
+                "Invalid paired camera coordinates");
+        // Publish the scroll and center before the first horizontal step.
+        // Adjust each little-endian X as a word so the borrow survives.
+        Bytes result(source.begin(), source.end());
+        for (const auto offset : {0U, 4U}) {
+            const auto x = static_cast<std::uint16_t>(read16(source, offset) - 1U);
+            result[offset] = static_cast<std::uint8_t>(x & 255U);
+            result[offset + 1] = static_cast<std::uint8_t>(x >> 8U);
+        }
+        return result;
+    }
     if (transform == "fixed_fraction_term") {
         require((source_width == 1 || source_width == 2) && source.size() == source_width &&
                     native_width == 4 && output_count == 1 && groups.size() == 2 &&
@@ -1255,7 +1268,7 @@ Bytes derive_rom_material(ByteView source, unsigned source_width, unsigned nativ
         // Unsigned byte/word inputs bound the sum at twice the word maximum.
         append32(wide, delay + (end - start) / step);
     } else if (transform == "unsigned_pair_product" || transform == "unsigned_pair_quotient" ||
-               transform == "descending_ramp_iterations" ||
+               transform == "descending_ramp_iterations" || transform == "byte_ramp_intercept" ||
                transform == "scaled_span_duration" || transform == "linear_gradient_intercept") {
         const bool product = transform == "unsigned_pair_product";
         const bool quotient = transform == "unsigned_pair_quotient";
@@ -1274,6 +1287,10 @@ Bytes derive_rom_material(ByteView source, unsigned source_width, unsigned nativ
             // phase, zero divisor, or truncation instead of hiding a changed schedule.
             require(second != 0 && first % second == 0, "Inexact or zero-divisor operand quotient");
             append32(wide, first / second);
+        } else if (transform == "byte_ramp_intercept") {
+            require(first <= 255 && second <= 255 && read32(values, 8) <= 255,
+                    "Invalid palette ramp byte operands");
+            append32(wide, (first + second * read32(values, 8)) & 255U);
         } else if (transform == "linear_gradient_intercept") {
             const auto decrement = read32(values, 8);
             require(first != 0, "Gradient first sample must be one-based");

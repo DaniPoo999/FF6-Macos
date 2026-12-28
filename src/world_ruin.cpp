@@ -28,7 +28,7 @@ constexpr unsigned ruin_particles_end = FF6_ROM_VALUE_RUIN_PHASE_WAITS_0 +
     FF6_ROM_VALUE_RUIN_PHASE_WAITS_1 + FF6_ROM_VALUE_RUIN_PHASE_WAITS_2;
 constexpr unsigned ruin_palette_fade_start = FF6_ROM_VALUE_RUIN_PHASE_WAITS_0 +
     FF6_ROM_VALUE_RUIN_PHASE_WAITS_1;
-constexpr unsigned ruin_brightness_fade_start = ruin_particles_end + 2;
+constexpr unsigned ruin_brightness_fade_start = ruin_particles_end + 3;
 constexpr unsigned ruin_complete = ruin_brightness_fade_start + FF6_ROM_VALUE_RUIN_PHASE_WAITS_3;
 }
 
@@ -99,32 +99,59 @@ WorldRuin::WorldRuin(WorldRuinAssets assets) : assets_(std::move(assets)) {
     for (const auto& animation : assets_.animations)
         if (animation.empty() || animation.back().duration < 254)
             throw std::invalid_argument("Unterminated ruin animation");
+    // The opening fades precede both land plates (7E/6D9D).
+    for (std::size_t i = 0; i < fades_.size(); ++i)
+        controller_slots_.push_back(free_slot());
     spawn(0, FF6_ROM_VALUE_RUIN_LAND_ORIGINS_0, FF6_ROM_VALUE_RUIN_LAND_ORIGINS_1);
     spawn(1, FF6_ROM_VALUE_RUIN_LAND_ORIGINS_2, FF6_ROM_VALUE_RUIN_LAND_ORIGINS_3);
 }
-void WorldRuin::spawn(unsigned animation, int x, int y) {
-    effects_.push_back({animation, x * 256, y * 256,
-                       {0, assets_.animations.at(animation)[0].duration}});
+std::size_t WorldRuin::free_slot() {
+    // 7E/74E9 reuses the first free position. Compacting live effects
+    // instead changes which sprite wins when flames and sparks overlap.
+    for (std::size_t i = 0; i < effects_.size(); ++i)
+        if (!effects_[i] && std::ranges::find(controller_slots_, i) == controller_slots_.end()) return i;
+    effects_.emplace_back();
+    return effects_.size() - 1;
 }
-std::uint8_t WorldRuin::random() {
-    // RuinRandom's two-lookup visual-noise stream. Subpixel task/carry
-    // alignment of individual particles remains a later comparison target.
+void WorldRuin::spawn(unsigned animation, int x, int y) {
+    const auto slot = free_slot();
+    effects_[slot] = Effect{animation, x * 256, y * 256,
+                            {0, assets_.animations.at(animation)[0].duration}};
+}
+unsigned WorldRuin::random(unsigned carry) {
+    // 7E/6F83 uses the high bit of the nine-bit sum in the next addition.
+    // Keep this visual sequence independent of field and encounter randomness.
     random_index_ = wrap8(unsigned{random_index_} + 1);
     const auto first = assets_.random[random_index_];
-    return wrap8(unsigned{first} + assets_.random[first]);
+    return unsigned{first} + assets_.random[first] + carry;
 }
 bool WorldRuin::advance() {
     if (complete()) return false;
     // State_01/02/03 own particles; field timers and input remain suspended.
-    if (updates_ > 0 && updates_ <= ruin_particles_end) {
-        if ((random() & FF6_ROM_VALUE_RUIN_SPARK_GATE_MASK_0) == 0) {
-            const int x = FF6_ROM_VALUE_RUIN_SPARK_ORIGINS_0 +
-                (random() & FF6_ROM_VALUE_RUIN_SPARK_SPREAD_MASK_0);
-            const int y = FF6_ROM_VALUE_RUIN_SPARK_ORIGINS_1 +
-                (random() & FF6_ROM_VALUE_RUIN_SPARK_SPREAD_MASK_0);
-            spawn(2, x, y);
+    // The fire controller (7E/6E27) and later the three palette fades
+    // (7E/6E41) consume positions in the same order before new particles.
+    if (updates_ == FF6_ROM_VALUE_RUIN_FIRE_SCHEDULE_0) controller_slots_.push_back(free_slot());
+    if (updates_ == ruin_palette_fade_start) {
+        for (auto& fade : fades_) {
+            controller_slots_.push_back(free_slot());
+            fade = CutscenePaletteFade{FF6_ROM_VALUE_RUIN_FINAL_FADE_PERIOD_0};
         }
-        if ((random() & FF6_ROM_VALUE_RUIN_CRACK_GATE_MASK_0) == 0) {
+    }
+    if (updates_ > 0 && updates_ <= ruin_particles_end) {
+        const unsigned spark = random();
+        unsigned carry = spark >> 8;
+        if ((spark & FF6_ROM_VALUE_RUIN_SPARK_GATE_MASK_0) == 0) {
+            // Each coordinate consumes its own overflow. The bounded Y
+            // addition leaves no overflow for the following crack test.
+            const auto displacement = [this] {
+                const unsigned sum = random();
+                return static_cast<int>((sum & FF6_ROM_VALUE_RUIN_SPARK_SPREAD_MASK_0) + (sum >> 8));
+            };
+            const int x = FF6_ROM_VALUE_RUIN_SPARK_ORIGINS_0 + displacement(), y = FF6_ROM_VALUE_RUIN_SPARK_ORIGINS_1 + displacement();
+            spawn(2, x, y);
+            carry = 0;
+        }
+        if ((random(carry) & FF6_ROM_VALUE_RUIN_CRACK_GATE_MASK_0) == 0) {
             const auto [x, y] = assets_.crack_positions[random() & FF6_ROM_VALUE_RUIN_CRACK_POSITION_MASK_0];
             spawn(3, x, y);
         }
@@ -134,20 +161,25 @@ bool WorldRuin::advance() {
         (updates_ - FF6_ROM_VALUE_RUIN_FIRE_SCHEDULE_0) % FF6_ROM_VALUE_RUIN_FIRE_SCHEDULE_1 == 0) {
         const auto [x, y] = assets_.fire_positions[fires_++];
         spawn(4, x, y);
-        if (fires_ == assets_.fire_positions.size())
+        if (fires_ == assets_.fire_positions.size()) {
             colors_[1] = assets_.palettes[(FF6_ROM_VALUE_RUIN_PALETTE_SOURCES_3 - 0x717d) / 32];
+            controller_slots_.clear();
+        }
     }
-    if (updates_ == ruin_palette_fade_start) for (auto& fade : fades_) fade = CutscenePaletteFade{FF6_ROM_VALUE_RUIN_FINAL_FADE_PERIOD_0};
     const CutscenePalette black{};
     for (unsigned p = 0; p < 3; ++p)
         fades_[p].advance(colors_[p], updates_ >= ruin_palette_fade_start ? black :
             assets_.palettes[((p == 0 ? FF6_ROM_VALUE_RUIN_PALETTE_SOURCES_0 :
                 p == 1 ? FF6_ROM_VALUE_RUIN_PALETTE_SOURCES_1 :
                          FF6_ROM_VALUE_RUIN_PALETTE_SOURCES_2) - 0x717d) / 32]);
-    std::erase_if(effects_, [](const Effect& e) {
-        return (e.animation == 2 || e.animation == 3) && e.cursor.wait == 254;
-    });
-    for (auto& e : effects_) {
+    if (updates_ < FF6_ROM_VALUE_RUIN_FIRE_SCHEDULE_0 && fades_.front().finished) controller_slots_.clear();
+    for (auto& slot : effects_) {
+        if (!slot) continue;
+        auto& e = *slot;
+        if ((e.animation == 2 || e.animation == 3) && e.cursor.wait == 254) {
+            slot.reset();
+            continue;
+        }
         // Both source creators share the extracted initial delay. The land
         // task lifetime includes that delay; velocities retain eight fractional bits.
         if (e.animation < 2 && updates_ >= FF6_ROM_VALUE_RUIN_LAND_TIMING_1 &&
@@ -177,13 +209,15 @@ RasterScene WorldRuin::scene(bool smooth) const {
     // Publish particles before the land plates, preserving the original task
     // ordering. Blend arithmetic and the terrain operand come from ROM inputs.
     for (unsigned priority = 0; priority < 2; ++priority)
-        for (const auto& effect : effects_) {
+        for (const auto& slot : effects_) {
+            if (!slot) continue;
+            const auto& effect = *slot;
             if ((effect.animation < 2 ? 1U : 0U) != priority) continue;
             for (const auto& piece : assets_.sprites.at(
                      assets_.animations[effect.animation][effect.cursor.frame].resource)) {
                 auto image = piece.image;
                 image.x += effect.x / 256;
-                image.y += effect.y / 256 - 1;
+                image.y += effect.y / 256;
                 image.colors = colors_[piece.palette ==
                     ((FF6_ROM_VALUE_RUIN_OBJECT_PALETTE_BANKS_0 - 0x3100) / 32) ? 1 : 2];
                 if(smooth)image.presentation_palette=tween(piece.palette==((FF6_ROM_VALUE_RUIN_OBJECT_PALETTE_BANKS_0-0x3100)/32)?1U:2U);

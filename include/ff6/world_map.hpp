@@ -8,6 +8,7 @@
 #include "rom-materials/airship_liftoff_camera_center.macros.inc"
 #include "rom-materials/airship_smoke_initial.macros.inc"
 #include "rom-materials/airship_crash_initial.macros.inc"
+#include "rom-materials/airship_crash_brightness.macros.inc"
 #include "rom-materials/falcon_initial_position.macros.inc"
 #include "rom-materials/falcon_ship_frame.macros.inc"
 #include "rom-materials/world_projection_center.macros.inc"
@@ -168,6 +169,8 @@ struct WorldCastleAnimation {
 // Searchlight edges retain their own update phase; each picture visits one pair.
 struct WorldApproach {
     std::uint16_t frame = 0;
+    std::uint8_t brightness = 0;
+    FieldTilePosition shadow_tile{};
     // The selected origin is a negative signed word with eight fractional bits.
     static_assert(FF6_ROM_VALUE_APPROACH_SKYLINE_SCROLL_0 >= 32768);
     std::int32_t skyline_scroll = int{FF6_ROM_VALUE_APPROACH_SKYLINE_SCROLL_0} - 65536;
@@ -178,7 +181,7 @@ struct WorldApproach {
         FF6_ROM_VALUE_APPROACH_SPOTLIGHT_ANGLES_4 | (FF6_ROM_VALUE_APPROACH_SPOTLIGHT_ANGLES_5 << 8U),
         FF6_ROM_VALUE_APPROACH_SPOTLIGHT_ANGLES_6 | (FF6_ROM_VALUE_APPROACH_SPOTLIGHT_ANGLES_7 << 8U)};
     std::array<std::uint8_t, 8> tops{};
-    std::array<std::array<std::uint8_t, 4>, 224> windows{};
+    std::array<std::array<std::uint8_t, 4>, 78> windows{};
 };
 struct WorldSmokeParticle {
     std::uint8_t frame = 0, period = 0, wait = 0, y = 0;
@@ -194,8 +197,10 @@ struct WorldAirshipSmoke {
 };
 struct WorldAirshipCrash {
     std::uint16_t frame = 0, scale = FF6_ROM_VALUE_AIRSHIP_CRASH_INITIAL_0,
-                  brightness = FF6_ROM_VALUE_AIRSHIP_CRASH_INITIAL_1, target_brightness = FF6_ROM_VALUE_AIRSHIP_CRASH_INITIAL_2;
+                  brightness = (FF6_ROM_VALUE_AIRSHIP_CRASH_BRIGHTNESS_0 & 65535U),
+                  target_brightness = (FF6_ROM_VALUE_AIRSHIP_CRASH_BRIGHTNESS_0 >> 16U);
     std::uint16_t angle = 0;
+    std::uint8_t picture_brightness = 1;
     bool finished = false;
 };
 // EE/1186: a scene-owned two-circle flash, independent of vehicle input.
@@ -223,15 +228,17 @@ struct WorldFalconRise {
 // Kefka's two Light of Judgment shots share the authored beam and emitter.
 struct WorldJudgment {
     std::uint16_t frame = 0, start_x = FF6_ROM_VALUE_WORLD_JUDGMENT_FORWARD_ORIGIN_0,
-                  start_y = (FF6_ROM_VALUE_WORLD_JUDGMENT_FORWARD_VERTICAL_AND_END_0 & 65535U),
-                  end_x = (FF6_ROM_VALUE_WORLD_JUDGMENT_FORWARD_VERTICAL_AND_END_0 >> 16U);
+                  start_y = FF6_ROM_VALUE_WORLD_JUDGMENT_FORWARD_VERTICAL_AND_END_0,
+                  end_x = FF6_ROM_VALUE_WORLD_JUDGMENT_FORWARD_VERTICAL_AND_END_1;
     std::uint8_t brightness = 0, random = FF6_ROM_VALUE_WORLD_JUDGMENT_RANDOM_SEED_0, drift = 0, first = 0;
+    std::uint16_t camera_angle = 0;
+    std::uint8_t picture_brightness = 0, pending_brightness = 0, spare_emissions = 0;
     Rgb555 light = 0;
     // Continue the same ray for the maximum Adaptive inset below row 223.
     // Keep signed endpoints so a beam leaving the picture cannot wrap back.
     std::array<std::array<std::int16_t, 2>, 224 + (262 - 224) / 2> edges{};
     std::array<WorldFalconSplash, 10> particles{};
-    std::array<WorldFalconSplash, 5> picture{};
+    std::array<WorldFalconSplash, 5> picture{}, pending{};
     bool reverse = false, finished = false;
 };
 bool advance_world_judgment(const WorldAssets&, WorldJudgment&); // One-shot sound cue.

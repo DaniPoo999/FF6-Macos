@@ -159,6 +159,12 @@ void draw_vehicle_frame(const WorldAssets& a, const WorldPresentation& presentat
         const unsigned depth = (flags & 0x30U) ? 4U : 1U;
         auto piece = tile_sprite(pixels, colors,
             px + signed_byte(a.frames[p]), py + signed_byte(a.frames[p + 1]), depth);
+        // DrawWorldSprites (EE/4335) places out-of-range pieces at
+        // column zero. Only Classic has that edge. Keep signed positions
+        // across the seam when Adaptive reveals the rest of the sprite.
+        if ((presentation.judgment || falcon) && scene.width == 256 && scene.height == 224 &&
+            (piece.x < 0 || piece.x >= 256))
+            piece.x = 0;
         piece.flip_x = (flags & 64U) != 0; piece.flip_y = (flags & 128U) != 0;
         scene.objects->sprites.push_back(std::move(piece));
     }
@@ -273,6 +279,14 @@ void fill_world_plane(const WorldAssets& a, AffineLayer& layer, int x0, int y0,
     }
 }
 int floor_div(std::int64_t n, int d) {return static_cast<int>(n/d-(n%d<0?1:0));}
+// All rotating vehicle cameras use the same quarter-texel anchors. Round
+// each signed product before combining it, then extend the ray for Adaptive.
+std::array<int,4> vehicle_ray(int x, int y, int cx, int cy, int row, int scale, int cosine, int sine) {
+    const int ax = scale * cosine / 256, ay = scale * sine / 256;
+    const auto anchor = [](int v) { return v - int(wrapped(v, 63)); };
+    return {x * 256 + anchor(-cx * ax) + anchor(-cy * ay) + anchor((row + 1) * ay),
+            y * 256 + anchor(cx * ay) + anchor(-cy * ax) + anchor((row + 1) * ax), ax, -ay};
+}
 void prepare_adaptive_terrain(const WorldAssets& a, AffineLayer& layer,
                               int margin, std::uint16_t width, unsigned map_side) {
     int x0=0,x1=0,y0=0,y1=0;bool first=true;
@@ -298,6 +312,31 @@ void prepare_adaptive_terrain(const WorldAssets& a, AffineLayer& layer,
     fill_world_plane(a,layer,x0,y0,across,down,map_side);
     layer.wrap_x=across==map_side;layer.wrap_y=down==map_side;
     for(auto& line:layer.lines){line.source_x-=x0*4096;line.source_y-=y0*4096;}
+}
+void animate_world_water(const WorldAssets& a, AffineLayer& layer, std::uint8_t map,
+                         unsigned picture_clock, bool smooth) {
+    if (map == 2 || layer.tiles.size() < 86) return;
+    // Each water row advances on its own fractional phase through a 16-pixel ring.
+    constexpr std::array<unsigned, 16> phases{
+#include "rom-materials/world_water_phases.inc"
+    };
+    if (smooth) layer.presentation_water_phase.emplace();
+    for (unsigned row = 0; row < 16; ++row) {
+        const unsigned first = row < 8 ? FF6_ROM_VALUE_WORLD_WATER_TILE_ORIGINS_0 : FF6_ROM_VALUE_WORLD_WATER_TILE_ORIGINS_1, py = row % 8;
+        const unsigned advance = picture_clock * FF6_ROM_VALUE_WORLD_WATER_SCROLL_RATE_0 + phases[row];
+        const unsigned shift = (advance / 256) % 16;
+        if (layer.presentation_water_phase)
+            (*layer.presentation_water_phase)[row] = static_cast<std::uint8_t>(advance % 256U);
+        for (unsigned x = 0; x < 16; ++x) {
+            const auto src = (x + shift) % 16;
+            layer.tiles[first + x / 8][py * 8 + x % 8] = a.tiles[first + src / 8][py * 8 + src % 8];
+        }
+    }
+    if (!map) {
+        const unsigned phase = (picture_clock / FF6_ROM_VALUE_WORLD_WATER_PALETTE_CYCLE_2) % FF6_ROM_VALUE_WORLD_WATER_PALETTE_CYCLE_1;
+        for (unsigned i = 0; i < FF6_ROM_VALUE_WORLD_WATER_PALETTE_CYCLE_1; ++i)
+            layer.colors[FF6_ROM_VALUE_WORLD_WATER_PALETTE_CYCLE_0 + i] = a.colors[FF6_ROM_VALUE_WORLD_WATER_PALETTE_CYCLE_0 + (i + phase) % FF6_ROM_VALUE_WORLD_WATER_PALETTE_CYCLE_1];
+    }
 }
 } // namespace
 RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::uint8_t graphics,
@@ -347,9 +386,19 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
     const int origin_x = expanded ? 0 : tile_x - int(span / 2),
               origin_y = expanded ? 0 : tile_y - int(span / 2);
     if (!expanded) fill_world_plane(a,layer,origin_x,origin_y,span,span,map_side);
+    // UpdateWaterAnim runs for Judgment and the Falcon, while the Vector
+    // skyline and the destruction flashes retain their loaded water tiles.
+    if (!presentation.ruin && !presentation.approach) {
+        const auto clock = vehicle_picture ? vehicle_picture->clock : w.clock;
+        const auto phase = (std::uint64_t{clock} + presentation.water_phase_offset) % 768U;
+        animate_world_water(a, layer, w.map, static_cast<unsigned>(phase), smooth);
+    }
     if (presentation.ruin || presentation.judgment) {
         layer.lines.resize(view_height);
-        const unsigned angle = w.vehicle ? w.vehicle->heading / 256U : 0;
+        const unsigned angle = presentation.judgment ? presentation.judgment->camera_angle
+                              : w.vehicle ? w.vehicle->heading / 256U : 0;
+        const int camera_x = presentation.judgment && vehicle_picture ? vehicle_picture->x : w.x;
+        const int camera_y = presentation.judgment && vehicle_picture ? vehicle_picture->y : w.y;
         const int sine = int(a.sine.at(angle % 180)) * (angle >= 180 ? -1 : 1);
         const int cosine = int(a.sine.at(angle % 180 + 90)) * (angle >= 90 && angle < 270 ? -1 : 1);
         const int cx = w.vehicle ? w.vehicle->center_x : FF6_ROM_VALUE_WORLD_PROJECTION_CENTER_0;
@@ -357,11 +406,11 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
         for (unsigned y = 0; y < view_height; ++y) {
             const int row = int(y)-vmargin;
             const int scale = (presentation.judgment ? FF6_ROM_VALUE_WORLD_CINEMATIC_PROJECTION_NUMERATORS_1 : FF6_ROM_VALUE_WORLD_CINEMATIC_PROJECTION_NUMERATORS_0) / ((FF6_ROM_VALUE_WORLD_CINEMATIC_PROJECTION_ORIGIN_0 + row * FF6_ROM_VALUE_WORLD_CINEMATIC_PROJECTION_STEP_0) >> 8);
-            const int ax = scale * cosine / 256, ay = scale * sine / 256;
+            const auto ray = vehicle_ray(camera_x - origin_x * 16, camera_y - origin_y * 16,
+                                         cx, cy, row, scale, cosine, sine);
             auto& line = layer.lines[y];
-            line.source_x = (int(w.x) - origin_x * 16) * 256 - cx * ax + (row + 1 - cy) * ay;
-            line.source_y = (int(w.y) - origin_y * 16) * 256 + cx * ay + (row + 1 - cy) * ax;
-            line.step_x = ax; line.step_y = -ay;
+            line.source_x = ray[0]; line.source_y = ray[1];
+            line.step_x = ray[2]; line.step_y = ray[3];
         }
         if(expanded)prepare_adaptive_terrain(a,layer,margin,view_width,map_side);
         // The cinematic owns the full opaque world plane, with no vehicle,
@@ -413,9 +462,14 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
             auto flash = layer;
             flash.mix = {static_cast<ColorBlend>(FF6_ROM_VALUE_WORLD_SCENE_VEHICLE_ARITHMETIC_0), static_cast<ColorBlend>(FF6_ROM_VALUE_WORLD_SCENE_VEHICLE_ARITHMETIC_0)};
             for (unsigned row = 0; row < view_height; ++row) {
-                const unsigned distance = static_cast<unsigned>(std::abs(int(row) - vmargin - y));
+                // EE/ACA1 samples every width above the center, then every
+                // second width below it. Keep the two lobes in picture space.
+                const int dy = int(row) - vmargin - y;
+                const unsigned distance = static_cast<unsigned>(dy < 0 ? -dy : 2 * dy);
                 auto& line = flash.lines[row];
-                line.enabled = distance < ruin.radius;
+                // The original upward run stops at row one. Continue
+                // through that edge when opening the Adaptive aperture.
+                if (distance >= ruin.radius || (!expanded && !row)) { line.enabled = false; continue; }
                 const int half = widths[distance];
                 line.left = static_cast<std::uint16_t>(std::max(0, x + margin - half));
                 line.right = static_cast<std::uint16_t>(std::min(int(view_width), x + margin + half + 1));
@@ -435,8 +489,8 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
         const int row = floor_div(logical_y,static_cast<int>(block))*static_cast<int>(block);
         const int scale = camera_scale / ((int(FF6_ROM_VALUE_WORLD_ONFOOT_PROJECTION_ORIGIN_0) + row * int(FF6_ROM_VALUE_WORLD_ONFOOT_PROJECTION_STEP_0)) >> 8);
         auto& line = layer.lines[y];
-        line.left = FF6_ROM_VALUE_WORLD_VIEWPORT_EDGES_0;
-        line.right = FF6_ROM_VALUE_WORLD_VIEWPORT_EDGES_1 + 1;
+        line.left = presentation.approach ? 0 : FF6_ROM_VALUE_WORLD_VIEWPORT_EDGES_0;
+        line.right = presentation.approach ? view_width : FF6_ROM_VALUE_WORLD_VIEWPORT_EDGES_1 + 1;
         line.step_x = scale;
         line.step_y = 0;
         line.sample_width = static_cast<std::uint8_t>(block);
@@ -555,7 +609,7 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
                                  : presentation.approach ? (FF6_ROM_VALUE_WORLD_PROJECTION_ENDS_0 + 0U) : w.vehicle ? w.vehicle->camera_end_scale : (FF6_ROM_VALUE_WORLD_PROJECTION_ENDS_1 + 0U);
         const unsigned denominator_step = (end_scale - denominator) / rows;
         const int center_x = w.vehicle ? w.vehicle->center_x : FF6_ROM_VALUE_WORLD_PROJECTION_CENTER_0;
-        const int center_y = transition_camera ? transition->center_y : w.vehicle ? w.vehicle->center_y : FF6_ROM_VALUE_WORLD_PROJECTION_CENTER_1;
+        const int center_y = crash ? 256 : transition_camera ? transition->center_y : w.vehicle ? w.vehicle->center_y : FF6_ROM_VALUE_WORLD_PROJECTION_CENTER_1;
         const int camera_x = picture ? picture->x : w.x;
         const int camera_y = picture ? picture->y : w.y;
         if(fine_turn){
@@ -580,46 +634,22 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
             const auto divisor=static_cast<unsigned>(int(denominator)+row*int(denominator_step))>>8U;
             const int scale = int((falcon ? (FF6_ROM_VALUE_WORLD_FALCON_PROJECTION_CURVE_0+0U) : crash ? crash->scale : transition_camera ? transition->numerator : (FF6_ROM_VALUE_WORLD_VEHICLE_PROJECTION_NUMERATOR_0+0U) + (presentation.approach ? 0U : altitude)) / divisor);
             const auto project=[&](int c,int s){
-                const int ax=scale*c/256,ay=scale*s/256;
-                const auto anchor=[](int value){return value-int(wrapped(value,63));};
-                return std::array<int,4>{(camera_x-origin_x*16)*256+anchor(-center_x*ax)+anchor(-center_y*ay)+anchor((logical_y+1)*ay),
-                    (camera_y-origin_y*16)*256+anchor(center_x*ay)+anchor(-center_y*ax)+anchor((logical_y+1)*ax),ax,-ay};
+                return vehicle_ray(camera_x - origin_x * 16, camera_y - origin_y * 16,
+                                   center_x, center_y, logical_y, scale, c, s);
             };
             auto coeff=project(cosine,sine);
             if(ground_fraction){const auto next=project(next_cosine,next_sine);for(unsigned i=0;i<4;++i)coeff[i]=lerp(coeff[i],next[i],ground_fraction);}
             line.source_x=coeff[0];line.source_y=coeff[1];line.step_x=coeff[2];line.step_y=coeff[3];
         }
     }
-    // Water graphics and colors belong to the published picture, alongside
-    // its camera origin and sprites (VehicleNMI, EE/A509).
-    const auto native_clock = vehicle_picture ? vehicle_picture->clock : w.clock;
-    const auto picture_clock = (std::uint64_t{native_clock}+presentation.water_phase_offset)%768U;
-    // Each water row advances on its own fractional phase through a 16-pixel ring.
-    constexpr std::array<unsigned, 16> phases{
-#include "rom-materials/world_water_phases.inc"
-    };
-    if(smooth&&w.map!=2)layer.presentation_water_phase.emplace();
-    for (unsigned row = 0; w.map != 2 && row < 16; ++row) {
-        const unsigned first = row < 8 ? FF6_ROM_VALUE_WORLD_WATER_TILE_ORIGINS_0 : FF6_ROM_VALUE_WORLD_WATER_TILE_ORIGINS_1, py = row % 8;
-        const auto advance=std::uint64_t{picture_clock}*FF6_ROM_VALUE_WORLD_WATER_SCROLL_RATE_0+phases[row];
-        const unsigned shift = (advance / 256) % 16;
-        if(layer.presentation_water_phase)(*layer.presentation_water_phase)[row]=static_cast<std::uint8_t>(advance%256U);
-        for (unsigned x = 0; x < 16; ++x) {
-            const auto src = (x + shift) % 16;
-            layer.tiles[first + x / 8][py * 8 + x % 8] = a.tiles[first + src / 8][py * 8 + src % 8];
-        }
-    }
-    if (!w.map) {
-        const unsigned phase = (picture_clock / FF6_ROM_VALUE_WORLD_WATER_PALETTE_CYCLE_2) % FF6_ROM_VALUE_WORLD_WATER_PALETTE_CYCLE_1;
-        for (unsigned i = 0; i < FF6_ROM_VALUE_WORLD_WATER_PALETTE_CYCLE_1; ++i)
-            layer.colors[FF6_ROM_VALUE_WORLD_WATER_PALETTE_CYCLE_0 + i] = a.colors[FF6_ROM_VALUE_WORLD_WATER_PALETTE_CYCLE_0 + (i + phase) % FF6_ROM_VALUE_WORLD_WATER_PALETTE_CYCLE_1];
-    }
     // Fix the authored liftoff's extra haze rays before deriving the footprint.
     if(transition && transition->phase==AirshipPhase::lift_camera)
         apply_lift_haze(a,w,layer,expanded);
     if(expanded)prepare_adaptive_terrain(a,layer,margin,view_width,map_side);
     layer.depth = vehicle_view ? 2 : 1;
-    layer.operand = !vehicle_view;
+    // EE/0B30 shows the terrain on both planes while the normal additive
+    // flight mix is still active. The crash has no separate fog sprites.
+    layer.operand = !vehicle_view || crash;
     if (w.map == 2) {
         // Underwater terrain subtracts the authored fog colors; it does not
         // inherit the chocobo/airship lower-screen half-add minimap split.

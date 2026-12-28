@@ -153,7 +153,10 @@ WorldFlightResume advance_world_vehicle(const WorldAssets& a, WorldState& world,
     else if (controls & 16U) turn = std::min(FF6_ROM_VALUE_WORLD_VEHICLE_ANGULAR_MOTION_0, turn + FF6_ROM_VALUE_WORLD_VEHICLE_ANGULAR_MOTION_1);
     else if (turn) turn += turn < 0 ? FF6_ROM_VALUE_WORLD_VEHICLE_ANGULAR_MOTION_2 : -FF6_ROM_VALUE_WORLD_VEHICLE_ANGULAR_MOTION_2;
     v.turn = static_cast<std::int16_t>(turn);
-    if (controls & 4U) v.speed = static_cast<std::uint16_t>(std::min(FF6_ROM_VALUE_WORLD_VEHICLE_FORWARD_MOTION_0 - 1, int(v.speed) + FF6_ROM_VALUE_WORLD_VEHICLE_FORWARD_MOTION_1));
+    // EE/6C7A and EE/7646 accept only a complete acceleration step.
+    // Scripted initial speeds need not be multiples of 64.
+    if ((controls & 4U) && v.speed + FF6_ROM_VALUE_WORLD_VEHICLE_FORWARD_MOTION_1 < FF6_ROM_VALUE_WORLD_VEHICLE_FORWARD_MOTION_0)
+        v.speed = static_cast<std::uint16_t>(v.speed + FF6_ROM_VALUE_WORLD_VEHICLE_FORWARD_MOTION_1);
     if (controls & 2U) v.speed = static_cast<std::uint16_t>(std::max(0, int(v.speed) - FF6_ROM_VALUE_WORLD_VEHICLE_FORWARD_MOTION_2));
     int climb = v.climb;
     // Both steering paths reject a whole pitch increment beyond the

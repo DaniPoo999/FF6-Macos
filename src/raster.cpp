@@ -54,7 +54,7 @@ void validate(const RasterScene& scene) {
     if (scene.width == 0 || scene.height == 0 || scene.width > 4096 || scene.height > 4096 ||
         scene.layers.size() > 512 || scene.affine_layers.size() > 512 ||
         scene.layers.size() + scene.affine_layers.size() > 512 ||
-        scene.intensity.size() != scene.height)
+        scene.cinematic_inset > scene.width / 2 || scene.intensity.size() != scene.height)
         throw std::runtime_error("Invalid raster scene dimensions");
     if(!scene.presentation_intensity.empty()&&
        (scene.presentation_intensity.size()!=scene.height||
@@ -673,6 +673,20 @@ static CanonicalFrame compose_sample(const RasterScene& scene, unsigned scale,
             }
             output.presentation_blend=std::move(result);
         }
+    }
+    if (scene.cinematic_inset) {
+        const auto inset = static_cast<std::size_t>(scene.cinematic_inset) * scale;
+        const auto mask = [&](auto& pixels) {
+            if (pixels.empty()) return;
+            for (unsigned y = 0; y < output.height; ++y) {
+                auto* row = pixels.data() + std::size_t{y} * output.width;
+                std::fill_n(row, inset, 0);
+                std::fill_n(row + output.width - inset, inset, 0);
+            }
+        };
+        mask(output.colors);
+        mask(output.presentation_rgba);
+        if (coverage) mask(*coverage);
     }
     return output;
 }

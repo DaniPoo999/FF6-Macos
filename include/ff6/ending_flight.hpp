@@ -18,9 +18,14 @@ struct EndingCameraStep {
     std::uint8_t duration = 254;
 };
 std::vector<EndingCameraStep> decode_ending_camera(ByteView data);
+struct EndingCreditWord {
+    std::vector<CutsceneSprite> lettering;
+    bool half_step = false, first_pass = false;
+};
 struct EndingFlightPage {
     unsigned start = 0;
-    std::vector<CutsceneSprite> lettering;
+    std::vector<EndingCreditWord> words;
+    std::array<unsigned, 2> fade_in{}, fade_out{};
 };
 enum class EndingFlightObject { left_airship, shadow, right_airship, big_airship,
     tiny_airship, tiny_shadow, splash, propeller_left, propeller_right,
@@ -51,16 +56,21 @@ class EndingFlight {
         CutscenePaletteFade fade{FF6_ROM_VALUE_ENDING_FLIGHT_SHARED_FADE_PERIODS_0};
         void to(const CutscenePalette& next, std::uint8_t period);
     };
-    enum class Motion { linear, bob, splash_bob, oscillate, flying };
+    enum class Motion { linear, crossing, bob, splash_bob, oscillate, flying, arc };
     struct Object {
         EndingFlightObject animation;
         Motion motion = Motion::linear;
         CutsceneAnimationCursor cursor;
-        std::uint16_t x = 0, y = 0;
+        int x = 0, y = 0; // signed 8.8 coordinates through the Adaptive margins
         int vx = 0, vy = 0, base = 0;
-        unsigned phase = 0, age = 0, delay = 0, life = 0, priority = FF6_ROM_VALUE_ENDING_FLIGHT_DEFAULT_PRIORITIES_0;
+        unsigned phase = 0, age = 0, start = 0, life = 0, priority = FF6_ROM_VALUE_ENDING_FLIGHT_DEFAULT_PRIORITIES_0;
         bool scroll = false;
+        unsigned spray_order = 0;
     };
+    struct CreditReservation { unsigned position, begin, end; };
+    std::vector<CreditReservation> reservations_;
+    void prepare_credit_pages();
+    void emit_spray();
     EndingFlightAssets assets_;
     std::array<Palette, 8> background_, objects_;
     std::vector<Object> actors_;
@@ -69,11 +79,13 @@ class EndingFlight {
         FF6_ROM_VALUE_ENDING_FLIGHT_DEFAULT_VIEW_0 + 256 * FF6_ROM_VALUE_ENDING_FLIGHT_DEFAULT_VIEW_1,
         FF6_ROM_VALUE_ENDING_FLIGHT_DEFAULT_VIEW_2 + 256 * FF6_ROM_VALUE_ENDING_FLIGHT_DEFAULT_VIEW_3,
         FF6_ROM_VALUE_ENDING_FLIGHT_DEFAULT_VIEW_4 + 256 * FF6_ROM_VALUE_ENDING_FLIGHT_DEFAULT_VIEW_5,
-        0};
+        0}, picture_camera_ = camera_;
     std::uint16_t slope_ = 0, depth_ = FF6_ROM_VALUE_ENDING_FLIGHT_PLANES_14;
     std::uint8_t rotation_ = 0;
-    unsigned updates_ = 0, camera_frame_ = 0, camera_wait_ = 0;
-    unsigned duration() const;
+    unsigned updates_ = 0;
+    CutsceneAnimationCursor camera_cursor_;
+    std::vector<CutsceneAnimationFrame> camera_timing_;
+    unsigned last_full_brightness() const;
     void spawn(EndingFlightObject animation, int x, int y, Motion motion = Motion::linear,
                int vx = 0, int vy = 0, unsigned life = 0, unsigned priority = FF6_ROM_VALUE_ENDING_FLIGHT_DEFAULT_PRIORITIES_0);
     void advance_camera();

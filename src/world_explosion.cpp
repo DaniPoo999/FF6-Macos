@@ -3,7 +3,6 @@
 #include "rom-materials/world_explosion_large_radius_bound.macros.inc"
 #include "rom-materials/world_explosion_cadence.macros.inc"
 #include "rom-materials/world_explosion_initial_wait.macros.inc"
-#include "rom-materials/world_explosion_initial_frames.macros.inc"
 #include "rom-materials/world_explosion_palette_initial.macros.inc"
 #include "rom-materials/world_explosion_palette_delta.macros.inc"
 #include "rom-materials/world_explosion_palette_steps.macros.inc"
@@ -34,29 +33,23 @@ bool advance_world_ruin_explosion(WorldRuinExplosion& scene) {
     ++scene.frames;
     // RuinScene presents each update for two frames, including its sixteen
     // initial waits. Do not advance the airship while this owner is active.
-    if (scene.frames % FF6_ROM_VALUE_WORLD_EXPLOSION_CADENCE_0) return false;
-    const unsigned visit = scene.frames / FF6_ROM_VALUE_WORLD_EXPLOSION_CADENCE_0;
-    if (visit > FF6_ROM_VALUE_WORLD_EXPLOSION_INITIAL_WAIT_0) {
-        const unsigned scale = FF6_ROM_VALUE_WORLD_EXPLOSION_PALETTE_INITIAL_0 -
-            std::min(unsigned{FF6_ROM_VALUE_WORLD_EXPLOSION_PALETTE_STEPS_0},
-                     visit - FF6_ROM_VALUE_WORLD_EXPLOSION_INITIAL_WAIT_0) *
-                FF6_ROM_VALUE_WORLD_EXPLOSION_PALETTE_DELTA_0;
-        if (scale >= FF6_ROM_VALUE_WORLD_EXPLOSION_PALETTE_INITIAL_0 -
-                     FF6_ROM_VALUE_WORLD_EXPLOSION_PALETTE_STEPS_0 *
-                         FF6_ROM_VALUE_WORLD_EXPLOSION_PALETTE_DELTA_0)
-            scene.palette_scale = static_cast<std::uint8_t>(scale);
-        // The native picture retains the radius preceding the source update.
-        // Convert the extracted fade origin into that retained coordinate.
+    const unsigned visit = (scene.frames + 1) / FF6_ROM_VALUE_WORLD_EXPLOSION_CADENCE_0;
+    if (scene.frames % FF6_ROM_VALUE_WORLD_EXPLOSION_CADENCE_0) {
+        // EE/1257 darkens the terrain before the next pair of spans appears.
+        if (visit > FF6_ROM_VALUE_WORLD_EXPLOSION_INITIAL_WAIT_0 && visit <= FF6_ROM_VALUE_WORLD_EXPLOSION_INITIAL_WAIT_0 + FF6_ROM_VALUE_WORLD_EXPLOSION_PALETTE_STEPS_0)
+            scene.palette_scale = static_cast<std::uint8_t>(FF6_ROM_VALUE_WORLD_EXPLOSION_PALETTE_INITIAL_0 - visit * FF6_ROM_VALUE_WORLD_EXPLOSION_PALETTE_DELTA_0);
+        return false;
+    }
+    if (visit > FF6_ROM_VALUE_WORLD_EXPLOSION_INITIAL_WAIT_0)
         scene.radius = std::min(unsigned{FF6_ROM_VALUE_WORLD_EXPLOSION_RADIUS_ORIGIN_0 - 1},
                                 (visit - (FF6_ROM_VALUE_WORLD_EXPLOSION_INITIAL_WAIT_0 + 1)) *
                                     (255 - FF6_ROM_VALUE_WORLD_EXPLOSION_RADIUS_ORIGIN_0));
-    }
     if (scene.brightness < scene.target) ++scene.brightness;
     else if (scene.brightness > scene.target) --scene.brightness;
     if (scene.radius >= FF6_ROM_VALUE_WORLD_EXPLOSION_FADE_RADIUS_0)
         scene.target = static_cast<std::uint8_t>(
             (FF6_ROM_VALUE_WORLD_EXPLOSION_RADIUS_ORIGIN_0 - scene.radius) / 2);
     scene.finished = scene.brightness == 0;
-    return scene.frames == FF6_ROM_VALUE_WORLD_EXPLOSION_INITIAL_FRAMES_0;
+    return visit == FF6_ROM_VALUE_WORLD_EXPLOSION_INITIAL_WAIT_0;
 }
 } // namespace ff6

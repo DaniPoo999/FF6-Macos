@@ -175,7 +175,10 @@ std::optional<WorldEventExit> advance_world_script(ByteView script, WorldScriptS
             e.parked_airship = FieldTilePosition{data[0], data[1]};
             e.position += 2;
         } else if (world.vehicle && code == 0xfe) {
-            e.presentation.approach.emplace();
+            auto& approach = e.presentation.approach.emplace();
+            // The approach bypasses MoveVehicle, retaining its entry surface.
+            approach.shadow_tile = {wrap8(world.x / 16U), wrap8(world.y / 16U)};
+            world.vehicle->picture.reset();
             world.minimap = false;
             world.vehicle->heading = FF6_ROM_VALUE_APPROACH_INITIAL_CAMERA_0 * 256;
             world.vehicle->altitude = FF6_ROM_VALUE_APPROACH_INITIAL_CAMERA_1;
@@ -209,7 +212,9 @@ std::optional<WorldEventExit> advance_world_script(ByteView script, WorldScriptS
             }
             world.minimap = false;
             auto& v = *world.vehicle;
-            v.picture.reset(); v.controls = 0; v.turn = v.climb = 0;
+            // EE/1378 sets the projection before changing the travel heading.
+            shot.camera_angle = static_cast<std::uint16_t>(v.heading / 256U);
+            v.controls = 0; v.turn = v.climb = 0;
             v.heading = (shot.reverse ? FF6_ROM_VALUE_WORLD_JUDGMENT_REVERSE_HEADING_0
                 : FF6_ROM_VALUE_WORLD_JUDGMENT_FORWARD_HEADING_LOW_0 +
                   FF6_ROM_VALUE_WORLD_JUDGMENT_FORWARD_HEADING_HIGH_0 * 256U) * 256;

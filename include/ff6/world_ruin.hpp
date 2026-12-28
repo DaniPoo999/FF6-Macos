@@ -3,6 +3,7 @@
 #include "rom-materials/ruin_initial_fade_period.macros.inc"
 #include "ff6/title.hpp"
 #include "ff6/cutscene_animation.hpp"
+#include <optional>
 
 namespace ff6 {
 struct WorldRuinAssets {
@@ -41,10 +42,12 @@ class WorldRuin {
         {FF6_ROM_VALUE_RUIN_INITIAL_FADE_PERIOD_0},
         {FF6_ROM_VALUE_RUIN_INITIAL_FADE_PERIOD_0},
         {FF6_ROM_VALUE_RUIN_INITIAL_FADE_PERIOD_0}}};
-    std::vector<Effect> effects_;
+    std::vector<std::optional<Effect>> effects_;
+    std::vector<std::size_t> controller_slots_;
     unsigned updates_ = 0, fires_ = 0;
     std::uint8_t random_index_ = 0;
-    std::uint8_t random();
+    unsigned random(unsigned carry = 0);
+    std::size_t free_slot();
     void spawn(unsigned animation, int x, int y);
 };
 } // namespace ff6

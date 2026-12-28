@@ -37,7 +37,7 @@ constexpr SideEntry scenery_ranges[]{
     {71,1,1},{99,1,1},{101,1,1},{108,1,1},{129,2,2},{156,2,2},{181,2,2},
     {130,2,2},{133,2,2},{134,4,4},{216,1,1},
     {91,-1,3},{220,-1,3},{122,4,4},
-    {230,2,1},{258,1,1},{259,4,4},{260,1,1},{266,1,1},{337,4,4},{409,4,4},
+    {230,2,1},{258,1,1},{260,1,1},{266,1,1},{337,4,4},{409,4,4},
     {264,-2,-2},{272,-2,-2},{152,-1,1},{274,-2,-2},{9,1,1},
     {278,1,1},{358,1,1},{385,1,1},{391,2,2},
     {359,1,1},{360,1,1},{361,1,1},{362,1,3},{363,1,1},{364,1,1},
@@ -262,6 +262,14 @@ AdaptiveFieldViewport adaptive_field_viewport(const FieldMapDefinition& def,std:
     AdaptiveFieldViewport result{nominal,0,width};
     // A zero horizontal bound is the unbounded-axis encoding. Malformed or
     // scripted out-of-range camera poses retain authored framing instead.
+    // CA/27EE drives two independent looping planes through their page
+    // seams. Unlike a small room, the full width of each page is scenery.
+    // Keep this policy for the whole shot, even before the first scroll.
+    if(width>256 && identity==259 && !def.scroll_bounds[0] &&
+       def.layouts[0].width==16 && def.layouts[1].width==32){
+        result.looping_panorama=true;
+        return result;
+    }
     result.scenery=small_map_scenery(def,origin,width,identity);
     if(width<=256)return result;
     if(def.scroll_bounds[0]==0&&!result.scenery){
@@ -506,11 +514,12 @@ void extend_adaptive_field_layer(TileLayer& layer,const FieldMap& map,unsigned i
     const int first_art=layout.resource==43?1:5;
     const int last_art=layout.resource==43?30:22;
     const bool narrow=page_width<view_width;
-    const bool room_page=narrow && attached && layout.width>=map.definition.layouts[0].width;
+    const bool looping=viewport&&viewport->looping_panorama;
+    const bool room_page=!looping && narrow && attached && layout.width>=map.definition.layouts[0].width;
     // A single backdrop can reach a page boundary even in a view narrower
     // than that page. Continue a verified incline, otherwise reflect only
     // narrow stationary scenery. Never change a wrap visible in Classic.
-    const bool backdrop=index==1&&!auto_scroll_x&&page_width>=240;
+    const bool backdrop=!looping&&index==1&&!auto_scroll_x&&page_width>=240;
     const int page_start=backdrop?floor_div(first_x+1,2*layout.width)*layout.width:0;
     const bool single_page=backdrop&&
         std::int64_t{origin.x}+248<=(std::int64_t{page_start}+layout.width)*16;

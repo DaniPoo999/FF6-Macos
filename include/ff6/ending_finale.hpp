@@ -42,7 +42,8 @@ class EndingAirship {
              frame_ = FF6_ROM_VALUE_ENDING_AIRSHIP_FRAMES_0;
     unsigned camera_x_ = 0, camera_y_ = 0,
              speed_ = FF6_ROM_VALUE_ENDING_AIRSHIP_SPEED_CURVE_2 * 32;
-    unsigned updates_ = 0, rotor_ = 0, rotor_wait_ = 1, first_ = 0, drift_ = 0, brightness_ = 0;
+    unsigned updates_ = 0, rotor_ = 0, rotor_wait_ = 1, first_ = 0, brightness_ = 0;
+    std::uint8_t drift_ = 0, spare_emissions_ = 0, picture_brightness_ = 0;
     std::uint8_t random_ = 0;
     bool finished_ = false;
 };

@@ -57,6 +57,7 @@ struct AdaptiveFieldViewport {
     std::uint16_t left=0,right=256; // real walkable/world sprite aperture
     std::optional<AdaptiveScenerySides> scenery{};
     std::optional<AdaptiveFieldRoom> room{};
+    bool looping_panorama=false; // authored scrolling planes, never repeat the actors
     bool operator==(const AdaptiveFieldViewport&) const = default;
 };
 // Compute a presentation-only camera slide against actual BG1 horizontal extent.

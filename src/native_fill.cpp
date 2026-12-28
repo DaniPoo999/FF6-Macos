@@ -374,14 +374,15 @@ std::array<std::uint32_t, 5> native_paired_tile_copy_layout(
 }
 
 Bytes make_native_paired_tile_copy(ByteView operands, std::span<const std::uint32_t> format) {
-    require(format.size()==6 || (format.size()==7 && (format[6]==25 || format[6]==28)),
+    require(format.size()==6 || (format.size()==7 && (format[6]==22 || format[6]==25 || format[6]==28)),
             "Invalid native paired tile-copy ABI");
     const unsigned destination = format.size()==7 ? format[6] : 24;
-    const unsigned assets = destination==25 ? 22U : destination==28 ? 11U : 27U;
+    const unsigned assets = destination==25 ? 22U : (destination==28 || destination==22) ? 11U : 27U;
     const auto layout=native_paired_tile_copy_layout(operands,format[0],format[1]);
     const auto begin=format[2], end=format[3], origin=format[4], error=format[5];
+    const unsigned prefix=destination==22?100U:96U;
     require(begin<=32752 && begin%8==0 && end==begin+8 && origin%4==0 && error%4==0 &&
-                origin<=UINT32_MAX-656U && (error<origin || error>=origin+96+80*(layout[0]-1)),
+                origin<=UINT32_MAX-(prefix+560U) && (error<origin || error>=origin+prefix+80*(layout[0]-1)),
             "Invalid native paired tile-copy linkage");
     // The pinned caller selects an asset and destination register pair.
     // The final copy consumes the tile origin in w9. x8/x10-x12
@@ -389,6 +390,7 @@ Bytes make_native_paired_tile_copy(ByteView operands, std::span<const std::uint3
     // A Tile is 64 decoded bytes; source offsets use 32-byte encoded tiles.
     Bytes code;
     const auto word=[&](std::uint32_t value){append32(code,value);};
+    require(destination!=22 || layout[0]>=2, "Missing final tile-copy pair");
     const auto index=[&](unsigned reg,unsigned value) {
         require(value<=4095,"Paired tile source exceeds native index encoding");
         word(0x11000000U|(value<<10U)|(9U<<5U)|reg);
@@ -434,6 +436,8 @@ Bytes make_native_paired_tile_copy(ByteView operands, std::span<const std::uint3
         const unsigned reg=i+1==layout[0]?9U:11U;
         const unsigned address=i+1==layout[0]?8U:11U;
         index(reg,(layout[1]+layout[2])/32+i); checked(reg);
+        // Preserve the enclosing scene's value across the final vector copy.
+        if (destination==22 && i+1==layout[0]) word(0xaa0003e0U|(20U<<16)|25U);
         pointer(address,reg); load(address); store(layout[4]+i);
     }
     return code;
@@ -517,10 +521,8 @@ std::array<std::uint32_t, 4> native_particle_strip_layout(
     return result;
 }
 
-// The current arm64 build keeps the asset base in x27, presentation in
-// x25, scene in x28 and age in w19. The last field identifies the asset
-// register. Validate it before using it for the pointer loads and draw call.
-// All particle layout values are still read from the supplied image.
+// The current draw site reloads its asset and scene pointers together.
+// Older profiles keep these arguments in registers.
 static Bytes make_native_particle_strip_direct(std::span<const std::uint32_t> l,
                                                 std::span<const std::uint32_t> f) {
     const auto valid=[](bool ok) { if(!ok) throw std::invalid_argument("Invalid register particle strip ABI"); };
@@ -534,7 +536,8 @@ static Bytes make_native_particle_strip_direct(std::span<const std::uint32_t> l,
     // The gap belongs to the game and is never part of either fragment.
     const bool separate_draw = kind==2;
     const bool separate_update = f[5]!=0;
-    const bool alternate = f[13]==22 && f.size()==15 && draw_arg==23;
+    const bool stacked = f[13]==12 && f.size()==15 && draw_arg==23;
+    const bool alternate = stacked || (f[13]==22 && f.size()==15 && draw_arg==23);
     valid(l[0]>=2 && l[0]<=255 && l[1]<=255 && l[2]<=255 && l[3]<=255 &&
         std::has_single_bit(l[1]+1U) && std::has_single_bit(l[2]+1U) &&
         record>0 && record<l[0] && stride>=6 && stride<=255 && record*stride+5<=4095 &&
@@ -543,7 +546,7 @@ static Bytes make_native_particle_strip_direct(std::span<const std::uint32_t> l,
         f[12]<=4095 && (f[13]==27 || alternate) &&
         (!separate_update || (alternate && (kind==1 || kind==3) && f[5]>origin+116)) &&
         (!separate_draw || (alternate && !f[6])) &&
-        ((kind==0 && f[6]==origin+112 && f[7] && f[8]) ||
+        ((kind==0 && f[6]==origin+(stacked?116U:112U) && f[7] && f[8]) ||
          (kind!=0 && f[7]==0 && f[8]==0)));
     for (unsigned i=3;i<10;++i) valid(f[i]%4==0);
     const unsigned p=record*stride;
@@ -563,15 +566,20 @@ static Bytes make_native_particle_strip_direct(std::span<const std::uint32_t> l,
     auto mov=[&](unsigned rd,unsigned rs){word(0xaa0003e0U|(rs<<16)|rd);};
     const auto emit_draw = [&]() {
         byte(11,9,p);byte(4,9,p+1);word(0x11000000U|(l[3]<<10)|(8U<<5)|2U);
-        word(0x0b000000U|(11U<<16)|(10U<<5)|3U);mov(0,f[13]);mov(1,draw_arg);branch(f[9],26,0x94000000U,0);
+        word(0x0b000000U|(11U<<16)|(10U<<5)|3U);
+        if(stacked) word(0xa9400000U|((384U/8)<<15)|(1U<<10)|(31U<<5));
+        else {mov(0,f[13]);mov(1,draw_arg);}
+        branch(f[9],26,0x94000000U,0);
     };
     if (separate_draw) {
         emit_draw();
         return out;
     }
-    const auto counter=origin+(kind==1?56U:76U),accumulate=counter+12U,
-        carry=origin+(kind==1?92U:56U),draw=separate_update?f[5]:origin+(kind==0?120U:116U);
-    byte(8,alternate?21U:25U,f[12]);branch(f[4],14,0x37000008U,5);
+    const unsigned code=origin+(stacked?4U:0U);
+    const auto counter=code+(kind==1?56U:76U),accumulate=counter+12U,
+        carry=code+(kind==1?92U:56U),draw=separate_update?f[5]:code+(kind==0?120U:116U);
+    byte(8,stacked?23U:alternate?21U:25U,f[12]);branch(f[4],14,0x37000008U,5);
+    if(stacked)load(12,31,384);
     load(9,f[13],f[10]);byte(8,9,p+2);byte(10,9,p+5);branch(draw,19,0x34000013U,5);
     byte(16,9,p+3);byte(11,9,p+4);load(13,f[13],f[11]+8);load(12,f[13],f[11]);
     word(0xcb000000U|(12U<<16)|(13U<<5)|13U);word(0x52800000U|(1U<<5)|14U);
@@ -591,7 +599,7 @@ static Bytes make_native_particle_strip_direct(std::span<const std::uint32_t> l,
     else if(kind==0){valid(origin+out.size()==f[6]);branch(f[7],26,0x94000000U,0);branch(f[8],26,0x14000000U,0);}
     else branch(f[6],26,0x14000000U,0);
     if (separate_update) {
-        valid(out.size()==116);
+        valid(out.size()==(stacked?120U:116U));
         return out;
     }
     valid(origin+out.size()==draw);
@@ -738,43 +746,45 @@ std::array<std::uint32_t, 3> native_palette_cycle_layout(
 // 64-bit picture clock in x11, three-way rotation and direct halfword stores.
 // The reviewed compiler lowering only applies to the aligned three-color
 // case. Other membership/period choices reject instead of guessing a shape.
-static Bytes make_native_palette_cycle_clock64(ByteView operands,
+static Bytes make_native_palette_cycle_clock32(ByteView operands,
                                                  std::span<const std::uint32_t> f) {
-    auto valid=[](bool ok){if(!ok)throw std::invalid_argument("Invalid 64-bit palette rotation ABI");};
-    valid(f.size()==7 && f[6]==1 && f[2]==11 && f[3]==0);
+    auto valid=[](bool ok){if(!ok)throw std::invalid_argument("Invalid 32-bit palette rotation ABI");};
+    valid(f.size()==7 && f[6]==2 && f[2]==10 && f[3]==0);
     const auto l=native_palette_cycle_layout(operands,f[0],f[1]);
     const unsigned first=l[0],count=l[1],period=l[2],pointer=f[4],dest=f[5];
     valid(count==3 && period>=4 && std::has_single_bit(period) && first>0 && ((first-1)&3U)==0 &&
           first+count<=f[1] && pointer<=32760 && pointer%8==0 && dest<=8192 && dest%2==0 &&
           dest+2*(first+count)<=8192 &&
           (dest+2*(first+count)<=pointer || pointer+8<=dest+2*first));
-    // ceil(2^64/3)=(2^64-1)/3+1. With >=2 clock bits discarded,
-    // multiplication's quotient error is <= 1/12, hence no remainder can
-    // cross the next integer. Emit the repeated 01 logical immediate + MOVK.
-    const auto recip=UINT64_MAX/count+1U;
-    valid(recip-1U==0x5555555555555555ULL);
+    // Discarding at least two low clock bits keeps the quotient error
+    // below one third for the three-color rotation.
+    const auto reciprocal=UINT32_MAX/count+1U;
     Bytes out;auto w=[&](std::uint32_t v){append32(out,v);};
     auto mov=[&](unsigned rd,unsigned v){valid(v<=65535);w(0x52800000U|(v<<5)|rd);};
     auto add=[&](unsigned rd,unsigned rn,unsigned v){valid(v<=4095);w(0x11000000U|(v<<10)|(rn<<5)|rd);};
-    auto cmp=[&](unsigned rn,unsigned v){w(0xf100001fU|(v<<10)|(rn<<5));};
+    auto cmp=[&](unsigned rn,unsigned v){w(0x7100001fU|(v<<10)|(rn<<5));};
     auto store=[&](unsigned rt,unsigned i){w(0x790003e0U|((dest/2+first+i)<<10)|rt);};
-    w(0xd340fc00U|(static_cast<unsigned>(std::countr_zero(period))<<16)|(11U<<5)|8U);
-    w(0xb2000000U|(60U<<10)|(31U<<5)|9U);w(0xf2800000U|(static_cast<std::uint32_t>(recip&65535U)<<5)|9U);
-    w(0x9bc07c00U|(9U<<16)|(8U<<5)|9U);
-    w(0x8b000000U|(9U<<16)|((static_cast<unsigned>(std::bit_width(count-1U))-1U)<<10)|(9U<<5)|9U);
-    w(0xcb000000U|(9U<<16)|(8U<<5)|8U);
-    cmp(8,count-2);w(0x12800000U|((count-2)<<5)|9U);w(0x5a800000U|(9U<<16)|(8U<<12)|(9U<<5)|9U);
-    w(0x0b000000U|(8U<<16)|(9U<<5)|9U);
-    w(0xf94003e0U|((pointer/8)<<10)|11U);w(0x8b000000U|(8U<<16)|(1U<<10)|(11U<<5)|10U);
-    w(0x79400000U|(first<<10)|(10U<<5)|10U);store(10,0);
-    add(9,9,first);w(0x78605800U|(9U<<16)|(11U<<5)|9U);store(9,1);
-    mov(9,first-1);w(0xaa000000U|(9U<<16)|(8U<<5)|9U);mov(10,first+count-1);cmp(8,0);
-    w(0x9a800000U|(9U<<16)|(10U<<5)|8U);w(0x78607800U|(8U<<16)|(11U<<5)|8U);store(8,2);
+    w(0x53007c00U|(static_cast<unsigned>(std::countr_zero(period))<<16)|(10U<<5)|9U);
+    mov(10,reciprocal&65535U);w(0x72a00000U|((reciprocal>>16)<<5)|10U);
+    w(0x9ba07c00U|(10U<<16)|(9U<<5)|10U);
+    w(0xd360fc00U|(10U<<5)|10U);
+    w(0x0b000000U|(10U<<16)|(1U<<10)|(10U<<5)|10U);
+    mov(11,first-1);w(0x4b000000U|(10U<<16)|(9U<<5)|9U);
+    w(0x2a000000U|(11U<<16)|(9U<<5)|10U);
+    const auto fetch=[&](unsigned index,unsigned i) {
+        w(0x78605800U|(index<<16)|(15U<<5)|index);
+        store(index,i);
+    };
+    add(11,9,first);w(0xf94003e0U|((pointer/8)<<10)|15U);fetch(11,0);
+    add(11,9,first+1);mov(12,first);cmp(9,count-1);
+    w(0x1a800000U|(11U<<16)|(12U<<5)|11U);fetch(11,1);
+    mov(11,first+count-1);cmp(9,0);
+    w(0x1a800000U|(10U<<16)|(11U<<5)|9U);fetch(9,2);
     return out;
 }
 
 Bytes make_native_palette_cycle(ByteView operands, std::span<const std::uint32_t> format) {
-    if(format.size()==7)return make_native_palette_cycle_clock64(operands,format);
+    if(format.size()==7)return make_native_palette_cycle_clock32(operands,format);
     const auto valid = [](bool ok) {
         if (!ok) throw std::invalid_argument("Invalid native palette rotation ABI");
     };
@@ -873,9 +883,11 @@ Bytes make_native_strided_row_fragment(std::span<const std::uint32_t> layout,
     valid(rows>0 && rows<=65535 && split<rows && tail_row<rows && step>0 && step<=255 &&
           layout[4]<=255 && layout[5]<=256U-variant_count);
     const auto op=format[0], a=format[1], b=format[2], c=format[3], extra=format[5];
-    valid(op<=3 && a<31 && b<31 && c<31 && format[4]==0);
+    const unsigned paired=format[4];
+    valid(op<=3 && a<31 && b<31 && c<31 &&
+          (!paired || ((op==1 || op==3) && paired<31 && paired!=c && extra<=252 && extra%4==0)));
     if (op==3) {
-        const std::array<std::uint32_t,6> tail{0,a,b,c,0,0}, variant{1,a,b,c,0,extra};
+        const std::array<std::uint32_t,6> tail{0,a,b,c,0,0}, variant{1,a,b,c,paired,extra};
         auto bytes=make_native_strided_row_fragment(layout,tail,variant_count);
         auto suffix=make_native_strided_row_fragment(layout,variant,variant_count);
         bytes.insert(bytes.end(),suffix.begin(),suffix.end());return bytes;
@@ -890,12 +902,13 @@ Bytes make_native_strided_row_fragment(std::span<const std::uint32_t> layout,
         append32(out,0x1a800000U|(rm<<16U)|(condition<<12U)|(rn<<5U)|a);
     } else if (op==1) {
         valid(b!=c && extra<=16380 && extra%4==0);
-        append32(out,0xb94003e0U|((extra/4)<<10U)|c);
+        if (paired) append32(out,0x294003e0U|((extra/4)<<15U)|(c<<10U)|paired);
+        else append32(out,0xb94003e0U|((extra/4)<<10U)|c);
         // Addition can use disjoint bits only when every possible base is
         // aligned and the complete selected variant family fits below it.
         const bool disjoint = std::has_single_bit(step) && layout[4]%step==0 &&
                               layout[5]+variant_count-1U<step;
-        append32(out,(disjoint?0x2a000000U:0x0b000000U)|(c<<16U)|(b<<5U)|a);
+        append32(out,(disjoint?0x2a000000U:0x0b000000U)|((paired?paired:c)<<16U)|(b<<5U)|a);
     } else {
         valid(a!=b && extra>0 && extra<=4095);
         const auto bound=last?rows*step:rows;
@@ -1177,11 +1190,11 @@ class FillWriter {
         if ((offset & ((1U << scale) - 1U)) == 0) {
             require((offset >> scale) <= 4095, "Native fill store exceeds scaled offset");
             const auto op = vector ? 0x3d800000U : scale == 1 ? 0x79000000U : 0xb9000000U;
-            word(op | ((offset >> scale) << 10U) | (19U << 5U) | reg);
+            word(op | ((offset >> scale) << 10U) | (destination() << 5U) | reg);
         } else {
             require(offset < 256, "Native fill store exceeds unscaled offset");
             const auto op = vector ? 0x3c800000U : scale == 1 ? 0x78000000U : 0xb8000000U;
-            word(op | (offset << 12U) | (19U << 5U) | reg);
+            word(op | (offset << 12U) | (destination() << 5U) | reg);
         }
     }
     void zero_chunk(unsigned offset, unsigned size) {
@@ -1190,16 +1203,17 @@ class FillWriter {
             size -= 32;
             require((offset + size) % 16 == 0 && (offset + size) / 16 <= 63,
                     "Native pair store exceeds its offset field");
-            word(0xad000000U | (((offset + size) / 16) << 15U) | (19U << 5U));
+            word(0xad000000U | (((offset + size) / 16) << 15U) | (destination() << 5U));
         }
         if (size) store(0, offset, 4, true);
     }
 public:
+    unsigned destination() const { return layout_.abi ? 20U : 19U; }
     explicit FillWriter(NativeFillLayout layout) : layout_(layout) {
         require(layout.code % 4 == 0 && layout.patterns % 16 == 0 && layout.fill_helper % 4 == 0 && layout.abi <= 1,
                 "Unaligned native fill linkage");
-        // Native std::vector<Rgb555> data member at scene offset 0xb8.
-        word(0xf9400000U | ((0xb8U / 8U) << 10U) | ((layout.abi ? 26U : 28U) << 5U) | 19U);
+        // Native std::vector<Rgb555> data member moves after the optional extended cast.
+        word(0xf9400000U | (((layout.abi ? 224U : 184U) / 8U) << 10U) | ((layout.abi ? 19U : 28U) << 5U) | destination());
     }
     void zero(unsigned offset, unsigned size) {
         require(size >= 16, "Zero fill is outside the reviewed lowering profile");
@@ -1231,7 +1245,7 @@ public:
         word(0x90000001U | ((page_bits & 3U) << 29U) | ((page_bits >> 2U) << 5U));
         word(0x91000021U | ((static_cast<std::uint32_t>(target) & 4095U) << 10U));
         require(offset <= 4095, "Native fill destination offset overflow");
-        word(0x91000000U | (offset << 10U) | (19U << 5U));
+        word(0x91000000U | (offset << 10U) | (destination() << 5U));
         scalar(2, size);
         const auto delta = std::int64_t{layout_.fill_helper} -
                            (std::int64_t{layout_.code} + static_cast<std::int64_t>(code_.size()));
@@ -1253,7 +1267,7 @@ class InlineFillWriter {
         require(code_.size() < 4096, "Inline fill fragment exceeds profile bound");
         append32(code_, value);
     }
-    void load(unsigned reg = 8) { word(0xf8400000U | (184U << 12U) | (19U << 5U) | reg); }
+    void load(unsigned reg = 8) { word(0xf8400000U | (224U << 12U) | (19U << 5U) | reg); }
     void scalar(unsigned reg, unsigned value, bool upper = false) {
         require(value <= 65535, "Inline fill scalar exceeds instruction field");
         word((upper ? 0x72a00000U : 0x52800000U) | (value << 5U) | reg);
@@ -1491,6 +1505,7 @@ std::array<std::uint32_t, 8> native_tile_run_layout(ByteView source) {
 Bytes make_native_tile_runs(ByteView source, unsigned blank_register) {
     require(blank_register == 19 || blank_register == 27, "Invalid native tile-run blank register");
     const auto shape = native_tile_run_layout(source);
+    const unsigned flag_register = blank_register == 19 ? 21U : 22U;
     const auto rows = shape[0], blank = shape[1], columns = shape[2], stride = shape[3];
     const auto rows2 = shape[4], columns2 = shape[5], first2 = shape[6], stride2 = shape[7];
     // ARM64 encodings, register assignments and RasterCell member offsets are
@@ -1527,7 +1542,7 @@ Bytes make_native_tile_runs(ByteView source, unsigned blank_register) {
             shared_tail = code.size(); word(0x8b09000cU);
         }
         immediate(0xb9000180U | blank_register, column * 4 + 2, 10);
-        immediate(0x39000196U, column * 16 + 12, 10);
+        immediate(0x39000180U | flag_register, column * 16 + 12, 10);
     }
     word(0x9100054aU); word(0x91080129U);
     immediate(0x1100016bU, stride, 10); word(0xeb09011fU);
@@ -1539,10 +1554,10 @@ Bytes make_native_tile_runs(ByteView source, unsigned blank_register) {
         if (column) immediate(0x1100016dU, column, 10);
         immediate(column ? 0xb900018dU : 0xb900018bU, column * 4, 10);
         immediate(0xf800019aU, column * 16 + 4, 12);
-        immediate(0x39000196U, column * 16 + 12, 10);
+        immediate(0x39000180U | flag_register, column * 16 + 12, 10);
     }
     immediate(0x1100016dU, columns - 1, 10);
-    immediate(0x2900598dU, (columns - 1) * 4, 15);
+    immediate(0x2900018dU | (flag_register << 10U), (columns - 1) * 4, 15);
     const auto to_tail = branch(0x14000000U);
     const auto second = code.size(); word(0xd2800009U);
     immediate(0x5280000aU, first2 + columns2 - 1, 5);
@@ -1551,12 +1566,12 @@ Bytes make_native_tile_runs(ByteView source, unsigned blank_register) {
         immediate(0x5100014cU, columns2 - column - 1, 10);
         immediate(0xb900016cU, column * 4, 10);
         immediate(0xf800017cU, column * 16 + 4, 12);
-        immediate(0x39000176U, column * 16 + 12, 10);
+        immediate(0x39000160U | flag_register, column * 16 + 12, 10);
     }
     immediate(0xb900016aU, (columns2 - 1) * 4, 10);
     immediate(0xf800017cU, (columns2 - 1) * 16 + 4, 12);
     word(0x91080129U); immediate(0x1100014aU, stride2, 10);
-    immediate(0x39000176U, (columns2 - 1) * 16 + 12, 10);
+    immediate(0x39000160U | flag_register, (columns2 - 1) * 16 + 12, 10);
     word(0xeb09011fU);
     const auto to_second_row = branch(0x54000001U);
     link(to_second, second, true); link(to_choice, choice, false);
@@ -1645,16 +1660,19 @@ Bytes make_native_trail_update(ByteView source, std::uint32_t spawn_bytes, unsig
         constexpr unsigned trail_base=0xfc8, stride=20;
         const unsigned published=trail_base+count*stride*2, first=trail_base+count*stride*3+48;
         TrailWriter w;
-        w.add(13,0,trail_base,true); w.scalar(11,published);
-        w.word(0x8b0b000eU); w.load(11,0,first); w.scalar(16,stride); w.multiply_add(12,11,16,13);
-        const std::array<unsigned,5> pointers{12,14,16,17,13};
+        w.add(13,0,trail_base,true); w.scalar(12,published);
+        w.word(0x8b000000U|(12U<<16U)|15U);
+        w.load(12,0,first); w.scalar(16,stride); w.multiply_add(17,12,16,13);
         for(unsigned i=0;i<count;++i) {
-            const unsigned base=pointers[i], phase=i==0?15U:i==1?16U:1U,
-                           temp=i<2?17U:2U, scratch=i<2?1U:3U;
-            if(i==1) {w.add(14,11,i);w.multiply_add(14,14,16,13);}
-            else if(i==2) {w.add(16,11,i);w.scalar(17,stride);w.multiply_add(16,16,17,13);}
-            else if(i==3) {w.add(1,11,i);w.multiply_add(17,1,17,13);}
-            else if(i==4) {w.add(1,11,i);w.scalar(2,stride);w.multiply_add(13,1,2,13);}
+            const unsigned base=i==0?17U:i==2?16U:15U, phase=i==0?14U:i==2?17U:16U,
+                           temp=i==0||i==2?1U:17U, scratch=temp==1?2U:1U;
+            if (i) {
+                const auto index=i==3?16U:base;
+                w.add(index,12,i);
+                const auto scale=i==2||i==3?15U:16U;
+                if(i==2||i==4)w.scalar(scale,stride);
+                w.multiply_add(base,index,scale,13);
+            }
             w.load(phase,base);
             const auto inactive=w.branch(0x34000000U|phase);
             w.load(temp,base,8);w.word(0x71000400U|(temp<<5U)|temp);w.store(temp,base,8);
@@ -1671,26 +1689,19 @@ Bytes make_native_trail_update(ByteView source, std::uint32_t spawn_bytes, unsig
             w.word(0x0b000000U|(temp<<16U)|(phase<<5U)|phase);
             w.store(phase,base);w.load(phase,base,4);w.store(phase,base,8);
             w.link(inactive,w.size());w.link(waiting,w.size());
-            if(i==0)w.load(15,0,first+4);
-            const unsigned px=i==0?17U:i==1?16U:1U, py=i==0?1U:i==1?17U:2U, result=i+1==count?15U:px;
+            if(i==0)w.access(0x39400000U,14,9,first+8-4096,0);
+            const unsigned px=i==0?1U:i==2?17U:16U, py=i==0?2U:i==2?1U:17U,
+                           result=i+1==count?14U:px;
             w.word(0x29400000U|(3U<<15U)|(py<<10U)|(base<<5U)|px);
-            w.word(0x0b0001e0U|(px<<16U)|result);
+            w.word(0x0b000000U|(14U<<16U)|(px<<5U)|result);
             w.word(0x12003c00U|(result<<5U)|result);
             w.store(result,base,12);
             w.access(0x3dc00000U,0,base,0,4);
             const unsigned dest=published+i*stride;
-            if(i==0){w.access(0x3d800000U,0,14,0,4);w.store(py,14,16);}
+            if(i==0){w.access(0x3d800000U,0,15,0,4);w.store(py,15,16);}
             else if(i+1==count){w.store(py,0,dest+16);w.access(0x3d800000U,0,0,dest,4);}
-            else {w.scalar(px,dest);w.word(0x3ca06800U|(px<<16U));w.store(py,0,dest+16);}
+            else {w.scalar(base,dest);w.word(0x3ca06800U|(base<<16U));w.store(py,0,dest+16);}
         }
-        w.access(0x39400000U,15,9,0x130,0);w.add(1,15,1);w.access(0x39000000U,1,9,0x130,0);
-        std::vector<unsigned> branches;
-        for(unsigned i=0;i<count;++i){
-            const unsigned phase=i<2?1U:14U;w.load(phase,pointers[i]);
-            if(i)w.move(12,pointers[i]);
-            branches.push_back(w.branch((i+1==count?0x35000000U:0x34000000U)|phase));
-        }
-        for(unsigned i=0;i<branches.size();++i)w.link(branches[i],w.size()+(i+1==count?spawn_bytes:0),spawn_bytes);
         return w.finish();
     }
     constexpr unsigned trail_base = 0xd90, stride = 20;

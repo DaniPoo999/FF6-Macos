@@ -75,17 +75,18 @@ bool FloatingContinentRise::advance() {
     if (!remaining_) next_phase();
     if (complete()) return false;
 
-    // The scale is published before movement tasks; vertical scroll and the
-    // shared threshold palette fade are published after those tasks. Preserve
-    // these visible owners without reproducing an interrupt/device scheduler.
+    // 7E/6ACF publishes the scale directly. Scroll, palette and brightness
+    // still show the preceding task result when this picture becomes visible.
     if (phase_ != ContinentRisePhase::fading &&
         !(phase_ == ContinentRisePhase::finishing && remaining_ == 1))
         visible_scale_ = scale_;
-    fade_.advance(colors_, assets_.palette);
+    if (updates_) {
+        fade_.advance(colors_, assets_.palette);
+        if (((updates_ - 1U) & FF6_ROM_VALUE_CONTINENT_SCROLL_GATE_0) == 0) ++scroll_y_;
+    }
     if (phase_ == ContinentRisePhase::receding) ++scale_;
     else if (phase_ == ContinentRisePhase::finishing && remaining_ == FF6_ROM_VALUE_CONTINENT_PHASE_WAITS_3 + 2) scale_ += 2;
     else if ((updates_ & FF6_ROM_VALUE_CONTINENT_ZOOM_GATE_0) == 0) ++scale_;
-    if ((updates_ & FF6_ROM_VALUE_CONTINENT_SCROLL_GATE_0) == 0) ++scroll_y_;
 
     if (tint_enabled_) {
         // Decode source channel selections independently of their color-register
@@ -103,7 +104,7 @@ bool FloatingContinentRise::advance() {
         --tint_wait_;
     }
     if (phase_ == ContinentRisePhase::fading)
-        intensity_ = static_cast<std::uint8_t>(remaining_);
+        intensity_ = static_cast<std::uint8_t>(std::min(15U, remaining_ + 1U));
     --remaining_;
     ++updates_;
     return true;

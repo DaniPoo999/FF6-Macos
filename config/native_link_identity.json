@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.32 Adaptive world travel update (2026-12-27). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.33 Adaptive cinematics update (2026-12-28). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8712816,
-      "signed_prefix_size": 8695552,
-      "masked_prefix_sha256": "be8fc80065f68b57635cc1af20ce65482c510d129ad6a9091f322b7985305164",
-      "restored_prefix_sha256": "5d583f5c9d783e3da8c04123e442c735e578317f26b82bce42428895227c9e30",
+      "image_size": 8732064,
+      "signed_prefix_size": 8714768,
+      "masked_prefix_sha256": "572d53499740a0185ad78780934298f46a42851e7035b3e2a6d6a2c2713b0f80",
+      "restored_prefix_sha256": "bb9cf5f57e00fa727a63176c10014aa77a459c2fe5874ff2123061066961a9dd",
       "fields": {
-        "uuid": "96eb7df576f134f1bf4f54af71c6f924",
+        "uuid": "69a500cd0f4539aeab6dbbad32197417",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

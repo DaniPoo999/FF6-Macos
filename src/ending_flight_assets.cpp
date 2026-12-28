@@ -118,10 +118,11 @@ std::vector<EndingFlightPage> lettering(ByteView data, unsigned scene, std::span
             const auto found = words.find(read16(data, at));
             require(found != words.end(), "Credits page references unloaded word");
             const auto pos = slice(data, at + 2, 2);
-            for (auto glyph : found->second) {
+            EndingCreditWord word{found->second};
+            for (auto& glyph : word.lettering) {
                 glyph.image.x += pos[0]; glyph.image.y += pos[1];
-                page.lettering.push_back(std::move(glyph));
             }
+            page.words.push_back(std::move(word));
         }
         out.push_back(std::move(page));
     }
@@ -265,6 +266,7 @@ EndingFlightAssets load_ending_flight_assets(const ContentPack& pack, Kind kind)
     if (kind == Kind::boat) { add(Object::boat_left, 0xcff809); add(Object::boat_right, 0xcff7fd); }
     if (kind == Kind::sea_airship) {
         add(Object::left_airship, 0xc28bb1); add(Object::shadow, 0xc28bec); add(Object::splash, 0xc28d0b);
+        add(Object::flying_bird, 0xcff772);
     }
     if (kind == Kind::land_birds) { add(Object::right_airship, 0xc28c25); add(Object::flying_bird, 0xcff74f); }
     if (kind == Kind::big_airship) {

@@ -1,4 +1,5 @@
 #include "ff6/ending_finale.hpp"
+#include "world_splash.hpp"
 #include <algorithm>
 #include "rom-materials/ending_final_star_extent.macros.inc"
 #include "rom-materials/ending_final_star_group_size.macros.inc"
@@ -130,6 +131,9 @@ EndingAirship::EndingAirship(EndingAirshipAssets assets, std::uint8_t random)
 }
 bool EndingAirship::advance() {
     if (finished_) return false;
+    // EE/0E54 publishes motion before stepping the fade for the next
+    // picture. The last update goes straight to forced blank.
+    picture_brightness_ = static_cast<std::uint8_t>(brightness_);
     ++updates_;
     // EE/552F–570D: bob, accelerate to the upper left, increase ground speed.
     // ASL5 expresses the ramp in fixed-point steps, including its initial speed.
@@ -159,15 +163,14 @@ bool EndingAirship::advance() {
         published_trail_[i] = trail;
     }
     ++random_;
-    for (unsigned i = 0; i < FF6_ROM_VALUE_ENDING_AIRSHIP_TRAIL_LAYOUT_0; ++i) {
-        auto& trail = trail_[first_ + i];
-        if (trail.phase) continue;
-        const auto noise = [&](unsigned offset) { return assets_.random[(unsigned(random_) + offset) & 255U]; };
-        drift_ = (noise(1) & FF6_ROM_VALUE_ENDING_AIRSHIP_DRIFT_MASK_0) + FF6_ROM_VALUE_ENDING_AIRSHIP_DRIFT_BASE_0;
-        trail.period = trail.wait = (noise(2) & FF6_ROM_VALUE_ENDING_AIRSHIP_PERIOD_MASK_0) + 1;
-        trail.y = (noise(3) & FF6_ROM_VALUE_ENDING_AIRSHIP_SPREAD_MASK_0) + FF6_ROM_VALUE_ENDING_AIRSHIP_TRAIL_Y_0;
+    const auto noise = [&](unsigned offset) { return assets_.random[(unsigned(random_) + offset) & 255U]; };
+    if (auto* trail = emit_world_splash(trail_, first_, spare_emissions_, drift_,
+                                        static_cast<std::uint8_t>((noise(1) & FF6_ROM_VALUE_ENDING_AIRSHIP_DRIFT_MASK_0) + FF6_ROM_VALUE_ENDING_AIRSHIP_DRIFT_BASE_0))) {
+        trail->period = trail->wait = (noise(2) & FF6_ROM_VALUE_ENDING_AIRSHIP_PERIOD_MASK_0) + 1;
+        trail->y = (noise(3) & FF6_ROM_VALUE_ENDING_AIRSHIP_SPREAD_MASK_0) + FF6_ROM_VALUE_ENDING_AIRSHIP_TRAIL_Y_0;
         // InitHWRegs clears the shared emitter bias before this entry.
-        trail.x = x_ / 256; trail.phase = 1; break;
+        trail->x = x_ / 256;
+        trail->phase = 1;
     }
     first_ = FF6_ROM_VALUE_ENDING_AIRSHIP_TRAIL_LAYOUT_0 - first_;
     camera_x_ = (camera_x_ - assets_.travel_x * speed_ / 256) & 0xfffffU;
@@ -187,10 +190,14 @@ RasterScene EndingAirship::scene() const {
                               static_cast<std::int16_t>(y - FF6_ROM_VALUE_ENDING_AIRSHIP_CAMERA_Y_0)};
     const auto scales = make_perspective_scales({224, FF6_ROM_VALUE_ENDING_AIRSHIP_DEPTH_0,
                                                  FF6_ROM_VALUE_ENDING_AIRSHIP_DEPTH_1, FF6_ROM_VALUE_ENDING_AIRSHIP_DEPTH_2});
-    for (unsigned row = 0; row < 224; ++row)
-        terrain.lines[row] = make_perspective_line(view, scales.rows[row], static_cast<std::uint16_t>(row + 1));
+    // EE/0DBC calls UpdateMode7Rot even at zero rotation. Its unit
+    // cosine is 255/256 and is applied *after* the depth division.
+    for (unsigned row = 0; row < 224; ++row) {
+        const auto scale = static_cast<std::int16_t>(scales.rows[row] * 255 / 256);
+        terrain.lines[row] = make_perspective_line(view, scale, static_cast<std::uint16_t>(row + 1));
+    }
     out.affine_layers.push_back(std::move(terrain));
-    out.intensity.assign(224, static_cast<std::uint8_t>(brightness_));
+    out.intensity.assign(224, finished_ ? 0 : picture_brightness_);
     out.objects.emplace(); out.objects->lines.resize(224);
     for (auto& line : out.objects->lines) {
         line.left = FF6_ROM_VALUE_ENDING_AIRSHIP_CLIP_LEFT_0;
@@ -199,7 +206,7 @@ RasterScene EndingAirship::scene() const {
     auto draw = [&](unsigned frame, unsigned px, unsigned py) {
         for (auto sprite : assets_.images.at(frame)) {
             sprite.x = int((unsigned(sprite.x) + px) & 255U);
-            sprite.y = int((unsigned(sprite.y) + py) & 255U) - 1;
+            sprite.y = int((unsigned(sprite.y) + py) & 255U);
             if (sprite.y >= 224) sprite.y -= 256;
             out.objects->sprites.push_back(std::move(sprite));
         }

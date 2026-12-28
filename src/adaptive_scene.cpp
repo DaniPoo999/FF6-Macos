@@ -345,6 +345,7 @@ static RasterScene expand_scene(const RasterScene& canonical,std::uint16_t width
         throw std::invalid_argument("Invalid adaptive composition extent");
     const int margin=(int(width)-256)/2;
     auto scene=canonical;scene.width=width;
+    if(kind==AdaptiveScene::terrain_cinematic)scene.cinematic_inset=0;
     std::optional<TileLayer> menu;
     for(std::size_t i=0;i<scene.layers.size();++i){
         auto& layer=scene.layers[i];
@@ -446,6 +447,17 @@ static RasterScene expand_scene(const RasterScene& canonical,std::uint16_t width
     if(scene.objects){
         if(kind==AdaptiveScene::opening||kind==AdaptiveScene::title||kind==AdaptiveScene::title_town)
             extend_cinematic_particles(*scene.objects,margin,width);
+        else if(kind==AdaptiveScene::terrain_cinematic&&scene.objects->extended_cast){
+            auto& objects=*scene.objects;
+            const auto& cast=*objects.extended_cast;
+            if(cast.first>objects.sprites.size())throw std::invalid_argument("Invalid cinematic sprite range");
+            objects.sprites.resize(cast.first);
+            for(const auto& actor:cast.sprites)
+                if(actor.x+actor.width>-margin&&actor.x<256+margin)objects.sprites.push_back(actor);
+            objects.extended_cast.reset();
+            shift(objects,margin);
+            for(auto& line:objects.lines){line.left=0;line.right=width;}
+        }
         else shift(*scene.objects,margin);
         if(kind==AdaptiveScene::end){
             for(auto& sprite:scene.objects->sprites)if(sprite.adaptive_pixels)sprite.pixels=*sprite.adaptive_pixels;

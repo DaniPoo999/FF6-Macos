@@ -89,7 +89,11 @@ void advance_airship_crash(const WorldAssets& assets, WorldAirshipCrash& crash, 
     }
     const unsigned angle = (crash.angle + (crash.frame & unsigned{FF6_ROM_VALUE_AIRSHIP_CRASH_JITTER_PHASE_0})) % 360;
     v.heading = angle * 256;
-    v.picture.reset();
+    // EE/0C1C prepares this projection over the published origin, then
+    // advances the vehicle and water for the next picture.
+    prepare_world_vehicle_picture(world);
+    v.picture->ground_rows = 224;
+    crash.picture_brightness = static_cast<std::uint8_t>(crash.brightness / 256);
     // The crash owns position and camera. Normal steering/climb must not run
     // in parallel or change its constant forward speed and descent curve.
     const int dx = int(unsigned{FF6_ROM_VALUE_AIRSHIP_CRASH_SPEED_0} * assets.sine.at(angle % 180) / 256) * (angle < 180 ? -1 : 1);
@@ -103,5 +107,6 @@ void advance_airship_crash(const WorldAssets& assets, WorldAirshipCrash& crash, 
     else if (crash.brightness > crash.target_brightness) crash.brightness -= FF6_ROM_VALUE_AIRSHIP_CRASH_FADE_STEP_0;
     ++crash.frame;
     crash.finished = crash.brightness < 256;
+    if (crash.finished) crash.picture_brightness = 0;
 }
 } // namespace ff6

@@ -185,6 +185,13 @@ struct SpriteLayer {
     std::vector<RasterSprite> sprites;
     std::vector<SpriteLine> lines;
     bool visible = true, operand = false, clip_operand = true;
+    // Keep the fixed foreground (e.g. credit text) in publication order.
+    // Moving scenery can continue beyond its original horizontal clip.
+    struct ExtendedCast {
+        std::size_t first = 0;
+        std::vector<RasterSprite> sprites;
+    };
+    std::optional<ExtendedCast> extended_cast{};
 };
 struct RasterScene {
     std::uint16_t width = 256, height = 224;
@@ -214,6 +221,9 @@ struct RasterScene {
     // Only the battle entrance owns this scanline reveal. Extra battlefield
     // art must follow the reveal's screen row, not reflected texture rows.
     bool adaptive_battle_opening=false;
+    // Original horizontal aperture, including the backdrop. Adaptive
+    // removes this mask only for scenes that extend their picture.
+    std::uint16_t cinematic_inset = 0;
 };
 struct PresentationBlend {
     std::uint8_t weight = 0; // 1..127 of 128, prefix rows only

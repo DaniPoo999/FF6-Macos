@@ -1,5 +1,6 @@
 #pragma once
 #include "ff6/world_map.hpp"
+#include "world_splash.hpp"
 
 namespace ff6 {
 // A negative bank uses the one's-complement magnitude in MoveVehicle.
