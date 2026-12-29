@@ -424,28 +424,36 @@ NSImageView* FFBuilderSymbol(NSView* parent, NSString* symbol, NSColor* tint) {
     note_ = FFBuilderLabel(self,text,12,NSFontWeightRegular,FFBuilderMuted());
 }
 - (CGFloat)minimumHeight {
+    // A compact row still fits both lines and the native control height.
+    return 37 + 41*static_cast<CGFloat>(checks_.count) + 15 +
+        34*static_cast<CGFloat>(fields_.count+(note_ ? 1 : 0));
+}
+- (CGFloat)preferredHeight {
     return 43 + 44*static_cast<CGFloat>(checks_.count) + 17 +
         36*static_cast<CGFloat>(fields_.count+(note_ ? 1 : 0));
 }
 - (void)layout {
     [super layout];
     const CGFloat width = NSWidth(self.bounds);
-    icon_.frame = NSMakeRect(17,14,24,23);
-    heading_.frame = NSMakeRect(47,14,width-66,23);
-    const CGFloat extra = std::max<CGFloat>(0, NSHeight(self.bounds) - self.minimumHeight);
-    const CGFloat stride = 44 + std::floor(extra / static_cast<CGFloat>(checks_.count+1));
-    CGFloat y = 43 + std::floor((stride-44)*.5);
+    const bool compact = NSHeight(self.bounds) < self.preferredHeight;
+    const CGFloat top = compact ? 37 : 43, row = compact ? 41 : 44, file = compact ? 34 : 36;
+    icon_.frame = NSMakeRect(17,top-29,24,23);
+    heading_.frame = NSMakeRect(47,top-29,width-66,23);
+    const CGFloat extra = std::max<CGFloat>(0, NSHeight(self.bounds) -
+                                            (compact ? self.minimumHeight : self.preferredHeight));
+    const CGFloat stride = row + std::floor(extra / static_cast<CGFloat>(checks_.count+1));
+    CGFloat y = top + std::floor((stride-row)*.5);
     for (NSUInteger i=0; i<checks_.count; ++i) {
         checks_[i].frame = NSMakeRect(16,y,width-32,22);
         captions_[i].frame = NSMakeRect(37,y+21,width-49,19);
         y += stride;
     }
-    y = NSHeight(self.bounds) - 11 - 36*static_cast<CGFloat>(fields_.count+(note_ ? 1 : 0));
+    y = NSHeight(self.bounds) - (compact ? 9 : 11) - file*static_cast<CGFloat>(fields_.count+(note_ ? 1 : 0));
     rule_.frame = NSMakeRect(18,y-5,width-36,1);
     for (NSUInteger i=0; i<fields_.count; ++i) {
         fields_[i].frame = NSMakeRect(17,y+10,width-132,20);
         buttons_[i].frame = NSMakeRect(width-108,y+4,90,30);
-        y += 36;
+        y += file;
     }
     if (note_) note_.frame = NSMakeRect(17,y+10,width-31,19);
 }

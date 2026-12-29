@@ -498,6 +498,23 @@ Bytes SwitchMusicPackage::controller_text() {
     return decompress(compressed, 0x2ccb238, 2);
 }
 
+Bytes SwitchMusicPackage::diagonal_rules() {
+    // The revision check in controller_text pins GetAngleDir8 and MoveTo.
+    // Read the two half-widths in degrees. Travel uses the native grid and
+    // the geometric diagonal length, independent of the Switch walk rate.
+    const auto text = controller_text();
+    const auto operand = [&](unsigned pos) { return (read32(text, pos) >> 5U) & 0xffffU; };
+    const auto length = std::bit_cast<float>(operand(0x1f97f20) | (operand(0x1f97f24) << 16U));
+    const auto sector = std::bit_cast<float>(operand(0x195439c) << 16U);
+    const auto imm = (read32(text, 0x1954398) >> 13U) & 255U;
+    require(imm >= 32 && imm < 64, "Unsupported direction adjustment");
+    const auto adjustment = std::bit_cast<float>(0x41000000U | ((imm - 32U) << 19U));
+    require(sector == 45 && adjustment == 15 && length == std::sqrt(2.0f),
+            "Unsupported diagonal movement rules");
+    return {static_cast<std::uint8_t>((sector + adjustment) / 2),
+            static_cast<std::uint8_t>((sector - adjustment) / 2)};
+}
+
 Bytes SwitchMusicPackage::dash_timing() {
     // The compressed section digest above pins the controller, instructions
     // and item predicate. Only four semantic durations leave this reader.

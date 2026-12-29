@@ -1,4 +1,5 @@
 #pragma once
+#include "ff6/pixel_dash.hpp"
 #include "sdl_input.hpp"
 #include <memory>
 #include <string>
@@ -40,6 +41,7 @@ class GameControls {
         SDL_JoystickID id{};
         std::string serial;
         Source buttons;
+        bool stick_blocked = true;
 
         void remove() {
             handle.reset();
@@ -172,6 +174,12 @@ class GameControls {
             break;
         }
     }
+    ff6::Buttons exploration_stick() const {
+        const auto& pad = pads_[0];
+        if (!pad.handle || pad.stick_blocked) return 0;
+        return ff6::walk_stick(SDL_GetGamepadAxis(pad.handle.get(), SDL_GAMEPAD_AXIS_LEFTX),
+                               SDL_GetGamepadAxis(pad.handle.get(), SDL_GAMEPAD_AXIS_LEFTY));
+    }
     void sample(bool active) {
         auto keyboard = mapped_buttons(nullptr, scene_bindings);
         if (name_entry_) keyboard &= name_directions;
@@ -180,8 +188,14 @@ class GameControls {
             name_keyboard_.clear();
             solo_shift_ = false;
         }
-        for (auto& pad : pads_)
+        for (auto& pad : pads_) {
+            if (!active || pad.buttons.joining) pad.stick_blocked = true;
+            if (active && pad.handle && pad.stick_blocked &&
+                !ff6::walk_stick(SDL_GetGamepadAxis(pad.handle.get(), SDL_GAMEPAD_AXIS_LEFTX),
+                                 SDL_GetGamepadAxis(pad.handle.get(), SDL_GAMEPAD_AXIS_LEFTY)))
+                pad.stick_blocked = false;
             pad.buttons.sample(mapped_buttons(pad.handle.get(), scene_bindings, false), active);
+        }
     }
     ff6::Buttons buttons(std::size_t player) const {
         const auto& pad = pads_.at(player).buttons;
@@ -201,6 +215,9 @@ class GameControls {
         name_keyboard_.clear();
         solo_shift_ = false;
         keyboard_.suppress();
-        for (auto& pad : pads_) pad.buttons.suppress();
+        for (auto& pad : pads_) {
+            pad.buttons.suppress();
+            pad.stick_blocked = true;
+        }
     }
 };

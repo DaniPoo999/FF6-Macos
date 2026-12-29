@@ -786,8 +786,11 @@ BattleAttackAnimation::BattleAttackAnimation(std::shared_ptr<const BattleEffectL
         set_blend(FF6_ROM_VALUE_BATTLE_ANIMATION_BLEND_PRESETS_33, FF6_ROM_VALUE_BATTLE_ANIMATION_BLEND_PRESETS_34, FF6_ROM_VALUE_BATTLE_ANIMATION_BLEND_PRESETS_35);
         // Blocking upload, weapon/hit images, and the published hit palette.
         loading_waits_ = 11;
-    } else
+    } else {
         initialize(definition_.initialization);
+        if (definition_.initialization == 0x59)
+            set_escape_directions();
+    }
     // Block admission follows initialization. Keep one authored reflection
     // sprite, suppress its duplicate/extra tasks, and hide backgrounds when
     // every target reflected (C1/AE2F). The block script unpauses the layers.
@@ -900,6 +903,28 @@ void BattleAttackAnimation::copy_target_background(TargetBackgroundCopy kind) {
             context_.monster_styles[target - 4].priority = 3;
     }
 }
+// Run Away continues past the shared party setup (C2/EE30).
+// One request can include runners from both sides of the enemy.
+void BattleAttackAnimation::set_escape_directions() {
+    const auto approach = static_cast<BattleApproach>(context_.battle_type & 3U);
+    if (approach == BattleApproach::side) {
+        for (unsigned slot = 0; slot < 4; ++slot)
+            if (auto& task = tasks_[slot * 8])
+                task->script.flipped = slot >= 2;
+    } else if (approach == BattleApproach::pincer) {
+        // C1/170B builds the left group. Check the two display
+        // gates, not Vanish or targetability, for the remaining flank.
+        auto left = std::bitset<6>{context_.left_monster_mask} & context_.shown_monsters;
+        for (unsigned i = 0; i < 6; ++i)
+            if (!context_.control.monster_visible[i]) left.reset(i);
+        for (unsigned slot = 0; slot < 4; ++slot) {
+            if (auto& task = tasks_[slot * 8])
+                task->script.flipped = left.none();
+            context_.characters[slot].appearance.flip_x = left.none();
+        }
+    }
+}
+
 void BattleAttackAnimation::initialize(std::uint8_t identity) {
     unsigned copies = 0, copy_delay = 0;
     const auto masked = [&](std::uint8_t shape, bool foreground, bool overlay) {

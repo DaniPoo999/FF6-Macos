@@ -73,6 +73,7 @@ FieldLoopAssets load_field_loop_assets(const ContentPack& pack, std::uint16_t ma
     }
     result.player = load_field_player_data(pack, map);
     result.dash = load_pixel_dash(pack);
+    result.diagonal = has_pixel_diagonal(pack);
     result.party = load_party_data(pack);
     result.actor_names = ActorNames(pack);
     result.equipment = load_equipment_data(pack);
@@ -519,12 +520,18 @@ void FieldLoop::advance_player_stride() {
     }
     // Move the actor and all following layers by the same fraction of
     // this tile. Reuse the departure cell for scroll limits in reverse.
-    const auto pixels = static_cast<int>(stride.advance());
-    const auto velocity = [pixels](int previous) {
-        return static_cast<std::int16_t>(((previous > 0) - (previous < 0)) * pixels * 256);
-    };
-    actor.velocity_x = velocity(actor.velocity_x);
-    actor.velocity_y = velocity(actor.velocity_y);
+    if (stride.diagonal()) {
+        const auto delta = stride.advance_diagonal();
+        actor.velocity_x = static_cast<std::int16_t>(stride.dx * delta);
+        actor.velocity_y = static_cast<std::int16_t>(stride.dy * delta);
+    } else {
+        const auto pixels = static_cast<int>(stride.advance());
+        const auto velocity = [pixels](int previous) {
+            return static_cast<std::int16_t>(((previous > 0) - (previous < 0)) * pixels * 256);
+        };
+        actor.velocity_x = velocity(actor.velocity_x);
+        actor.velocity_y = velocity(actor.velocity_y);
+    }
     if (!context.camera_locked) {
         const auto origin = [](std::uint32_t pos, int v) {
             return wrap8((pos + (v < 0 ? 4095U : 0U)) >> 12U);
@@ -542,16 +549,58 @@ void FieldLoop::run_action_pass(FieldActionPass pass, bool startup) {
         if (result.boundary == FieldActionBoundary::event) {
             pass.consume_event(owned_.state, assets_.actions, owned_.events);
         } else if (result.boundary == FieldActionBoundary::player) {
+            auto& field = owned_.state.field;
+            const bool manual = !startup && field.update_order[0] == result.object;
+            const bool eight_way = assets_.diagonal && manual && !event_running() &&
+                selected(field).ride == FieldRide::none && !owned_.dialogue.open();
+            const auto buttons = eight_way ? walk_buttons(owned_.input.held, walk_stick_)
+                                           : owned_.input.held;
             const auto effect = pass.consume_player(
                 owned_.state, owned_.actions, owned_.player, assets_.map, assets_.actions,
                 assets_.player, owned_.events,
-                {owned_.input.held, !startup && (owned_.transition.fade.brightness >> 4U) == 15,
+                {buttons, !startup && (owned_.transition.fade.brightness >> 4U) == 15,
                  false, owned_.transition.pending.has_value(), owned_.dialogue.open(),
-                 updates_.status(), overlay_view(owned_.actions.scroll).origin});
+                 updates_.status(), overlay_view(owned_.actions.scroll).origin,
+                 eight_way, assets_.triggers, &assets_.entrances});
             // Latch the speed only on a successful manual departure, after
             // collision, door and scripted-control checks have succeeded.
-            auto& field = owned_.state.field;
-            if (assets_.dash && !startup && field.update_order[0] == result.object &&
+            const bool free_step = effect.step.kind == FieldStep::Kind::free_diagonal;
+            const bool stairs = effect.step.kind == FieldStep::Kind::diagonal;
+            if (eight_way && (free_step || stairs || effect.step.kind == FieldStep::Kind::cardinal)) {
+                auto& context = owned_.actions;
+                const auto& leader = selected(field);
+                const bool sprint = !FieldFlagAccess(owned_.state).test(0x1c1);
+                const bool dash = assets_.dash && sprint && held(buttons, Button::b);
+                // Stairs keep their authored two-axis velocity and straight
+                // timing. A diagonal approach can put their arrival between
+                // scheduled player visits, even with no Dash installed.
+                const bool shoes = stairs ? sprint && (field.equipment_effects & 32U)
+                                          : leader.speed == 3;
+                const unsigned speed = 1U + unsigned(shoes) + unsigned(dash);
+                auto& stride = context.player_stride;
+                stride = TileStride::manual(speed, free_step, stride.time_error);
+                if (free_step) {
+                    stride.dx = leader.velocity_x > 0 ? 1 : -1;
+                    stride.dy = leader.velocity_y > 0 ? 1 : -1;
+                }
+                context.stride_actor = *result.object;
+                const bool paired = (held(buttons, Button::right) || held(buttons, Button::left)) &&
+                                    (held(buttons, Button::up) || held(buttons, Button::down));
+                if (stairs) {
+                    walk_cycle_.reset();
+                } else if (!walk_cycle_ || walk_cycle_->actor != context.stride_actor ||
+                           walk_cycle_->facing != leader.facing) {
+                    // Follow the normal leading foot even before a sideways
+                    // run turns diagonal. PlayMovingAnim continues that clip.
+                    const auto position = leader.velocity_x ? leader.x : leader.y;
+                    const auto velocity = leader.velocity_x ? leader.velocity_x : leader.velocity_y;
+                    const auto parity = ((position - (velocity < 0 ? 1U : 0U)) >> 12U) & 1U;
+                    walk_cycle_ = WalkCycle{context.stride_actor, leader.facing,
+                                            static_cast<std::uint8_t>(parity * 16U), paired};
+                } else if (paired) {
+                    walk_cycle_->paired = true;
+                }
+            } else if (assets_.dash && manual &&
                 (effect.step.kind == FieldStep::Kind::cardinal ||
                  effect.step.kind == FieldStep::Kind::diagonal) &&
                 !FieldFlagAccess(owned_.state).test(0x1c1)) {
@@ -595,7 +644,10 @@ void FieldLoop::move_objects() {
             const int direction = (velocity > 0) - (velocity < 0);
             // Going from 3x to 2x in the same direction can leave two
             // pixels to settle. Recover one per tick to avoid a 4px jump.
-            if (stride.elapsed == 1 && stride.duration == TileStride::tile_pixels / 2 &&
+            // A 3x diagonal can also take eight ticks. Its axes must
+            // start together, with no inherited single-axis offset.
+            if (!stride.diagonal() && stride.elapsed == 1 &&
+                stride.duration == TileStride::tile_pixels / 2 &&
                 drawn_.update_order[0] == field.update_order[0] && previous * direction == 2)
                 return static_cast<std::int8_t>(direction);
             return static_cast<std::int8_t>(direction * lag);
@@ -605,10 +657,33 @@ void FieldLoop::move_objects() {
     } else {
         drawn_stride_lag_ = {};
     }
+    if (walk_cycle_) {
+        const auto& actor = selected(field);
+        if (!stride.speed || field.update_order[0] != walk_cycle_->actor ||
+            actor.facing != walk_cycle_->facing || !actor.walking_animation ||
+            actor.ride != FieldRide::none || actor.special_pose || actor.special_graphics || ladder) {
+            walk_cycle_.reset();
+        } else {
+            // Use the ordinary 16-pixel footfall at the selected rate even
+            // when the projection onto X is shorter. Sample at mid-tick so
+            // a 3x run keeps the 5/6/5 cadence and two passing frames.
+            const unsigned distance = walk_cycle_->phase + stride.speed / 2U;
+            if (walk_cycle_->paired) {
+                const bool passing = stride.speed == 3
+                    ? (actor.facing & 1U) && (distance % 16U >= 10)
+                    : distance % 16U >= 8;
+                const unsigned foot = (distance / 16U) & 1U;
+                drawn_stride_pose_ = assets_.objects.sprites.selection.walking.at(
+                    actor.facing * 4U + foot * 2U + (passing ? 0U : 1U));
+            }
+            walk_cycle_->phase = static_cast<std::uint8_t>((walk_cycle_->phase + stride.speed) % 32U);
+        }
+    }
     // Above 2x, an eight-pixel walk phase can pass between two visits
     // to the same sprite slot. Alternate the leading foot once per tile
     // independently of the slot schedule, as in the fast Advance walk.
-    if (stride.duration && stride.duration < TileStride::tile_pixels / 2 &&
+    if (!drawn_stride_pose_ && stride.duration &&
+        (stride.speed == 3 || stride.duration < TileStride::tile_pixels / 2) &&
         field.update_order[0] == owned_.actions.stride_actor) {
         const auto& actor = selected(field);
         if (actor.walking_animation && actor.ride == FieldRide::none && !actor.special_pose &&
@@ -622,7 +697,7 @@ void FieldLoop::move_objects() {
             // In profile both extended poses keep the feet apart.
             // Show the SNES passing pose for the last two ticks of each
             // 5/6-tick footfall. Keep the vertical and stair cycles intact.
-            const bool passing = actor.velocity_x && !actor.velocity_y && !ladder &&
+            const bool passing = actor.velocity_x && (!actor.velocity_y || stride.diagonal()) && !ladder &&
                                  stride.duration - stride.elapsed < 2;
             drawn_stride_pose_ = assets_.objects.sprites.selection.walking.at(
                 facing * 4U + parity * 2U + (passing ? 0U : 1U));

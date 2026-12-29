@@ -93,6 +93,10 @@ class FieldSession {
     };
     // Presentation observers only; native menu logic and timers remain unchanged.
     std::optional<MenuOverlay> field_menu_overlay(std::uint16_t width) const;
+    // Keep a split field visit on the same input sample as the digital pad.
+    void exploration_stick(Buttons value) {
+        if (!pending_tick_) scene_.walk_stick_ = value;
+    }
     // The enhanced menu may use a shorter UI fade, without changing exploration
     // movement, map loading, authored fades, or simulation tick frequency.
     void quick_field_menu_fade(bool value) { quick_menu_fade_=value; }

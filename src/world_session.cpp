@@ -112,7 +112,7 @@ void FieldSession::reload_world(const ContentPack& pack) {
     world.clock = 0;
     world_water_phase_offset_ = 0;
     world.remaining = world.walk_phase = world.walk_clock = world.poison_flash = 0;
-    world.dx = world.dy = 0;
+    world.stop_walking();
     boundary_ = FieldLoopBoundary::frame;
     stopped_ = pending_tick_ = loading_ = false;
     notice_.clear();
@@ -508,6 +508,8 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
     }
     if (world.remaining && world.poison_flash)
         world.poison_flash -= FF6_ROM_VALUE_WORLD_POISON_MOSAIC_PARAMETERS_0;
+    const auto walk = world_assets_->diagonal ? walk_buttons(seed.input.held, scene_.walk_stick_)
+                                              : seed.input.held;
     const bool completed_step = !world.remaining && (world.dx || world.dy);
     if (completed_step) {
         const FieldTilePosition tile{wrap8(world.x / 16), wrap8(world.y / 16)};
@@ -530,7 +532,7 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
             plan.fade_in = (destination->flags & 64U) == 0;
             plan.keep_dimensions = (destination->flags & 32U) != 0;
             queue_world_exit(std::move(plan), destination->fade);
-            world.dx = world.dy = 0;
+            world.stop_walking();
             // WorldMain updates water once on the entrance visit, then
             // holds that picture for the remaining fade steps.
             ++world.clock;
@@ -551,7 +553,7 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
                 seed.battle = battle;
                 seed.state.field.objects[*seed.state.field.update_order[0]].facing = world.facing;
                 world_battle_zoom_ = FF6_ROM_VALUE_WORLD_BATTLE_ZOOM_SPAN_0 / 2;
-                world.dx = world.dy = 0;
+                world.stop_walking();
                 tick.audio.push_back(GameSoundEffect{FF6_ROM_VALUE_AUDIO_LOADING_CHOICES_10, 128});
             }
         }
@@ -561,7 +563,7 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
         world.x / 16 == seed.parked_airship->x && world.y / 16 == seed.parked_airship->y) {
         // Keep the boarding picture until the new owner draws its first
         // frame. EE/9504 updates the rotor before drawing the empty deck.
-        world.dx = world.dy = 0;
+        world.stop_walking();
         publish_world_picture();
         if (seed.state.flags.story[0x1ba])
             begin_world_event(pack, seed.events, world_assets_->airship_ground_event);
@@ -575,9 +577,9 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
             seed.world_minimap = world.minimap;
         }
         if (!world.remaining && held(seed.input.pressed, Button::x) &&
-            !(seed.input.held & (button(Button::up) | button(Button::down) | button(Button::left) |
+            !(walk & (button(Button::up) | button(Button::down) | button(Button::left) |
                                  button(Button::right)))) {
-            world.dx = world.dy = 0;
+            world.stop_walking();
             // EE/03A3 can open the menu before the world has fully faded
             // in. Start FadeOut at the current level. The optional blur
             // instead uses 15 as its capture cue and opacity clock.
@@ -588,7 +590,7 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
                 return tick;
             }
             menu_fade_ = 15;
-        } else if (advance_world_walk(*world_assets_, world, seed.input.held)) {
+        } else if (advance_world_walk(*world_assets_, world, walk)) {
             if (apply_world_step_effects(seed.state.roster, seed.player.effects)) {
                 world.poison_flash = FF6_ROM_VALUE_WORLD_POISON_MOSAIC_PARAMETERS_1;
                 tick.audio.push_back(GameSoundEffect{FF6_ROM_VALUE_WORLD_SESSION_EFFECTS_3, 128});

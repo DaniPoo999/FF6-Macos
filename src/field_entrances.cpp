@@ -16,17 +16,6 @@ void require(bool value, const char* why) {
     if (!value)
         throw std::invalid_argument(why);
 }
-bool contains(const FieldEntrance& entry, FieldTilePosition point, bool long_form) {
-    if (!long_form)
-        return entry.position == point;
-    require(entry.length < 128, "Invalid long entrance length");
-    const unsigned start = entry.vertical ? entry.position.y : entry.position.x;
-    const unsigned along = entry.vertical ? point.y : point.x;
-    const bool cross = entry.vertical ? entry.position.x == point.x : entry.position.y == point.y;
-    // Addition is eight-bit, but the lower-bound test is independent: a wrapped
-    // end does not turn the region into a wrapped interval.
-    return cross && along >= start && along <= wrap8(start + entry.length);
-}
 } // namespace
 FieldEntrances load_field_entrances(const ContentPack& pack, std::uint16_t map) {
     require(map < 512, "Entrance map outside pointer table");
@@ -148,7 +137,7 @@ FieldEntranceResult check_field_entrances(FieldObjects& field, FieldMapTransitio
     };
     const auto scan = [&](const auto& entries, bool long_form) -> std::optional<std::size_t> {
         for (std::size_t i = 0; i < entries.size(); ++i)
-            if (contains(entries[i], inputs.tile, long_form)) {
+            if (field_entrance_contains(entries[i], inputs.tile, long_form)) {
                 apply(entries[i], long_form);
                 return i;
             }

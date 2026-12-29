@@ -1561,6 +1561,8 @@ BattleEffectContext BattleMenuPreview::effect_context(const BattleState& battle)
     for (unsigned i = 0; i < 4; ++i)
         context.shown_character_status[i] = seed_.actors.characters.control[i].shown_status;
     context.monsters = seed_.actors.monsters.positions;
+    context.left_monster_mask = static_cast<std::uint8_t>(
+        seed_.actors.monsters.groups.monsters_on_left.to_ulong());
     context.monster_facing = seed_.rules.retained_monster_facing;
     context.background_monsters = background_monsters_;
     context.control = seed_.actors.animation;

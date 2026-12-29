@@ -917,6 +917,27 @@ def template_rebase_matches(data, specs, materials):
     return {(i, pos) for pos in tails for i in pairs.get(data[pos:pos+8], ())}
 
 
+def template_unwind_matches(data, specs, materials, symbols):
+    """Recognize four-byte probes spanning two real compact-unwind entries.
+
+    The linker emits a compressed table of native function starts. Authenticate
+    both adjacent entries against symbols on the same page. Never classify
+    aligned words, code, padding, encodings or the actual array this way.
+    """
+    matches = set()
+    pages = compressed_unwind_function_entries(data, symbols)
+    for i, spec in enumerate(specs):
+        if spec['native_representation'] != 'constant_array' or len(materials[i]) != 4:
+            continue
+        for start, end in pages:
+            cursor = start
+            while (at := data.find(materials[i], cursor, end)) >= 0:
+                if at % 4:
+                    matches.add((i, at))
+                cursor = at + 1
+    return matches
+
+
 def strip_image(path, materials, representations=None, specs=None, profiles=None):
     if representations is None:
         representations = ['constant_array'] * len(materials)
@@ -958,12 +979,16 @@ def strip_image(path, materials, representations=None, specs=None, profiles=None
     probes = material_probes(materials, representations, specs)
     signature_hashes = code_signature_hash_intervals(original)
     rebases = template_rebase_matches(original, specs, materials) if profiles and specs else set()
+    crossings = (template_unwind_matches(original, specs, materials, symbol_offsets(path, original))
+                 if profiles and specs else set())
     for material, value in probes:
         # Count globally, then require each occurrence to be inside reviewed
         # constant sections. An optimizer moving it elsewhere must fail closed.
         positions, cursor = [], 0
         while (found := original.find(value, cursor)) >= 0:
-            positions.append(found)
+            # Require the array itself even if its probe also crosses records.
+            if (material, found) not in crossings:
+                positions.append(found)
             cursor = found + 1
         if not positions:
             if representations[material] in ('reviewed_fields', 'folded_pending', 'generated_block_input'):
@@ -1007,6 +1032,12 @@ def strip_image(path, materials, representations=None, specs=None, profiles=None
     for material, value in probes:
         cursor = 0
         while (at := result.find(value, cursor)) >= 0:
+            if (material, at) in crossings:
+                start = at - at % 4
+                if result[start:start+8] != original[start:start+8]:
+                    raise ValueError('Compact unwind entries changed during stripping')
+                cursor = at+1
+                continue
             if (material, at) in rebases and result[at-2:at+14] == original[at-2:at+14]:
                 cursor = at+1
                 continue

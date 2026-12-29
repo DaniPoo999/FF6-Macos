@@ -53,13 +53,20 @@ struct FieldPlayerTerrain {
     bool low_priority = false;
     bool operator==(const FieldPlayerTerrain&) const = default;
 };
+// Facts outside the local terrain window. A side step onto an event
+// or entrance must go through the ordinary one-axis arrival path.
+struct FieldCorner {
+    bool occupied = false, horizontal_event = false, vertical_event = false;
+};
 struct FieldMoveGates {
     bool control_enabled = true, map_loading = false, menu_opening = false, collision = false;
     std::array<std::uint8_t, 3> background_updates{};
     bool sprint_disabled = false, sprint_equipped = false;
+    bool diagonal = false;
+    FieldCorner corner{};
 };
 struct FieldStep {
-    enum class Kind { stationary, blocked, cardinal, diagonal, door };
+    enum class Kind { stationary, blocked, cardinal, diagonal, door, free_diagonal };
     Kind kind = Kind::stationary;
     FieldMove direction = FieldMove::none;
     bool reserve_destination = false;

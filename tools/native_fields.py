@@ -47,7 +47,8 @@ PROJECTIONS = {'sum': 0, 'repeated_bit16': 1, 'bit_indices32': 2, 'packed_bytes'
                'halfword_lane_insert64': 75, 'halfword_lane_shift64': 76,
                'halfword_pair_residue64': 77, 'relative_membership_halfword': 78,
                'scaled_quotient_shift': 79, 'scaled_quotient_mask32': 80, 'simd_affine_halfword_clear_byte': 81, 'unsigned_reciprocal_narrow_shift': 82,
-               'power_of_two_halfword_left_shift': 83, 'repeated_consecutive_pair': 84, 'simd_affine_word_shift8_byte': 85, 'caption_palette_stack_bank': 86, 'caption_palette_stack_color': 87, 'negative_fixed8_magnitude_shift': 88, 'low_mask_period_left_shift32': 89}
+               'power_of_two_halfword_left_shift': 83, 'repeated_consecutive_pair': 84, 'simd_affine_word_shift8_byte': 85, 'caption_palette_stack_bank': 86, 'caption_palette_stack_color': 87, 'negative_fixed8_magnitude_shift': 88, 'low_mask_period_left_shift32': 89,
+               'pair_clear_byte': 90}
 
 
 def load_profiles(path, specs):
@@ -243,6 +244,9 @@ def load_profiles(path, specs):
                      ((field['count'],field['divisor_shift'],field['width']) != (1,0,13) or
                       field['multiplier'] & (field['multiplier']-1) or not 0 < field['addend'] < 32 or
                       field['multiplier'].bit_length()-1 > 32-field['addend'])) or
+                    (field['projection'] == 'pair_clear_byte' and
+                     (field['count'], field['multiplier'], field['addend'], field['divisor_shift'],
+                      field['destination_shift'], field['width']) != (2, 1, 0, 0, 5, 16)) or
                     (field['projection'] == 'pair_clear_bit32' and
                      (field['count'], field['multiplier'], field['addend'], field['divisor_shift'], field['width']) !=
                      (2, 1, 0, 0, 13)) or
@@ -1001,13 +1005,19 @@ def field_value(data, element_width, field):
                         imms = ((~(size - 1) << 1) | (ones - 1)) & 63
                         return ((rotation << 6) | imms) << field['destination_shift']
         raise ValueError('Native mask has no 32-bit logical-immediate representation')
-    if projection == 'pair_clear_bit32':
-        if ((len(values), field['multiplier'], field['addend'], field['divisor_shift'], field['width']) !=
-                (2, 1, 0, 0, 13) or not 0 <= field['destination_shift'] <= 19):
+    if projection in ('pair_clear_bit32', 'pair_clear_byte'):
+        if projection == 'pair_clear_byte':
+            if ((len(values), field['multiplier'], field['addend'], field['divisor_shift'],
+                 field['destination_shift'], field['width']) != (2, 1, 0, 0, 5, 16) or max(values) > 255):
+                raise ValueError('Invalid native pair byte mask')
+        elif ((len(values), field['multiplier'], field['addend'], field['divisor_shift'], field['width']) !=
+              (2, 1, 0, 0, 13) or not 0 <= field['destination_shift'] <= 19):
             raise ValueError('Invalid native pair-mask projection')
         difference = values[0] ^ values[1]
         if not difference or difference & (difference - 1) or values[0] & difference:
             raise ValueError('Native folded pair does not differ by one added bit')
+        if projection == 'pair_clear_byte':
+            return (255 ^ difference) << field['destination_shift']
         return (30 | ((32 - difference.bit_length()) << 6)) << field['destination_shift']
     if projection == 'repeated_bit16':
         value = values[0]

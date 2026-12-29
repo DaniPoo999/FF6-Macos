@@ -24,10 +24,6 @@
 #include "ff6/world_map.hpp"
 
 namespace ff6 {
-struct FieldTileEvent {
-    FieldTilePosition position;
-    std::uint32_t event = 0;
-};
 struct FieldLoopAssets {
     FieldMap map;
     FieldAnimationAssets animation;
@@ -49,6 +45,7 @@ struct FieldLoopAssets {
     std::uint8_t menu_permissions = 0;
     ActorNames actor_names{};
     PixelDash dash{};
+    bool diagonal = false;
     std::vector<AdvanceEvents::Award> advance_awards;
     std::optional<AdvanceAuction> advance_auction;
     FieldScrollWaves waves{};
@@ -215,6 +212,7 @@ class FieldLoop {
 
   private:
     friend class FieldSession;
+    Buttons walk_stick_ = 0;
     void check_timers();
     void complete_cutscene(std::uint64_t identity, EventCutscene expected, bool skipped);
     bool complete_load_without_save(OriginalSram& storage);
@@ -242,6 +240,13 @@ class FieldLoop {
     FieldScroll drawn_scroll_;
     bool drawn_camera_locked_ = false;
     std::uint8_t drawn_vblank_ = 0;
+    // A diagonal takes longer than one straight footfall. Keep the
+    // visual phase independent of tile timing and of preview rendering.
+    struct WalkCycle {
+        std::uint8_t actor, facing, phase;
+        bool paired;
+    };
+    std::optional<WalkCycle> walk_cycle_;
     std::optional<std::uint8_t> drawn_stride_pose_;
     std::array<std::int8_t, 2> drawn_stride_lag_{}; // Signed preview pixels, independent of rendering frequency.
     // A separate composition is only needed for a window, bars or forced blank.

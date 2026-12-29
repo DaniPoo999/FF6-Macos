@@ -14,6 +14,17 @@ struct FieldEntrances {
     // indexed by the parent identity. Preserve the consumed title-enable bit.
     std::array<bool, 512> long_parent_names{}, short_parent_names{};
 };
+inline bool field_entrance_contains(const FieldEntrance& entry, FieldTilePosition point, bool long_form) {
+    if (!long_form)
+        return entry.position == point;
+    if (entry.length >= 128) throw std::invalid_argument("Invalid long entrance length");
+    const unsigned start = entry.vertical ? entry.position.y : entry.position.x;
+    const unsigned along = entry.vertical ? point.y : point.x;
+    const bool cross = entry.vertical ? entry.position.x == point.x : entry.position.y == point.y;
+    // Addition is eight-bit, but the lower-bound test is independent: a wrapped
+    // end does not turn the region into a wrapped interval.
+    return cross && along >= start && along <= wrap8(start + entry.length);
+}
 FieldEntrances load_field_entrances(const ContentPack& pack, std::uint16_t map);
 // Retained destination settings are independent of the actor's current tile.
 // A complete map owner supplies them after loading; do not infer them on exit.

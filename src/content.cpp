@@ -238,7 +238,8 @@ std::string manifest_json(const ContentPack& pack) {
     }
     out << "  ]";
     if (has_japanese_title_mod(pack) || has_japanese_restoration_mod(pack) ||
-        !pixel_opera(pack).empty() || has_pixel_text(pack) || load_pixel_dash(pack) || advance_features(pack)) {
+        !pixel_opera(pack).empty() || has_pixel_text(pack) || load_pixel_dash(pack) ||
+        has_pixel_diagonal(pack) || advance_features(pack)) {
         out << ",\n  \"optional_mods\": [";
         bool first = true;
         for (const auto& entry : {std::pair{has_japanese_title_mod(pack), "jp_snes_title_v1"},
@@ -262,6 +263,11 @@ std::string manifest_json(const ContentPack& pack) {
         if (load_pixel_dash(pack)) {
             if (!first) out << ", ";
             out << R"({"id": "pr_dash_v1"})";
+            first = false;
+        }
+        if (has_pixel_diagonal(pack)) {
+            if (!first) out << ", ";
+            out << R"({"id": "pr_diagonal_v1"})";
             first = false;
         }
         for (const auto& entry : {std::pair{AdvanceFeature::adventures, "gba_adventures_v1"},

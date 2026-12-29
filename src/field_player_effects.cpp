@@ -114,7 +114,8 @@ bool apply_world_step_effects(Roster& roster, FieldStepEffects& effects) {
     return pulse.mosaic_counter != 0;
 }
 void apply_field_step_effects(FieldState& state, FieldStepEffects& effects, FieldStep::Kind kind) {
-    require(kind == FieldStep::Kind::cardinal || kind == FieldStep::Kind::diagonal,
+    require(kind == FieldStep::Kind::cardinal || kind == FieldStep::Kind::diagonal ||
+                kind == FieldStep::Kind::free_diagonal,
             "Step effects require a successful player step");
     require(effects.steps <= 0xffffff, "Invalid 24-bit step counter");
     auto next = state;
@@ -122,14 +123,14 @@ void apply_field_step_effects(FieldState& state, FieldStepEffects& effects, Fiel
     // Original checks equality with the limit, not a saturating >= comparison.
     if (result.steps != 9999999)
         result.steps = (result.steps + 1U) & 0xffffffU;
-    if (kind == FieldStep::Kind::cardinal)
+    if (kind != FieldStep::Kind::diagonal)
         step_vitals(next.roster, result);
     if (next.roster.active_party >= 1 && next.roster.active_party <= 3) {
         const auto start = 0x2c4U + (unsigned{next.roster.active_party} - 1U) * 4U;
         for (unsigned bit = start; bit < start + 4; ++bit)
             FieldFlagAccess(next).set(static_cast<std::uint16_t>(bit), false);
     }
-    if (kind == FieldStep::Kind::cardinal) {
+    if (kind != FieldStep::Kind::diagonal) {
         FieldFlagAccess(next).set(0x1b5, false);
         FieldFlagAccess(next).set(0x1bf, false);
     }

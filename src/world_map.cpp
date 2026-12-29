@@ -72,6 +72,7 @@ WorldAssets load_world_assets(const ContentPack& pack, std::uint8_t map, const F
     const auto prefix = std::string("world_graphics_world_") + std::to_string(map + 1);
     const auto graphics = decompress_lzss(pack.get(prefix + "_gfx_4bpp_lz"));
     WorldAssets out;
+    out.diagonal = map < 2 && has_pixel_diagonal(pack);
     out.terrain = decompress_lzss(pack.get(prefix + "_tilemap_bin_lz"));
     require(out.terrain.size() == (map == 2 ? 16384U : 65536U) && graphics.size() == 0x2480,
             "Invalid world terrain/graphics extent");
@@ -268,38 +269,89 @@ WorldEntranceLookup world_entrance_at(const WorldAssets& assets, ByteView script
 
 bool advance_world_walk(const WorldAssets& a, WorldState& w, Buttons buttons) {
     bool started = false;
-    if (!w.remaining) {
-        w.dx = w.dy = 0;
-        const auto here = world_tile_properties(a, w);
-        w.forest = (here & 32U) != 0;
-        std::optional<unsigned> direction;
-        if (held(buttons, Button::right))
-            direction = 1;
-        else if (held(buttons, Button::left))
-            direction = 3;
-        else if (held(buttons, Button::down))
-            direction = 2;
-        else if (held(buttons, Button::up))
-            direction = 0;
-        if (direction) {
-            w.facing = static_cast<std::uint8_t>(*direction);
-            constexpr std::array<int, 4> dx{0, 1, 0, -1}, dy{-1, 0, 1, 0};
-            const auto target = world_tile_properties(a, w, dx[*direction], dy[*direction]);
+    const bool eight_way = a.diagonal && w.map < 2 && !w.vehicle && !w.chocobo;
+    if (eight_way) buttons = walk_buttons(buttons, 0);
+    int x = held(buttons, Button::right) ? 1 : held(buttons, Button::left) ? -1 : 0;
+    int y = held(buttons, Button::down) ? 1 : held(buttons, Button::up) ? -1 : 0;
+    if (x && !eight_way) y = 0;
+
+    // Keys rarely land in the same sample. Let a second axis join the
+    // first half of a straight step, once, while the original key is held.
+    // Later turns, releases and reversals still respect the committed tile.
+    const bool join = eight_way && w.remaining && w.walk_stride.duration &&
+                      w.walk_stride.elapsed <= TileStride::tile_pixels / 2 &&
+                      x && y && ((w.dx == x && !w.dy) || (w.dy == y && !w.dx));
+    if (!w.remaining || join) {
+        const auto carry = (w.dx || w.dy) ? w.walk_stride.time_error : 0;
+        // Test the same square as simultaneous input. Moving left or up
+        // changes the integer tile on the first pixel, even across a seam.
+        const int ox = join && w.dx < 0 ? 1 : 0;
+        const int oy = join && w.dy < 0 ? 1 : 0;
+        const auto terrain = [&](int dx, int dy) {
+            return world_tile_properties(a, w, ox + dx, oy + dy);
+        };
+        if (x && y) {
+            const auto open = [&](int dx, int dy) {
+                return !(terrain(dx, dy) & 16U);
+            };
+            const auto entry = [&](int dx, int dy) {
+                const FieldTilePosition tile{wrap8(unsigned(int(w.x / 16) + ox + dx)),
+                                             wrap8(unsigned(int(w.y / 16) + oy + dy))};
+                for (const auto& trigger : a.triggers)
+                    if (trigger.position == tile) return true;
+                for (const auto& entrance : a.entrances.short_regions)
+                    if (entrance.position == tile) return true;
+                return false;
+            };
+            // Retain a single arrival, including on the two world seams.
+            if (!open(x, 0)) {
+                if (open(0, y)) x = 0;
+                else y = 0; // No slide. Face the original horizontal input.
+            } else if (!open(0, y) || entry(x, 0)) y = 0;
+            else if (entry(0, y)) x = 0;
+            else if (!open(x, y)) {
+                if (w.facing & 1U) x = 0;
+                else y = 0;
+            }
+        }
+        // A slide or protected side tile cannot redirect a walk already
+        // in progress. The session charges effects only on first departure.
+        if ((x || y) && (!join || (x && y))) {
+            w.facing = x ? (x > 0 ? 1 : 3) : (y > 0 ? 2 : 0);
+            const auto target = terrain(x, y);
             if (!(target & 16U)) {
-                w.dx = static_cast<std::int8_t>(dx[*direction]);
-                w.dy = static_cast<std::int8_t>(dy[*direction]);
-                w.remaining = 16;
-                started = true;
+                const unsigned lead = join ? w.walk_stride.elapsed : 0;
+                w.walk_span = {16, 16};
+                if (join)
+                    w.walk_span[w.dx ? 0 : 1] = static_cast<std::uint8_t>(TileStride::tile_pixels - lead);
+                w.dx = static_cast<std::int8_t>(x);
+                w.dy = static_cast<std::int8_t>(y);
+                w.walk_stride = eight_way ? TileStride::manual(1, x && y, carry, lead) : TileStride{};
+                w.remaining = eight_way ? w.walk_stride.duration : 16;
+                started = !join;
                 // Entering forest remains opaque until the tile boundary;
                 // leaving it restores the lower body immediately.
-                if (!(target & 32U))
-                    w.forest = false;
+                w.forest = (terrain(0, 0) & target & 32U) != 0;
             }
+        }
+        if (!w.remaining) {
+            w.forest = (terrain(0, 0) & 32U) != 0;
+            w.stop_walking();
         }
     }
     if (w.remaining) {
-        w.x = static_cast<std::uint16_t>(wrapped(int(w.x) + w.dx, 4095));
-        w.y = static_cast<std::uint16_t>(wrapped(int(w.y) + w.dy, 4095));
+        // Keep the accepted direction even on subpixel ticks. remaining,
+        // never the instantaneous pixel change, controls arrival and saves.
+        unsigned dx = 1, dy = 1;
+        if (w.walk_stride.duration) {
+            const auto px = w.walk_stride.distance(w.walk_span[0]);
+            const auto py = w.walk_stride.distance(w.walk_span[1]);
+            w.walk_stride.advance();
+            dx = w.walk_stride.distance(w.walk_span[0]) - px;
+            dy = w.walk_stride.distance(w.walk_span[1]) - py;
+        }
+        w.x = static_cast<std::uint16_t>(wrapped(int(w.x) + w.dx * int(dx), 4095));
+        w.y = static_cast<std::uint16_t>(wrapped(int(w.y) + w.dy * int(dy), 4095));
         --w.remaining;
         w.walk_clock = static_cast<std::uint8_t>(w.walk_clock + FF6_ROM_VALUE_WORLD_WALK_CLOCK_STEP_0);
         if (w.walk_clock >= FF6_ROM_VALUE_WORLD_WALK_CLOCK_THRESHOLD_0) {

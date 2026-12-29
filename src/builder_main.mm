@@ -120,6 +120,7 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
                     const fs::path& japanese_restoration_rom,
                     const ff6::SwitchMusicBuildOptions& switch_music,
                     const fs::path& translation_nsp, const fs::path& dash_nsp,
+                    const fs::path& diagonal_nsp,
                     const ff6::DiscMovies& movies,
                     const AdvanceSelection& advance,
                     const std::optional<builder::Installation>& previous,
@@ -135,11 +136,14 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
             throw std::runtime_error("Build cancelled; no completed output was published.");
     };
     advance.validate();
-    if (music || (translation_nsp.empty() && dash_nsp.empty())) switch_music.validate();
-    const auto& base = music ? switch_music.nsp : translation_nsp.empty() ? dash_nsp : translation_nsp;
+    if (music || (translation_nsp.empty() && dash_nsp.empty() && diagonal_nsp.empty()))
+        switch_music.validate();
+    const auto& base = music ? switch_music.nsp : !translation_nsp.empty() ? translation_nsp :
+                        !dash_nsp.empty() ? dash_nsp : diagonal_nsp;
     if ((!base.empty() && switch_music.keys.empty()) ||
         (!translation_nsp.empty() && translation_nsp != base) ||
-        (!dash_nsp.empty() && dash_nsp != base))
+        (!dash_nsp.empty() && dash_nsp != base) ||
+        (!diagonal_nsp.empty() && diagonal_nsp != base))
         throw std::invalid_argument("Choose one Switch base NSP and key file for the selected features.");
     const auto decoder = music ? check_music_decoder() : fs::path{};
     const auto converter = movies.enabled() ? check_converter() : fs::path{};
@@ -157,6 +161,7 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
             if (music) selected.insert("pr_opera_en_v1");
             if (!translation_nsp.empty()) selected.insert("pr_text_en_v1");
             if (!dash_nsp.empty()) selected.insert("pr_dash_v1");
+            if (!diagonal_nsp.empty()) selected.insert("pr_diagonal_v1");
             for (const auto& option : advance_options)
                 if (advance.flags & option.bit()) selected.insert(option.identifier);
             if (previous->features != selected)
@@ -231,6 +236,11 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
         checkpoint();
         progress(Phase::extract, "Reading Pixel Remaster movement timings…");
         pack.resources.push_back({std::string(ff6::pixel_dash_resource), package->dash_timing()});
+    }
+    if (!diagonal_nsp.empty()) {
+        checkpoint();
+        progress(Phase::extract, "Checking Pixel Remaster diagonal movement…");
+        pack.resources.push_back({std::string(ff6::pixel_diagonal_resource), package->diagonal_rules()});
     }
     if (advance.flags) {
         checkpoint();
@@ -383,6 +393,7 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
 @property(strong) NSButton* switchMusicCheck;
 @property(strong) NSButton* switchTextCheck;
 @property(strong) NSButton* switchDashCheck;
+@property(strong) NSButton* switchDiagonalCheck;
 @property(strong) NSArray<NSButton*>* switchInputButtons;
 @property(strong) NSArray<NSTextField*>* switchInputFields;
 @property(strong) NSArray<NSButton*>* advanceChecks;
@@ -429,7 +440,8 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     NSMutableDictionary* options = [@{
         @"jp_snes_title_v1": self.japaneseTitleCheck, @"jp_snes_restoration_v1": self.japaneseRestorationCheck,
         @"pr_opera_en_v1": self.switchMusicCheck, @"pr_text_en_v1": self.switchTextCheck,
-        @"pr_dash_v1": self.switchDashCheck, @(ff6::opening_movie): self.openingCheck,
+        @"pr_dash_v1": self.switchDashCheck, @"pr_diagonal_v1": self.switchDiagonalCheck,
+        @(ff6::opening_movie): self.openingCheck,
         @(ff6::ending_movie): self.endingCheck
     } mutableCopy];
     for (const auto& option : advance_options)
@@ -563,6 +575,10 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     self.switchDashCheck = [pr addFeature:@"Dash & Sprint Shoes"
         caption:@"B or Sprint Shoes for 2× speed, both for 3×"
         help:@"Hold B (Backspace by default) or equip Sprint Shoes to dash in towns and dungeons. World travel is unchanged."
+        target:self action:@selector(optionalModsChanged:)];
+    self.switchDiagonalCheck = [pr addFeature:@"Diagonal movement"
+        caption:@"Walk in eight directions on foot"
+        help:@"Use two directions together or the left stick in towns, dungeons and on the world map. Keeps the original walking speed. Dash is optional."
         target:self action:@selector(optionalModsChanged:)];
     [pr addFile:@"Switch base game NSP" target:self action:@selector(chooseSwitchInput:)].tag = 0;
     [pr addFile:@"Switch key file (prod.keys)" target:self action:@selector(chooseSwitchInput:)].tag = 1;
@@ -706,13 +722,22 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     // hidden. A change in height alone should not switch columns.
     const NSUInteger columns = NSWidth(frame) >= 2*minCardWidth+gutter+18 ? 2 : 1;
     std::vector<CGFloat> rows;
-    CGFloat total = -gutter;
-    for (NSUInteger i=0; i<window.platforms.count; i+=columns) {
-        CGFloat row = window.platforms[i].minimumHeight;
-        if (columns==2 && i+1<window.platforms.count) row = std::max(row,window.platforms[i+1].minimumHeight);
-        rows.push_back(row);
-        total += row+gutter;
-    }
+    const auto measure = [&](bool compact) {
+        rows.clear();
+        CGFloat extent = -gutter;
+        for (NSUInteger i=0; i<window.platforms.count; i+=columns) {
+            CGFloat row = 0;
+            for (NSUInteger j=i; j<i+columns && j<window.platforms.count; ++j) {
+                FFBuilderGroup* group = window.platforms[j];
+                row = std::max(row, compact ? group.minimumHeight : group.preferredHeight);
+            }
+            rows.push_back(row);
+            extent += row+gutter;
+        }
+        return extent;
+    };
+    CGFloat total = measure(false);
+    if (columns == 2 && total > height) total = measure(true);
     window.featureScroll.frame = frame;
     window.featureScroll.hasVerticalScroller = total>height;
     [window.featureScroll tile];
@@ -783,7 +808,8 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
 - (BOOL)usesSwitch {
     return self.switchMusicCheck.state == NSControlStateValueOn ||
            self.switchTextCheck.state == NSControlStateValueOn ||
-           self.switchDashCheck.state == NSControlStateValueOn;
+           self.switchDashCheck.state == NSControlStateValueOn ||
+           self.switchDiagonalCheck.state == NSControlStateValueOn;
 }
 - (std::uint8_t)advanceFlags {
     std::uint8_t flags = 0;
@@ -1089,6 +1115,7 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     self.switchMusicCheck.enabled = !busy;
     self.switchTextCheck.enabled = !busy;
     self.switchDashCheck.enabled = !busy;
+    self.switchDiagonalCheck.enabled = !busy;
     self.japaneseTitleCheck.enabled = !busy;
     self.japaneseRestorationCheck.enabled = !busy;
     for (NSButton* check in self.advanceChecks)
@@ -1154,6 +1181,7 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     if ([self usesSwitch]) switchMusic.keys = self.paths[@"keys"].fileSystemRepresentation;
     const auto translation = selected(self.switchTextCheck, @"switch");
     const auto dash = selected(self.switchDashCheck, @"switch");
+    const auto diagonal = selected(self.switchDiagonalCheck, @"switch");
     ff6::DiscMovies movies;
     if ([self usesDisc]) {
         movies.disc = self.paths[@"disc"].fileSystemRepresentation;
@@ -1173,7 +1201,7 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
           NSURL* completedGame = nil;
           try {
               auto output = build_game(
-                  rom, folder, japaneseRom, restorationRom, switchMusic, translation, dash, movies, advance,
+                  rom, folder, japaneseRom, restorationRom, switchMusic, translation, dash, diagonal, movies, advance,
                   previous, true,
                   [&] { return self->cancellation_.load(); },
                   [self](const builder::Update& update) {
@@ -1244,7 +1272,7 @@ int main(int argc, char** argv) {
         const bool rebuild = argc >= 4 && std::string_view(argv[1]) == "--rebuild";
         if (rebuild || (argc >= 4 && std::string_view(argv[1]) == "--build")) {
             try {
-                fs::path title, restoration, translation, dash;
+                fs::path title, restoration, translation, dash, diagonal;
                 ff6::DiscMovies movies;
                 ff6::SwitchMusicBuildOptions switchMusic;
                 AdvanceSelection advance;
@@ -1266,6 +1294,7 @@ int main(int argc, char** argv) {
                     else if (flag == "--switch-music-nsp" && switchMusic.nsp.empty()) switchMusic.nsp = file;
                     else if (flag == "--switch-text-nsp" && translation.empty()) translation = file;
                     else if (flag == "--switch-dash-nsp" && dash.empty()) dash = file;
+                    else if (flag == "--switch-diagonal-nsp" && diagonal.empty()) diagonal = file;
                     else if (flag == "--switch-keys" && switchMusic.keys.empty()) switchMusic.keys = file;
                     else if ((flag == "--ps1-opening" && !movies.opening) ||
                              (flag == "--ps1-ending" && !movies.ending)) {
@@ -1279,7 +1308,7 @@ int main(int argc, char** argv) {
                 std::optional<builder::Installation> previous;
                 if (rebuild) previous = builder::inspect(fs::path(argv[3]) / builder::game_name);
                 const auto output = build_game(
-                    argv[2], argv[3], title, restoration, switchMusic, translation, dash, movies, advance,
+                    argv[2], argv[3], title, restoration, switchMusic, translation, dash, diagonal, movies, advance,
                     previous, false, [] { return false; },
                     [](const builder::Update& update) {
                         std::cout << '[' << update.percent << "%] " << update.detail << std::endl;
@@ -1292,7 +1321,7 @@ int main(int argc, char** argv) {
             }
         }
         if (argc != 1) {
-            std::cerr << "Usage: ff6-builder (--build | --rebuild) US_ROM OUTPUT [--japanese-title-rom JP_ROM] [--japanese-restoration-rom JP_ROM] [--switch-music-nsp NSP] [--switch-text-nsp NSP] [--switch-dash-nsp NSP] [--switch-keys KEYS] [--ps1-opening BIN] [--ps1-ending BIN]";
+            std::cerr << "Usage: ff6-builder (--build | --rebuild) US_ROM OUTPUT [--japanese-title-rom JP_ROM] [--japanese-restoration-rom JP_ROM] [--switch-music-nsp NSP] [--switch-text-nsp NSP] [--switch-dash-nsp NSP] [--switch-diagonal-nsp NSP] [--switch-keys KEYS] [--ps1-opening BIN] [--ps1-ending BIN]";
             if (advance_available) {
                 std::cerr << " [--gba-rom US_GBA";
                 for (const auto& option : advance_options)

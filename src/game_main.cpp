@@ -244,6 +244,7 @@ int main(int argc, char** argv) {
             unsigned completed = 0;
             for (unsigned work = 0;
                  active && work < 64 && completed < 8 && host->clock.due(); ++work) {
+                host->session.exploration_stick(activity.controls.exploration_stick());
                 host->session.quick_field_menu_fade(presenter.settings().effective_blurred_menu());
                 if (host->tick(pack, activity.controls.buttons(0), activity.controls.buttons(1),
                                activity.controls.name_keyboard())) {

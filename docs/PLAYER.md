@@ -10,7 +10,7 @@ You need an Apple Silicon Mac running macOS 13 or later and your own legally obt
 **Final Fantasy III (USA) (Rev 1)** SNES ROM. [Check your ROM](#supported-rom)
 if the Builder rejects it.
 
-1. Download the Builder ZIP from the [0.6.43 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.43) and check it against the release’s `SHA256SUMS`.
+1. Download the Builder ZIP from the [0.6.44 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.44) and check it against the release’s `SHA256SUMS`.
 2. Unzip it and open **FFVI Builder.app**.
 3. Click **Choose game ROM…**, select your US ROM and choose **Original SNES**, **All Features** or **Custom**.
    Supply the [additional files](#optional-features) for the options you select.
@@ -40,7 +40,7 @@ payload. Other revisions, translations and patched ROMs are rejected.
 ### Presets and validation
 
 Choose **Original SNES** to turn off all options, or **All Features** to
-select all ten. Changing a checkbox switches to **Custom**. You can switch
+select all eleven. Changing a checkbox switches to **Custom**. You can switch
 back to **Custom** to restore your last manual selection. All three presets
 keep your file locations.
 
@@ -103,7 +103,7 @@ You can also type character names directly. Use Backspace to delete a letter and
 
 Press **⌘,** to open **Settings**, then select **Graphics**.
 Choose **Classic (unfiltered)**, **Adaptive widescreen** or **CRT**.
-The graphics settings work independently of the ten optional Builder features.
+The graphics settings work independently of the eleven optional Builder features.
 
 ### Experimental graphics
 
@@ -161,7 +161,7 @@ apply the change. Both launch modes use the same game data and saves.
 
 ## Optional features
 
-All ten options are off by default. Keep the US Rev 1 ROM selected for every build.
+All eleven options are off by default. Keep the US Rev 1 ROM selected for every build.
 Provide your own legally obtained copy of each additional edition you use.
 
 [Japanese SNES](#japanese-snes) · [PlayStation](#playstation-movies) · [Game Boy Advance](#game-boy-advance) · [Switch Pixel Remaster](#nintendo-switch)
@@ -227,12 +227,21 @@ enabled, you’ll need Adventures to load that slot again. Keep a backup.
 Select any combination of Pixel Remaster options and choose your legally obtained
 base-game **NSP** and **prod.keys** file once.
 
+**Diagonal movement** lets you walk in eight directions in towns, dungeons
+and on both world maps. Hold two arrow keys, press a diagonal on the D-pad
+or tilt the left stick. On the world map, you can add the second direction
+during the first half of a step. Moving diagonally covers more ground per
+tile and takes proportionally longer, so your speed stays the same.
+
+This option works with or without **Dash & Sprint Shoes**. Vehicles,
+scripted movement and menu navigation keep their original controls.
+
 **Dash & Sprint Shoes** keeps the original SNES walking
 speed. In towns and dungeons, hold **B** (Cancel, **Backspace** by default)
 or equip Sprint Shoes on a party member for **2×** speed. Combine them for
 **3×** speed. Changes take effect on the next tile. World map travel,
 scripted movement, vehicles and battles keep their original speeds.
-Leave this option off for SNES movement.
+Leave both movement options off for the original SNES controls.
 
 **Pixel Remaster English text · Preview** changes opening narration, dialogue,
 character and ability names, descriptions, menu labels and battle text. With
@@ -273,7 +282,8 @@ Use the GUI to change options during a rebuild. The CLI ignores saved setups.
 
 - Japanese artwork uses `--japanese-title-rom JP_ROM`, `--japanese-restoration-rom JP_ROM` or both.
 - Switch text uses `--switch-text-nsp BASE_NSP` and music uses `--switch-music-nsp BASE_NSP`.
-  For dash and Sprint Shoes use `--switch-dash-nsp BASE_NSP`. Use the same NSP for
+  For diagonal movement use `--switch-diagonal-nsp BASE_NSP`. For dash and Sprint Shoes
+  use `--switch-dash-nsp BASE_NSP`. Use the same NSP for
   every selected Switch option and pass `--switch-keys KEY_FILE` once.
 - PlayStation movies use `--ps1-opening BIN` or `--ps1-ending BIN`, or both with the same BIN path.
 - Advance options use `--gba-rom FILE` with any combination of `--gba-adventures`,

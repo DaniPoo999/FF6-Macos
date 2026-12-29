@@ -35,4 +35,5 @@ NSImageView* FFBuilderSymbol(NSView* parent, NSString* symbol, NSColor* color);
 @property(readonly) NSArray<NSButton*>* fileButtons;
 @property(readonly) NSArray<NSTextField*>* fileFields;
 @property(readonly) CGFloat minimumHeight;
+@property(readonly) CGFloat preferredHeight;
 @end

@@ -23,6 +23,7 @@
 #include "ff6/field_battle.hpp"
 #include "ff6/field_entrances.hpp"
 #include "ff6/input.hpp"
+#include "ff6/pixel_dash.hpp"
 
 namespace ff6 {
 // Positions are world pixels (16 per terrain tile), with a toroidal 4096-pixel
@@ -109,6 +110,19 @@ struct WorldState {
     std::optional<WorldChocobo> chocobo;
     std::optional<WorldVehicle> vehicle;
     std::optional<WorldAirshipTransition> airship_transition;
+    TileStride walk_stride{}; // Transient, never part of a save.
+    std::array<std::uint8_t, 2> walk_span{16, 16}; // Distance from the last turn to the tile.
+    void stop_walking() {
+        // A diagonal can end mid-footfall. Straight SNES arrivals already
+        // land on a standing frame. Never reset a scripted animation here.
+        if (walk_stride.duration) {
+            walk_clock = 0;
+            walk_phase &= 2U;
+        }
+        dx = dy = 0;
+        walk_stride = {};
+        walk_span = {16, 16};
+    }
     bool operator==(const WorldState&) const = default;
 };
 struct WorldTrigger {
@@ -160,6 +174,7 @@ struct WorldAssets {
     std::array<std::uint8_t, 4> pigeon_frames{};
     std::vector<Tile> falcon_tiles;
     std::array<Rgb555, 16> falcon_colors{};
+    bool diagonal = false;
 };
 struct WorldCastleAnimation {
     std::uint16_t frame = 0;

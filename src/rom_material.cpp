@@ -199,6 +199,9 @@ void validate_field(const NativeMaterialField& field, std::size_t count) {
                  static_cast<unsigned>(std::bit_width(field.multiplier)) - 1U <=
                      32U - static_cast<unsigned>(field.addend) &&
                  field.divisor_shift == 0 && field.width == 13) ||
+                (field.projection == NativeMaterialProjection::pair_clear_byte &&
+                 field.count == 2 && field.multiplier == 1 && field.addend == 0 &&
+                 field.divisor_shift == 0 && field.destination_shift == 5 && field.width == 16) ||
                 (field.projection == NativeMaterialProjection::pair_clear_bit32 &&
                  field.count == 2 && field.multiplier == 1 && field.addend == 0 &&
                  field.divisor_shift == 0 && field.width == 13) ||
@@ -2679,7 +2682,8 @@ std::uint32_t native_material_field(ByteView values, unsigned element_width,
         // the other endpoint. Neither choice may remain in the template.
         return (255U - negative) << 5U;
     }
-    if (field.projection == NativeMaterialProjection::pair_clear_bit32) {
+    if (field.projection == NativeMaterialProjection::pair_clear_bit32 ||
+        field.projection == NativeMaterialProjection::pair_clear_byte) {
         const auto item = [&](std::size_t index) -> std::uint32_t {
             const auto at = index * element_width;
             return element_width == 1 ? values[at] : read32(values, at);
@@ -2689,6 +2693,12 @@ std::uint32_t native_material_field(ByteView values, unsigned element_width,
         const auto difference = first ^ second;
         require(std::has_single_bit(difference) && (first & difference) == 0,
                 "Native folded pair does not differ by one added bit");
+        // An inlined comparison of a packed tile can mask the low byte
+        // with a register instead of a 32-bit logical immediate.
+        if (field.projection == NativeMaterialProjection::pair_clear_byte) {
+            require(second <= 255, "Native folded pair exceeds a byte");
+            return (255U ^ difference) << field.destination_shift;
+        }
         // The compiler can combine two equality tests by clearing their one
         // differing bit. Derive that mask from both ROM values. AArch64 uses
         // N=0, imms=30 for 31 one-bits, rotated around a 32-bit element.

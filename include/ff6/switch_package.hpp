@@ -18,7 +18,7 @@ struct SwitchOperaTiming {
     std::uint32_t second_prompt_ms = 0;
 };
 // Builder-only bounded reader. Keys and the verified controller section stay
-// in memory. Only semantic time intervals leave the controller reader.
+// in memory. Only semantic movement and timing settings leave the controller reader.
 // Supports the reviewed FFVI base NSP's NCA3/AES-CTR/IVFC/RomFS profile.
 class SwitchMusicPackage {
     struct Impl;
@@ -40,6 +40,7 @@ class SwitchMusicPackage {
     Bytes read_message_bundle();
     SwitchOperaTiming opera_timing();
     Bytes dash_timing();
+    Bytes diagonal_rules();
 };
 
 struct UnityTextAsset {

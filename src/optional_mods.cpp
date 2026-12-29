@@ -19,6 +19,13 @@ ByteView pixel_opera(const ContentPack& pack) {
     const auto it = std::ranges::find(pack.resources, pixel_opera_resource, &Resource::id);
     return it == pack.resources.end() ? ByteView{} : ByteView{it->bytes};
 }
+bool has_pixel_diagonal(const ContentPack& pack) {
+    const auto it = std::ranges::find(pack.resources, pixel_diagonal_resource, &Resource::id);
+    if (it == pack.resources.end()) return false;
+    if (it->bytes.size() != 2 || it->bytes[0] != 30 || it->bytes[1] != 15)
+        throw std::runtime_error("Invalid Pixel Remaster direction sectors");
+    return true;
+}
 PixelDash load_pixel_dash(const ContentPack& pack) {
     PixelDash result;
     const auto it = std::ranges::find(pack.resources, pixel_dash_resource, &Resource::id);
@@ -44,6 +51,10 @@ void verify_optional_mods(const ContentPack& pack) {
     });
     verify_advance_resources({first_advance, extra.end()});
     auto end = base_count + static_cast<std::size_t>(first_advance - extra.begin());
+    if (end > base_count && pack.resources[end - 1].id == pixel_diagonal_resource) {
+        (void)has_pixel_diagonal(pack);
+        --end;
+    }
     if (end > base_count && pack.resources[end - 1].id == pixel_dash_resource) {
         (void)load_pixel_dash(pack);
         --end;

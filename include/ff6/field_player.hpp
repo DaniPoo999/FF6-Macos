@@ -1,5 +1,6 @@
 #pragma once
 #include "ff6/field_doors.hpp"
+#include "ff6/field_entrances.hpp"
 #include "ff6/field_overlay.hpp"
 #include "ff6/field_player_effects.hpp"
 #include "ff6/field_treasure.hpp"
@@ -22,6 +23,10 @@ struct FieldPlayerData {
     std::uint32_t idle_event = 0;
 };
 FieldPlayerData load_field_player_data(const ContentPack& pack, std::uint16_t map);
+struct FieldTileEvent {
+    FieldTilePosition position;
+    std::uint32_t event = 0;
+};
 struct FieldPlayerInputs {
     Buttons buttons = 0;
     bool fully_bright = false, menu_opening = false, map_loading = false, dialogue_open = false;
@@ -29,6 +34,9 @@ struct FieldPlayerInputs {
     // The scene supplies its retained drawing origin. Follow rates are read
     // after this visit's camera update, never from a stale presentation input.
     std::array<std::uint16_t, 2> overlay_origin{};
+    bool diagonal = false;
+    std::span<const FieldTileEvent> triggers{};
+    const FieldEntrances* entrances = nullptr;
 };
 struct FieldPlayerResult {
     FieldStep step;

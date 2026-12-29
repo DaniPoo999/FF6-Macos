@@ -265,6 +265,8 @@ struct BattleEffectContext {
     // Retained across repeated hits until the common action return (C1/9B19).
     std::array<std::uint8_t, 4> step_back_facing{};
     std::uint8_t random_index = 0;
+    // Six formation slots fit between the random index and presentation clock.
+    std::uint8_t left_monster_mask = 0;
     // Logical battle presentation time, shared across casting/body/return.
     // Isolated passes advance once; live callers supply their actor clock.
     std::uint16_t presentation_tick = 0;
@@ -762,6 +764,7 @@ class BattleAttackAnimation {
     bool palette_command(std::uint8_t command, std::uint8_t parameter, bool resuming = false);
     void set_blend(std::uint8_t operation, std::uint8_t affected, std::uint8_t operand);
     void initialize(std::uint8_t identity);
+    void set_escape_directions();
     enum class TargetBackgroundCopy { monster_only, general, death, attacker };
     void copy_target_background(TargetBackgroundCopy kind);
     void load_summon(std::size_t identity, BattleEffectLayer layer);

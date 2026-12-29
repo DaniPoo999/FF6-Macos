@@ -63,6 +63,76 @@ FieldStep cardinal(FieldState& state, FieldActionContext& world, const FieldMap&
     actor.move_direction = static_cast<std::uint8_t>(direction);
     return step;
 }
+// An opened doorway can be two rows deep, with the entrance only on
+// the far row. Recognize actual patched columns from this map's history.
+// Check the current tile as events can replace the patch after opening.
+bool in_open_door(const FieldDoorHistory& history, const FieldDoorTiles& patches,
+                  FieldTilePosition at, FieldTerrainCell cell) {
+    for (unsigned i = 0; i < history.count; ++i) {
+        const auto anchor = history.positions.at(i);
+        if (at.x < anchor.x || at.y < anchor.y) continue;
+        const unsigned column = at.x - anchor.x, row = at.y - anchor.y;
+        for (const auto& patch : patches)
+            if (column < patch.width && row < patch.height &&
+                cell.tile == patch.tiles.at(row * patch.width + column))
+                return true;
+    }
+    return false;
+}
+// Consult the same terrain decision as the isolated planner. Only the
+// accepted free diagonal is committed here. A slide goes through the
+// ordinary live door, interaction, reservation and effect handlers.
+std::optional<FieldMove> manual_direction(FieldState& state, FieldActionContext& world,
+        const FieldMap& map, const FieldActionData& actions, const FieldLocalTiles& tiles,
+        FieldObject& actor, const FieldPlayerInputs& input, FieldStep& step,
+        const FieldDoorHistory& doors, const FieldDoorTiles& patches) {
+    const auto direction = cardinal_direction(input.buttons);
+    if (!input.diagonal || !direction ||
+        (!held(input.buttons, Button::up) && !held(input.buttons, Button::down)) ||
+        (*direction != FieldMove::left && *direction != FieldMove::right))
+        return direction;
+    const auto origin = field_object_cell(map, actor);
+    const auto vertical = held(input.buttons, Button::up) ? FieldMove::up : FieldMove::down;
+    auto& grid = world.occupancy;
+    const auto x = adjacent(grid, origin, *direction), y = adjacent(grid, origin, vertical);
+    const bool above = !(tiles.cells[7].flags & 4U) || world.player_terrain.level == 1;
+    const auto protected_tile = [&](FieldTilePosition tile) {
+        for (const auto& event : input.triggers)
+            if (event.position == tile) return true;
+        if (above && input.entrances) {
+            for (const auto& region : input.entrances->short_regions)
+                if (field_entrance_contains(region, tile, false)) return true;
+            for (const auto& region : input.entrances->long_regions)
+                if (field_entrance_contains(region, tile, true)) return true;
+        }
+        return false;
+    };
+    FieldMoveGates gates;
+    gates.sprint_disabled = FieldFlagAccess(state).test(0x1c1);
+    gates.sprint_equipped = (state.field.equipment_effects & 32U) != 0;
+    gates.diagonal = true;
+    gates.corner = {grid.at(x.x, y.y).has_value(), protected_tile(x), protected_tile(y)};
+    if (above && in_open_door(doors, patches, y, tiles.cells[vertical == FieldMove::up ? 4 : 10]))
+        gates.corner.vertical_event = true;
+    std::array<bool, 4> occupied{};
+    occupied[static_cast<unsigned>(*direction) - 1] = grid.at(x.x, x.y).has_value();
+    occupied[static_cast<unsigned>(vertical) - 1] = grid.at(y.x, y.y).has_value();
+    auto candidate = actor;
+    auto terrain = world.player_terrain;
+    const auto plan = plan_field_player_step(candidate, terrain, tiles, occupied, input.buttons,
+                                             gates, actions.movement, actions.poses);
+    if (plan.kind == FieldStep::Kind::cardinal || plan.kind == FieldStep::Kind::door)
+        return static_cast<FieldMove>(candidate.facing + 1U);
+    step = plan;
+    actor = candidate;
+    if (plan.kind == FieldStep::Kind::free_diagonal) {
+        actor.occupancy_tile = origin;
+        if (plan.reserve_destination)
+            grid.cells[std::size_t{y.y} * grid.width + x.x] = state.field.update_order[0];
+        world.player_terrain = terrain;
+    }
+    return {};
+}
 FieldPlayerResult run(FieldState& state, FieldActionContext& world, FieldPlayerContext& player,
                       FieldMap& map, const FieldActionData& actions, const FieldPlayerData& data,
                       FieldEventRunner& events, std::uint8_t caller,
@@ -116,7 +186,9 @@ FieldPlayerResult run(FieldState& state, FieldActionContext& world, FieldPlayerC
             update_field_player_priority_before(selected, world.player_terrain, player.local,
                                                 *diagonal);
             result.step = {FieldStep::Kind::diagonal, *diagonal};
-        } else if (const auto direction = cardinal_direction(input.buttons)) {
+        } else if (const auto direction = manual_direction(state, world, map, actions, player.local,
+                                                          actor, input, result.step,
+                                                          player.doors, data.doors)) {
             actor.facing = static_cast<std::uint8_t>(static_cast<unsigned>(*direction) - 1U);
             actor.pending_pose = actions.poses.standing[actor.facing];
             result.door =
@@ -143,9 +215,10 @@ FieldPlayerResult run(FieldState& state, FieldActionContext& world, FieldPlayerC
                                       event_running(events, data.idle_event), input.dialogue_open,
                                       held(input.buttons, Button::a)});
     };
-    if (result.step.kind == FieldStep::Kind::cardinal ||
-        result.step.kind == FieldStep::Kind::diagonal) {
-        if (result.step.kind == FieldStep::Kind::cardinal)
+    const bool walking = result.step.kind == FieldStep::Kind::cardinal ||
+                         result.step.kind == FieldStep::Kind::free_diagonal;
+    if (walking || result.step.kind == FieldStep::Kind::diagonal) {
+        if (walking)
             apply_field_step_effects(state, player.effects, result.step.kind);
         // Both priority-before and the cardinal caller reload the selected
         // actor before calculating velocity. This need not be the action caller.

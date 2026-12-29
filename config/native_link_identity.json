@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.42 horizontal dash (2026-12-29). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.44 diagonal movement (2026-12-29). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8809904,
-      "signed_prefix_size": 8792448,
-      "masked_prefix_sha256": "6d06b4f3679e33f27ff0033a1071adea6b891068a9a95f6e75628f60f9219932",
-      "restored_prefix_sha256": "456d700dab709c37fa781fa8832e66e1ee3dd7ae807bbe558f53c2d7a6af3591",
+      "image_size": 8829952,
+      "signed_prefix_size": 8812464,
+      "masked_prefix_sha256": "5bf3bbe5fd4524505cbbd3435abe11eace533b70c3c505d53f99ee2df3bd312c",
+      "restored_prefix_sha256": "66616f0b212e7378e46fdc331353f636e846a603e3043547b63c8f0b0a4a32f5",
       "fields": {
-        "uuid": "868dec64975c3d51abfdcb65a5ebdfe0",
+        "uuid": "8dac9e1ee3bf3d309affc76498db56db",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

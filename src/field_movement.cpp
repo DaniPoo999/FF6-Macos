@@ -1,5 +1,6 @@
 #include "ff6/field_movement.hpp"
 #include "rom-materials/field_player_speeds.macros.inc"
+#include "ff6/pixel_dash.hpp"
 #include <algorithm>
 #include "rom-materials/field_door_selectors.macros.inc"
 
@@ -74,13 +75,8 @@ void before_priority(FieldObject& actor, FieldPlayerTerrain& terrain, const Fiel
     if (!(next & 16U))
         actor.lower.priority = 2;
 }
-FieldStep cardinal(FieldObject& actor, FieldPlayerTerrain& terrain, const FieldLocalTiles& tiles,
-                   FieldMove direction, bool occupied, bool sprint_disabled, bool sprint_equipped) {
-    const auto number = direction_index(direction, 4);
-    const auto current = tiles.cells[7];
-    const auto next = destination(tiles, direction).flags;
-    actor.speed = !sprint_disabled && sprint_equipped ? (FF6_ROM_VALUE_FIELD_PLAYER_SPEEDS_0 + 1)
-                                                       : FF6_ROM_VALUE_FIELD_PLAYER_SPEEDS_0;
+bool allows_edge(const FieldTerrainCell& current, unsigned next, unsigned number,
+                 FieldPlayerTerrain terrain, bool occupied) {
     constexpr std::array<unsigned, 4> permissions{8, 1, 4, 2};
     bool allowed = (current.directions & permissions[number - 1]) != 0 && (next & 7U) != 7;
     if (current.flags & 4U) {
@@ -93,7 +89,22 @@ FieldStep cardinal(FieldObject& actor, FieldPlayerTerrain& terrain, const FieldL
         const auto levels = current.flags & 7U;
         allowed = allowed && (next & 4U) && levels != 1 && (levels == 2 || terrain.level == 2);
     }
-    if (!allowed)
+    return allowed;
+}
+bool door_tile(FieldTerrainCell cell) {
+    return (cell.tile == FF6_ROM_VALUE_FIELD_DOOR_SELECTORS_0 ||
+            cell.tile == FF6_ROM_VALUE_FIELD_DOOR_SELECTORS_1 ||
+            cell.tile == FF6_ROM_VALUE_FIELD_DOOR_SELECTORS_2) &&
+           cell.flags != 0xf7 && (cell.flags & 32U);
+}
+FieldStep cardinal(FieldObject& actor, FieldPlayerTerrain& terrain, const FieldLocalTiles& tiles,
+                   FieldMove direction, bool occupied, bool sprint_disabled, bool sprint_equipped) {
+    const auto number = direction_index(direction, 4);
+    const auto current = tiles.cells[7];
+    const auto next = destination(tiles, direction).flags;
+    actor.speed = !sprint_disabled && sprint_equipped
+        ? (FF6_ROM_VALUE_FIELD_PLAYER_SPEEDS_0 + 1) : FF6_ROM_VALUE_FIELD_PLAYER_SPEEDS_0;
+    if (!allows_edge(current, next, number, terrain, occupied))
         return {FieldStep::Kind::blocked};
     // Reservation uses the old level; the following update intentionally occurs later.
     const bool reserve = !(next & 4U) || terrain.level != 2;
@@ -102,6 +113,48 @@ FieldStep cardinal(FieldObject& actor, FieldPlayerTerrain& terrain, const FieldL
     before_priority(actor, terrain, tiles, direction);
     actor.move_direction = static_cast<std::uint8_t>(direction);
     return {FieldStep::Kind::cardinal, direction, reserve};
+}
+// A free diagonal covers a square. Both paths around its perimeter must
+// be legal on the same layer. Inspecting an edge never changes the map.
+FieldMove corner_direction(const FieldLocalTiles& tiles, FieldPlayerTerrain terrain,
+                           const std::array<bool, 4>& occupied, FieldCorner corner,
+                           FieldMove horizontal, FieldMove vertical, unsigned facing) {
+    const auto x = direction_index(horizontal, 4), y = direction_index(vertical, 4);
+    const auto diagonal = horizontal == FieldMove::right
+        ? (vertical == FieldMove::up ? FieldMove::up_right : FieldMove::down_right)
+        : (vertical == FieldMove::up ? FieldMove::up_left : FieldMove::down_left);
+    const auto here = tiles.cells[7], side_x = destination(tiles, horizontal),
+               side_y = destination(tiles, vertical), end = destination(tiles, diagonal);
+    const bool open_x = allows_edge(here, side_x.flags, x, terrain, false);
+    const bool open_y = allows_edge(here, side_y.flags, y, terrain, false);
+    // Character contact is not scenery sliding. Let the normal blocked
+    // branch handle interaction with the adjacent character.
+    if (open_x && occupied[x - 1] && !allows_edge(here, side_x.flags, x, terrain, true))
+        return horizontal;
+    if (open_y && occupied[y - 1] && !allows_edge(here, side_y.flags, y, terrain, true))
+        return vertical;
+    if (door_tile(side_y) && !((here.flags & 4U) && terrain.level == 2)) return vertical;
+    if (!open_x) return open_y ? vertical : horizontal;
+    if (!open_y) return horizontal;
+    if (corner.horizontal_event) return horizontal;
+    if (corner.vertical_event) return vertical;
+    // Resolve the far corner as two ordinary approaches. The occupancy
+    // map may hold someone on the bridge while the player walks below.
+    const bool far_edges = allows_edge(side_x, end.flags, y, terrain, false) &&
+                           allows_edge(side_y, end.flags, x, terrain, false);
+    if (far_edges && corner.occupied &&
+        (!allows_edge(side_x, end.flags, y, terrain, true) ||
+         !allows_edge(side_y, end.flags, x, terrain, true)))
+        return FieldMove::none;
+    const auto boundary = [&](FieldTerrainCell tile) {
+        return ((tile.flags ^ here.flags) & 7U) || (tile.flags & 192U) ||
+               (tile.directions != 255 && (tile.directions & 64U)) || door_tile(tile);
+    };
+    if (far_edges && !boundary(here) && !boundary(side_x) && !boundary(side_y) && !boundary(end))
+        return diagonal;
+    // UpdateRaycast checks the previous horizontal facing component
+    // when the two sides are clear but their common destination isn't.
+    return (facing & 1U) ? vertical : horizontal;
 }
 std::optional<FieldMove> slope_direction(const FieldLocalTiles& tiles,
                                          const FieldPlayerTerrain& terrain, Buttons buttons) {
@@ -267,6 +320,7 @@ FieldStep plan_field_player_step(FieldObject& actor, FieldPlayerTerrain& terrain
         gates.control_enabled && !gates.map_loading && !gates.menu_opening && !gates.collision &&
         std::ranges::all_of(gates.background_updates, [](auto n) { return n == 0 || n == 5; });
     if (ready) {
+        if (gates.diagonal) buttons = walk_buttons(buttons, 0);
         if (const auto diagonal = slope_direction(tiles, ground, buttons)) {
             result = {FieldStep::Kind::diagonal, *diagonal};
             next.facing = held(buttons, Button::right) ? 1 : 3;
@@ -284,6 +338,27 @@ FieldStep plan_field_player_step(FieldObject& actor, FieldPlayerTerrain& terrain
                 direction = FieldMove::up;
             else if (held(buttons, Button::down))
                 direction = FieldMove::down;
+            if (gates.diagonal && direction && (*direction == FieldMove::right ||
+                *direction == FieldMove::left) && (held(buttons, Button::up) || held(buttons, Button::down))) {
+                const auto horizontal = *direction;
+                const auto vertical = held(buttons, Button::up) ? FieldMove::up : FieldMove::down;
+                direction = corner_direction(tiles, ground, occupied, gates.corner,
+                                             horizontal, vertical, actor.facing);
+                next.facing = static_cast<std::uint8_t>(direction_index(horizontal) - 1);
+                next.pending_pose = poses.standing[next.facing];
+                if (*direction == FieldMove::none) {
+                    result = {FieldStep::Kind::blocked};
+                    direction.reset();
+                } else if (*direction > FieldMove::left) {
+                    next.speed = !gates.sprint_disabled && gates.sprint_equipped
+                        ? (FF6_ROM_VALUE_FIELD_PLAYER_SPEEDS_0 + 1) : FF6_ROM_VALUE_FIELD_PLAYER_SPEEDS_0;
+                    const bool reserve = !(tiles.cells[7].flags & 4U) || ground.level != 2;
+                    if ((tiles.cells[7].flags & 7U) < 3) ground.level = tiles.cells[7].flags & 3U;
+                    before_priority(next, ground, tiles, *direction);
+                    result = {FieldStep::Kind::free_diagonal, *direction, reserve};
+                    direction.reset();
+                }
+            }
             if (direction) {
                 next.facing = static_cast<std::uint8_t>(static_cast<unsigned>(*direction) - 1U);
                 next.pending_pose = poses.standing[next.facing];
@@ -291,10 +366,7 @@ FieldStep plan_field_player_step(FieldObject& actor, FieldPlayerTerrain& terrain
                 const bool door =
                     (!((tiles.cells[7].flags & 4U) && ground.level == 2)) &&
                     (next.facing == 0 || next.facing == 2) && !occupied[next.facing] &&
-                    (target.tile == FF6_ROM_VALUE_FIELD_DOOR_SELECTORS_0 ||
-                     target.tile == FF6_ROM_VALUE_FIELD_DOOR_SELECTORS_1 ||
-                     target.tile == FF6_ROM_VALUE_FIELD_DOOR_SELECTORS_2) &&
-                    target.flags != 0xf7 && (target.flags & 32U);
+                    door_tile(target);
                 if (door)
                     result = {FieldStep::Kind::door, FieldMove::none, false, target.tile};
                 else
