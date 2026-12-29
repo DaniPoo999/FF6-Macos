@@ -134,9 +134,14 @@ BattleAttackResult resolve_battle_leap(BattleState&, std::uint8_t,
 // ownership and command replacement remain in the ordinary status update pass.
 BattleAttackResult resolve_battle_morph(BattleState&, std::uint8_t,
     BattleQueuedCommand, const BattleMagitekData&);
-// Free weapon follow-up: original costs are zeroed before Runic admission.
+// A free weapon spell starts a new damage calculation within the same action.
+struct BattleWeaponSpellModifiers {
+    bool same_target = false;
+    bool short_range = false;
+    unsigned bonus_half_steps = 0;
+};
 BattleAttackResult resolve_battle_weapon_magic(BattleState&, std::uint8_t,
-    BattleQueuedCommand, const BattleMagicData&, bool same_target);
+    BattleQueuedCommand, const BattleMagicData&, BattleWeaponSpellModifiers);
 // Paid Magic/Lore from character slots, including enemy-controlled characters.
 // Only Magic can consume Terra's first-cast reaction flag.
 BattleAttackResult resolve_battle_character_magic(BattleState& state, std::uint8_t attacker,
@@ -168,6 +173,8 @@ BattleAttackResult resolve_battle_item_magic(BattleState& state, std::uint8_t at
 BattleAttackResult resolve_battle_item(BattleState& state, std::uint8_t attacker,
                                        BattleQueuedCommand command,
                                        const BattleItemEffectData& data);
+// Returns whether Sleep was still active and its wake animation is due.
+bool resolve_battle_timer_expiry(BattleState&, BattleTimerExpiredAction, const BattleMagicData&);
 // Queued poison/regen/sap self-effects use zero-level magic damage and no cast.
 BattleAttackResult resolve_battle_periodic(BattleState& state, std::uint8_t target,
                                           BattleQueuedCommand command,

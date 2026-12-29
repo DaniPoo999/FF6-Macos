@@ -10,6 +10,23 @@
 #include <algorithm>
 
 namespace ff6 {
+std::uint16_t apply_battle_elements(const CombatStats& target, std::uint8_t elements,
+                                    std::uint8_t nullified_elements, std::uint16_t damage,
+                                    bool& healing) {
+    // C2/0BD3–0C1E. ForceField must cover the whole attack. Otherwise
+    // test the original mask, including its protected elements, in order.
+    if (!elements) return damage;
+    if (!(elements & ~nullified_elements)) return 0;
+    if (elements & target.absorbed)
+        healing = !healing;
+    else if (elements & target.nullified)
+        return 0;
+    else if (elements & target.halved)
+        return damage / 2;
+    else if ((elements & target.weak) && damage < 32768)
+        return static_cast<std::uint16_t>(damage * 2U);
+    return damage;
+}
 std::uint8_t battle_evade_threshold(std::uint8_t percent) {
     const unsigned doubled = std::min(unsigned{percent} * 2U, 255U);
     return static_cast<std::uint8_t>(doubled == 0 ? 255 : 256U - doubled);

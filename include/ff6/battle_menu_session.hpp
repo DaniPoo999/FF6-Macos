@@ -432,7 +432,8 @@ class BattleMenuPreview {
     std::optional<BattleAttackResult> action_result_;
     std::shared_ptr<const BattleEffectLibrary> effects_;
     std::optional<BattleActionAnimation> animation_;
-    bool status_animation_ = false;
+    enum class StatusAnimation { none, movement, wake };
+    StatusAnimation status_animation_ = StatusAnimation::none;
     std::bitset<4> departing_characters_, jumping_characters_;
     struct EscapePictureTrack { int anchor=0,left=0,right=0; };
     // Persist through the final prepared/publication lag when the semantic
@@ -461,7 +462,8 @@ class BattleMenuPreview {
         BattleQueuedCommand command;
         std::uint8_t hand = 0;
         unsigned remaining = 0;
-        bool spell = false, same_target = false;
+        std::optional<BattleWeaponSpellModifiers> spell = std::nullopt;
+        bool repeated_spell = false;
     };
     std::deque<WeaponStep> weapon_sequence_;
     struct SketchContinuation {

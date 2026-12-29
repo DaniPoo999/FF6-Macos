@@ -483,21 +483,6 @@ void extend_adaptive_field_layer(TileLayer& layer,const FieldMap& map,unsigned i
     const auto old_columns=layer.columns;
     const auto old_rows=layer.rows;
     const bool mosaic=std::ranges::any_of(layer.lines,[](const auto& line){return line.sample_width>1;});
-    // Classic/ambient compatibility can retain a mosaic's original ring
-    // samples. The adaptive battle effect is a wider screen-space mosaic:
-    // a block at x=0 can sample an obsolete 16-metatile ring column from
-    // the opposite map edge. Preserve only cells intersecting the actual
-    // native 240-dot publication and decode genuine committed overscan for
-    // samples outside it. Otherwise a single stale column grows into a
-    // dark full-height block at the old 4:3 boundary.
-    std::vector<bool> original_columns(old_columns,false);
-    if(mosaic&&!screen_anchored_mosaic)for(unsigned y=7;y<215;++y) {
-        const auto& line=layer.lines[y];
-        for(unsigned x=8;x<248;++x) {
-            const int sx=int(x-x%line.sample_width)+line.offset_x;
-            if(sx>=0 && sx/8<old_columns)original_columns[static_cast<unsigned>(sx/8)]=true;
-        }
-    }
     std::vector<bool> original_rows(old_rows,true);
     if(row_scroll) {
         // The original field hides rows 0..6 and 215..223. In Adaptive mode
@@ -533,7 +518,8 @@ void extend_adaptive_field_layer(TileLayer& layer,const FieldMap& map,unsigned i
     layer.rows=static_cast<std::uint16_t>(layer.rows+top_extra+bottom_extra);
     // The SNES 16-metatile ring contains valid pixels only in the 240px
     // visible field. Its discarded overscan can alias the opposite edge
-    // whenever the scroll crosses a metatile. Never expose those columns.
+    // whenever the scroll crosses a metatile. A mosaic sampling x=0 from
+    // a visible block does not make that discarded column valid.
     // Preserve the published cells that intersect the original visible
     // viewport (including staged edits), and sample real map coordinates
     // for the previously invisible cells and new side columns.
@@ -621,8 +607,9 @@ void extend_adaptive_field_layer(TileLayer& layer,const FieldMap& map,unsigned i
             const bool foreign_room=room&&!room->contains(mod(mx,layout.width),mod(my,layout.height));
             const int local_x=landscape?mod(mx,layout.width):0;
             const bool continuation=landscape && (local_x<first_art || local_x>last_art);
-            if(!backdrop_cell&&!foreign_room&&!continuation&&old_row>=0&&old_row<int(old_rows) && original_rows[static_cast<unsigned>(old_row)] && old_col>=0 && old_col<int(old_columns) &&
-               ((left<248&&left+8>8)||(mosaic&&original_columns[static_cast<unsigned>(old_col)]))) {
+            if(!backdrop_cell&&!foreign_room&&!continuation&&old_row>=0&&old_row<int(old_rows) &&
+               original_rows[static_cast<unsigned>(old_row)] && old_col>=0 && old_col<int(old_columns) &&
+               left<248&&left+8>8) {
                 out=layer.cells[std::size_t{static_cast<unsigned>(old_row)}*old_columns+static_cast<unsigned>(old_col)];continue;
             }
             bool mirror=false;

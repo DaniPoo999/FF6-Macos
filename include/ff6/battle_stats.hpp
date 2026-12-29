@@ -32,6 +32,9 @@ struct CombatStats {
     bool operator==(const CombatStats&) const = default;
 };
 std::uint8_t battle_evade_threshold(std::uint8_t percent);
+std::uint16_t apply_battle_elements(const CombatStats& target, std::uint8_t elements,
+                                    std::uint8_t nullified_elements, std::uint16_t damage,
+                                    bool& healing);
 void fix_battle_immunity(CombatStats& stats);
 // This later InitBattle stage follows pending-status application. It is not
 // automatically run by the initial record loaders.

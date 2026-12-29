@@ -4,7 +4,7 @@
 
 namespace ff6 {
 struct BattleActionSpellTarget {
-    std::uint8_t targeting = 0, flags = 0;
+    std::uint8_t targeting = 0, flags = 0, options = 0;
 };
 struct BattleActionItemTarget {
     std::uint8_t targeting = 0, spell = 0, statuses = 0;

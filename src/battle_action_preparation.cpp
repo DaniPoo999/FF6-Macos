@@ -148,7 +148,7 @@ BattleActionPreparationData load_battle_action_preparation(const ContentPack& pa
     for (unsigned i = 0; i < 32; ++i)
         data.targeting[i] = commands[i * 2 + 1];
     for (unsigned i = 0; i < 256; ++i) {
-        data.spells[i] = {spells[i * 14], spells[i * 14 + 2]};
+        data.spells[i] = {spells[i * 14], spells[i * 14 + 2], spells[i * 14 + 3]};
     }
     for (unsigned i = 0; i < items.size() / 30; ++i) {
         data.items[i] = {items[i * 30 + 14], items[i * 30 + 18], items[i * 30 + 21]};
@@ -187,7 +187,7 @@ BattleAttackTargetRules battle_attack_target_rules(const BattleActionPreparation
     if (cast.bank != BattleAttackBank::native) {
         require(data.advance.has_value(), "Advance targeting requires Adventure data");
         const auto& effect = advance_magic_effect(*data.advance, cast);
-        spell = {effect.targeting, effect.flags};
+        spell = {effect.targeting, effect.flags, effect.options};
         type = 4;
     } else if (type == 6) {
         for (unsigned i = 5; i != 0; --i)
@@ -217,6 +217,11 @@ BattleAttackTargetRules battle_attack_target_rules(const BattleActionPreparation
         spell = data.spells[type == 4 ? attack : 238];
     if (rules.targeting == 255)
         rules.targeting = spell.targeting;
+    // ExecAttack C2/31B3–31D3 checks the queued mask before filtering it.
+    // A spell needs permission to replace a lost selection. An initially
+    // empty mask (including a status-driven reset) can still choose a side.
+    if (rules.spell && cast.parameters && !(spell.options & 32U))
+        policy.no_retarget = true;
     policy.allow_dead = policy.allow_dead || (spell.flags & 4U);
     policy.force_retarget = policy.force_retarget || (spell.flags & 16U);
     policy.exclude_characters = policy.exclude_characters || (spell.flags & 128U);

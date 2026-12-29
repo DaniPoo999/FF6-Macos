@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.37 battle targeting and queued actions (2026-12-29). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.38 battle mechanics and scripted mosaics (2026-12-29). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8807520,
-      "signed_prefix_size": 8790064,
-      "masked_prefix_sha256": "35699aec1561825244a11f762902a4d8b72f30b1373a2e8a90f3d7c94bb4ef0b",
-      "restored_prefix_sha256": "a01be6a174c374bfa9f73c129a97ee06b7ebecd6ed7456df035bdeb0dfdc0e58",
+      "image_size": 8808576,
+      "signed_prefix_size": 8791120,
+      "masked_prefix_sha256": "149d3b2b83c025f32fa19b443624a8fc18aeed8a3a68a65603b9911939988c4b",
+      "restored_prefix_sha256": "b33f710c51f7a30cbd6e1807890209324e63c0d103d9d19128469b3dc87ca6c2",
       "fields": {
-        "uuid": "8e7088bce64b31b9a0b3d37a5ccfdc22",
+        "uuid": "916e8a80c2dc352b95fcdb87afe02d9f",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

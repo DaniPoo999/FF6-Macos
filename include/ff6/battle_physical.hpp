@@ -38,6 +38,8 @@ struct BattlePhysicalEnvironment {
     // The last recipient (after Cover) is distinct from the union of targets
     // available as a fallback for this attack. Neither belongs to the queue.
     bool continuing_strike = false;
+    // Cover and critical eligibility can be lost partway through a command.
+    bool critical_disabled = false;
     std::uint16_t last_targets = 0;
     // The action owner retains Jump's chosen hand across Dragon Horn landings.
     std::optional<std::uint8_t> weapon_hand;
@@ -72,7 +74,8 @@ struct BattlePhysicalResult {
     std::uint16_t weapon_animation = 0;
     std::optional<std::uint8_t> sketch_source, sketch_attack;
     std::optional<std::uint8_t> followup_spell, death_animation;
-    bool followup_same_target = false, thrown_weapon = false;
+    BattleWeaponSpellModifiers followup;
+    bool thrown_weapon = false;
     std::bitset<6> rematerialize;
     std::array<std::uint8_t, 3> dice{}; // Face values; zero disables a die.
 };

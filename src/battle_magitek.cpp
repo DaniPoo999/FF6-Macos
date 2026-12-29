@@ -12,6 +12,7 @@
 #include "rom-materials/magic_ball_count_mask.macros.inc"
 #include "rom-materials/magic_launcher_additional.macros.inc"
 #include "rom-materials/magic_poison_cap.macros.inc"
+#include "rom-materials/battle_continuation_wake.macros.inc"
 #include "rom-materials/magic_seize_power.macros.inc"
 #include "rom-materials/physical_damage_variance.macros.inc"
 #include "rom-materials/physical_protect_scale.macros.inc"
@@ -66,12 +67,13 @@ bool blocked_imp(const CombatStats& stats, const BattleMagicEffect& effect) {
 }
 bool vanish_shortcut(BattleState& state, unsigned slot, const BattleMagicEffect& effect, bool item) {
     if (item || !has(state, slot, S::vanish)) return false;
-    if (state.combat_source() == BattleFormationSource::native) return true;
-    // US Advance 08081D02..08081E2C: these exceptions break invisibility
-    // before normal Reflect and immunity checks, even on a subsequent miss.
+    // C2/220D–2235: level checks request removal before Reflect,
+    // death protection or the level test can prevent a hit. US Advance
+    // 08081D02–08081E2C adds the protection and Imp exceptions.
     const auto& stats = state.stats[slot];
-    if ((effect.behavior & 64U) || ((effect.flags & 2U) && stats.instant_death_protection) ||
-        blocked_imp(stats, effect)) {
+    const bool advance_block = state.combat_source() == BattleFormationSource::advance &&
+        (((effect.flags & 2U) && stats.instant_death_protection) || blocked_imp(stats, effect));
+    if ((effect.behavior & 64U) || advance_block) {
         state.status.targets[slot].pending.remove |= status_mask(S::vanish);
         return false;
     }
@@ -79,7 +81,7 @@ bool vanish_shortcut(BattleState& state, unsigned slot, const BattleMagicEffect&
 }
 bool check_hit(BattleState& state, unsigned slot, const BattleMagicEffect& effect,
                const BattleMagitekData& data, bool invisible) {
-    if (invisible && !(effect.behavior & 64U))
+    if (invisible)
         return true;
     if ((effect.flags & 2U) && state.stats[slot].instant_death_protection)
         return false;
@@ -108,19 +110,23 @@ bool check_hit(BattleState& state, unsigned slot, const BattleMagicEffect& effec
 }
 std::uint16_t target_damage(BattleState& state, unsigned attacker, unsigned target,
                             const BattleMagicEffect& effect, std::uint16_t base,
-                            const BattleMagitekData& data, bool& healing, bool item) {
-    const auto& vital = (effect.options & 128U) ? state.stats[target].mp : state.stats[target].hp;
+                            const BattleMagitekData& data, bool& healing, bool item,
+                            std::uint16_t pending_damage) {
+    const auto& stats = state.stats[target];
     const bool ratio = (effect.behavior & 128U) != 0;
     const bool unmodified = effect.special == 21 || effect.special == 25 || effect.special == 26 ||
         effect.special == 27 || effect.special == 30 || effect.special == 42 || effect.special == 61 || effect.special == 81;
-    auto damage =
-        ratio ? std::max<std::uint16_t>(
-                    1,
-                    wrap16(unsigned{(item || (effect.flags & 8U)) ? vital.maximum : vital.current} *
-                           effect.power / 16U))
-        : item || unmodified ? base
-               : scale(base, state.random.next(data.random) | unsigned{FF6_ROM_VALUE_PHYSICAL_DAMAGE_VARIANCE_0});
-    const auto& stats = state.stats[target];
+    auto damage = base;
+    if (ratio) {
+        // C2/0D87–0DC7. Repeated hits share a damage total until ExecDmg.
+        // Only current-vital fractions deduct the pending loss. Resurrection
+        // selects maximum via bit 2, independently of undead inversion.
+        const auto& vital = (effect.options & 128U) ? stats.mp : stats.hp;
+        const unsigned remaining = vital.current - std::min(vital.current, pending_damage);
+        const unsigned basis = item || (effect.flags & 4U) ? vital.maximum : remaining;
+        damage = std::max<std::uint16_t>(1, wrap16(basis * effect.power / 16U));
+    } else if (!item && !unmodified)
+        damage = scale(base, state.random.next(data.random) | unsigned{FF6_ROM_VALUE_PHYSICAL_DAMAGE_VARIANCE_0});
     if (!item && !unmodified && !ratio && !(effect.flags & 32U)) {
         damage = scale(damage, 255U - stats.magic_defense);
         if (has(state, target, S::shell))
@@ -147,18 +153,7 @@ std::uint16_t target_damage(BattleState& state, unsigned attacker, unsigned targ
     if ((effect.flags & 8U) && (effect.behavior & 2U) && has(state, target, S::zombie) &&
         !(stats.monster_flags & 128U))
         healing = !healing;
-    // C2/0BD3: ForceField wins over absorption only when EVERY element of
-    // the attack is protected. Mixed-element attacks retain the original mask.
-    if (effect.elements && !(effect.elements & ~state.nullified_elements))
-        damage = 0;
-    else if (effect.elements & stats.absorbed)
-        healing = !healing;
-    else if (effect.elements & stats.nullified)
-        damage = 0;
-    else if (effect.elements & stats.halved)
-        damage /= 2;
-    else if ((effect.elements & stats.weak) && damage < 32768)
-        damage = static_cast<std::uint16_t>(damage * 2U);
+    damage = apply_battle_elements(stats, effect.elements, state.nullified_elements, damage, healing);
     return std::min<std::uint16_t>(damage, FF6_ROM_VALUE_PHYSICAL_DAMAGE_CAP_0);
 }
 } // namespace
@@ -215,7 +210,8 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
                                  const BattleMagitekData& data, bool item = false,
                                  std::optional<std::uint16_t> fixed_base = {},
                                  unsigned multiplier = 0, const BattleMagicData* extended = nullptr,
-                                 MagicRecipient recipient = MagicRecipient::ordinary) {
+                                 MagicRecipient recipient = MagicRecipient::ordinary,
+                                 BattleWeaponSpellModifiers weapon = {}) {
     const bool immediate_self = recipient == MagicRecipient::immediate_self;
     const bool seize_drain = recipient == MagicRecipient::captive;
     validate_battle_state(state);
@@ -320,6 +316,15 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
             effect.special = 255;
         }
     }
+    // C2/3225 calls AirAnchorEffect before ChooseTarget. Internal effects
+    // bypass the regular command handler, but still spend the armed effect
+    // even if the recipient became untargetable while the action waited.
+    if ((immediate_self || seize_drain) && next.deferred_death[attacker]) {
+        next.deferred_death.reset(attacker);
+        effect.options |= 64U;
+    }
+    if (immediate_self && !next.participation.targetable[attacker])
+        targets = 0;
     // RunicEffect (C2/352B) divides the cost before CalcAttackEffect
     // (C2/3292) calls ChooseTarget with retargeting disabled. The new
     // mask comes from armed stances, so apply normal admission to it too.
@@ -335,8 +340,8 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
         // ExecSelfAttack (C2/3167) sets both no-retarget and the bypass of
         // CheckTargetsPresent. Timer-owned Doom/auto-Raise/relic spells keep
         // their already selected recipient even if its status changed while
-        // the immediate action waited. The immediate caller has checked the
-        // presence/visibility masks; ordinary spell status filters do not apply.
+        // the immediate action waited. Only the presence/visibility
+        // masks above apply.
         if (immediate_self)
             continue;
         if (forced_departure == slot)
@@ -344,12 +349,13 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
         if ((effect.special == 68 || seize_drain) && next.links[attacker].seize_target == slot)
             continue; // The link, not ordinary target selection, owns this recipient.
         const bool joker = command.command == 15 && command.attack == 148;
+        // C2/58A5 lets resurrection bypass CheckTargetsPresent.
+        // CheckHit decides whether the retained target can be revived.
+        const bool allow_dead = (effect.flags & 4U) || (item && (effect.status & 0xc2U));
         const bool eligible = next.status.targets[slot].present && (joker || next.participation.targetable[slot]) &&
-                    (!has(next, slot, S::dead) || recipient == MagicRecipient::paired_drain || (effect.flags & 4U) ||
-                     (item && (effect.status & 0xc2U))) &&
+                    (!has(next, slot, S::dead) || recipient == MagicRecipient::paired_drain || allow_dead) &&
                     !has(next, slot, S::hide) &&
-                    !(slot >= 4 && (has(next, slot, S::petrify) || has(next, slot, S::zombie)) &&
-                      !(item && (effect.status & 0xc2U))) &&
+                    !(slot >= 4 && !allow_dead && (has(next, slot, S::petrify) || has(next, slot, S::zombie))) &&
                     (joker || immediate_self || (!next.away_from_battle[slot] && !next.links[slot].seize_attacker));
         if (result.runic && (!eligible || !runic_targets[slot])) {
             targets &= static_cast<std::uint16_t>(~target_bit(slot));
@@ -391,15 +397,24 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
     // Runic replaces the attack with MP recovery before CalcDmg. A copied or
     // fixed-power attack must not overwrite that replacement with its damage.
     if (fixed_base && !result.runic) base = *fixed_base;
-    if (!item && !result.runic && attacker < 4 && !(effect.behavior & 1U)) {
+    // C2/0D4A tests the attack and the attacker's effect bits for every slot.
+    if (!item && !result.runic && !(effect.behavior & 1U)) {
         const auto& relics = next.stats[attacker].relic_effects;
         unsigned bonus = (relics[0] & 2U) ? base / 2U : (relics[1] & 2U) ? base / 4U : 0U;
         base = static_cast<std::uint16_t>(std::min(unsigned{base} + bonus, 65535U));
     }
     if (!(effect.flags & 64U) && std::popcount(targets) >= 2)
         base /= 2;
-    if (!item && !result.runic && has(next, attacker, S::morph) && !(effect.flags & 32U))
-        base = static_cast<std::uint16_t>(std::min(unsigned{base} + (base / 2U) * 2U, 65535U));
+    // C2/317B reloads the command bonus for each attack. A free spell keeps
+    // the hand's range and forced critical, then checks Morph for itself.
+    // Halve for row before applying the combined bonus once (C2/3392, 3414).
+    if (!item && !result.runic) {
+        if (weapon.short_range && attacker < 4 && next.entry.back_rows[attacker]) base /= 2;
+        if (!(effect.flags & 32U)) {
+            multiplier += weapon.bonus_half_steps;
+            if (has(next, attacker, S::morph)) multiplier += 2;
+        }
+    }
     base = static_cast<std::uint16_t>(std::min(unsigned{base} + (base / 2U) * multiplier, 65535U));
     if (mantra_power) base = *mantra_power;
     // These attacker effects bypass variance/defense/friendly-fire modifiers.
@@ -552,7 +567,9 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
         const auto mode = effect.behavior & 12U;
         auto apply = mode == 4 ? 0U : effect.status & ~status.active;
         auto remove = mode ? effect.status & status.active : 0U;
-        if (!item)
+        // ExecSelfAttack (C2/3167) disables both Vanish checks, including
+        // the automatic removal after a magic hit (C2/4406).
+        if (!item && !immediate_self)
             remove |= (status.active & status_mask(S::vanish)) & ~effect.status;
         const bool undead_revive =
             (stats.monster_flags & 128U) && (effect.flags & 8U) && (effect.behavior & 4U) &&
@@ -792,7 +809,8 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
         if (effect.power && !undead_revive) {
             target.display_amount = true;
             target.amount = target_damage(next, source, target.slot, effect, power, data,
-                                          target.healing, item || result.runic);
+                                          target.healing, item || result.runic,
+                                          damage[target.slot].value_or(0));
             if (effect.special == 74) {
                 // C2/3DB8 overwrites damage after ordinary modifiers. Each
                 // projectile draws independently, in units of 256 HP.
@@ -839,14 +857,19 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
             continue;
         const auto hp = next.stats[slot].hp.current;
         const auto status = next.status.targets[slot].active;
-        const bool invisible = !force_miss && vanish_shortcut(next, slot, effect, item);
+        // C2/42B7 clears non-reflectors from the hit mask before CheckHit.
+        // Keep the animation recipient without publishing a miss numeral.
+        if (effect.special == 28 && !has(next, slot, S::reflect)) {
+            result.targets.push_back(
+                {static_cast<std::uint8_t>(slot), false, false, 0, hp, hp, status, status});
+            result.targets.back().display_miss = false;
+            continue;
+        }
+        const bool invisible = !force_miss && !immediate_self && vanish_shortcut(next, slot, effect, item);
         const bool reflected = !force_miss && !(effect.options & 2U) &&
                                has(next, slot, S::reflect) && !invisible;
         const bool hit = !force_miss && !reflected && !(random_misses & target_bit(slot)) &&
-                         check_hit(next, slot, effect, data, invisible) &&
-                         // C2/42B7 removes non-Reflect targets from the hit
-                         // mask. Reflect??? retains its ordinary status data.
-                         (effect.special != 28 || has(next, slot, S::reflect));
+                         check_hit(next, slot, effect, data, invisible);
         result.targets.push_back(
             {static_cast<std::uint8_t>(slot), hit, false, 0, hp, hp, status, status, reflected});
         result.targets.back().display_miss = !(force_miss &&
@@ -874,8 +897,8 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
     damage = {};
     healing = {};
     // C2/402C–4039 and C2/3483: Launcher and Super Ball share the deferred
-    // damage pass with independently drawn targets. Keep HP unchanged until all
-    // projectiles resolve: fractional damage uses each target's pre-volley HP.
+    // damage pass with independently drawn targets. Commit HP and deaths
+    // together after the volley, tracking pending damage per recipient.
     const auto deferred_count = projectile_volley ? std::size_t{projectile_count} : reflectors.size();
     for (std::size_t projectile = 0; projectile < deferred_count; ++projectile) {
         const auto source = projectile_volley ? unsigned{attacker} : reflectors[projectile];
@@ -1054,7 +1077,7 @@ BattleAttackResult resolve_battle_immediate_spell(BattleState& state, std::uint8
         if (!state.participation.enemy_count)
             return {target, attack, {}, false};
     }
-    if (!state.status.targets[target].present || !state.participation.targetable[target])
+    if (!state.status.targets[target].present)
         return {target, attack, {}, false};
     auto effect = data.effects[attack];
     effect.options = 2;
@@ -1186,19 +1209,23 @@ BattleAttackResult resolve_battle_item_summon(BattleState& state, std::uint8_t a
     return result;
 }
 BattleAttackResult resolve_battle_weapon_magic(BattleState& state, std::uint8_t attacker,
-    BattleQueuedCommand command, const BattleMagicData& data, bool same_target) {
+    BattleQueuedCommand command, const BattleMagicData& data, BattleWeaponSpellModifiers weapon) {
     require(attacker < 4 && command.command == 2 && !command.mp_cost,
             "Invalid free weapon spell");
     auto effect = data.effects[command.attack];
     effect.original_mp_cost = 0;
     effect.options |= 2; // C2/3832: weapon spells cannot reflect.
-    if (same_target) {
+    if (weapon.same_target) {
+        // C2/3814 replaces even a group-capable spell's targeting with
+        // single enemy. ChooseTarget still draws with one candidate.
+        effect.targeting = 64;
         effect.options &= ~12U; // No Runic or split damage on the retained weapon target.
         if (!(effect.behavior & 16U)) effect.behavior |= 32; // Keep stamina-based exceptions.
     } else effect.behavior |= 32; // Tempest uses the spell's ordinary area target policy.
     BattleMagitekData shared;
     shared.random = data.random;
-    return resolve_magic(state, attacker, command, effect, shared);
+    return resolve_magic(state, attacker, command, effect, shared, false, {}, 0, nullptr,
+                         MagicRecipient::ordinary, weapon);
 }
 namespace {
 BattleAttackResult resolve_character_spell(BattleState& state, std::uint8_t attacker,
@@ -1442,6 +1469,43 @@ BattleAttackResult resolve_battle_item(BattleState& state, std::uint8_t attacker
     shared.random = data.random;
     return resolve_magic(state, attacker, command, data.effects[command.attack], shared, true);
 }
+namespace {
+BattleAttackResult timer_effect(BattleState& state, std::uint8_t target, BattleQueuedCommand command,
+                                BattleMagicEffect effect, unsigned multiplier, const BattleMagicData& data) {
+    // C2/298A and C2/3167 retain single-target selection with a one-bit
+    // mask. C2/58ED still draws once, even for zero-power expiration.
+    command.parameters = target_bit(target);
+    effect.targeting = 0x40;
+    effect.options = 2;
+    effect.behavior |= 32;
+    BattleMagitekData shared;
+    shared.random = data.random;
+    auto result = resolve_magic(state, target, command, effect, shared, false, effect.power,
+                                multiplier, nullptr, MagicRecipient::immediate_self);
+    result.suppress_retaliation = true;
+    return result;
+}
+} // namespace
+bool resolve_battle_timer_expiry(BattleState& state, BattleTimerExpiredAction action,
+                                 const BattleMagicData& data) {
+    const auto target = action.target;
+    require(target < 10, "Invalid expired-status participant");
+    if (!state.status.targets[target].present)
+        return false;
+    // C2/5161–51A5. The timer outlives an early cure. Removing Sleep a
+    // second time would request another ATB reset in AfterAction2.
+    const bool wake = action.expired[3] && has(state, target, S::sleep);
+    BattleMagicEffect effect;
+    effect.behavior = 4;
+    if (action.expired[0]) effect.status |= status_mask(S::stop);
+    if (action.expired[1]) effect.status |= status_mask(S::reflect);
+    if (action.expired[2]) effect.status |= status_mask(S::frozen);
+    if (wake) effect.status |= status_mask(S::sleep);
+    const BattleQueuedCommand command = wake ? BattleQueuedCommand{2, FF6_ROM_VALUE_BATTLE_CONTINUATION_WAKE_0}
+        : BattleQueuedCommand{18, static_cast<std::uint8_t>(2U * target)};
+    const auto result = timer_effect(state, target, command, effect, 0, data);
+    return wake && !result.targets.empty();
+}
 BattleAttackResult resolve_battle_periodic(BattleState& state, std::uint8_t target,
                                           BattleQueuedCommand command,
                                           const BattleMagicData& data) {
@@ -1454,7 +1518,7 @@ BattleAttackResult resolve_battle_periodic(BattleState& state, std::uint8_t targ
     auto next = state;
     auto& time = next.time.targets[target];
     time.periodic_pending = false;
-    if (next.turns[target].status_actions_blocked) {
+    if (next.turns[target].status_actions_blocked || !next.status.targets[target].present) {
         state = std::move(next);
         return result;
     }
@@ -1462,23 +1526,19 @@ BattleAttackResult resolve_battle_periodic(BattleState& state, std::uint8_t targ
     // Its capped ADC retains carry: the saturation branch produces 255.
     const auto scaled = (std::uint32_t{next.stats[target].hp.maximum} * next.stats[target].stamina) >> 10U;
     const auto power = static_cast<std::uint8_t>(scaled >= 254 ? 255 : scaled + 2);
-    unsigned multiplier = 0;
+    // C2/500B clears the multiplier bypass before ExecSelfAttack. Morph
+    // adds two half-steps to the poison bonus even with defense ignored.
+    unsigned multiplier = has(next, target, S::morph) ? 2U : 0U;
     if (command.attack == 4) {
-        multiplier = time.poison_multiplier;
-        time.poison_multiplier = static_cast<std::uint8_t>(std::min(multiplier + 2U, unsigned{FF6_ROM_VALUE_MAGIC_POISON_CAP_0}));
+        multiplier += time.poison_multiplier;
+        time.poison_multiplier = static_cast<std::uint8_t>(std::min(time.poison_multiplier + 2U, unsigned{FF6_ROM_VALUE_MAGIC_POISON_CAP_0}));
     }
     BattleMagicEffect effect;
-    effect.targeting = 2;
     effect.elements = command.attack == 4 ? 8 : 0;
     effect.flags = 0x68;
-    effect.options = 2;
-    effect.behavior = static_cast<std::uint8_t>(32U | (command.attack == 2 ? 1U : 0U));
+    effect.behavior = command.attack == 2 ? 1 : 0;
     effect.power = power;
-    BattleMagitekData shared;
-    shared.random = data.random;
-    result = resolve_magic(next, target, {18, command.attack, target_bit(target), 0},
-                           effect, shared, false, power, multiplier, nullptr, MagicRecipient::immediate_self);
-    result.suppress_retaliation = true;
+    result = timer_effect(next, target, {18, command.attack}, effect, multiplier, data);
     state = std::move(next);
     return result;
 }

@@ -1626,11 +1626,15 @@ void BattleMenuPreview::advance_selected_action(BattleState& battle, const Battl
         if (!death_->complete()) return;
         death_.reset();
     }
-    if (status_animation_) {
+    if (status_animation_ != StatusAnimation::none) {
         if (animation_active())
             return;
         animation_.reset();
-        status_animation_ = false;
+        // ExecCmd runs AfterAction2 only after the graphics finish. Keep
+        // the sleeper's ATB blocked throughout the wake animation.
+        if (status_animation_ == StatusAnimation::wake)
+            refresh_battle_actions(battle, commands_, magitek_.random, 0);
+        status_animation_ = StatusAnimation::none;
         for (unsigned i = 0; i < 6; ++i)
             if (jumping_monsters_[i]) seed_.rules.shown_monsters[i] = false;
         jumping_monsters_.reset();
@@ -1941,7 +1945,7 @@ void BattleMenuPreview::advance_selected_action(BattleState& battle, const Battl
                     departing_characters_ = result.departing;
                     for(unsigned i=0;i<4;++i)
                         if(result.departing[i])escape_picture_tracks_[i].reset();
-                    status_animation_ = true;
+                    status_animation_ = StatusAnimation::movement;
                     update_battle_participation(battle);
                 }
                 return;
@@ -1959,22 +1963,11 @@ void BattleMenuPreview::advance_selected_action(BattleState& battle, const Battl
             if (const auto* expired =
                     std::get_if<BattleTimerExpiredAction>(&battle.immediate_actions.front())) {
                 const auto target = expired->target;
-                require(target < 10, "Invalid expired-status participant");
-                const bool wake = expired->expired[3] && (battle.status.targets[target].active &
-                                                          status_mask(BattleStatus::sleep));
-                const std::array<BattleStatus, 4> statuses{
-                    BattleStatus::stop, BattleStatus::reflect, BattleStatus::frozen,
-                    BattleStatus::sleep};
-                for (unsigned i = 0; i < 4; ++i)
-                    if (expired->expired[i])
-                        battle.status.targets[expired->target].pending.remove |=
-                            status_mask(statuses[i]);
-                std::array<BattleStatusContext, 10> contexts{};
-                for (unsigned i = 0; i < 10; ++i)
-                    contexts[i] = {battle.stats[i].hp, battle.stats[i].blocked_status};
-                update_battle_status(battle.status, contexts);
+                const bool wake = resolve_battle_timer_expiry(battle, *expired, magic_);
                 battle.immediate_actions.erase(battle.immediate_actions.begin());
-                refresh_battle_actions(battle, commands_, magitek_.random, 0);
+                resolve_battle_status_consequences(battle);
+                update_battle_participation(battle);
+                update_battle_action_readouts(battle);
                 for (unsigned i = 0; i < 4; ++i)
                     seed_.actors.characters.control[i].active_status = battle.character_display[i].status;
                 update_battle_character_status(assets_.actors.graphics,
@@ -1990,8 +1983,9 @@ void BattleMenuPreview::advance_selected_action(BattleState& battle, const Battl
                                        BattleActionAnimationRequest{
                                            BattleActionAnimationKind::status_effect, FF6_ROM_VALUE_BATTLE_CONTINUATION_WAKE_0, true},
                                        context);
-                    status_animation_ = true;
-                }
+                    status_animation_ = StatusAnimation::wake;
+                } else
+                    refresh_battle_actions(battle, commands_, magitek_.random, 0);
                 return;
             }
             if (const auto* restore =
@@ -2038,7 +2032,7 @@ void BattleMenuPreview::advance_selected_action(BattleState& battle, const Battl
                 animation_.emplace(effects_, BattleActionAnimationRequest{
                     BattleActionAnimationKind::command_effect, FF6_ROM_VALUE_BATTLE_CONTINUATION_JUMP_CHARACTER_0, true}, context);
                 jumping_characters_.set(slot);
-                status_animation_ = true;
+                status_animation_ = StatusAnimation::movement;
             }
             return;
         }
@@ -2095,7 +2089,7 @@ void BattleMenuPreview::advance_selected_action(BattleState& battle, const Battl
         animation_.emplace(effects_, BattleActionAnimationRequest{
             BattleActionAnimationKind::monster_effect, FF6_ROM_VALUE_BATTLE_CONTINUATION_JUMP_MONSTER_0, true}, context);
         jumping_monsters_[slot - 4] = true;
-        status_animation_ = true;
+        status_animation_ = StatusAnimation::movement;
         battle = std::move(next);
         queue_context_ = std::move(next_queue);
         execution_context_ = std::move(next_execution);
@@ -2211,6 +2205,7 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
         }
     }
     const bool weapon_spell = !weapon_sequence_.empty() && weapon_sequence_.front().spell;
+    const bool repeated_spell = weapon_spell && weapon_sequence_.front().repeated_spell;
     const bool control =
         execute_battle_ai_control(next, next_queue.ai, execution_data_.queue.ai, slot, command);
     const bool scripted_sound = command.command == 43 && command.attack == 9;
@@ -2441,7 +2436,7 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
                (((raging || sketch_attack) && command.command != 0 && !(magic_.effects[command.attack].flags & 1U)) || command.command == 2 || command.command == 23 || command.command == 12 || command.command == 15 || command.command == 25 || command.command == 19 || command.command == 1 ||
                 (command.command == 9 && items_.tool_spells.at(command.attack - 163)) ||
                 ((command.command == 10 || bushido) && !(magic_.effects[command.attack].flags & 1U))))) {
-        if (!weapon_spell || !weapon_sequence_.front().same_target) {
+        if (!weapon_spell || !weapon_sequence_.front().spell->same_target) {
             auto targeting = battle_attack_target_rules(execution_data_.queue.preparation, command);
             // ExecAttack's copied-action path chooses anew using the copied
             // spell's side/group policy, not the monster selected for Sketch.
@@ -2460,6 +2455,10 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
                 ? magic_.effects[*targeting.spell].targeting
                 : command.command == 1 ? items_.effects[command.attack].targeting : cast_effect.targeting;
             select_magic(targeting, effect_targeting);
+            if (repeated_spell) {
+                next_physical.last_targets = request.command.parameters;
+                next_physical.targets.backup_targets |= request.command.parameters;
+            }
         }
         const bool item = command.command == 1;
         const auto item_spell = item ? items_.item_spells[command.attack] : std::nullopt;
@@ -2467,7 +2466,7 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
         const bool thrown = command.command == 8;
         result = extended ? resolve_advance_magic(next, slot, request.command, *advance, magic_)
                  : weapon_spell ? resolve_battle_weapon_magic(next, slot, request.command, magic_,
-                                                            weapon_sequence_.front().same_target)
+                                                            *weapon_sequence_.front().spell)
                  : command.command == 15 ? resolve_battle_slot(next, slot, request.command, magic_)
                  : item_summon ? resolve_battle_item_summon(next, slot, request.command, magic_)
                  : command.command == 25 ? resolve_battle_summon(next, slot, request.command, magic_)
@@ -2600,8 +2599,7 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
         next_physical.targets.backup_targets = next_physical.continuing_strike ? backup : 0;
         // C2/40F1 enables random choice for the remaining strikes only.
         next_physical.random_retarget = sketch_attack || (bushido && repeated_count_ == FF6_ROM_VALUE_BATTLE_QUADRA_TOTAL_HITS_0 && repeated_hit_) ||
-                                        (command.command == 22 && repeated_hit_ != 0) ||
-                                        ((command.command == 0 || command.command == 6) && !umaro_physical && (next.stats[slot].relic_effects[2] & 1U));
+                                        (command.command == 22 && repeated_hit_ != 0);
         next_physical.weapon_hand = weapon_sequence_.empty() ? std::nullopt
                                           : std::optional{weapon_sequence_.front().hand};
         next_physical.remaining_hits = weapon_sequence_.empty() ? repeated_count_ - repeated_hit_ - 1
@@ -2663,13 +2661,21 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
         }
         if (physical.followup_spell && !weapon_sequence_.empty()) {
             auto targets = request.command.parameters;
-            if (physical.followup_same_target) {
+            if (physical.followup.same_target) {
                 targets = 0;
                 for (unsigned i = 0; i < 10; ++i)
                     if (physical.targets[i]) targets |= 1U << (i < 4 ? i : i + 4);
             }
-            weapon_sequence_.insert(weapon_sequence_.begin() + 1,
-                {{2, *physical.followup_spell, targets, 0}, 0, 0, true, physical.followup_same_target});
+            WeaponStep spell{{2, *physical.followup_spell, targets, 0}, 0, 0, physical.followup};
+            // Fight reloads a hand at C2/317B. Jump loads just once at
+            // C2/1808, so a replacement like Wind Slash remains active
+            // for any Dragon Horn repetitions after the first spell.
+            if (command.command == 22) {
+                spell.repeated_spell = true;
+                std::fill(weapon_sequence_.begin() + 1, weapon_sequence_.end(), spell);
+                spell.repeated_spell = false;
+            }
+            weapon_sequence_.insert(weapon_sequence_.begin() + 1, spell);
             ++repeated_count_;
         }
         result.rematerialize = physical.rematerialize;
@@ -2876,6 +2882,9 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
         presentation = {BattleActionAnimationKind::outcome_only, 0, true, true};
         presentation.defer_return = repeated_hit_ + 1 < repeated_count_;
     }
+    // C2/3865 keeps the weapon target for the first spell, even when it
+    // affects a wider group. Subsequent repetitions record their own mask.
+    const bool remember_targets = !weapon_spell || repeated_spell;
     if (result.targets.empty() || instant_visibility) {
         repeated_count_ = repeated_hit_ + 1;
         battle = std::move(next);
@@ -2883,7 +2892,7 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
         queue_context_ = std::move(next_queue);
         execution_context_ = std::move(next_execution);
         executing_command_ = command;
-        if (mimic_command_) mimic_command_->parameters = physical_result
+        if (mimic_command_ && remember_targets) mimic_command_->parameters = physical_result
             ? physical_result->selected_targets : request.command.parameters;
         action_result_ = std::move(result);
         if (instant_visibility)
@@ -2992,7 +3001,7 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
     queue_context_ = std::move(next_queue);
     execution_context_ = std::move(next_execution);
     executing_command_ = request.command;
-    if (mimic_command_) mimic_command_->parameters = physical_result
+    if (mimic_command_ && remember_targets) mimic_command_->parameters = physical_result
         ? physical_result->selected_targets : request.command.parameters;
     action_result_ = std::move(result);
     for (unsigned i = 0; i < 6; ++i)

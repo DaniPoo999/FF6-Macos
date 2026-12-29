@@ -275,9 +275,10 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
     const unsigned weapon_effect = character && !technique && !capture && (command.attack != 239 || has(b, attacker, S::imp))
         ? hand.special >> 4U : 0;
     const bool offering = !technique && (b.stats[attacker].relic_effects[2] & 1U);
-    // Fight enables Cover and random criticals together (C2/1633).
-    // Offering disables both again. Jump never enables either one.
-    const bool ordinary_strike = !jumping && !offering && !technique;
+    // Fight enables Cover and both types of critical once per command
+    // (C2/1633, 123B, 3F24). Loading another hand does not re-enable them.
+    if (!env.continuing_strike) env.critical_disabled = false;
+    const bool ordinary_strike = !jumping && !offering && !technique && !env.critical_disabled;
     const bool mp_critical = !technique &&
         (weapon_effect == 7 || weapon_effect == 14 || weapon_effect == 15);
     require(character || technique || !(hand.special & 240U),
@@ -309,7 +310,9 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
     if (!technique)
         rules.policy.no_retarget = false;
     if (umaro && umaro->ally) rules.policy.exclude_attacker = true; // C2/1700.
-    rules.policy.force_retarget = rules.policy.force_retarget || env.random_retarget;
+    // Offering sets random targeting when the hand is loaded (C2/29CE),
+    // even on the first landing of a Jump.
+    rules.policy.force_retarget |= env.random_retarget || offering;
     if (env.continuing_strike) {
         // C2/3243 restores the previous strike. Only forced retargeting
         // overrides the later passes' no-retarget policy (C2/31B3).
@@ -365,13 +368,18 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
         base = static_cast<std::uint16_t>(std::min(unsigned{base} + base / 4U, 65535U));
     std::uint32_t statuses = technique ? technique->status : 0;
     const auto spear = [](const auto& h) { return h.item >= 29 && h.item < 37; };
-    unsigned half_steps = command.command == 8 ? 2U : jumping ?
+    const unsigned command_bonus = command.command == 8 ? 2U : jumping ?
         (spear(b.stats[attacker].hands[0]) || spear(b.stats[attacker].hands[1]) ? 2U : 1U) : 0U; // Before variance.
+    unsigned half_steps = command_bonus;
     bool drain = weapon_effect == 5 || weapon_effect == 6, remove_status = false;
     result.affects_mp = weapon_effect == 6;
     const bool healing_weapon = weapon_effect == 12;
     const bool dice_weapon = weapon_effect == 9;
-    const bool ignore_defense = weapon_effect == 2 || weapon_effect == 10 || healing_weapon;
+    const bool ignore_defense = weapon_effect == 2 || weapon_effect == 10 || healing_weapon ||
+                                (technique && (technique->flags & 32U));
+    // C2/370B gates both multiplier passes on the attack's defense bypass.
+    // Throw explicitly overrides the gate at C2/188D.
+    const bool allow_multipliers = !ignore_defense || command.command == 8;
     // C2/318D replaces the weapon special with Steal for Capture.
     // Thief Knife instead selects the same command graphics on its coin flip.
     const bool stealing_weapon = capture || (weapon_effect == 1 && !(draw() & 1U));
@@ -439,7 +447,7 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
     // The charge is one random 12..19 MP amount (28..35 for the unused variant),
     // not a queued spell cost and not conditional on a successful hit.
     bool paid_critical = false;
-    if (mp_critical && !offering && target_count) {
+    if (mp_critical && ordinary_strike && target_count) {
         const unsigned cost = (weapon_effect == 15 ? unsigned{FF6_ROM_VALUE_PHYSICAL_MP_CRITICAL_UNUSED_COST_0} :
             unsigned{FF6_ROM_VALUE_PHYSICAL_MP_CRITICAL_COST_0}) +
             (draw() & unsigned{FF6_ROM_VALUE_PHYSICAL_MP_CRITICAL_VARIANCE_0});
@@ -512,7 +520,7 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
         (targets & (character ? 0xff00U : 15U)))
         result.critical = draw() < FF6_ROM_VALUE_PHYSICAL_CRITICAL_CHANCE_0 && target_count != 0;
     if (result.critical) half_steps += 2;
-    base = multiply(base, half_steps); // C2/3414 consumes attacker multipliers before variance.
+    if (allow_multipliers) base = multiply(base, half_steps); // C2/3414, before variance.
 
     const bool blocked = result.golem_target.has_value() || result.interceptor_target.has_value();
     std::array<std::optional<std::uint16_t>, 10> damage{}, healing{};
@@ -706,7 +714,7 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
         auto amount = fractional
             ? std::max<std::uint16_t>(1, wrap16(unsigned{stats.hp.current} * technique->power / 16U))
             : dice_weapon ? base : scale(base, draw() | unsigned{FF6_ROM_VALUE_PHYSICAL_DAMAGE_VARIANCE_0});
-        if (!dice_weapon && !ignore_defense && !fractional && (!technique || !(technique->flags & 32U))) {
+        if (!dice_weapon && !ignore_defense && !fractional) {
             auto defense = result.affects_mp ? stats.magic_defense : stats.defense;
             if (blocked && defense != 255)
                 defense = FF6_ROM_VALUE_PHYSICAL_BLOCKED_DEFENSE_0 - 1;
@@ -725,18 +733,13 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
             if (character && slot < 4 && !healing_weapon) amount /= 2;
             // C2/0D34 applies target-specific multipliers after defense. The
             // attacker/Jump/critical multipliers were already consumed at C2/3414.
-            amount = multiply(amount, target_half_steps + (env.hit_from_behind[slot] ? 1U : 0U));
+            if (allow_multipliers)
+                amount = multiply(amount, target_half_steps + (env.hit_from_behind[slot] ? 1U : 0U));
         }
         bool restores = healing_weapon || (drain && (weapon_effect == 5 || weapon_effect == 6) &&
                                            ((stats.monster_flags & 128U) || has(b, slot, S::zombie)));
         if (has(b, slot, S::petrify)) amount = 0;
-        else if (hand.elements) {
-            if (!(hand.elements & ~nullified_elements)) amount = 0;
-            else if (hand.elements & stats.absorbed) restores = !restores;
-            else if (hand.elements & stats.nullified) amount = 0;
-            else if (hand.elements & stats.halved) amount /= 2;
-            else if ((hand.elements & stats.weak) && amount < 32768) amount = static_cast<std::uint16_t>(amount * 2U);
-        }
+        else amount = apply_battle_elements(stats, hand.elements, nullified_elements, amount, restores);
         if (weapon_effect == 2) {
             const auto& owner = b.stats[attacker];
             const unsigned ratio = ((owner.hp.current >> 8U) + 1U) * owner.level /
@@ -769,10 +772,10 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
             const auto recipient = restores ? slot : attacker;
             const auto vitals = [&](unsigned i) { return result.affects_mp ? b.stats[i].mp : b.stats[i].hp; };
             amount = std::min(amount, vitals(victim).current);
-            if (b.menus_disabled) {
-                const auto v = vitals(recipient);
-                amount = std::min<std::uint16_t>(amount, static_cast<std::uint16_t>(v.maximum - v.current));
-            }
+            // C2/0E0B tests the high byte of a word. Only Seize clears the
+            // recipient cap, independently of whether menus are enabled.
+            const auto v = vitals(recipient);
+            amount = std::min<std::uint16_t>(amount, static_cast<std::uint16_t>(v.maximum - v.current));
             accumulate(restores ? damage : healing, attacker, amount);
             record_attacker(b, slot, attacker, false);
         }
@@ -820,7 +823,15 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
     if (character && !technique && !offering && !missed && !lethal_damage && (hand.spell & 64U) &&
         (!jumping || !env.remaining_hits) && draw() < FF6_ROM_VALUE_PHYSICAL_WEAPON_SPELL_CHANCE_0) {
         result.followup_spell = hand.spell & 63U;
-        result.followup_same_target = true;
+        result.followup.same_target = true;
+    }
+    // A miss, Atma or a spell closes the critical/Cover window for later
+    // hands (C2/22D1, 4044, 37EB). Only a paid forced critical persists
+    // into the spell. A lottery critical applies to this strike alone.
+    if (missed || weapon_effect == 2 || result.followup_spell) env.critical_disabled = true;
+    if (result.followup_spell) {
+        result.followup.short_range = !(hand.flags & 32U);
+        result.followup.bonus_half_steps = command_bonus + (paid_critical ? 2U : 0U);
     }
     battle = std::move(b);
     environment = env;
