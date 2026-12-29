@@ -29,6 +29,7 @@ struct FieldOccupancy {
     std::uint16_t width = 0, height = 0;
     std::vector<std::optional<std::uint8_t>> cells;
     std::optional<std::uint8_t> at(unsigned x, unsigned y) const;
+    FieldTilePosition adjacent(FieldTilePosition origin, std::uint8_t facing) const;
     bool operator==(const FieldOccupancy&) const = default;
 };
 // Cached releases are unwrapped. Out-of-grid cells have no represented occupant.

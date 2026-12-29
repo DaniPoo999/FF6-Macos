@@ -24,6 +24,10 @@ struct FieldTalkInputs {
     bool fully_bright = false, menu_opening = false, map_loading = false;
     bool event_running = true, dialogue_open = false, confirm_down = false;
 };
+// Read-only lookup for a proposed facing. Does not refresh the actor cache.
+std::optional<std::uint8_t> field_talk_target(const FieldState& state,
+    const FieldActionContext& context, const FieldMap& map, FieldTilePosition origin,
+    std::uint8_t facing);
 // Uses the selected player's position/cache, but retains the original caller
 // identity for activation. Returns the activated object, or no interaction.
 // A successful caller must also close the map-title presentation before drawing.

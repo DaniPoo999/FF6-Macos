@@ -40,6 +40,10 @@ struct FieldTreasureOpened {
     std::uint8_t sound_effect = 27; // Centered pan. Caller also closes map-title presentation.
     bool operator==(const FieldTreasureOpened&) const = default;
 };
+// Read-only lookup shared by direction selection and reward delivery.
+const FieldTreasureDefinition* field_treasure_target(const FieldFlags& flags,
+    const FieldOccupancy& occupancy, FieldTilePosition target,
+    std::span<const FieldTreasureDefinition> definitions);
 // Uses the selected actor's cached occupancy position (not its live coordinates).
 // Applies reward, flags, map edit, movement save and root-event activation together.
 std::optional<FieldTreasureOpened>

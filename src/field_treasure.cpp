@@ -79,6 +79,16 @@ void initialize_field_treasure_flags(FieldFlags& flags) {
     for (unsigned i = 0; i < 384; ++i)
         flags.treasure.reset(i);
 }
+const FieldTreasureDefinition* field_treasure_target(const FieldFlags& flags,
+    const FieldOccupancy& occupancy, FieldTilePosition target,
+    std::span<const FieldTreasureDefinition> definitions) {
+    if (occupancy.at(target.x, target.y))
+        return nullptr;
+    const auto found = std::ranges::find(definitions, target, &FieldTreasureDefinition::position);
+    if (found == definitions.end() || flags.treasure.test(found->opened_flag))
+        return nullptr;
+    return &*found;
+}
 std::optional<FieldTreasureOpened>
 try_collect_field_treasure(FieldState& state, FieldMap& map, FieldEventRunner& runner,
                            FieldTreasureContext& context, const FieldOccupancy& occupancy,
@@ -99,16 +109,9 @@ try_collect_field_treasure(FieldState& state, FieldMap& map, FieldEventRunner& r
     require(occupancy.width == layout.width && occupancy.height == layout.height,
             "Treasure occupancy and map sizes disagree");
     (void)occupancy.at(0, 0); // Validate extents before using their clip masks.
-    constexpr std::array<unsigned, 4> dx{0, 1, 0, 255}, dy{255, 0, 1, 0};
-    const FieldTilePosition target{
-        static_cast<std::uint8_t>((actor.occupancy_tile.x + dx[actor.facing]) &
-                                  (layout.width - 1U)),
-        static_cast<std::uint8_t>((actor.occupancy_tile.y + dy[actor.facing]) &
-                                  (layout.height - 1U))};
-    if (occupancy.at(target.x, target.y))
-        return {};
-    const auto found = std::ranges::find(definitions, target, &FieldTreasureDefinition::position);
-    if (found == definitions.end() || state.flags.treasure[found->opened_flag])
+    const auto target = occupancy.adjacent(actor.occupancy_tile, actor.facing);
+    const auto* found = field_treasure_target(state.flags, occupancy, target, definitions);
+    if (!found)
         return {};
     auto next = state;
     auto event = runner;

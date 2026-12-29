@@ -213,6 +213,8 @@ class FieldLoop {
   private:
     friend class FieldSession;
     Buttons walk_stick_ = 0;
+    bool field_confirm_consumed_ = false;
+    void sample_field_input(Buttons first, Buttons second);
     void check_timers();
     void complete_cutscene(std::uint64_t identity, EventCutscene expected, bool skipped);
     bool complete_load_without_save(OriginalSram& storage);

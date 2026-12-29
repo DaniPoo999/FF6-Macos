@@ -21,12 +21,8 @@ std::optional<FieldMove> cardinal_direction(Buttons buttons) {
         return FieldMove::down;
     return {};
 }
-FieldTilePosition adjacent(const FieldOccupancy& grid, FieldTilePosition at, FieldMove move) {
-    const auto direction = static_cast<unsigned>(move) - 1U;
-    require(direction < 4, "Invalid player cardinal direction");
-    constexpr std::array<unsigned, 4> dx{0, 1, 0, 255}, dy{255, 0, 1, 0};
-    return {static_cast<std::uint8_t>((at.x + dx[direction]) & (grid.width - 1U)),
-            static_cast<std::uint8_t>((at.y + dy[direction]) & (grid.height - 1U))};
+std::uint8_t facing(FieldMove move) {
+    return static_cast<std::uint8_t>(static_cast<unsigned>(move) - 1U);
 }
 FieldStep cardinal(FieldState& state, FieldActionContext& world, const FieldMap& map,
                    const FieldLocalTiles& tiles, std::uint8_t caller, FieldMove direction) {
@@ -45,7 +41,7 @@ FieldStep cardinal(FieldState& state, FieldActionContext& world, const FieldMap&
     if (step.kind == FieldStep::Kind::blocked)
         return step;
     actor.occupancy_tile = field_object_cell(map, actor);
-    const auto destination = adjacent(world.occupancy, actor.occupancy_tile, direction);
+    const auto destination = world.occupancy.adjacent(actor.occupancy_tile, facing(direction));
     if (world.occupancy.at(destination.x, destination.y)) {
         candidate = selected;
         terrain = world.player_terrain;
@@ -85,7 +81,7 @@ bool in_open_door(const FieldDoorHistory& history, const FieldDoorTiles& patches
 std::optional<FieldMove> manual_direction(FieldState& state, FieldActionContext& world,
         const FieldMap& map, const FieldActionData& actions, const FieldLocalTiles& tiles,
         FieldObject& actor, const FieldPlayerInputs& input, FieldStep& step,
-        const FieldDoorHistory& doors, const FieldDoorTiles& patches) {
+        const FieldDoorHistory& doors, const FieldPlayerData& data, bool idle) {
     const auto direction = cardinal_direction(input.buttons);
     if (!input.diagonal || !direction ||
         (!held(input.buttons, Button::up) && !held(input.buttons, Button::down)) ||
@@ -94,7 +90,8 @@ std::optional<FieldMove> manual_direction(FieldState& state, FieldActionContext&
     const auto origin = field_object_cell(map, actor);
     const auto vertical = held(input.buttons, Button::up) ? FieldMove::up : FieldMove::down;
     auto& grid = world.occupancy;
-    const auto x = adjacent(grid, origin, *direction), y = adjacent(grid, origin, vertical);
+    const auto x = grid.adjacent(origin, facing(*direction));
+    const auto y = grid.adjacent(origin, facing(vertical));
     const bool above = !(tiles.cells[7].flags & 4U) || world.player_terrain.level == 1;
     const auto protected_tile = [&](FieldTilePosition tile) {
         for (const auto& event : input.triggers)
@@ -112,11 +109,22 @@ std::optional<FieldMove> manual_direction(FieldState& state, FieldActionContext&
     gates.sprint_equipped = (state.field.equipment_effects & 32U) != 0;
     gates.diagonal = true;
     gates.corner = {grid.at(x.x, y.y).has_value(), protected_tile(x), protected_tile(y)};
-    if (above && in_open_door(doors, patches, y, tiles.cells[vertical == FieldMove::up ? 4 : 10]))
+    if (above && in_open_door(doors, data.doors, y, tiles.cells[vertical == FieldMove::up ? 4 : 10]))
         gates.corner.vertical_event = true;
+    // C0/49EF checks talk, then treasure, only after the direction is
+    // settled. Probe without reserving either edge or starting an event.
+    if (idle && !input.dialogue_open && held(input.buttons, Button::a)) {
+        const auto interaction = [&](FieldMove move, FieldTilePosition tile) {
+            return (input.fully_bright && field_talk_target(state, world, map, origin, facing(move))) ||
+                   (!((tiles.cells[7].flags & 4U) && world.player_terrain.level == 2) &&
+                    field_treasure_target(state.flags, grid, tile, data.treasures));
+        };
+        gates.corner.horizontal_interaction = interaction(*direction, x);
+        gates.corner.vertical_interaction = interaction(vertical, y);
+    }
     std::array<bool, 4> occupied{};
-    occupied[static_cast<unsigned>(*direction) - 1] = grid.at(x.x, x.y).has_value();
-    occupied[static_cast<unsigned>(vertical) - 1] = grid.at(y.x, y.y).has_value();
+    occupied[facing(*direction)] = grid.at(x.x, x.y).has_value();
+    occupied[facing(vertical)] = grid.at(y.x, y.y).has_value();
     auto candidate = actor;
     auto terrain = world.player_terrain;
     const auto plan = plan_field_player_step(candidate, terrain, tiles, occupied, input.buttons,
@@ -188,8 +196,9 @@ FieldPlayerResult run(FieldState& state, FieldActionContext& world, FieldPlayerC
             result.step = {FieldStep::Kind::diagonal, *diagonal};
         } else if (const auto direction = manual_direction(state, world, map, actions, player.local,
                                                           actor, input, result.step,
-                                                          player.doors, data.doors)) {
-            actor.facing = static_cast<std::uint8_t>(static_cast<unsigned>(*direction) - 1U);
+                                                          player.doors, data,
+                                                          !event_running(events, data.idle_event))) {
+            actor.facing = facing(*direction);
             actor.pending_pose = actions.poses.standing[actor.facing];
             result.door =
                 try_open_field_door(map, player.doors, data.doors, world.occupancy,

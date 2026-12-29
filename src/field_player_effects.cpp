@@ -47,13 +47,6 @@ void step_vitals(Roster& roster, FieldStepEffects& effects) {
         }
     }
 }
-FieldTilePosition adjacent(const FieldOccupancy& grid, FieldTilePosition position,
-                           std::uint8_t facing) {
-    require(facing < 4, "Invalid interaction facing");
-    constexpr std::array<unsigned, 4> dx{0, 1, 0, 255}, dy{255, 0, 1, 0};
-    return {static_cast<std::uint8_t>((position.x + dx[facing]) & (grid.width - 1U)),
-            static_cast<std::uint8_t>((position.y + dy[facing]) & (grid.height - 1U))};
-}
 bool same_level(std::uint8_t terrain, std::uint8_t player, std::uint8_t target) {
     switch (terrain & 7U) {
     case 1:
@@ -66,23 +59,20 @@ bool same_level(std::uint8_t terrain, std::uint8_t player, std::uint8_t target) 
         return player == target || (player == 1 && (target & 4U));
     }
 }
-std::optional<std::uint8_t> talk_target(FieldState& state, const FieldActionContext& context,
-                                        const FieldMap& map) {
+} // namespace
+std::optional<std::uint8_t> field_talk_target(const FieldState& state,
+    const FieldActionContext& context, const FieldMap& map, FieldTilePosition origin,
+    std::uint8_t facing) {
     const auto player_id = state.field.update_order[0];
     require(player_id && *player_id <= FieldObjects::camera, "Missing interaction player");
-    auto& player = state.field.objects[*player_id];
-    require(player.facing < 4, "Invalid player interaction facing");
-    if (player.movement.mode != 2)
-        return {};
     const auto& grid = context.occupancy;
     (void)grid.at(0, 0);
     require(grid.width == map.definition.layouts[0].width &&
                 grid.height == map.definition.layouts[0].height,
             "Interaction map and occupancy disagree");
-    player.occupancy_tile = field_object_cell(map, player);
-    auto position = adjacent(grid, player.occupancy_tile, player.facing);
+    auto position = grid.adjacent(origin, facing);
     const auto near = grid.at(position.x, position.y);
-    auto through_facing = player.facing;
+    auto through_facing = facing;
     if (near && *near != *player_id) {
         require(*near <= FieldObjects::camera, "Invalid adjacent object identity");
         const auto& target = state.field.objects[*near];
@@ -90,7 +80,7 @@ std::optional<std::uint8_t> talk_target(FieldState& state, const FieldActionCont
             return {};
         if (same_level(context.player_tile.flags, context.player_terrain.level,
                        target.terrain_level))
-            return near;
+            return target.movement.mode == 4 ? std::nullopt : near;
         // The source retains the rejected object's identity here. Its facing,
         // rather than the player's, controls the second counter lookup.
         through_facing = target.facing;
@@ -98,14 +88,13 @@ std::optional<std::uint8_t> talk_target(FieldState& state, const FieldActionCont
     const auto flags = field_terrain_at(map, position).flags;
     if (flags == 0xf7 || (flags & 7U) != 7)
         return {};
-    position = adjacent(grid, position, through_facing);
+    position = grid.adjacent(position, through_facing);
     const auto far = grid.at(position.x, position.y);
     require(!far || *far <= FieldObjects::camera, "Invalid counter object identity");
     // This path intentionally has no second elevation, collision-option or
     // self-identity test. Adding those would change original counter behavior.
-    return far;
+    return far && state.field.objects[*far].movement.mode == 4 ? std::nullopt : far;
 }
-} // namespace
 bool apply_world_step_effects(Roster& roster, FieldStepEffects& effects) {
     if (effects.steps != 9999999) effects.steps = (effects.steps + 1U) & 0xffffffU;
     auto pulse = effects;
@@ -149,8 +138,16 @@ std::optional<std::uint8_t> try_field_talk(FieldState& state, const FieldActionC
         return {};
     require(caller <= FieldObjects::camera, "Invalid interaction caller");
     auto next = state;
-    const auto identity = talk_target(next, context, map);
-    if (!identity || next.field.objects[*identity].movement.mode == 4) {
+    const auto player_id = next.field.update_order[0];
+    require(player_id && *player_id <= FieldObjects::camera, "Missing interaction player");
+    auto& selected = next.field.objects[*player_id];
+    require(selected.facing < 4, "Invalid player interaction facing");
+    if (selected.movement.mode != 2)
+        return {};
+    selected.occupancy_tile = field_object_cell(map, selected);
+    const auto identity = field_talk_target(next, context, map, selected.occupancy_tile,
+                                            selected.facing);
+    if (!identity) {
         state = std::move(next); // A failed lookup still refreshes the player cache.
         return {};
     }

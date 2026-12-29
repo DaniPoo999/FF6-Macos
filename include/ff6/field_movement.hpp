@@ -57,6 +57,7 @@ struct FieldPlayerTerrain {
 // or entrance must go through the ordinary one-axis arrival path.
 struct FieldCorner {
     bool occupied = false, horizontal_event = false, vertical_event = false;
+    bool horizontal_interaction = false, vertical_interaction = false;
 };
 struct FieldMoveGates {
     bool control_enabled = true, map_loading = false, menu_opening = false, collision = false;

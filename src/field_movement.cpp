@@ -118,7 +118,7 @@ FieldStep cardinal(FieldObject& actor, FieldPlayerTerrain& terrain, const FieldL
 // be legal on the same layer. Inspecting an edge never changes the map.
 FieldMove corner_direction(const FieldLocalTiles& tiles, FieldPlayerTerrain terrain,
                            const std::array<bool, 4>& occupied, FieldCorner corner,
-                           FieldMove horizontal, FieldMove vertical, unsigned facing) {
+                           FieldMove horizontal, FieldMove vertical, unsigned facing, bool confirm) {
     const auto x = direction_index(horizontal, 4), y = direction_index(vertical, 4);
     const auto diagonal = horizontal == FieldMove::right
         ? (vertical == FieldMove::up ? FieldMove::up_right : FieldMove::down_right)
@@ -127,17 +127,29 @@ FieldMove corner_direction(const FieldLocalTiles& tiles, FieldPlayerTerrain terr
                side_y = destination(tiles, vertical), end = destination(tiles, diagonal);
     const bool open_x = allows_edge(here, side_x.flags, x, terrain, false);
     const bool open_y = allows_edge(here, side_y.flags, y, terrain, false);
-    // Character contact is not scenery sliding. Let the normal blocked
-    // branch handle interaction with the adjacent character.
-    if (open_x && occupied[x - 1] && !allows_edge(here, side_x.flags, x, terrain, true))
+    // Confirm can reach a blocked neighbour before a scenery slide. Keep
+    // walkable edges (including passage under a bridge) on the normal path.
+    if (corner.horizontal_interaction &&
+        !allows_edge(here, side_x.flags, x, terrain, occupied[x - 1]))
         return horizontal;
-    if (open_y && occupied[y - 1] && !allows_edge(here, side_y.flags, y, terrain, true))
+    if (corner.vertical_interaction &&
+        !allows_edge(here, side_y.flags, y, terrain, occupied[y - 1]))
         return vertical;
+    // A passing NPC can reserve both its old and new cells. A door or
+    // event takes a straight approach, so only that edge needs clearance.
+    // Keep a deliberate interaction facing the NPC while the room fades in.
+    const bool contact_x = open_x && occupied[x - 1] &&
+                           !allows_edge(here, side_x.flags, x, terrain, true);
+    const bool contact_y = open_y && occupied[y - 1] &&
+                           !allows_edge(here, side_y.flags, y, terrain, true);
+    if (confirm && (contact_x || contact_y)) return contact_x ? horizontal : vertical;
     if (door_tile(side_y) && !((here.flags & 4U) && terrain.level == 2)) return vertical;
+    if (open_x && corner.horizontal_event) return horizontal;
+    if (open_y && corner.vertical_event) return vertical;
+    // Ordinary character contact still stops the party instead of sliding.
+    if (contact_x || contact_y) return contact_x ? horizontal : vertical;
     if (!open_x) return open_y ? vertical : horizontal;
     if (!open_y) return horizontal;
-    if (corner.horizontal_event) return horizontal;
-    if (corner.vertical_event) return vertical;
     // Resolve the far corner as two ordinary approaches. The occupancy
     // map may hold someone on the bridge while the player walks below.
     const bool far_edges = allows_edge(side_x, end.flags, y, terrain, false) &&
@@ -343,7 +355,7 @@ FieldStep plan_field_player_step(FieldObject& actor, FieldPlayerTerrain& terrain
                 const auto horizontal = *direction;
                 const auto vertical = held(buttons, Button::up) ? FieldMove::up : FieldMove::down;
                 direction = corner_direction(tiles, ground, occupied, gates.corner,
-                                             horizontal, vertical, actor.facing);
+                                             horizontal, vertical, actor.facing, held(buttons, Button::a));
                 next.facing = static_cast<std::uint8_t>(direction_index(horizontal) - 1);
                 next.pending_pose = poses.standing[next.facing];
                 if (*direction == FieldMove::none) {

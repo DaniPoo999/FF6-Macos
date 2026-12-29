@@ -145,6 +145,12 @@ std::optional<std::uint8_t> FieldOccupancy::at(unsigned x, unsigned y) const {
             "Invalid occupancy dimensions");
     return cells[(y & (height - 1U)) * width + (x & (width - 1U))];
 }
+FieldTilePosition FieldOccupancy::adjacent(FieldTilePosition origin, std::uint8_t facing) const {
+    require(facing < 4, "Invalid adjacent cell facing");
+    constexpr std::array<unsigned, 4> dx{0, 1, 0, 255}, dy{255, 0, 1, 0};
+    return {static_cast<std::uint8_t>((origin.x + dx[facing]) & (width - 1U)),
+            static_cast<std::uint8_t>((origin.y + dy[facing]) & (height - 1U))};
+}
 void release_field_occupancy(FieldOccupancy& occupancy, std::span<const FieldTilePosition> cells) {
     (void)occupancy.at(0, 0);
     for (const auto tile : cells)

@@ -134,6 +134,10 @@ FieldLoop::FieldLoop(FieldLoopAssets assets, FieldLoopSeed seed)
       updates_(assets_.map, field_map_centers(owned_.actions.scroll)),
       display_(assets_.map, assets_.animation, owned_.third_phase, owned_.palette) {
     require(!owned_.transition.pending, "Field entry still has a pending map load");
+    // LoadMap retains the mapped pad state. A press carried through the
+    // fade belongs to the previous room, even if startup immediately ends.
+    field_confirm_consumed_ = assets_.diagonal && owned_.map_presentation_pending &&
+                              held(owned_.input.held, Button::a);
     require(owned_.actions.occupancy.width == assets_.map.definition.layouts[0].width &&
                 owned_.actions.occupancy.height == assets_.map.definition.layouts[0].height,
             "Field entry occupancy does not match its map");
@@ -179,6 +183,15 @@ FieldLoop::FieldLoop(FieldLoopAssets assets, FieldLoopSeed seed)
 bool FieldLoop::event_running() const {
     return owned_.events.continuation() != EventContinuation::script ||
            owned_.events.position() != assets_.player.idle_event;
+}
+void FieldLoop::sample_field_input(Buttons first, Buttons second) {
+    sample_input(owned_.input, owned_.settings, InputContext::field, first, second);
+    // Sample releases even between player visits. The same press may still
+    // advance dialogue or set a story flag, but cannot open another interaction.
+    if (!held(owned_.input.held, Button::a))
+        field_confirm_consumed_ = false;
+    else if (assets_.diagonal && (event_running() || owned_.dialogue.open()))
+        field_confirm_consumed_ = true;
 }
 bool FieldLoop::run_events(std::size_t& budget) {
     while (budget != 0) {
@@ -551,10 +564,14 @@ void FieldLoop::run_action_pass(FieldActionPass pass, bool startup) {
         } else if (result.boundary == FieldActionBoundary::player) {
             auto& field = owned_.state.field;
             const bool manual = !startup && field.update_order[0] == result.object;
-            const bool eight_way = assets_.diagonal && manual && !event_running() &&
-                selected(field).ride == FieldRide::none && !owned_.dialogue.open();
-            const auto buttons = eight_way ? walk_buttons(owned_.input.held, walk_stick_)
-                                           : owned_.input.held;
+            // The action pass already checked user control (C0/76DE).
+            // Command 3A can restore walking well before the script returns.
+            const bool eight_way = assets_.diagonal && manual &&
+                                   selected(field).ride == FieldRide::none;
+            auto buttons = eight_way ? walk_buttons(owned_.input.held, walk_stick_)
+                                     : owned_.input.held;
+            if (eight_way && field_confirm_consumed_)
+                buttons &= ~button(Button::a);
             const auto effect = pass.consume_player(
                 owned_.state, owned_.actions, owned_.player, assets_.map, assets_.actions,
                 assets_.player, owned_.events,
@@ -562,6 +579,8 @@ void FieldLoop::run_action_pass(FieldActionPass pass, bool startup) {
                  false, owned_.transition.pending.has_value(), owned_.dialogue.open(),
                  updates_.status(), overlay_view(owned_.actions.scroll).origin,
                  eight_way, assets_.triggers, &assets_.entrances});
+            if (eight_way && (effect.talk || effect.treasure))
+                field_confirm_consumed_ = true;
             // Latch the speed only on a successful manual departure, after
             // collision, door and scripted-control checks have succeeded.
             const bool free_step = effect.step.kind == FieldStep::Kind::free_diagonal;
@@ -1197,7 +1216,7 @@ FieldLoopResult FieldLoop::advance_impl(Buttons first, Buttons second, std::size
         require(audio_resume_.has_value(), "Song wait lost its event continuation");
         if (*audio_resume_ == Phase::frame_events) {
             publish_frame(false);
-            sample_input(owned_.input, owned_.settings, InputContext::field, first, second);
+            sample_field_input(first, second);
         }
         // Startup runs with field interrupts disabled. It waits without field
         // publication; the session still services audio using a blank display.
@@ -1219,7 +1238,7 @@ FieldLoopResult FieldLoop::advance_impl(Buttons first, Buttons second, std::size
         // battle-entry waits display the retained offsets without drawing RNG.
         owned_.shake.advance((owned_.vblank & 1U) != 0, assets_.actions.random,
                              owned_.actions.random_index);
-        sample_input(owned_.input, owned_.settings, InputContext::field, first, second);
+        sample_field_input(first, second);
         const auto& actor = selected(owned_.state.field);
         owned_.actions.player_tile_position = {wrap8(actor.x >> 12U), wrap8(actor.y >> 12U)};
         check_timers();
