@@ -200,7 +200,7 @@ def load_profiles(path, specs):
                       field['destination_shift'], field['width']) != (1,1,0,10,12)) or
                     (field['projection'] == 'power_of_two_plus_one_shift' and
                      (field['count'], field['multiplier'], field['addend'], field['divisor_shift'],
-                      field['destination_shift'], field['width']) != (1,1,0,0,10,6)) or
+                      field['destination_shift'], field['width']) not in ((1,1,0,0,10,6), (1,1,0,0,10,3))) or
                     (field['projection'] == 'two_bit_scale_long_shift' and
                      ((field['count'],field['multiplier'],field['divisor_shift'],
                        field['destination_shift'],field['width']) != (1,1,0,10,12) or
@@ -896,10 +896,14 @@ def field_value(data, element_width, field):
         return ((65536-values[0]).bit_length()-1)<<10
     if projection == 'power_of_two_plus_one_shift':
         if ((len(values),field['multiplier'],field['addend'],field['divisor_shift'],
-             field['destination_shift'],field['width']) != (1,1,0,0,10,6) or
+             field['destination_shift'],field['width']) not in ((1,1,0,0,10,6), (1,1,0,0,10,3)) or
                 values[0] < 2 or (values[0]-1) & (values[0]-2)):
             raise ValueError('Native add-shift scale requires a power of two plus one')
-        return ((values[0]-1).bit_length()-1) << 10
+        shift = (values[0]-1).bit_length()-1
+        # The adjacent extension type must survive restoration of ADD with UXTW.
+        if field['width'] == 3 and shift > 4:
+            raise ValueError('Invalid extended-register shift')
+        return shift << 10
     if projection in ('power_of_two_word_left_shift', 'power_of_two_long_left_shift',
                       'power_of_two_nonnegative_insert32', 'power_of_two_halfword_left_shift'):
         if ((len(values), field['multiplier'], field['addend'],

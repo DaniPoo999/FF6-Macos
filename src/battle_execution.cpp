@@ -174,6 +174,13 @@ BattleExecutionDisposition counter_disposition(const BattleState& battle, std::u
     return BattleExecutionDisposition::execute;
 }
 } // namespace
+BattleQueuedCommand delegate_battle_monster_attack(BattleQueuedCommand command, const BattleAiData& ai) {
+    // Only the effect dispatch changes. C2/4F08 has already determined
+    // the cost, and C2/35E3 reads the original command on every impact.
+    command.delegated_from = command.command;
+    command.command = battle_ai_attack_command(ai, command.attack);
+    return command;
+}
 BattleQueuedCommand begin_battle_rage(BattleState& battle, std::uint8_t slot,
     BattleQueuedCommand command, const MonsterStatsData& monsters, const BattleAiData& ai) {
     require(slot < 4 && command.command == 16, "Invalid Rage command");
@@ -196,8 +203,7 @@ BattleQueuedCommand begin_battle_rage(BattleState& battle, std::uint8_t slot,
     battle.status.targets[slot].pending.apply |= stats.pending_status;
     stats.pending_status = 0;
     fix_battle_immunity(stats);
-    command.command = battle_ai_attack_command(ai, command.attack);
-    return command;
+    return delegate_battle_monster_attack(command, ai);
 }
 BattleExecutionData load_battle_execution(const ContentPack& pack, BattleFormationSource source) {
     BattleExecutionData data;

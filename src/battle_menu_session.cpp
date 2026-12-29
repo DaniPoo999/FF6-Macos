@@ -2121,6 +2121,7 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
     auto next_queue = queue_context_;
     auto next_execution = execution_context_;
     auto next_physical = physical_environment_;
+    if (!repeated_hit_) next.damaged_characters.reset(); // C2/13F4, once per command.
     if (!repeated_hit_ && !immediate_attack_) mimic_command_ = request.command;
     if (request.command.command == 32) {
         require(!battle_change_, "Another battle change is already pending");
@@ -2130,15 +2131,14 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
         return;
     }
     // C2/1976 delegates an acquired Control command with the monster as Y.
-    // The character still owns execution/ATB, but stats, MP and attack memory
-    // belong to the monster. A released link falls back to a new attempt.
+    // The monster supplies the stats and must afford the menu entry
+    // (C2/372F). Neither participant spends MP on the queued Control turn.
     if (slot < 4 && request.command.command == 14 &&
         (next.status.targets[slot].active & status_mask(BattleStatus::control)) &&
         next.links[slot].controls && !next.links[slot].controls->remove_pending) {
         slot = next.links[slot].controls->target;
         require(slot >= 4 && slot < 10, "Invalid controlled attack owner");
-        request.command.command = battle_ai_attack_command(execution_data_.queue.ai, request.command.attack);
-        request.command.mp_cost = execution_data_.queue.spell_mp[request.command.attack];
+        request.command = delegate_battle_monster_attack(request.command, execution_data_.queue.ai);
     }
     const bool dancing = request.command.command == 19;
     const bool item_summon = repeated_hit_ != 0 && item_continuation_.has_value();
@@ -2151,7 +2151,6 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
     const bool sketch_attack = sketch_ && sketch_->executing;
     const auto desperation = !repeated_hit_
         ? choose_battle_desperation(next, physical_, slot, request.command) : std::nullopt;
-    if (desperation) request.command = {2, *desperation, request.command.parameters, 0};
     std::optional<BattleUmaroAttack> umaro;
     if (slot < 4 && next.actors[slot] == 13 && request.command.command == 0 &&
         !repeated_hit_ && !raging && !sketch_attack)
@@ -2159,7 +2158,13 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
     const bool umaro_storm = umaro && umaro->kind == BattleUmaroAttackKind::storm;
     const bool umaro_physical = umaro && (umaro->kind == BattleUmaroAttackKind::tackle ||
                                           umaro->kind == BattleUmaroAttackKind::ally_throw);
-    if (umaro_storm) request.command = {2, FF6_ROM_VALUE_BATTLE_UMARO_STORM_ATTACK_0, request.command.parameters, 0};
+    if (desperation || umaro_storm) {
+        // C2/1714 dispatches a spell, but C2/35E3 still records the
+        // original command for enemy reactions, even after delegation.
+        const auto source = request.command.delegated_from.value_or(request.command.command);
+        request.command = {2, desperation.value_or(FF6_ROM_VALUE_BATTLE_UMARO_STORM_ATTACK_0), request.command.parameters, 0,
+                           BattleAttackBank::native, source};
+    }
     const auto command = request.command;
     // C2/1885–18B8: Item, Throw and Tools consume the actor's slot on
     // dispatch, even if targeting finds nobody. Reusable Item magic owns
@@ -2234,6 +2239,13 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
     }
     if (command.command == 20 || command.command == 21) {
         require(slot < 4, "Player stance command requires a character");
+        // C2/194C,196A use ExecSelfAttack. The normal single-target
+        // selection still runs on that one-bit mask (unlike Runic's SELF).
+        const auto rules = battle_attack_target_rules(execution_data_.queue.preparation, command);
+        const auto self = static_cast<std::uint16_t>(1U << slot);
+        if (choose_battle_targets(next, slot, self, rules, next_queue.targets,
+                                  execution_data_.queue.ai.random, next.random))
+            next.attack_memory[slot].record_contact(slot, command.command, 0, next.random, magic_.random);
         if (next.deferred_death[slot]) {
             next.deferred_death.reset(slot);
             finish_anchor_death(next, slot);
@@ -2250,6 +2262,7 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
         execution_context_ = std::move(next_execution);
         executing_command_ = command;
         action_result_ = BattleAttackResult{slot, 0, {}, false};
+        queue_retaliations(battle, true);
         if (command.command == 20) {
             const auto approach = static_cast<unsigned>(battle.entry.approach);
             const int distance = signed16(assets_.actors.view.row_offsets.at(approach).at(slot));
@@ -2269,14 +2282,12 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
     // Resources can change while a command waits in the shared action queue.
     // C2/37EB clears the spell's base cost before C2/3201 checks Silence/Imp.
     // Magicite and weapon continuations therefore keep working under either
-    // status. Ordinary Mimic only waives the queued cost and stays interruptible.
-    const bool casting = !item_summon && !weapon_spell && !raging && !umaro_storm &&
-        (!sketch_attack || cast_effect.original_mp_cost) &&
+    // status. Mimic and delegated spells retain the original casting check.
+    const bool casting = !item_summon && !weapon_spell && !umaro_storm &&
         (command.command == 2 || command.command == 23 || command.command == 12 ||
          command.command == 7 || command.command == 25);
     const bool interrupted_cast =
-        casting && (extended ? cast_effect.original_mp_cost
-                             : execution_data_.queue.spell_mp[command.attack]) &&
+        casting && cast_effect.original_mp_cost &&
         ((next.status.targets[slot].active & status_mask(BattleStatus::silence)) ||
          ((next.status.targets[slot].active & status_mask(BattleStatus::imp)) &&
           command.attack != 35));
@@ -2306,7 +2317,11 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
         finish_selected_action(battle);
         return;
     }
-    if (interrupted_cast && !sketch_attack) {
+    if (interrupted_cast && !sketch_attack && !raging) {
+        // C2/2639 clears Mimic's target mask. C2/321B returns before
+        // ChooseTarget, so a copy must select anew. Insufficient MP is
+        // checked later, after C2/3865 has recorded the selection.
+        if (mimic_command_) mimic_command_->parameters = 0;
         battle = std::move(next);
         queue_context_ = std::move(next_queue);
         execution_context_ = std::move(next_execution);
@@ -2340,12 +2355,12 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
     if (bushido && command.attack == 86) next.stats[slot].retaliation_flags ^= 1U;
     if (dance.stumbled) {
         result = {slot, command.attack, {{slot, true}}, true};
-        result.messages.push_back({4, {}});
+        result.messages.push_back({6, {}}); // C2/17AF: Dance failure.
         presentation = {BattleActionAnimationKind::command_effect, FF6_ROM_VALUE_BATTLE_PRESENTATION_STUMBLE_0, true, true};
         presentation.command_step_back = true; // C1/BBE1 returns after the authored stumble.
     } else if (interrupted_cast) {
-        // A silenced copied spell has no effect, but Sketch has already moved
-        // the caster. The common empty-continuation path must return that step.
+        // Sketch still needs its return step, and Rage still needs the
+        // immunity update after its delegated command (C2/158E).
         result = {slot, command.attack, {}, false};
         presentation = {BattleActionAnimationKind::outcome_only, 0, true, true};
     } else if (retort_stance) {
@@ -2359,7 +2374,11 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
         presentation = {BattleActionAnimationKind::command_effect,
                         static_cast<std::uint16_t>(command.command == 3 ? FF6_ROM_VALUE_BATTLE_PRESENTATION_MORPH_PRELUDE_0 : (FF6_ROM_VALUE_BATTLE_PRESENTATION_MORPH_PRELUDE_0 + FF6_ROM_VALUE_BATTLE_PRESENTATION_REVERT_DELTA_0)), true, true};
     } else if (command.command == 17) {
-        select_magic(battle_attack_target_rules(execution_data_.queue.preparation, 17, 255), 0x40);
+        // Leap is SELF in the menu. C2/199D switches the actual hit to
+        // an enemy, while C2/3B71 applies Hide to the leaping character.
+        auto rules = command_rules();
+        rules.targeting = 0x40;
+        select_magic(rules, rules.targeting);
         result = resolve_battle_leap(next, slot, request.command, magitek_);
         presentation = {BattleActionAnimationKind::command_effect, FF6_ROM_VALUE_BATTLE_PRESENTATION_LEAP_0, true, true};
     } else if (command.command == 10 && (command.attack & 128U)) {
@@ -2397,6 +2416,9 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
     } else if (command.command == 11) {
         require(slot < 4, "Runic stance requires a character");
         next.stats[slot].retaliation_flags |= 4;
+        // C2/195B uses ExecSelfAttack with no spell or item.
+        request.command.parameters = static_cast<std::uint16_t>(1U << slot);
+        next.attack_memory[slot].record_contact(slot, command.command, 0, next.random, magic_.random);
         result = {slot, 0, {{slot, true}}, false};
         presentation = {BattleActionAnimationKind::command_effect, FF6_ROM_VALUE_BATTLE_PRESENTATION_RUNIC_0, true, true};
     } else if (command.command == 26 || command.command == 27) {
@@ -2437,7 +2459,8 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
             auto targeting = battle_attack_target_rules(execution_data_.queue.preparation, command);
             // ExecAttack's copied-action path chooses anew using the copied
             // spell's side/group policy, not the monster selected for Sketch.
-            targeting.policy.force_retarget |= sketch_attack || item_summon;
+            // Blizzard Orb also starts a fresh selection (C2/170D, C2/31D3).
+            targeting.policy.force_retarget |= sketch_attack || item_summon || umaro_storm;
             // ShowAttackName_07 precedes ChooseTarget. Its one-use bypass
             // retains Joker's selected side, including an enemy character.
             if (command.command == 15 && command.attack == 148)
@@ -2653,7 +2676,7 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
         if (physical.sketch_source) {
             const auto attack = *physical.sketch_attack;
             sketch_ = SketchContinuation{*physical.sketch_source,
-                {battle_ai_attack_command(execution_data_.queue.ai, attack), attack, 0, 0}, false};
+                delegate_battle_monster_attack({13, attack, 0, 0}, execution_data_.queue.ai), false};
             ++repeated_count_;
             next.stats[slot].monster_special = next.stats[*physical.sketch_source].monster_special;
             next.rage_special_animations[slot] = special_animations_[*physical.sketch_source - 4];
@@ -2787,11 +2810,6 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
         presentation.body_repetitions = 3;
     }
     if (result.direct_selection) request.command.parameters = *result.direct_selection;
-    if (sketch_attack)
-        for (const auto& target : result.targets) {
-            auto& memory = next.attack_memory[target.slot];
-            if (memory.command && memory.command->attacker == slot) memory.command->value = 13;
-        }
     if (anchor_death)
         finish_anchor_death(next, slot);
     if (sketch_) {
@@ -3007,7 +3025,7 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
         if (action_result_->departures[i + 4]) pending_hide_.set(i);
     if (repeated_hit_ + 1 == repeated_count_ &&
         (command.command < 30 || command.command == 34 || command.command == 38 || command.command == 45))
-        queue_retaliations(battle, physical_result.has_value(),
+        queue_retaliations(battle, physical_result.has_value() || command.command == 24,
                            physical_result ? physical_result->interceptor_target : std::nullopt);
     if (!animation_)
         finish_selected_action(battle);
@@ -3089,10 +3107,9 @@ void BattleMenuPreview::queue_retaliations(BattleState& battle, bool physical,
                 continue;
             if (!action_result_->suppress_retaliation) {
                 queue_battle_ai_retaliation(battle, static_cast<std::uint8_t>(target));
-                queue_battle_retort(battle, static_cast<std::uint8_t>(target), physical);
-                if (interceptor == target)
-                    queue_battle_interceptor(battle, execution_data_.queue,
-                                             static_cast<std::uint8_t>(target));
+                queue_battle_character_counter(battle, execution_data_.queue,
+                                               static_cast<std::uint8_t>(target), physical,
+                                               interceptor == target);
             }
             memory.retaliation_pending = false;
         }

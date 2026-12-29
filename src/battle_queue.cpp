@@ -3,6 +3,7 @@
 #include "rom-materials/shadow_departure_threshold.macros.inc"
 #include "rom-materials/battle_special_minimum_allies.macros.inc"
 #include "rom-materials/battle_retort_attack.macros.inc"
+#include "rom-materials/battle_black_belt_chance.macros.inc"
 #include "rom-materials/battle_interceptor_attack_base.macros.inc"
 #include "rom-materials/battle_random_magitek_count.macros.inc"
 #include "rom-materials/battle_morph_enable_threshold.macros.inc"
@@ -41,39 +42,42 @@ bool queue_battle_ai_retaliation(BattleState& battle, std::uint8_t target) {
     append_battle_retaliation_action(battle, target, {31, 0, targets, 0});
     return true;
 }
-bool queue_battle_retort(BattleState& battle, std::uint8_t target, bool physical) {
-    if (target >= 4) return false;
+bool queue_battle_character_counter(BattleState& battle, const BattleQueueData& data,
+                                    std::uint8_t target, bool physical, bool interceptor) {
+    if (!physical || target >= 4) return false;
     const auto& memory = battle.attack_memory[target];
-    if (!physical || !battle.status.targets[target].present || battle.departed(target) ||
+    if (!battle.status.targets[target].present || battle.departed(target) ||
         battle.retaliation_action || battle.ai[target].retaliation ||
-        !(battle.stats[target].retaliation_flags & 1U) || !memory.retaliation_pending ||
-        !memory.retaliation_attacker || *memory.retaliation_attacker == target)
+        !memory.retaliation_pending || !memory.retaliation_attacker || *memory.retaliation_attacker == target)
         return false;
     const auto source = *memory.retaliation_attacker;
     const auto mask = static_cast<std::uint16_t>(1U << (source < 4 ? source : source + 4U));
     // C2/4CC3 precedes Interceptor and accepts friendly physical attackers too.
-    append_battle_retaliation_action(battle, target, {7, FF6_ROM_VALUE_BATTLE_RETORT_ATTACK_0, mask, 0});
-    return true;
-}
-bool queue_battle_interceptor(BattleState& battle, const BattleQueueData& data,
-                              std::uint8_t target) {
-    if (target >= 4)
-        throw std::invalid_argument("Interceptor defender must be a character");
-    const auto& memory = battle.attack_memory[target];
-    // C2/4C5B..4CF4: scripted counters and Retort precede the dog branch;
-    // another retaliation cannot recursively provoke this counter.
-    if (!battle.status.targets[target].present || battle.departed(target) ||
-        battle.retaliation_action || battle.ai[target].retaliation ||
-        (battle.stats[target].retaliation_flags & 1U) || !memory.retaliation_pending ||
-        !memory.retaliation_attacker || *memory.retaliation_attacker < 4)
+    if (battle.stats[target].retaliation_flags & 1U) {
+        append_battle_retaliation_action(battle, target, {7, FF6_ROM_VALUE_BATTLE_RETORT_ATTACK_0, mask, 0});
+        return true;
+    }
+    if (source < 4) return false;
+    if (interceptor) {
+        const auto draw = battle.random.next(data.ai.random);
+        if (draw & 1U) {
+            BattleQueuedCommand command{2, static_cast<std::uint8_t>(FF6_ROM_VALUE_BATTLE_INTERCEPTOR_ATTACK_BASE_0 + ((draw >> 1U) & 1U)), mask, 0};
+            command.mp_cost = battle_queued_mp_cost(battle, target, command, data.spell_mp);
+            append_battle_retaliation_action(battle, target, command);
+            return true;
+        }
+    }
+    // C2/4CF4: Black Belt needs actual damage. Roll before checking the
+    // updated status, including Sleep or Confuse cleared by this very hit.
+    if (!battle.damaged_characters[target] || !(battle.stats[target].relic_effects[2] & 2U) ||
+        battle.random.next(data.ai.random) >= FF6_ROM_VALUE_BATTLE_BLACK_BELT_CHANCE_0)
         return false;
-    const auto draw = battle.random.next(data.ai.random);
-    if (!(draw & 1U))
-        return false;
-    const auto mask = static_cast<std::uint16_t>(1U << (*memory.retaliation_attacker + 4U));
-    BattleQueuedCommand command{2, static_cast<std::uint8_t>(FF6_ROM_VALUE_BATTLE_INTERCEPTOR_ATTACK_BASE_0 + ((draw >> 1U) & 1U)), mask, 0};
-    command.mp_cost = battle_queued_mp_cost(battle, target, command, data.spell_mp);
-    append_battle_retaliation_action(battle, target, command);
+    using S = BattleStatus;
+    constexpr auto blocked = status_mask(S::dead) | status_mask(S::petrify) | status_mask(S::magitek) |
+        status_mask(S::zombie) | status_mask(S::sleep) | status_mask(S::confuse) | status_mask(S::dance) |
+        status_mask(S::stop) | status_mask(S::frozen) | status_mask(S::control) | status_mask(S::hide);
+    if (battle.status.targets[target].active & blocked) return false;
+    append_battle_retaliation_action(battle, target, {0, 0, mask, 0});
     return true;
 }
 bool queue_veldt_gau_appearance(BattleState& battle, BattleQueueContext& context,

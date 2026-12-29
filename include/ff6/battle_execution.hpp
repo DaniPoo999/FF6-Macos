@@ -12,6 +12,8 @@ struct BattleExecutionData {
     std::array<std::array<std::uint8_t, 4>, 384> monster_choices{};
     std::optional<AdvanceEnemyActions::Rows<4>> advance_choices{};
 };
+// C2/1554 is shared by Sketch, Control and Rage after command costs are queued.
+BattleQueuedCommand delegate_battle_monster_attack(BattleQueuedCommand, const BattleAiData&);
 // Applies the selected monster properties and returns the underlying attack
 // command. Rage retains the caller's free MP cost and automatic turn ownership.
 BattleQueuedCommand begin_battle_rage(BattleState&, std::uint8_t participant,

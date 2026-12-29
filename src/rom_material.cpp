@@ -144,7 +144,7 @@ void validate_field(const NativeMaterialField& field, std::size_t count) {
                  field.destination_shift == 10 && field.width == 12) ||
                 (field.projection == NativeMaterialProjection::power_of_two_plus_one_shift &&
                  field.count == 1 && field.multiplier == 1 && field.addend == 0 &&
-                 field.divisor_shift == 0 && field.destination_shift == 10 && field.width == 6) ||
+                 field.divisor_shift == 0 && field.destination_shift == 10 && (field.width == 6 || field.width == 3)) ||
                 ((field.projection == NativeMaterialProjection::difference_scale_word_shift ||
                   field.projection == NativeMaterialProjection::difference_scale_subtract_shift) &&
                  field.count == 1 && field.multiplier == 1 && field.addend == 0 &&
@@ -2470,7 +2470,10 @@ std::uint32_t native_material_field(ByteView values, unsigned element_width,
                 "Native add-shift scale requires a power of two plus one");
         // x + (x << shift) is a compiler representation of unsigned multiply.
         // Restore the selected factor's shift, not a stored native operand.
-        return static_cast<unsigned>(std::countr_zero(scale-1U)) << 10U;
+        // Extended-register ADD uses three shift bits beside the extension type.
+        const auto shift = static_cast<unsigned>(std::countr_zero(scale-1U));
+        require(field.width != 3 || shift <= 4, "Invalid extended-register shift");
+        return shift << 10U;
     }
     if (field.projection == NativeMaterialProjection::power_of_two_word_left_shift ||
         field.projection == NativeMaterialProjection::power_of_two_long_left_shift ||

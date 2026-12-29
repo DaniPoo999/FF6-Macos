@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.40 battle AI (2026-12-29). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.41 character commands (2026-12-29). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8809344,
-      "signed_prefix_size": 8791888,
-      "masked_prefix_sha256": "980eb0a106dcbadf38cc21e51db8927708acac7df110459403931bd96d0f2da5",
-      "restored_prefix_sha256": "1f03200ccf86ccbfc13cd5e9d6b75f82536a7d37fcf2a051e8e5b7de889224cb",
+      "image_size": 8809904,
+      "signed_prefix_size": 8792448,
+      "masked_prefix_sha256": "52e3a704f76a205355a272858bbab38dfe4cfc97765c52b41cedc65bd3e56a7c",
+      "restored_prefix_sha256": "b91b6167924cb2e270467f6ae06f53dff4cb06ce2a4488782577a8014300bcb9",
       "fields": {
-        "uuid": "e521e6df38e336cab5d92579ddffc71a",
+        "uuid": "6e47381be0583910a01c562cdf6489d4",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

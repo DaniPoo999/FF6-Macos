@@ -78,6 +78,9 @@ struct BattleQueuedCommand {
     std::uint16_t parameters = 0;
     std::uint8_t mp_cost = 0;
     BattleAttackBank bank = BattleAttackBank::native;
+    // Set only on the executing copy. AI remembers the player's command
+    // separately from the attack that supplies its effects (C2/35E3).
+    std::optional<std::uint8_t> delegated_from{};
     bool operator==(const BattleQueuedCommand&) const = default;
 };
 struct BattleParticipantSchedule {
@@ -105,6 +108,18 @@ struct BattleAttackMemory {
     std::optional<std::uint8_t> retaliation_attacker;
     bool retaliation_pending = false;
     std::optional<BattleObservedAttackValue> command, attack, item, elements;
+
+    // C2/35E3: every contact records a command and element. The last spell
+    // and item are independent and only change when the action supplies one.
+    void record_contact(std::uint8_t source, std::uint8_t action, std::uint8_t element,
+                        BattleRandom& rng, const std::array<std::uint8_t, 256>& random) {
+        if (!retaliation_pending || (rng.next(random) & 1U)) {
+            retaliation_attacker = source;
+            retaliation_pending = true;
+        }
+        command = BattleObservedAttackValue{source, action};
+        elements = BattleObservedAttackValue{source, element};
+    }
 };
 struct BattleMorphState {
     std::optional<std::uint8_t> owner;
@@ -216,7 +231,12 @@ struct BattleState {
     };
     std::array<StealStock, 10> steal_stock;
     std::array<BattleAttackMemory, 10> attack_memory;
+    // Black Belt checks actual loss in this command, across all its hits.
+    // The persistent last attacker used by enemy AI is independent.
+    std::bitset<4> damaged_characters;
     void record_attack_damage(std::uint8_t attacker, unsigned target, int net_change);
+    std::uint16_t apply_physical_impact(unsigned attacker, unsigned target, std::uint16_t amount,
+                                        std::uint32_t inflicted, const std::array<std::uint8_t, 256>& table);
     void update_attack_status();
     // ForceField protects the battlefield, independently of each actor's gear.
     std::uint8_t nullified_elements = 0;

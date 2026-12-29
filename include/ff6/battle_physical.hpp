@@ -9,6 +9,7 @@ struct BattlePhysicalData {
     std::array<std::array<std::uint16_t, 4>, 4> umaro_weights{};
     std::array<std::array<std::uint8_t, 2>, 384> sketch_attacks{};
     std::optional<AdvanceEnemyActions::Rows<2>> advance_sketch{};
+    std::array<std::uint8_t, 256> chainsaw_rolls{};
 };
 BattlePhysicalData load_battle_physical(const ContentPack& pack,
     BattleFormationSource source = BattleFormationSource::native);

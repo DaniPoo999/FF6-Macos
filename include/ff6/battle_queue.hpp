@@ -13,10 +13,9 @@ struct BattleQueueData {
 };
 BattleQueueData load_battle_queue(const ContentPack& pack);
 BattleQueueData load_battle_queue(const ContentPack& pack, BattleFormationSource source);
-// After a physical block, Interceptor may counter the remembered enemy. The
-// caller keeps the block identity local to the completed action.
-bool queue_battle_retort(BattleState&, std::uint8_t target, bool physical);
-bool queue_battle_interceptor(BattleState&, const BattleQueueData&, std::uint8_t target);
+// A physical contact can produce at most one character counter.
+bool queue_battle_character_counter(BattleState&, const BattleQueueData&, std::uint8_t target,
+                                    bool physical, bool interceptor = false);
 // Admit a deferred counter decision, never evaluate its script against the
 // current hit snapshot. Earlier counters may revive or remove its targets.
 bool queue_battle_ai_retaliation(BattleState&, std::uint8_t target);

@@ -1,5 +1,8 @@
 #include "ff6/battle_state.hpp"
 #include "ff6/advance_monsters.hpp"
+#include "rom-materials/physical_damage_cap.macros.inc"
+#include "rom-materials/physical_zombie_poison_chance.macros.inc"
+#include "rom-materials/physical_zombie_status_chance.macros.inc"
 
 namespace ff6 {
 namespace {
@@ -65,8 +68,28 @@ void release_death_links(BattleState& state, std::size_t slot) {
 void BattleState::record_attack_damage(std::uint8_t attacker, unsigned target, int net_change) {
     // C2/12F6 and US Advance 0807E6D4 test net HP/MP loss before clamping.
     // The damage pass uses the original actor even after reflection.
-    if (net_change < 0 && target != attacker)
+    if (net_change < 0 && target != attacker) {
         attack_memory.at(target).last_damage_attacker = attacker;
+        if (target < 4) damaged_characters.set(target);
+    }
+}
+std::uint16_t BattleState::apply_physical_impact(unsigned attacker, unsigned target, std::uint16_t amount,
+                                               std::uint32_t inflicted, const std::array<std::uint8_t, 256>& table) {
+    // C2/0C2D–0C5D. Physical damage, including fixed damage, breaks
+    // Control and wakes the target unless this hit inflicts the ailment.
+    auto& recipient = status.targets[target];
+    if (status.targets[attacker].active & mask(S::zombie)) {
+        const auto roll = random.next(table);
+        if (roll < FF6_ROM_VALUE_PHYSICAL_ZOMBIE_STATUS_CHANCE_0) recipient.pending.apply |= mask(roll < FF6_ROM_VALUE_PHYSICAL_ZOMBIE_POISON_CHANCE_0 ? S::poison : S::blind);
+    }
+    // US Advance 0807AB6C..0807AC84 consumes Valor before drain caps.
+    if (valor[attacker]) {
+        valor.reset(attacker);
+        if (amount < FF6_ROM_VALUE_PHYSICAL_DAMAGE_CAP_0) amount = static_cast<std::uint16_t>(unsigned{amount} * 3U);
+    }
+    recipient.pending.remove |= recipient.active & (mask(S::sleep) | mask(S::confuse)) & ~inflicted;
+    if (links[target].controlled_by) links[target].controlled_by->remove_pending = true;
+    return amount;
 }
 void BattleState::update_attack_status() {
     std::array<BattleStatusContext, 10> contexts{};

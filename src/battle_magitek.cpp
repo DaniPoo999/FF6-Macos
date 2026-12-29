@@ -111,10 +111,10 @@ bool check_hit(BattleState& state, unsigned slot, const BattleMagicEffect& effec
 std::uint16_t target_damage(BattleState& state, unsigned attacker, unsigned target,
                             const BattleMagicEffect& effect, std::uint16_t base,
                             const BattleMagitekData& data, bool& healing, bool item,
-                            std::uint16_t pending_damage) {
+                            std::uint16_t pending_damage, bool fixed_modifiers) {
     const auto& stats = state.stats[target];
     const bool ratio = (effect.behavior & 128U) != 0;
-    const bool unmodified = effect.special == 21 || effect.special == 25 || effect.special == 26 ||
+    const bool unmodified = fixed_modifiers || effect.special == 21 || effect.special == 25 || effect.special == 26 ||
         effect.special == 27 || effect.special == 30 || effect.special == 42 || effect.special == 61 || effect.special == 81;
     auto damage = base;
     if (ratio) {
@@ -211,7 +211,8 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
                                  std::optional<std::uint16_t> fixed_base = {},
                                  unsigned multiplier = 0, const BattleMagicData* extended = nullptr,
                                  MagicRecipient recipient = MagicRecipient::ordinary,
-                                 BattleWeaponSpellModifiers weapon = {}) {
+                                 BattleWeaponSpellModifiers weapon = {},
+                                 std::optional<std::uint8_t> item_spell = {}) {
     const bool immediate_self = recipient == MagicRecipient::immediate_self;
     const bool seize_drain = recipient == MagicRecipient::captive;
     validate_battle_state(state);
@@ -265,24 +266,6 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
         const auto captive = next.links[attacker].seize_target;
         targets = captive ? target_bit(*captive) : 0;
         effect.behavior |= 32;
-    }
-    std::optional<std::uint16_t> mantra_power;
-    if (effect.special == 21 || effect.special == 22) {
-        // The target count includes the caster before the attacker effect.
-        // Mantra divides current HP among the other selected allies and skips
-        // damage modifiers; Spiraler sacrifices its caster before target work.
-        const auto others = std::popcount(targets) - 1;
-        if (effect.special == 21) {
-            mantra_power = others > 0 ? static_cast<std::uint16_t>(next.stats[attacker].hp.current / others)
-                                     : std::uint16_t{65535};
-            effect.flags |= 96;
-        } else {
-            next.stats[attacker].hp.current = next.stats[attacker].mp.current = 0;
-            next.status.targets[attacker].pending.apply |= status_mask(S::dead) | status_mask(S::hide);
-            next.untargetable.set(attacker);
-            result.departures.set(attacker);
-        }
-        targets &= static_cast<std::uint16_t>(~target_bit(attacker));
     }
     if (effect.special == 19) {
         constexpr auto blocked = status_mask(S::petrify) | status_mask(S::sleep) |
@@ -403,7 +386,8 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
         unsigned bonus = (relics[0] & 2U) ? base / 2U : (relics[1] & 2U) ? base / 4U : 0U;
         base = static_cast<std::uint16_t>(std::min(unsigned{base} + bonus, 65535U));
     }
-    if (!(effect.flags & 64U) && std::popcount(targets) >= 2)
+    const auto target_count = std::popcount(targets);
+    if (!(effect.flags & 64U) && target_count >= 2)
         base /= 2;
     // C2/317B reloads the command bonus for each attack. A free spell keeps
     // the hand's range and forced critical, then checks Morph for itself.
@@ -416,10 +400,28 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
         }
     }
     base = static_cast<std::uint16_t>(std::min(unsigned{base} + (base / 2U) * multiplier, 65535U));
-    if (mantra_power) base = *mantra_power;
+    // C2/337E splits power before attacker effects change the hit mask.
+    // Spiraler keeps that split. Mantra replaces it with the caster's HP
+    // divided among the remaining allies (C2/4234, C2/4263).
+    if (effect.special == 21 || effect.special == 22) {
+        targets &= static_cast<std::uint16_t>(~target_bit(attacker));
+        if (effect.special == 21) {
+            base = target_count > 1 ? static_cast<std::uint16_t>(next.stats[attacker].hp.current / (target_count - 1))
+                                    : std::uint16_t{65535};
+            effect.flags |= 96;
+        } else {
+            next.stats[attacker].hp.current = next.stats[attacker].mp.current = 0;
+            next.status.targets[attacker].pending.apply |= status_mask(S::dead) | status_mask(S::hide);
+            next.untargetable.set(attacker);
+            result.departures.set(attacker);
+        }
+    }
     // These attacker effects bypass variance/defense/friendly-fire modifiers.
     // They still use the ordinary target, elemental, status and result owners.
-    if (effect.special == 81) {
+    // C2/1907 retains the physical hit rules of Battle, even though
+    // C2/3FB7 replaces the usual damage formula with a fixed amount.
+    const bool physical = effect.special == 81;
+    if (physical) {
         // C2/3FB7 uses the party wallet for characters and the attacking
         // monster's remaining reward gil for enemies. Both spend up to level*30
         // and divide twice that payment across targets, without damage modifiers.
@@ -531,23 +533,23 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
         if (!target.hit)
             return;
         auto& memory = next.attack_memory[target.slot];
-        if (!memory.retaliation_pending || (next.random.next(data.random) & 1U)) {
-            memory.retaliation_attacker = static_cast<std::uint8_t>(source);
-            memory.retaliation_pending = true;
-        }
-        memory.command =
-            BattleObservedAttackValue{static_cast<std::uint8_t>(source), command.command};
-        // C2/3601 retains item identity separately from the most recent spell.
-        // Ordinary consumables must not overwrite that spell history.
+        const auto actor = static_cast<std::uint8_t>(source);
+        memory.record_contact(actor, command.delegated_from.value_or(command.command),
+                              effect.elements, next.random, data.random);
+        // C2/2708 jumps straight to the spell for magical Tools and Throw.
+        // Only Item also records the inventory identity (C2/271A, 273C).
         auto& observed = item ? memory.item : memory.attack;
         // The native AI condition accepts only native spell IDs. Neither
         // an old observation nor an overlapping Advance ID should match.
-        if (command.bank == BattleAttackBank::native)
-            observed = BattleObservedAttackValue{static_cast<std::uint8_t>(source), command.attack};
-        else
+        if (command.bank != BattleAttackBank::native)
             observed.reset();
-        memory.elements =
-            BattleObservedAttackValue{static_cast<std::uint8_t>(source), effect.elements};
+        // Commands using the default attack record (C2/2752) supply
+        // no spell index to C2/35E3. Keep the last spell and its source.
+        else if (command.command != 3 && command.command != 4 && command.command != 14 &&
+                 command.command != 17 && command.command != 24)
+            observed = BattleObservedAttackValue{actor, item_spell.value_or(command.attack)};
+        if (item_spell && command.command == 1)
+            memory.item = BattleObservedAttackValue{actor, command.attack};
         // C2/344E records the attack, then skips effects on the possessor.
         // SELF and reflected attacks can reach it despite ordinary targeting.
         if (next.zinger && next.zinger->attacker == target.slot) {
@@ -601,9 +603,7 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
                 result.messages.push_back({4, {}});
                 return;
             }
-            const auto chance = battle_sketch_threshold(next.stats[source].level, stats.level,
-                (next.stats[source].relic_effects[2] & 8U) != 0);
-            if (chance < 256 && next.random.next(data.random) >= chance) {
+            if (!battle_copy_hits(BattleCopySkill::control, next.stats[source], stats, next.random, data.random)) {
                 target.hit = false; // The random miss has no Control-failure message.
                 return;
             }
@@ -634,9 +634,9 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
                 return; // Target effects still run after the ordinary status-miss decision.
         }
         if (effect.special == 63 && next.random.next(data.random) >= effect.hit_rate) {
-            // C2/3D85: damage still lands when Stunner's independent Stop roll
-            // fails. ResetStatusMod also cancels the usual Vanish removal.
-            status.pending.apply = status.pending.remove = 0;
+            // C2/3D85 clears only the spell's additions. Independent
+            // changes such as removing Vanish survive a failed Stop roll.
+            status.pending.apply &= ~effect.status;
         }
         // C2/3D7C stores Phantasm separately from ordinary Sap. The shared
         // periodic owner reads either condition, but curing Sap must not cure
@@ -813,7 +813,10 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
             target.display_amount = true;
             target.amount = target_damage(next, source, target.slot, effect, power, data,
                                           target.healing, item || result.runic,
-                                          damage[target.slot].value_or(0));
+                                          damage[target.slot].value_or(0), command.command == 1);
+            if (physical)
+                target.amount = std::min<std::uint16_t>(9999, next.apply_physical_impact(
+                    source, target.slot, target.amount, effect.status, data.random));
             if (effect.special == 74) {
                 // C2/3DB8 overwrites damage after ordinary modifiers. Each
                 // projectile draws independently, in units of 256 HP.
@@ -853,6 +856,12 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
     const unsigned projectile_count = effect.special == 74
         ? (next.random.next(data.random) & unsigned{FF6_ROM_VALUE_MAGIC_BALL_COUNT_MASK_0}) + 1U : FF6_ROM_VALUE_MAGIC_LAUNCHER_ADDITIONAL_0 + 1U;
     std::vector<unsigned> reflectors;
+    // C2/3FFC: Exploder adds the caster to the hit mask after selection
+    // and power splitting. The separate caster animation already owns this
+    // explosion, so keep the original targets for presentation and Mimic.
+    const bool implicit_self_hit = effect.special == 25 && !(targets & target_bit(attacker));
+    if (implicit_self_hit)
+        targets |= target_bit(attacker);
     // All direct hit rolls precede every direct effect/damage roll.
     for (unsigned remaining = projectile_volley ? 0U : 10U; remaining; --remaining) {
         const auto slot = remaining - 1;
@@ -871,7 +880,8 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
         const bool invisible = !force_miss && !immediate_self && vanish_shortcut(next, slot, effect, item);
         const bool reflected = !force_miss && !(effect.options & 2U) &&
                                has(next, slot, S::reflect) && !invisible;
-        const bool hit = !force_miss && !reflected && !(random_misses & target_bit(slot)) &&
+        const bool hit = !force_miss && !reflected && !(physical && invisible) &&
+                         !(random_misses & target_bit(slot)) &&
                          check_hit(next, slot, effect, data, invisible);
         result.targets.push_back(
             {static_cast<std::uint8_t>(slot), hit, false, 0, hp, hp, status, status, reflected});
@@ -882,6 +892,8 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
     }
     for (auto& target : result.targets)
         apply_target(target, attacker, base);
+    if (implicit_self_hit)
+        std::erase_if(result.targets, [attacker](const auto& target) { return target.slot == attacker; });
     apply_vitals();
     // LearnLore (C2/36D6) follows direct damage, before UpdateStatus and the
     // reflected pass. Strago need not be targeted or hit. Check the published
@@ -1097,7 +1109,11 @@ BattleAttackResult resolve_battle_umaro_storm(BattleState& state, std::uint8_t a
                 command.attack == 84 && !command.mp_cost, "Invalid Blizzard Orb attack");
     BattleMagitekData shared;
     shared.random = data.random;
-    return resolve_magic(state, attacker, command, data.effects[84], shared, false, {}, 0, &data);
+    auto result = resolve_magic(state, attacker, command, data.effects[84], shared, false, {}, 0, &data);
+    // C2/170D clears the selection-write flag. C2/3865 retains the
+    // initially empty mask for Mimic even when Storm hits multiple enemies.
+    result.direct_selection = 0;
+    return result;
 }
 BattleAttackResult resolve_battle_dance_magic(BattleState& state, std::uint8_t attacker,
     BattleQueuedCommand command, const BattleMagicData& data) {
@@ -1136,12 +1152,15 @@ BattleAttackResult resolve_battle_morph(BattleState& state, std::uint8_t attacke
     if (command.command == 4 && !has(state, attacker, S::morph))
         return {attacker, command.attack, {}, false};
     BattleMagicEffect effect;
+    // Both command records specify SELF (C2/587E). ExecSelfAttack also
+    // bypasses the Vanish checks, including removal after a hit.
+    effect.targeting = 2;
     effect.options = 34; // Simple magic cannot Reflect or Runic.
     effect.behavior = command.command == 3 ? 32 : 36; // Unblockable; apply/remove.
     effect.status = status_mask(S::morph);
-    command.parameters = static_cast<std::uint16_t>(1U << attacker);
     command.mp_cost = 0;
-    return resolve_magic(state, attacker, command, effect, data);
+    return resolve_magic(state, attacker, command, effect, data, false, {}, 0, nullptr,
+                         MagicRecipient::immediate_self);
 }
 BattleAttackResult resolve_battle_leap(BattleState& state, std::uint8_t attacker,
     BattleQueuedCommand command, const BattleMagitekData& data) {
@@ -1402,13 +1421,6 @@ BattleAttackResult resolve_spell_item(BattleState& state, std::uint8_t attacker,
                                              const BattleMagicData& data, std::uint8_t spell) {
     require(attacker < 10 && (command.command == 1 || command.command == 8 || command.command == 9) && !command.mp_cost,
             "Invalid spell-item command");
-    const auto item = command.attack;
-    // C2/18E3 changes Item to Magic and substitutes the spell identity before
-    // execution. Throw/Tools retain their command; all retain item AI memory.
-    if (command.command == 1) {
-        command.command = 2;
-        command.attack = spell;
-    }
     auto effect = data.effects[spell];
     // Tools' spell branch ignores Reflect, cannot be dodged, and costs no MP.
     // Excluding character targets is owned by target selection, not hit effects.
@@ -1418,12 +1430,11 @@ BattleAttackResult resolve_spell_item(BattleState& state, std::uint8_t attacker,
     effect.original_mp_cost = 0;
     BattleMagitekData shared;
     shared.random = data.random;
-    auto result = resolve_magic(state, attacker, command, effect, shared);
-    for (const auto& target : result.targets)
-        if (target.hit) {
-            state.attack_memory[target.slot].attack = BattleObservedAttackValue{attacker, spell};
-            state.attack_memory[target.slot].item = BattleObservedAttackValue{attacker, item};
-        }
+    // C2/1897 disables damage modifiers for Item. C2/18E3 selects the
+    // spell for presentation but keeps the original command for counters.
+    auto result = resolve_magic(state, attacker, command, effect, shared, false, {}, 0, nullptr,
+                                MagicRecipient::ordinary, {}, spell);
+    if (command.command == 1) result.attack = spell;
     return result;
 }
 }

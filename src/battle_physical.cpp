@@ -22,8 +22,6 @@
 #include "rom-materials/physical_atma_medium_threshold.macros.inc"
 #include "rom-materials/physical_atma_large_threshold.macros.inc"
 #include "rom-materials/physical_atma_medium_animation.macros.inc"
-#include "rom-materials/physical_zombie_poison_chance.macros.inc"
-#include "rom-materials/physical_zombie_status_chance.macros.inc"
 #include "rom-materials/physical_weapon_spell_chance.macros.inc"
 #include "rom-materials/physical_chainsaw_lottery.macros.inc"
 #include "rom-materials/physical_break_divisor.macros.inc"
@@ -101,13 +99,6 @@ std::uint16_t cover(const BattleState& b, unsigned attacker, std::uint16_t targe
     }
     return targets;
 }
-void record_attacker(BattleState& b, unsigned attacker, unsigned target, bool replace) {
-    auto& memory = b.attack_memory[target];
-    if (!memory.retaliation_pending || replace) {
-        memory.retaliation_attacker = static_cast<std::uint8_t>(attacker);
-        memory.retaliation_pending = true;
-    }
-}
 } // namespace
 std::bitset<10> battle_rear_attack_targets(BattleApproach approach, std::uint8_t attacker,
                                           std::bitset<10> facing_right) {
@@ -122,6 +113,14 @@ std::bitset<10> battle_rear_attack_targets(BattleApproach approach, std::uint8_t
 }
 BattlePhysicalData load_battle_physical(const ContentPack& pack, BattleFormationSource source) {
     BattlePhysicalData data{load_battle_action_preparation(pack), load_battle_inventory(pack)};
+    // C2/2B30 calls Rand with a wide index. The field's reset text
+    // position (4) selects page four past the usual table. The train
+    // resource already holds the two bits we need, in reverse page order.
+    const auto rolls = pack.get("battle_train_bounce");
+    require(rolls.size() == 256 * 64, "Invalid battle random bands");
+    constexpr unsigned band = 255U - 4U;
+    for (unsigned i = 0; i < data.chainsaw_rolls.size(); ++i)
+        data.chainsaw_rolls[i] = (rolls[i * 64 + band / 4] >> (2 * (band % 4))) & 3U;
     const auto weights = pack.get("battle_umaro_attack_weights");
     require(weights.size() == 16, "Invalid Umaro attack weights");
     for (unsigned row = 0; row < 4; ++row)
@@ -345,7 +344,8 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
                 }
         }
     }
-    const auto target_count = std::popcount(targets);
+    // C2/3292 counts targets before Suplex narrows the hit mask at C2/428B.
+    const auto target_count = std::popcount(selection);
     if (ordinary_strike)
         targets = cover(b, attacker, targets, result);
     // C2/3292 calls Cover before C2/3865 records the target for the next
@@ -530,10 +530,11 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
     for (auto& impact : result.impacts) {
         if (!impact.hit) continue;
         const auto slot = impact.slot;
-        const bool replace = b.attack_memory[slot].retaliation_pending && (draw() & 1U);
-        record_attacker(b, attacker, slot, replace);
-        b.attack_memory[slot].command = BattleObservedAttackValue{attacker, static_cast<std::uint8_t>(stealing_weapon && command.command == 0 ? 6 : command.command)};
-        b.attack_memory[slot].elements = BattleObservedAttackValue{attacker, hand.elements};
+        // Thief Knife changes the animation command, but C2/35E3 still
+        // reads the original queued command when recording contact.
+        auto& memory = b.attack_memory[slot];
+        memory.record_contact(attacker, command.delegated_from.value_or(command.command),
+                              hand.elements, b.random, data.targeting.random);
         if (command.command == 9 || command.command == 8)
             b.attack_memory[slot].item = BattleObservedAttackValue{attacker, command.attack};
         // Physical spells participate in if_attack AI conditions; Fight/Special
@@ -568,6 +569,7 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
         // zero-power commands. C2/399E preserves the two-slot steal lottery:
         // selecting an empty rare/common slot fails without falling back.
         if ((technique && technique->special == 82) || stealing_weapon) {
+            bool stolen = false;
             if (!character) {
                 // C2/3A09: monsters steal gil, not the target's item stock.
                 // XBA keeps the level in the high byte; the low byte is 20.
@@ -581,6 +583,7 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
                     reward = static_cast<std::uint16_t>(
                         std::min(unsigned{reward} + taken, 65535U));
                     message = taken ? 63U : 1U;
+                    stolen = taken != 0;
                 }
                 result.messages.push_back({static_cast<std::uint8_t>(message), {0, taken}});
             } else {
@@ -603,6 +606,7 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
                             // C2/39EC replaces the same actor's held item.
                             b.selections.items[attacker] = 255;
                             stock.fill(255);
+                            stolen = true;
                             result.messages.push_back({3, {item}});
                             message = 3;
                         }
@@ -610,6 +614,9 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
                 }
                 if (message != 3) result.messages.push_back({static_cast<std::uint8_t>(message), {}});
             }
+            // C2/3A01 writes Fight on failure (including empty stock).
+            // Keep the command's source and any damage from Capture.
+            if (!stolen) memory.command->value = 0;
             if (!stealing_weapon) continue;
         }
         if (technique && technique->special == 85) {
@@ -620,9 +627,7 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
                 if (slot >= 4) result.messages.push_back({31, {}});
                 continue;
             }
-            const auto threshold = battle_sketch_threshold(b.stats[attacker].level,
-                stats.level, (b.stats[attacker].relic_effects[1] & 4U) != 0);
-            if (threshold < 256 && draw() >= threshold) {
+            if (!battle_copy_hits(BattleCopySkill::sketch, b.stats[attacker], stats, b.random, data.targeting.random)) {
                 impact.hit = false;
                 continue;
             }
@@ -749,23 +754,8 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
                 result.weapon_animation = amount >= FF6_ROM_VALUE_PHYSICAL_ATMA_LARGE_THRESHOLD_0
                     ? FF6_ROM_VALUE_PHYSICAL_ATMA_MEDIUM_ANIMATION_0 + 1 : FF6_ROM_VALUE_PHYSICAL_ATMA_MEDIUM_ANIMATION_0;
         }
-        if (!blocked) {
-            if (has(b, attacker, S::zombie)) {
-                const auto random = draw();
-                if (random < FF6_ROM_VALUE_PHYSICAL_ZOMBIE_STATUS_CHANCE_0)
-                    status.pending.apply |= status_mask(random < FF6_ROM_VALUE_PHYSICAL_ZOMBIE_POISON_CHANCE_0 ? S::poison : S::blind);
-            }
-            // US Advance 0807AB6C..0807AC84. This consumes one successful
-            // physical impact after elemental modifiers, before drain caps.
-            // Golem and Interceptor bypass the whole block, as do misses.
-            if (b.valor[attacker]) {
-                b.valor.reset(attacker);
-                if (amount < FF6_ROM_VALUE_PHYSICAL_DAMAGE_CAP_0)
-                    amount = static_cast<std::uint16_t>(unsigned{amount} * 3U);
-            }
-            status.pending.remove |= status.active & (status_mask(S::sleep) | status_mask(S::confuse)) & ~statuses;
-            if (b.links[slot].controlled_by) b.links[slot].controlled_by->remove_pending = true;
-        }
+        if (!blocked)
+            amount = b.apply_physical_impact(attacker, slot, amount, statuses, data.targeting.random);
         if (drain) {
             // Weapon drains invert for undead; monster specials do not.
             const auto victim = restores ? attacker : slot;
@@ -777,7 +767,11 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
             const auto v = vitals(recipient);
             amount = std::min<std::uint16_t>(amount, static_cast<std::uint16_t>(v.maximum - v.current));
             accumulate(restores ? damage : healing, attacker, amount);
-            record_attacker(b, slot, attacker, false);
+            auto& memory = b.attack_memory[attacker];
+            if (!memory.retaliation_pending) {
+                memory.retaliation_attacker = static_cast<std::uint8_t>(slot);
+                memory.retaliation_pending = true;
+            }
         }
         accumulate(restores ? healing : damage, slot, amount);
     }
@@ -941,7 +935,9 @@ resolve_battle_tool_physical(BattleState& battle, BattlePhysicalEnvironment& env
             "Invalid physical Tool command");
     auto next = battle;
     auto effect = supplied;
-    const bool death = command.attack == 166 && !(next.random.next(data.targeting.random) & unsigned{FF6_ROM_VALUE_PHYSICAL_CHAINSAW_LOTTERY_0});
+    const auto& rolls = next.combat_source() == BattleFormationSource::native
+        ? data.chainsaw_rolls : data.targeting.random;
+    const bool death = command.attack == 166 && !(next.random.next(rolls) & unsigned{FF6_ROM_VALUE_PHYSICAL_CHAINSAW_LOTTERY_0});
     if (death) {
         effect.power = 0;
         effect.flags |= 34;    // Instant-death protection, ignore defense.

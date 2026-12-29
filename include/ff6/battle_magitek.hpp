@@ -31,6 +31,15 @@ constexpr unsigned battle_sketch_threshold(std::uint8_t user_level, std::uint8_t
     const unsigned denominator = boosted ? unsigned{target_level} * FF6_ROM_VALUE_BATTLE_SKETCH_LEVEL_BOOST_0 >> 8U : target_level;
     return denominator ? unsigned{user_level} * 256U / denominator : 65535U;
 }
+enum class BattleCopySkill { sketch, control };
+inline bool battle_copy_hits(BattleCopySkill skill, const CombatStats& user, const CombatStats& target,
+                             BattleRandom& rng, const std::array<std::uint8_t, 256>& random) {
+    // C2/3AC5 and 3B29 both read RelicEffect3 before CheckSketchHit.
+    // The party-wide second byte is omitted from the combatant's array.
+    const auto boost = skill == BattleCopySkill::sketch ? 4U : 8U;
+    const auto threshold = battle_sketch_threshold(user.level, target.level, (user.relic_effects[1] & boost) != 0);
+    return threshold >= 256 || rng.next(random) < threshold;
+}
 void refresh_battle_control_commands(BattleState&, const BattleMagicData&);
 
 bool battle_magic_effect_supported(const BattleMagicEffect& effect, bool item = false);
