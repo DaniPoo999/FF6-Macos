@@ -40,6 +40,12 @@ class FieldMapUpdates {
     void publish();
     void publish_scroll();
     void publish_frame(); // Full edits, then ready scrolling edges, atomically.
+    // Only on a disposable presentation copy whose camera still needs the old edge.
+    void hold_preview_edge(std::size_t layer, std::size_t axis) {
+        auto& edge = edges_.at(layer).at(axis);
+        if (edge == FieldEdgeUpdate::publish)
+            edge = FieldEdgeUpdate::ready;
+    }
     bool ready() const;
     std::array<std::uint8_t, 3> status() const;
     std::array<std::array<FieldEdgeUpdate, 2>, 3> edges() const {

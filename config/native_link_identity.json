@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.41 character commands (2026-12-29). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.42 horizontal dash (2026-12-29). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
       "image_size": 8809904,
       "signed_prefix_size": 8792448,
-      "masked_prefix_sha256": "52e3a704f76a205355a272858bbab38dfe4cfc97765c52b41cedc65bd3e56a7c",
-      "restored_prefix_sha256": "b91b6167924cb2e270467f6ae06f53dff4cb06ce2a4488782577a8014300bcb9",
+      "masked_prefix_sha256": "6d06b4f3679e33f27ff0033a1071adea6b891068a9a95f6e75628f60f9219932",
+      "restored_prefix_sha256": "456d700dab709c37fa781fa8832e66e1ee3dd7ae807bbe558f53c2d7a6af3591",
       "fields": {
-        "uuid": "6e47381be0583910a01c562cdf6489d4",
+        "uuid": "868dec64975c3d51abfdcb65a5ebdfe0",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

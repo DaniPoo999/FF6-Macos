@@ -5,8 +5,8 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/DaniPoo999/FF6-Macos/releases/download/v0.6.41/FFVI-Builder-0.6.41-macOS-arm64.zip">Download Builder 0.6.41</a></strong> ·
-  <a href="https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.41">Release notes &amp; checksum</a> ·
+  <strong><a href="https://github.com/DaniPoo999/FF6-Macos/releases/download/v0.6.42/FFVI-Builder-0.6.42-macOS-arm64.zip">Download Builder 0.6.42</a></strong> ·
+  <a href="https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.42">Release notes &amp; checksum</a> ·
   <a href="docs/PLAYER.md">Player guide</a> ·
   <a href="docs/BUILDING.md">Build from source</a>
 </p>
@@ -24,9 +24,9 @@ The offline Builder turns your own **Final Fantasy III (USA) (Rev 1)** SNES ROM 
 
 1. Unzip the download, open **FFVI Builder.app** and select your [SNES ROM](docs/PLAYER.md#supported-rom).
 2. Choose **Original SNES** or add [optional features](docs/PLAYER.md#optional-features) from other editions you own.
-3. Choose **New folder…**, select an empty folder and click **Build game**. Open **Final Fantasy VI.app** to play.
+3. Click **Choose folder…**, select an empty folder and click **Build game**. Open **Final Fantasy VI.app** to play.
 
-**Updating?** Quit the game, then choose **Existing game…** → **Rebuild game…**.
+**Updating?** Quit the game, then choose **Load existing game…** → **Rebuild game…**.
 [Back up your saves](docs/PLAYER.md#updating-and-saves) first. Advance features use separate slots.
 
 ## Display and game options

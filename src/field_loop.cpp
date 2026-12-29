@@ -606,8 +606,8 @@ void FieldLoop::move_objects() {
         drawn_stride_lag_ = {};
     }
     // Above 2x, an eight-pixel walk phase can pass between two visits
-    // to the same sprite slot. Advance uses only the two extended poses
-    // at its fastest speed. Use the SNES feet and our actual tile timing.
+    // to the same sprite slot. Alternate the leading foot once per tile
+    // independently of the slot schedule, as in the fast Advance walk.
     if (stride.duration && stride.duration < TileStride::tile_pixels / 2 &&
         field.update_order[0] == owned_.actions.stride_actor) {
         const auto& actor = selected(field);
@@ -619,8 +619,13 @@ void FieldLoop::move_objects() {
             const auto velocity = actor.velocity_x ? actor.velocity_x : actor.velocity_y;
             const auto parity = ((position - (velocity < 0 ? 1U : 0U)) >> 12U) & 1U;
             const unsigned facing = ladder ? 0U : actor.facing;
+            // In profile both extended poses keep the feet apart.
+            // Show the SNES passing pose for the last two ticks of each
+            // 5/6-tick footfall. Keep the vertical and stair cycles intact.
+            const bool passing = actor.velocity_x && !actor.velocity_y && !ladder &&
+                                 stride.duration - stride.elapsed < 2;
             drawn_stride_pose_ = assets_.objects.sprites.selection.walking.at(
-                facing * 4U + parity * 2U + 1U);
+                facing * 4U + parity * 2U + (passing ? 0U : 1U));
         }
     }
     // UpdateObjFrame uses the continuous field clock ($45) for animated
@@ -657,9 +662,17 @@ void FieldLoop::smooth_player_stride() {
         // Only rewind the party component. Keep independent scenery drift,
         // scripted camera movement and the terrain mask's direction intact.
         const int pixels = drawn_scroll_.layers[0][axis].follow_rate / 256;
-        if (!actions.camera_locked && pixels)
-            for (auto& layer : drawn_scroll_.layers)
-                layer[axis].position -= static_cast<std::uint32_t>(layer[axis].follow_rate * lag / pixels);
+        if (!actions.camera_locked && pixels) {
+            for (std::size_t i = 0; i < drawn_scroll_.layers.size(); ++i) {
+                auto& plane = drawn_scroll_.layers[i][axis];
+                const auto prepared = plane.position;
+                plane.position -= static_cast<std::uint32_t>(plane.follow_rate * lag / pixels);
+                // The new edge reuses the trailing edge's slot in the 16x16
+                // map window. Keep that slot until this preview crosses too.
+                if (plane.position / 4096U != prepared / 4096U)
+                    updates_.hold_preview_edge(i, axis);
+            }
+        }
     }
 }
 void FieldLoop::finish_startup() {

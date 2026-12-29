@@ -25,6 +25,7 @@
 #include <stdio.h>
 #include <system_error>
 #include <unistd.h>
+#include <vector>
 
 namespace {
 namespace fs = std::filesystem;
@@ -41,12 +42,12 @@ struct AdvanceOption {
     constexpr std::uint8_t bit() const { return static_cast<std::uint8_t>(feature); }
 };
 constexpr AdvanceOption advance_options[] = {
-    {ff6::AdvanceFeature::adventures, "--gba-adventures", "gba_adventures_v1", "Additional adventures (preview)",
-     "Four new Espers, the Dragons’ Den and the Soul Shrine."},
+    {ff6::AdvanceFeature::adventures, "--gba-adventures", "gba_adventures_v1", "Additional adventures · Preview",
+     "Four Espers, Dragons’ Den and Soul Shrine"},
     {ff6::AdvanceFeature::bestiary, "--gba-bestiary", "gba_bestiary_v1", "Bestiary",
-     "Browse monsters encountered on your journey."},
+     "Browse the monsters you’ve encountered"},
     {ff6::AdvanceFeature::music_player, "--gba-music-player", "gba_music_player_v1", "Music Player",
-     "Listen to music outside the main adventure."},
+     "Listen to your selected soundtrack"},
 };
 struct AdvanceSelection {
     fs::path rom;
@@ -318,10 +319,46 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
 }
 } // namespace
 
+@interface FFBuilderWindow : NSWindow
+@property(nonatomic, strong) NSView* emblem;
+@property(nonatomic, strong) NSView* setupRule;
+@property(nonatomic, strong) NSView* footerRule;
+@property(nonatomic, strong) NSTextField* brandLabel;
+@property(nonatomic, strong) NSTextField* gameTitle;
+@property(nonatomic, strong) NSTextField* presetLabel;
+@property(nonatomic, strong) NSTextField* setupHeading;
+@property(nonatomic, strong) NSTextField* optionsHeading;
+@property(nonatomic, strong) NSTextField* featureCount;
+@property(nonatomic, strong) NSTextField* privacyLabel;
+@property(nonatomic, strong) FFBuilderPanel* setupPanel;
+@property(nonatomic, strong) NSImageView* sourceIcon;
+@property(nonatomic, strong) NSImageView* folderIcon;
+@property(nonatomic, strong) NSTextField* sourceTitle;
+@property(nonatomic, strong) NSTextField* sourceHint;
+@property(nonatomic, strong) NSTextField* folderTitle;
+@property(nonatomic, strong) NSButton* scrollButton;
+@property(nonatomic, strong) NSScrollView* featureScroll;
+@property(nonatomic, strong) NSArray<FFBuilderGroup*>* platforms;
+@end
+@implementation FFBuilderWindow
+- (BOOL)makeFirstResponder:(NSResponder*)responder {
+    if (![super makeFirstResponder:responder]) return NO;
+    // On keyboard navigation reveal the platform, including its file pickers.
+    // Clicking an already visible option must not move it under the pointer.
+    if ([responder isKindOfClass:NSButton.class] && NSApp.currentEvent.type != NSEventTypeLeftMouseDown) {
+        NSView* button = (NSButton*)responder;
+        NSView* group = button.superview;
+        if ([group isKindOfClass:FFBuilderGroup.class] && !NSContainsRect(group.visibleRect,button.frame))
+            [group scrollRectToVisible:group.bounds];
+    }
+    return YES;
+}
+@end
+
 @interface BuilderDelegate : NSObject <NSApplicationDelegate, NSWindowDelegate> {
     std::atomic_bool cancellation_;
 }
-@property(strong) NSWindow* window;
+@property(strong) FFBuilderWindow* window;
 @property(strong) NSTextField* romField;
 @property(strong) NSTextField* outputField;
 @property(strong) NSTextField* status;
@@ -363,265 +400,32 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
 - (void)applicationDidFinishLaunching:(NSNotification*)notification {
     (void)notification;
     cancellation_ = false;
-    self.window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 900, 724)
-        styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
+    const NSRect screen = NSScreen.mainScreen.visibleFrame;
+    const auto frame = NSMakeRect(0,0,std::clamp(NSWidth(screen)-36,740.,1160.),
+                                     std::clamp(NSHeight(screen)-24,544.,766.));
+    self.window = [[FFBuilderWindow alloc] initWithContentRect:frame
+        styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable |
                   NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskFullSizeContentView
         backing:NSBackingStoreBuffered defer:NO];
     self.window.title = @"FFVI Builder";
     self.window.titleVisibility = NSWindowTitleHidden;
     self.window.titlebarAppearsTransparent = YES;
     self.window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
-    self.window.delegate = self;
-    NSView* root = FFBuilderBackdrop(NSMakeRect(0,0,900,724));
+    self.window.contentMinSize = NSMakeSize(740,544);
+    NSView* root = FFBuilderBackdrop(frame);
     self.window.contentView = root;
     [self.window center];
+    [self.window setFrameAutosaveName:@"FFVI Builder"];
+    self.window.delegate = self;
+    [self createSetupIn:root];
+    [self createFeaturesIn:root];
+    [self createFooterIn:root];
+    [self configureNavigation];
+    [self layoutBuilder];
+    self.window.featureScroll.contentView.postsBoundsChangedNotifications = YES;
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(scrollChanged:)
+        name:NSViewBoundsDidChangeNotification object:self.window.featureScroll.contentView];
 
-    FFBuilderLabel(root, @"MACOS  /  BUILDER", NSMakeRect(32,681,680,18), 11,
-                   NSFontWeightBold, FFBuilderAccent());
-    NSTextField* heading = FFBuilderLabel(root, @"Final Fantasy VI", NSMakeRect(30,632,680,46),
-                                          36, NSFontWeightRegular, FFBuilderInk());
-    NSFont* titleFont = [NSFont fontWithName:@"Baskerville" size:38];
-    if (titleFont) heading.font = titleFont;
-    FFBuilderLabel(root, @"A classic adventure. Made for your Mac.", NSMakeRect(33,610,680,23),
-                   15, NSFontWeightRegular, FFBuilderMuted());
-
-    FFBuilderLabel(root, @"BUILD PRESET", NSMakeRect(398,671,330,18), 11,
-                   NSFontWeightBold, FFBuilderAccent());
-    self.preset = [NSSegmentedControl segmentedControlWithLabels:@[@"Original SNES", @"All Features", @"Custom"]
-        trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(presetChanged:)];
-    self.preset.frame = NSMakeRect(394,627,344,36);
-    self.preset.segmentDistribution = NSSegmentDistributionFillEqually;
-    self.preset.font = [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
-    self.preset.selectedSegmentBezelColor = [NSColor colorWithSRGBRed:.08 green:.43 blue:.82 alpha:1];
-    [self.preset setAccessibilityLabel:@"Build preset"];
-    self.preset.toolTip = @"Custom restores your last manual selection. Switching presets keeps your file locations.";
-    [root addSubview:self.preset];
-
-    NSView* source = FFBuilderPanel(root, NSMakeRect(28,386,354,204));
-    FFBuilderLabel(source, @"01", NSMakeRect(22,157,30,22), 13, NSFontWeightBold, FFBuilderAccent());
-    FFBuilderLabel(source, @"Game source", NSMakeRect(54,153,276,27), 20, NSFontWeightSemibold, FFBuilderInk());
-    FFBuilderLabel(source, @"Final Fantasy III · USA Rev 1", NSMakeRect(22,127,310,21),
-                   13, NSFontWeightRegular, FFBuilderMuted());
-    self.romField = FFBuilderLabel(source, @"No game ROM selected", NSMakeRect(22,84,310,24),
-                                    14, NSFontWeightMedium, FFBuilderInk());
-    self.romField.lineBreakMode = NSLineBreakByTruncatingMiddle;
-    self.romButton = FFBuilderButton(source, @"Choose game ROM…", @"doc.badge.plus", self,
-                                     @selector(chooseRom:), NSMakeRect(22,26,310,40));
-
-    NSView* destination = FFBuilderPanel(root, NSMakeRect(28,170,354,200));
-    FFBuilderLabel(destination, @"02", NSMakeRect(22,153,30,22), 13, NSFontWeightBold, FFBuilderAccent());
-    FFBuilderLabel(destination, @"Destination", NSMakeRect(54,149,276,27), 20, NSFontWeightSemibold, FFBuilderInk());
-    self.destinationHint = FFBuilderLabel(destination, @"Save Final Fantasy VI.app here.", NSMakeRect(22,123,310,21),
-                   13, NSFontWeightRegular, FFBuilderMuted());
-    self.outputField = FFBuilderLabel(destination, @"No folder selected", NSMakeRect(22,80,310,24),
-                                       14, NSFontWeightMedium, FFBuilderInk());
-    self.outputField.lineBreakMode = NSLineBreakByTruncatingMiddle;
-    self.folderButton = FFBuilderButton(destination, @"New folder…", @"folder", self,
-                                        @selector(chooseFolder:), NSMakeRect(22,24,141,40));
-    self.existingButton = FFBuilderButton(destination, @"Existing game…", @"arrow.triangle.2.circlepath", self,
-                                          @selector(chooseExisting:), NSMakeRect(170,24,162,40));
-    self.existingButton.toolTip = @"Choose Final Fantasy VI.app to load its options and rebuild it.";
-
-    NSView* mods = FFBuilderPanel(root, NSMakeRect(398,170,474,420));
-    FFBuilderLabel(mods, @"03", NSMakeRect(22,373,30,22), 13, NSFontWeightBold, FFBuilderAccent());
-    FFBuilderLabel(mods, @"Optional features", NSMakeRect(54,369,390,27), 20, NSFontWeightSemibold, FFBuilderInk());
-    NSScrollView* optionalScroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0,16,474,338)];
-    optionalScroll.hasVerticalScroller = YES;
-    optionalScroll.autohidesScrollers = NO;
-    optionalScroll.drawsBackground = NO;
-    NSView* optionalDocument = [[NSView alloc] initWithFrame:NSMakeRect(0,0,454,1150)];
-    optionalScroll.documentView = optionalDocument;
-    [mods addSubview:optionalScroll];
-    mods = [[NSView alloc] initWithFrame:NSMakeRect(0,468,454,682)];
-    [optionalDocument addSubview:mods];
-    FFBuilderLabel(mods, @"JAPANESE SNES", NSMakeRect(22,640,430,19), 11, NSFontWeightBold, FFBuilderAccent());
-    self.japaneseTitleCheck = [NSButton checkboxWithTitle:@"Final Fantasy VI title artwork"
-                                                   target:self action:@selector(optionalModsChanged:)];
-    self.japaneseTitleCheck.frame = NSMakeRect(20,608,432,26);
-    self.japaneseTitleCheck.font = [NSFont systemFontOfSize:15 weight:NSFontWeightSemibold];
-    self.japaneseTitleCheck.contentTintColor = FFBuilderInk();
-    self.japaneseTitleCheck.state = NSControlStateValueOff;
-    self.japaneseTitleCheck.toolTip = @"Orange VI logo and Magitek illustration. Skips the white III splash; all game text stays English. Requires your Japanese SNES ROM.";
-    [mods addSubview:self.japaneseTitleCheck];
-    FFBuilderLabel(mods, @"Orange VI logo + Magitek. Skips the white III splash.", NSMakeRect(42,587,410,19),
-                   12, NSFontWeightRegular, FFBuilderMuted());
-    self.japaneseRestorationCheck = [NSButton checkboxWithTitle:@"Restore original artwork"
-                                                   target:self action:@selector(optionalModsChanged:)];
-    self.japaneseRestorationCheck.frame = NSMakeRect(20,558,432,26);
-    self.japaneseRestorationCheck.font = [NSFont systemFontOfSize:15 weight:NSFontWeightSemibold];
-    self.japaneseRestorationCheck.contentTintColor = FFBuilderInk();
-    self.japaneseRestorationCheck.state = NSControlStateValueOff;
-    self.japaneseRestorationCheck.toolTip = @"Original summon, enemy and final-battle artwork, smoking effects and PUB signs. All game text and effects stay English. Requires your Japanese SNES ROM.";
-    [mods addSubview:self.japaneseRestorationCheck];
-    FFBuilderLabel(mods, @"Uncensored art, smoking and PUB signs. Keeps English.", NSMakeRect(42,537,410,19),
-                   12, NSFontWeightRegular, FFBuilderMuted());
-    self.japaneseRomField = FFBuilderLabel(mods, @"No Japanese ROM selected", NSMakeRect(22,509,430,22),
-                                           13, NSFontWeightMedium, FFBuilderMuted());
-    self.japaneseRomField.lineBreakMode = NSLineBreakByTruncatingMiddle;
-    self.japaneseRomButton = FFBuilderButton(mods, @"Choose Japanese ROM…", @"doc.badge.plus", self,
-                                             @selector(chooseJapaneseRom:), NSMakeRect(22,462,430,38));
-    self.japaneseRomButton.enabled = NO;
-    FFBuilderRule(mods, NSMakeRect(22,446,410,1));
-    FFBuilderLabel(mods, @"NINTENDO SWITCH", NSMakeRect(22,414,410,19), 11, NSFontWeightBold, FFBuilderAccent());
-    self.switchMusicCheck = [NSButton checkboxWithTitle:@"Pixel Remaster music · Preview"
-                                                target:self action:@selector(optionalModsChanged:)];
-    self.switchMusicCheck.frame = NSMakeRect(20,382,410,26);
-    self.switchMusicCheck.font = [NSFont systemFontOfSize:15 weight:NSFontWeightSemibold];
-    self.switchMusicCheck.contentTintColor = FFBuilderInk();
-    self.switchMusicCheck.state = NSControlStateValueOff;
-    self.switchMusicCheck.toolTip = @"74 recordings including the opening, English Opera with synchronized lyrics, Dancing Mad and the ending. Sound effects stay on SNES audio. Requires the base NSP and your own keys. Plays the original HCA recordings directly.";
-    [mods addSubview:self.switchMusicCheck];
-    FFBuilderLabel(mods, @"Includes English Opera vocals and original SNES effects.", NSMakeRect(42,359,388,19),
-                   12, NSFontWeightRegular, FFBuilderMuted());
-    self.switchTextCheck = [NSButton checkboxWithTitle:@"Pixel Remaster English text · Preview"
-                                                target:self action:@selector(optionalModsChanged:)];
-    self.switchTextCheck.frame = NSMakeRect(20,330,410,26);
-    self.switchTextCheck.font = self.switchMusicCheck.font;
-    self.switchTextCheck.contentTintColor = FFBuilderInk();
-    self.switchTextCheck.state = NSControlStateValueOff;
-    self.switchTextCheck.toolTip = @"Use the Switch translation for dialogue, names and menus. Music is optional. Some edition-specific text retains the SNES wording.";
-    [mods addSubview:self.switchTextCheck];
-    self.switchDashCheck = [NSButton checkboxWithTitle:@"Pixel Remaster dash & Sprint Shoes"
-                                               target:self action:@selector(optionalModsChanged:)];
-    self.switchDashCheck.frame = NSMakeRect(20,296,410,26);
-    self.switchDashCheck.font = self.switchMusicCheck.font;
-    self.switchDashCheck.contentTintColor = FFBuilderInk();
-    self.switchDashCheck.state = NSControlStateValueOff;
-    self.switchDashCheck.toolTip = @"Hold B (Backspace by default) or equip Sprint Shoes for 2x speed in towns and dungeons. Use both for 3x speed. World travel is unchanged.";
-    [mods addSubview:self.switchDashCheck];
-    FFBuilderLabel(mods, @"B or Sprint Shoes doubles speed. Together they triple it.", NSMakeRect(42,274,390,19),
-                   12, NSFontWeightRegular, FFBuilderMuted());
-    NSMutableArray<NSButton*>* buttons = [NSMutableArray array];
-    NSMutableArray<NSTextField*>* fields = [NSMutableArray array];
-    NSArray<NSString*>* titles = @[@"Choose base game NSP…", @"Choose prod.keys…"];
-    NSArray<NSString*>* empty = @[@"No Switch package selected", @"No key file selected"];
-    for (NSInteger i = 0; i < 2; ++i) {
-        CGFloat y = 242 - static_cast<CGFloat>(i) * 84;
-        NSTextField* field = FFBuilderLabel(mods, empty[static_cast<NSUInteger>(i)], NSMakeRect(22,y,410,22),
-                                            13, NSFontWeightMedium, FFBuilderMuted());
-        field.lineBreakMode = NSLineBreakByTruncatingMiddle;
-        NSButton* button = FFBuilderButton(mods, titles[static_cast<NSUInteger>(i)], @"doc.badge.plus", self,
-                                           @selector(chooseSwitchInput:), NSMakeRect(22,y-42,410,36));
-        button.tag = i;
-        button.enabled = NO;
-        [fields addObject:field];
-        [buttons addObject:button];
-    }
-    self.switchInputButtons = buttons;
-    self.switchInputFields = fields;
-    FFBuilderLabel(mods, @"All Switch options use the same files.", NSMakeRect(22,61,410,22),
-                   12, NSFontWeightRegular, FFBuilderMuted());
-    mods = [[NSView alloc] initWithFrame:NSMakeRect(0,240,454,274)];
-    [optionalDocument addSubview:mods];
-    FFBuilderRule(mods, NSMakeRect(22,273,410,1));
-    FFBuilderLabel(mods, @"PLAYSTATION", NSMakeRect(22,243,410,19), 11, NSFontWeightBold, FFBuilderAccent());
-    self.openingCheck = [NSButton checkboxWithTitle:@"Opening movie" target:self action:@selector(optionalModsChanged:)];
-    self.endingCheck = [NSButton checkboxWithTitle:@"Ending movie" target:self action:@selector(optionalModsChanged:)];
-    self.openingCheck.frame = NSMakeRect(20,210,210,26);
-    self.endingCheck.frame = NSMakeRect(236,210,198,26);
-    for (NSButton* check in @[self.openingCheck, self.endingCheck]) {
-        check.font = [NSFont systemFontOfSize:15 weight:NSFontWeightSemibold];
-        check.contentTintColor = FFBuilderInk();
-        check.state = NSControlStateValueOff;
-        [mods addSubview:check];
-    }
-    self.openingCheck.toolTip = @"Plays before the title. Press A, B or Start to skip.";
-    self.endingCheck.toolTip = @"Press A or Start at The End to watch or replay. The full original ending stays intact.";
-    FFBuilderLabel(mods, @"Opening plays at launch. Press A or Start at The End to", NSMakeRect(22,184,410,19),
-                   12, NSFontWeightRegular, FFBuilderMuted());
-    FFBuilderLabel(mods, @"play the ending. Both use the US Anthology FFVI v1.1 BIN.", NSMakeRect(22,164,420,19),
-                   12, NSFontWeightRegular, FFBuilderMuted());
-    self.discField = FFBuilderLabel(mods, @"No PlayStation disc selected", NSMakeRect(22,132,410,22),
-                                    13, NSFontWeightMedium, FFBuilderMuted());
-    self.discField.lineBreakMode = NSLineBreakByTruncatingMiddle;
-    self.discButton = FFBuilderButton(mods, @"Choose FFVI disc image (.bin)…", @"opticaldisc", self,
-                                     @selector(chooseDisc:), NSMakeRect(22,89,410,36));
-    self.discButton.enabled = NO;
-    FFBuilderRule(mods, NSMakeRect(22,73,410,1));
-    mods = optionalDocument;
-    FFBuilderLabel(mods, @"GAME BOY ADVANCE", NSMakeRect(22,283,410,19),
-                   11, NSFontWeightBold, FFBuilderAccent());
-    NSMutableArray<NSButton*>* advanceChecks = [NSMutableArray array];
-    CGFloat row = 251;
-    for (const auto& option : advance_options) {
-        const bool available = (advance_available & option.bit()) != 0;
-        NSString* title = [NSString stringWithUTF8String:option.title];
-        NSButton* check = [NSButton checkboxWithTitle:title target:self action:@selector(optionalModsChanged:)];
-        check.tag = option.bit();
-        check.frame = NSMakeRect(20,row,410,26);
-        check.font = [NSFont systemFontOfSize:15 weight:NSFontWeightSemibold];
-        check.contentTintColor = FFBuilderInk();
-        check.state = NSControlStateValueOff;
-        check.enabled = available;
-        [advanceChecks addObject:check];
-        [mods addSubview:check];
-        FFBuilderLabel(mods, [NSString stringWithUTF8String:option.detail], NSMakeRect(42,row-20,390,19),
-                       12, NSFontWeightRegular, FFBuilderMuted());
-        row -= 51;
-    }
-    self.advanceChecks = advanceChecks;
-    self.advanceRomField = FFBuilderLabel(mods, @"No US Advance ROM selected", NSMakeRect(22,98,410,22),
-                                          13, NSFontWeightMedium, FFBuilderMuted());
-    self.advanceRomField.lineBreakMode = NSLineBreakByTruncatingMiddle;
-    self.advanceRomButton = FFBuilderButton(mods, @"Choose FFVI Advance ROM (.gba)…", @"doc.badge.plus", self,
-                                             @selector(chooseAdvanceRom:), NSMakeRect(22,54,410,36));
-    self.advanceRomButton.enabled = NO;
-    FFBuilderLabel(mods, @"Advance uses separate saves. Press X on Load to copy a save.", NSMakeRect(22,16,410,19),
-                   12, NSFontWeightRegular, FFBuilderMuted());
-    [optionalScroll.contentView scrollToPoint:NSMakePoint(0,optionalDocument.frame.size.height - 338)];
-    [optionalScroll reflectScrolledClipView:optionalScroll.contentView];
-
-    NSView* actions = FFBuilderPanel(root, NSMakeRect(28,28,844,118), true);
-    self.status = FFBuilderLabel(actions, @"Choose your game ROM to begin.", NSMakeRect(22,72,597,23),
-                                  14, NSFontWeightMedium, FFBuilderInk());
-    self.detail = FFBuilderLabel(actions, @"Offline builds · Your ROMs stay untouched", NSMakeRect(22,46,597,20),
-                   12, NSFontWeightRegular, FFBuilderMuted());
-    FFBuilderLabel(root, @"PRERELEASE", NSMakeRect(33,6,550,15),
-                   9, NSFontWeightSemibold, FFBuilderMuted());
-    self.buildButton = FFBuilderButton(actions, @"Build game", @"sparkles", self,
-                                       @selector(build:), NSMakeRect(644,42,178,44), true);
-    self.buildButton.keyEquivalent = @"\r";
-    self.cancelButton = FFBuilderButton(actions, @"Cancel", nil, self,
-                                        @selector(cancel:), NSMakeRect(686,47,136,36));
-    self.cancelButton.keyEquivalent = @"\x1b";
-    self.cancelButton.enabled = NO;
-    self.cancelButton.hidden = YES;
-    self.progress = [[NSProgressIndicator alloc] initWithFrame:NSMakeRect(22,19,800,4)];
-    self.progress.indeterminate = NO;
-    self.progress.minValue = 0;
-    self.progress.maxValue = 100;
-    self.progress.hidden = YES;
-    [actions addSubview:self.progress];
-    self.rememberCheck = [NSButton checkboxWithTitle:@"Remember setup" target:self action:@selector(rememberChanged:)];
-    self.rememberCheck.frame = NSMakeRect(22,14,310,24);
-    self.rememberCheck.contentTintColor = FFBuilderInk();
-    self.rememberCheck.toolTip = @"Remember options and file locations on this Mac. Uncheck to forget them.";
-    [actions addSubview:self.rememberCheck];
-    self.preset.nextKeyView = self.romButton;
-    self.romButton.nextKeyView = self.folderButton;
-    self.folderButton.nextKeyView = self.existingButton;
-    self.existingButton.nextKeyView = self.japaneseTitleCheck;
-    self.japaneseTitleCheck.nextKeyView = self.japaneseRestorationCheck;
-    self.japaneseRestorationCheck.nextKeyView = self.japaneseRomButton;
-    self.japaneseRomButton.nextKeyView = self.switchMusicCheck;
-    self.switchMusicCheck.nextKeyView = self.switchTextCheck;
-    self.switchTextCheck.nextKeyView = self.switchDashCheck;
-    self.switchDashCheck.nextKeyView = self.switchInputButtons[0];
-    self.switchInputButtons[0].nextKeyView = self.switchInputButtons[1];
-    self.switchInputButtons[1].nextKeyView = self.openingCheck;
-    self.openingCheck.nextKeyView = self.endingCheck;
-    self.endingCheck.nextKeyView = self.discButton;
-    NSButton* previous = self.discButton;
-    for (NSButton* check in self.advanceChecks) {
-        previous.nextKeyView = check;
-        previous = check;
-    }
-    previous.nextKeyView = self.advanceRomButton;
-    self.advanceRomButton.nextKeyView = self.rememberCheck;
-    self.rememberCheck.nextKeyView = self.buildButton;
-    self.buildButton.nextKeyView = self.cancelButton;
-    self.cancelButton.nextKeyView = self.preset;
-    self.window.initialFirstResponder = self.romButton;
     NSMutableDictionary* options = [@{
         @"jp_snes_title_v1": self.japaneseTitleCheck, @"jp_snes_restoration_v1": self.japaneseRestorationCheck,
         @"pr_opera_en_v1": self.switchMusicCheck, @"pr_text_en_v1": self.switchTextCheck,
@@ -662,6 +466,301 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     NSApp.mainMenu = menu;
     [self.window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
+}
+- (void)createSetupIn:(NSView*)root {
+    FFBuilderWindow* window = self.window;
+    window.emblem = FFBuilderEmblem(root);
+    window.brandLabel = FFBuilderLabel(root,@"MACOS BUILDER",11,NSFontWeightBold,FFBuilderAccent());
+    window.brandLabel.attributedStringValue = [[NSAttributedString alloc] initWithString:window.brandLabel.stringValue attributes:@{
+        NSKernAttributeName: @2.7, NSFontAttributeName: window.brandLabel.font, NSForegroundColorAttributeName: window.brandLabel.textColor
+    }];
+    window.gameTitle = FFBuilderLabel(root,@"Final Fantasy VI",34,NSFontWeightRegular,FFBuilderInk());
+    if (NSFont* face = [NSFont fontWithName:@"Baskerville" size:36]) window.gameTitle.font = face;
+    window.presetLabel = FFBuilderLabel(root,@"BUILD PRESET",11,NSFontWeightSemibold,FFBuilderMuted());
+    self.preset = [NSSegmentedControl segmentedControlWithLabels:@[@"Original SNES", @"All Features", @"Custom"]
+        trackingMode:NSSegmentSwitchTrackingSelectOne target:self action:@selector(presetChanged:)];
+    self.preset.segmentDistribution = NSSegmentDistributionFillEqually;
+    self.preset.font = [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
+    self.preset.selectedSegmentBezelColor = [NSColor colorWithSRGBRed:.08 green:.43 blue:.82 alpha:1];
+    self.preset.accessibilityLabel = @"Build preset";
+    self.preset.toolTip = @"Custom restores your last manual selection. Switching presets keeps your file locations.";
+    [root addSubview:self.preset];
+
+    window.setupHeading = FFBuilderLabel(root,@"Build setup",19,NSFontWeightSemibold,FFBuilderInk());
+    window.setupPanel = [[FFBuilderPanel alloc] initWithFrame:NSZeroRect];
+    window.setupPanel.tint = FFBuilderAccent();
+    [root addSubview:window.setupPanel];
+    window.sourceIcon = FFBuilderSymbol(window.setupPanel,@"gamecontroller",FFBuilderAccent());
+    window.sourceTitle = FFBuilderLabel(window.setupPanel,@"Game source",17,NSFontWeightSemibold,FFBuilderAccent());
+    window.sourceHint = FFBuilderLabel(window.setupPanel,@"Final Fantasy III · USA Rev 1",13,NSFontWeightRegular,FFBuilderMuted());
+    self.romField = FFBuilderLabel(window.setupPanel,@"",13,NSFontWeightMedium,FFBuilderInk());
+    self.romField.lineBreakMode = NSLineBreakByTruncatingMiddle;
+    self.romButton = FFBuilderButton(window.setupPanel,@"Choose game ROM…",@"doc.badge.plus",self,@selector(chooseRom:));
+    window.setupRule = FFBuilderRule(window.setupPanel);
+    window.folderIcon = FFBuilderSymbol(window.setupPanel,@"folder",FFBuilderAccent());
+    window.folderTitle = FFBuilderLabel(window.setupPanel,@"Destination",17,NSFontWeightSemibold,FFBuilderAccent());
+    self.destinationHint = FFBuilderLabel(window.setupPanel,@"",13,NSFontWeightRegular,FFBuilderMuted());
+    self.outputField = FFBuilderLabel(window.setupPanel,@"",13,NSFontWeightMedium,FFBuilderInk());
+    self.outputField.lineBreakMode = NSLineBreakByTruncatingMiddle;
+    self.folderButton = FFBuilderButton(window.setupPanel,@"Choose folder…",@"folder.badge.plus",self,@selector(chooseFolder:));
+    self.existingButton = FFBuilderButton(window.setupPanel,@"Load existing game…",@"arrow.triangle.2.circlepath",
+                                          self,@selector(chooseExisting:));
+    self.existingButton.toolTip = @"Choose Final Fantasy VI.app to load its options and rebuild it.";
+}
+- (void)createFeaturesIn:(NSView*)root {
+    FFBuilderWindow* window = self.window;
+    window.optionsHeading = FFBuilderLabel(root,@"Optional features",19,NSFontWeightSemibold,FFBuilderInk());
+    window.featureCount = FFBuilderLabel(root,@"",13,NSFontWeightMedium,FFBuilderMuted());
+    window.scrollButton = [NSButton buttonWithTitle:@"Scroll for more" target:self action:@selector(scrollFeatures:)];
+    window.scrollButton.bordered = NO;
+    window.scrollButton.contentTintColor = FFBuilderAccent();
+    window.scrollButton.font = [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
+    window.scrollButton.imagePosition = NSImageTrailing;
+    window.scrollButton.alignment = NSTextAlignmentRight;
+    [root addSubview:window.scrollButton];
+    window.featureScroll = [[NSScrollView alloc] initWithFrame:NSZeroRect];
+    window.featureScroll.drawsBackground = NO;
+    window.featureScroll.automaticallyAdjustsContentInsets = NO;
+    window.featureScroll.scrollerStyle = NSScrollerStyleLegacy;
+    window.featureScroll.verticalScrollElasticity = NSScrollElasticityNone;
+    window.featureScroll.documentView = [[FFBuilderCanvas alloc] initWithFrame:NSZeroRect];
+    window.featureScroll.accessibilityLabel = @"Optional features";
+    [root addSubview:window.featureScroll];
+
+    FFBuilderGroup* snes = [[FFBuilderGroup alloc] initWithTitle:@"Japanese SNES"
+        symbol:@"paintbrush.pointed" color:FFBuilderGold()];
+    self.japaneseTitleCheck = [snes addFeature:@"Final Fantasy VI title screen"
+        caption:@"Orange VI logo and Magitek illustration"
+        help:@"Replaces the white III splash. All game text stays in English."
+        target:self action:@selector(optionalModsChanged:)];
+    self.japaneseRestorationCheck = [snes addFeature:@"Restore original artwork"
+        caption:@"Uncensored artwork, smoking and PUB signs"
+        help:@"Restores summons, enemies, final battle artwork, smoking effects and PUB signs. Text and effects stay in English."
+        target:self action:@selector(optionalModsChanged:)];
+    self.japaneseRomButton = [snes addFile:@"Japanese SNES ROM" target:self action:@selector(chooseJapaneseRom:)];
+    self.japaneseRomField = snes.fileFields.firstObject;
+
+    FFBuilderGroup* ps = [[FFBuilderGroup alloc] initWithTitle:@"PlayStation"
+        symbol:@"film" color:[NSColor colorWithSRGBRed:.78 green:.72 blue:1 alpha:1]];
+    self.openingCheck = [ps addFeature:@"Opening movie" caption:@"Play before the title screen"
+        help:@"Press A, B or Start to skip the opening movie." target:self action:@selector(optionalModsChanged:)];
+    self.endingCheck = [ps addFeature:@"Ending movie" caption:@"Watch or replay after the original ending"
+        help:@"Press A or Start at The End to watch or replay. The full original ending stays intact."
+        target:self action:@selector(optionalModsChanged:)];
+    self.discButton = [ps addFile:@"US Anthology FFVI v1.1 disc image (.bin)" target:self action:@selector(chooseDisc:)];
+    self.discField = ps.fileFields.firstObject;
+
+    FFBuilderGroup* pr = [[FFBuilderGroup alloc] initWithTitle:@"Pixel Remaster · Switch"
+        symbol:@"sparkles" color:FFBuilderAccent()];
+    self.switchMusicCheck = [pr addFeature:@"Remastered music · Preview"
+        caption:@"English opera vocals and SNES sound effects"
+        help:@"74 original HCA recordings including the opening, English Opera with synchronized lyrics, Dancing Mad and the ending."
+        target:self action:@selector(optionalModsChanged:)];
+    self.switchTextCheck = [pr addFeature:@"English translation · Preview"
+        caption:@"Updated dialogue, names and menus"
+        help:@"Music is optional. Some edition-specific text retains the SNES wording."
+        target:self action:@selector(optionalModsChanged:)];
+    self.switchDashCheck = [pr addFeature:@"Dash & Sprint Shoes"
+        caption:@"B or Sprint Shoes for 2× speed, both for 3×"
+        help:@"Hold B (Backspace by default) or equip Sprint Shoes to dash in towns and dungeons. World travel is unchanged."
+        target:self action:@selector(optionalModsChanged:)];
+    [pr addFile:@"Switch base game NSP" target:self action:@selector(chooseSwitchInput:)].tag = 0;
+    [pr addFile:@"Switch key file (prod.keys)" target:self action:@selector(chooseSwitchInput:)].tag = 1;
+    self.switchInputButtons = pr.fileButtons;
+    self.switchInputFields = pr.fileFields;
+
+    FFBuilderGroup* gba = [[FFBuilderGroup alloc] initWithTitle:@"Game Boy Advance"
+        symbol:@"map" color:[NSColor colorWithSRGBRed:.47 green:.91 blue:.79 alpha:1]];
+    for (const auto& option : advance_options) {
+        NSButton* check = [gba addFeature:@(option.title) caption:@(option.detail) help:@(option.detail)
+            target:self action:@selector(optionalModsChanged:)];
+        check.tag = option.bit();
+        check.enabled = (advance_available & option.bit()) != 0;
+    }
+    self.advanceChecks = gba.features;
+    self.advanceRomButton = [gba addFile:@"US FFVI Advance ROM (.gba)" target:self action:@selector(chooseAdvanceRom:)];
+    self.advanceRomField = gba.fileFields.firstObject;
+    [gba addNote:@"Separate saves. Press X on Load to copy a save."];
+    window.platforms = @[snes, ps, pr, gba];
+    for (FFBuilderGroup* group in window.platforms) [window.featureScroll.documentView addSubview:group];
+}
+- (void)createFooterIn:(NSView*)root {
+    self.window.footerRule = FFBuilderRule(root);
+    self.rememberCheck = [NSButton checkboxWithTitle:@"Remember setup" target:self action:@selector(rememberChanged:)];
+    self.rememberCheck.font = [NSFont systemFontOfSize:14 weight:NSFontWeightMedium];
+    self.rememberCheck.toolTip = @"Remember options and file locations on this Mac. Uncheck to forget them.";
+    [root addSubview:self.rememberCheck];
+    self.window.privacyLabel = FFBuilderLabel(root,@"Files stay on this Mac",12,NSFontWeightRegular,FFBuilderMuted());
+    self.status = FFBuilderLabel(root,@"",14,NSFontWeightSemibold,FFBuilderInk());
+    self.detail = FFBuilderLabel(root,@"",12.5,NSFontWeightRegular,FFBuilderMuted());
+    self.buildButton = FFBuilderButton(root,@"Build game",@"hammer.fill",self,@selector(build:),true);
+    self.buildButton.keyEquivalent = @"\r";
+    self.cancelButton = FFBuilderButton(root,@"Cancel",nil,self,@selector(cancel:));
+    self.cancelButton.keyEquivalent = @"\x1b";
+    self.cancelButton.enabled = NO;
+    self.cancelButton.hidden = YES;
+    self.progress = [[NSProgressIndicator alloc] initWithFrame:NSZeroRect];
+    self.progress.indeterminate = NO;
+    self.progress.minValue = 0;
+    self.progress.maxValue = 100;
+    self.progress.hidden = YES;
+    [root addSubview:self.progress];
+}
+- (void)configureNavigation {
+    NSView* previous = self.preset;
+    for (NSView* view in @[self.romButton,self.folderButton,self.existingButton,self.window.scrollButton]) {
+        previous.nextKeyView = view;
+        previous = view;
+    }
+    for (FFBuilderGroup* group in self.window.platforms) {
+        for (NSButton* control in [group.features arrayByAddingObjectsFromArray:group.fileButtons]) {
+            previous.nextKeyView = control;
+            previous = control;
+        }
+    }
+    previous.nextKeyView = self.rememberCheck;
+    self.rememberCheck.nextKeyView = self.buildButton;
+    self.buildButton.nextKeyView = self.cancelButton;
+    self.cancelButton.nextKeyView = self.preset;
+    self.window.initialFirstResponder = self.romButton;
+}
+- (void)windowDidResize:(NSNotification*)notification {
+    (void)notification;
+    if (self.window.platforms) [self layoutBuilder];
+}
+- (void)layoutBuilder {
+    FFBuilderWindow* window = self.window;
+    const auto bounds = window.contentView.bounds;
+    const CGFloat w = NSWidth(bounds), h = NSHeight(bounds);
+    const CGFloat margin = std::max(w<1080 ? 16. : 24.,std::floor((w-1440)/2));
+    const CGFloat gap = w<1080 ? 14 : 18;
+    const CGFloat width = std::clamp(std::floor((w-margin*2)*.28),282.,352.);
+    const CGFloat left = margin+width+gap;
+    const CGFloat right = w-margin;
+    const CGFloat compact = std::clamp((764-h)/96,0.,1.);
+    const CGFloat top = 139-std::round(14*compact);
+    const CGFloat footer = h-79+std::round(11*compact);
+    const CGFloat height = footer-top-20+std::round(8*compact);
+    const CGFloat header = top-77+std::round(9*compact);
+    window.emblem.frame = NSMakeRect(margin-7,header-32,64,64);
+    window.brandLabel.frame = NSMakeRect(margin+63,header-26,260,16);
+    window.gameTitle.frame = NSMakeRect(margin+61,header-11,267,45);
+    window.presetLabel.frame = NSMakeRect(right-332,header-25,330,16);
+    self.preset.frame = NSMakeRect(right-337,header-6,340,35);
+    window.setupHeading.frame = NSMakeRect(margin,top-34,width,26);
+    window.optionsHeading.frame = NSMakeRect(left,top-34,174,26);
+    window.featureCount.frame = NSMakeRect(left+172,top-30,right-left-300,20);
+    window.scrollButton.frame = NSMakeRect(right-126,top-34,126,26);
+    window.setupPanel.frame = NSMakeRect(margin,top,width,height);
+    [self layoutSetup];
+    [self layoutFeatures:NSMakeRect(left,top,right-left,height)];
+
+    window.footerRule.frame = NSMakeRect(margin,footer,right-margin,1);
+    const CGFloat center = std::floor((footer+h)/2);
+    self.rememberCheck.frame = NSMakeRect(margin,center-21,width-4,23);
+    window.privacyLabel.frame = NSMakeRect(margin+22,center+2,width-24,20);
+    const CGFloat action = w < 890 ? 158 : 184;
+    self.buildButton.frame = NSMakeRect(right-action,center-21,action,42);
+    self.cancelButton.frame = self.buildButton.frame;
+    const CGFloat statusX = w < 940 ? margin+175 : left;
+    self.status.frame = NSMakeRect(statusX,center-21,right-action-statusX-12,22);
+    self.detail.frame = NSMakeRect(statusX,center+2,NSWidth(self.status.frame),21);
+    self.progress.frame = NSMakeRect(margin,center-4,statusX-margin-20,8);
+}
+- (void)layoutSetup {
+    FFBuilderWindow* window = self.window;
+    const CGFloat width = NSWidth(window.setupPanel.bounds), height = NSHeight(window.setupPanel.bounds);
+    const CGFloat inset = 20;
+    const CGFloat space = width-2*inset;
+    const CGFloat pad = std::clamp(std::floor((height-349)/10),0.,12.);
+    window.sourceIcon.frame = NSMakeRect(inset,14+pad,24,23);
+    window.sourceTitle.frame = NSMakeRect(inset+30,14+pad,space-30,24);
+    window.sourceHint.frame = NSMakeRect(inset-1,43+pad,space+2,20);
+    self.romField.frame = NSMakeRect(inset-1,70+pad*2,space+2,20);
+    self.romButton.frame = NSMakeRect(inset,97+pad*2,space,36);
+    const CGFloat rule = 150+pad*3;
+    window.setupRule.frame = NSMakeRect(inset,rule,space,1);
+    window.folderIcon.frame = NSMakeRect(inset,rule+14+pad,24,23);
+    window.folderTitle.frame = NSMakeRect(inset+30,rule+14+pad,space-30,24);
+    self.destinationHint.frame = NSMakeRect(inset-1,rule+43+pad,space+2,20);
+    self.outputField.frame = NSMakeRect(inset-1,rule+70+pad*2,space+2,20);
+    self.folderButton.frame = NSMakeRect(inset,rule+97+pad*2,space,36);
+    self.existingButton.frame = NSMakeRect(inset,rule+140+pad*2,space,36);
+    window.setupPanel.landscapeHeight = height-NSMaxY(self.existingButton.frame);
+}
+- (void)layoutFeatures:(NSRect)frame {
+    FFBuilderWindow* window = self.window;
+    const CGFloat height = NSHeight(frame);
+    // Keep the top visible platform anchored when reflowing into one or two columns.
+    NSClipView* clip = window.featureScroll.contentView;
+    const CGFloat oldY = NSMinY(clip.bounds);
+    FFBuilderGroup* anchor = window.platforms.firstObject;
+    for (FFBuilderGroup* group in window.platforms) {
+        if (NSMinY(group.frame)>oldY) break;
+        if (NSMinY(group.frame)>NSMinY(anchor.frame)) anchor = group;
+    }
+    const CGFloat offset = oldY-NSMinY(anchor.frame);
+    constexpr CGFloat gutter = 14;
+    constexpr CGFloat minCardWidth = 328;
+    // Reserve room for the scrollbar at the breakpoint, even if currently
+    // hidden. A change in height alone should not switch columns.
+    const NSUInteger columns = NSWidth(frame) >= 2*minCardWidth+gutter+18 ? 2 : 1;
+    std::vector<CGFloat> rows;
+    CGFloat total = -gutter;
+    for (NSUInteger i=0; i<window.platforms.count; i+=columns) {
+        CGFloat row = window.platforms[i].minimumHeight;
+        if (columns==2 && i+1<window.platforms.count) row = std::max(row,window.platforms[i+1].minimumHeight);
+        rows.push_back(row);
+        total += row+gutter;
+    }
+    window.featureScroll.frame = frame;
+    window.featureScroll.hasVerticalScroller = total>height;
+    [window.featureScroll tile];
+    const CGFloat documentWidth = window.featureScroll.contentSize.width;
+    window.featureScroll.documentView.frame = NSMakeRect(0,0,documentWidth,std::max(height,total));
+    const CGFloat card = std::floor((documentWidth-(total>height ? 6 : 0)-(columns==2 ? gutter : 0)) /
+                                    static_cast<CGFloat>(columns));
+    CGFloat y = 0;
+    for (NSUInteger i=0; i<window.platforms.count; ++i) {
+        const CGFloat x = i%columns ? card+gutter : 0;
+        const CGFloat row = rows[i/columns] + std::floor(std::max<CGFloat>(0,height-total) *
+            (rows[i/columns]+gutter)/(total+gutter));
+        window.platforms[i].frame = NSMakeRect(x,y,card,row);
+        if ((i+1)%columns == 0) y += row+gutter;
+    }
+    [clip scrollToPoint:NSMakePoint(0,std::clamp(NSMinY(anchor.frame)+offset,0.,std::max<CGFloat>(0,total-height)))];
+    [window.featureScroll reflectScrolledClipView:clip];
+    [self scrollChanged:nil];
+}
+- (BOOL)atBottom {
+    return NSMaxY(self.window.featureScroll.contentView.bounds) >= NSHeight(self.window.featureScroll.documentView.bounds)-.5;
+}
+- (void)scrollChanged:(NSNotification*)notification {
+    FFBuilderWindow* window = self.window;
+    (void)notification;
+    window.scrollButton.hidden = !window.featureScroll.hasVerticalScroller;
+    if (window.scrollButton.hidden) return;
+    const BOOL end = [self atBottom];
+    NSString* title = end ? @"Back to top" : @"Scroll for more";
+    if (window.scrollButton.image && [window.scrollButton.title isEqual:title]) return;
+    window.scrollButton.title = title;
+    window.scrollButton.image = [NSImage imageWithSystemSymbolName:end ? @"chevron.up" : @"chevron.down"
+                          accessibilityDescription:nil];
+    window.scrollButton.accessibilityLabel = end ? @"Scroll to the first feature" : @"Scroll down for more features";
+}
+- (void)scrollFeatures:(id)sender {
+    (void)sender;
+    const NSRect visible = self.window.featureScroll.contentView.bounds;
+    CGFloat target = 0;
+    if (![self atBottom]) {
+        target = NSMaxY(visible)-32;
+        // Put a partially visible category at the top, unless it is already there.
+        for (FFBuilderGroup* group in self.window.platforms) {
+            if (NSMinY(group.frame)>NSMinY(visible)+1 && NSMinY(group.frame)<=target)
+                target = NSMinY(group.frame);
+        }
+    }
+    [self.window.featureScroll.documentView scrollPoint:NSMakePoint(0,target)];
 }
 - (void)showAbout:(id)sender {
     (void)sender;
@@ -808,7 +907,7 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     [self chooseInput:@"advance" title:@"Choose Final Fantasy VI Advance (USA)"];
 }
 - (void)chooseSwitchInput:(NSButton*)sender {
-    [self chooseInput:sender.tag == 0 ? @"switch" : @"keys" title:sender.title];
+    [self chooseInput:sender.tag == 0 ? @"switch" : @"keys" title:sender.toolTip];
 }
 - (void)chooseJapaneseRom:(id)sender {
     (void)sender;
@@ -865,6 +964,7 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
 - (void)updateReadiness {
     if (self.busy) return;
     NSString* missing = nil;
+    unsigned missingFiles = 0;
     NSString* issue = nil;
     BOOL pending = NO;
     const BOOL existing = [self hasInstalledGame];
@@ -873,12 +973,12 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     auto input = [&](NSString* key, NSTextField* field, NSString* empty, NSString* prompt, BOOL required) {
         NSString* path = self.paths[key];
         const BOOL folder = [key isEqual:@"folder"];
-        const BOOL full = folder || [key isEqual:@"rom"] || [key isEqual:@"japan"];
-        field.stringValue = path ? (full ? path : path.lastPathComponent) : empty;
+        field.stringValue = path ? (folder ? path : path.lastPathComponent) : empty;
         field.toolTip = path;
         field.textColor = required ? FFBuilderInk() : FFBuilderMuted();
         if (!required) return;
         if (!path) {
+            if (!folder) ++missingFiles;
             if (!missing) missing = prompt;
             return;
         }
@@ -926,11 +1026,11 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     };
     input(@"rom", self.romField, @"No game ROM selected", @"Choose your US game ROM.", YES);
     input(@"folder", self.outputField, @"No folder selected", @"Choose a folder or an existing game.", YES);
-    input(@"japan", self.japaneseRomField, @"No Japanese ROM selected", @"Choose your Japanese SNES ROM.", [self usesJapaneseRom]);
-    input(@"switch", self.switchInputFields[0], @"No Switch package selected", @"Choose your Switch base NSP.", [self usesSwitch]);
-    input(@"keys", self.switchInputFields[1], @"No key file selected", @"Choose your Switch key file.", [self usesSwitch]);
-    input(@"disc", self.discField, @"No PlayStation disc selected", @"Choose your PlayStation disc image.", [self usesDisc]);
-    input(@"advance", self.advanceRomField, @"No US Advance ROM selected", @"Choose your US Advance ROM.", [self advanceFlags] != 0);
+    input(@"japan", self.japaneseRomField, @"Japanese SNES ROM", @"Choose your Japanese SNES ROM.", [self usesJapaneseRom]);
+    input(@"switch", self.switchInputFields[0], @"Base game (.nsp)", @"Choose your Switch base NSP.", [self usesSwitch]);
+    input(@"keys", self.switchInputFields[1], @"Key file (prod.keys)", @"Choose your Switch key file.", [self usesSwitch]);
+    input(@"disc", self.discField, @"US Anthology v1.1 (.bin)", @"Choose your PlayStation disc image.", [self usesDisc]);
+    input(@"advance", self.advanceRomField, @"US Advance ROM (.gba)", @"Choose your US Advance ROM.", [self advanceFlags] != 0);
     if (!issue && ([self usesDisc] || self.switchMusicCheck.state == NSControlStateValueOn)) {
         try {
             if ([self usesDisc]) check_converter();
@@ -944,14 +1044,21 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
         attributes:@{NSForegroundColorAttributeName: FFBuilderInk(), NSFontAttributeName: self.buildButton.font}];
     self.buildButton.enabled = !issue && !missing && !pending;
     const auto count = [self selectedFeatures].count;
-    NSString* summary = [NSString stringWithFormat:@"%lu of %lu options selected",
+    self.window.featureCount.stringValue = [NSString stringWithFormat:@"%lu of %lu",
         static_cast<unsigned long>(count), static_cast<unsigned long>(self.options.count)];
     if (issue) self.status.stringValue = issue;
     else if (missing) self.status.stringValue = missing;
     else if (pending) self.status.stringValue = @"Checking selected files…";
     else self.status.stringValue = existing ? @"Ready to rebuild" : @"Ready to build";
-    self.detail.stringValue = [summary stringByAppendingString:
-        self.buildButton.enabled ? @"  ·  Inputs checked" : @"  ·  Your files stay on this Mac"];
+    if (self.buildButton.enabled)
+        self.detail.stringValue = existing ? @"Your previous app will be kept as a backup." : @"All required files checked.";
+    else if (issue) self.detail.stringValue = @"Review the selected files before building.";
+    else if (pending) self.detail.stringValue = @"Checking your files locally.";
+    else if (count && missingFiles)
+        self.detail.stringValue = [NSString stringWithFormat:missingFiles == 1 ?
+            @"%u file still needed for this build." : @"%u files still needed for this build.", missingFiles];
+    else self.detail.stringValue = count ? @"Your files stay in their original locations." :
+                                           @"Select a feature to enable its file picker.";
     self.status.toolTip = self.status.stringValue;
 }
 - (void)optionalModsChanged:(id)sender {
@@ -960,18 +1067,11 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
         self.customFeatures = [self selectedFeatures];
     }
     if (sender) [self saveSetup];
-    self.japaneseRomButton.enabled = !self.busy &&
-        [self usesJapaneseRom];
-    self.japaneseRomField.textColor = self.japaneseRomButton.enabled ? FFBuilderInk() : FFBuilderMuted();
+    self.japaneseRomButton.enabled = !self.busy && [self usesJapaneseRom];
     self.discButton.enabled = !self.busy && [self usesDisc];
-    self.discField.textColor = self.discButton.enabled ? FFBuilderInk() : FFBuilderMuted();
     self.advanceRomButton.enabled = !self.busy && [self advanceFlags] != 0;
-    self.advanceRomField.textColor = self.advanceRomButton.enabled ? FFBuilderInk() : FFBuilderMuted();
     const BOOL useSwitch = !self.busy && [self usesSwitch];
-    for (NSUInteger i = 0; i < self.switchInputButtons.count; ++i) {
-        self.switchInputButtons[i].enabled = useSwitch;
-        self.switchInputFields[i].textColor = useSwitch ? FFBuilderInk() : FFBuilderMuted();
-    }
+    for (NSButton* button in self.switchInputButtons) button.enabled = useSwitch;
     [self updateReadiness];
 }
 - (void)setBusyControls:(BOOL)busy {
@@ -983,6 +1083,7 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     self.folderButton.enabled = !busy;
     self.existingButton.enabled = !busy;
     self.rememberCheck.hidden = busy;
+    self.window.privacyLabel.hidden = busy;
     self.openingCheck.enabled = !busy;
     self.endingCheck.enabled = !busy;
     self.switchMusicCheck.enabled = !busy;

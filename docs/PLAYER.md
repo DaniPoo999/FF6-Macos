@@ -10,11 +10,11 @@ You need an Apple Silicon Mac running macOS 13 or later and your own legally obt
 **Final Fantasy III (USA) (Rev 1)** SNES ROM. [Check your ROM](#supported-rom)
 if the Builder rejects it.
 
-1. Download the Builder ZIP from the [0.6.41 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.41) and check it against the release’s `SHA256SUMS`.
+1. Download the Builder ZIP from the [0.6.42 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.42) and check it against the release’s `SHA256SUMS`.
 2. Unzip it and open **FFVI Builder.app**.
-3. Select the US ROM and choose **Original SNES**, **All Features** or **Custom**.
+3. Click **Choose game ROM…**, select your US ROM and choose **Original SNES**, **All Features** or **Custom**.
    Supply the [additional files](#optional-features) for the options you select.
-4. Click **New folder…**, choose an empty folder and click **Build game**.
+4. Click **Choose folder…**, choose an empty folder and click **Build game**.
 5. Open **Final Fantasy VI.app** to play.
 
 The Builder works offline. You don’t need Xcode, a compiler, Python or Homebrew.
@@ -44,6 +44,12 @@ select all ten. Changing a checkbox switches to **Custom**. You can switch
 back to **Custom** to restore your last manual selection. All three presets
 keep your file locations.
 
+Options are grouped by platform. Resize the window to see more at once.
+In smaller windows, use the scrollbar or **Scroll for more** to reach the
+remaining options. **Back to top** returns to the first group. The Builder
+remembers its window size. Turn on Reduce Motion in macOS Accessibility
+settings to pause the animated background.
+
 The Builder checks the files needed for your selection in the background.
 Hover over a flagged file for details. Once the files and destination pass,
 you can start the build. Progress follows each stage and soundtrack track.
@@ -53,7 +59,7 @@ The percentage can stay steady while a movie converts.
 
 Back up your saves before updating. You can reinstall the game without deleting your progress.
 
-1. Quit the game. Click **Existing game…** and select **Final Fantasy VI.app**.
+1. Quit the game. Click **Load existing game…** and select **Final Fantasy VI.app**.
    The Builder reads the installed options, including each PlayStation movie.
 2. Select your source files the first time, or reconnect any missing files.
    The game contains no record of where you keep those inputs.
@@ -221,7 +227,7 @@ enabled, you’ll need Adventures to load that slot again. Keep a backup.
 Select any combination of Pixel Remaster options and choose your legally obtained
 base-game **NSP** and **prod.keys** file once.
 
-**Pixel Remaster dash & Sprint Shoes** keeps the original SNES walking
+**Dash & Sprint Shoes** keeps the original SNES walking
 speed. In towns and dungeons, hold **B** (Cancel, **Backspace** by default)
 or equip Sprint Shoes on a party member for **2×** speed. Combine them for
 **3×** speed. Changes take effect on the next tile. World map travel,
