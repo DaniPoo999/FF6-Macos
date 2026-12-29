@@ -14,6 +14,14 @@ if [ "$#" -ne 2 ] || [ "$1" != "--rom" ] || [ ! -f "$2" ]; then
     exit 1
 fi
 python3 "$root/tools/check_repository.py"
+icon=${FF6_BUILDER_ICON_ARTWORK:-}
+if [ -z "$icon" ] && [ -f "$root/.local/artwork/BuilderIcon.icns" ]; then
+    icon="$root/.local/artwork/BuilderIcon.icns"
+fi
+if [ "$ff6_release" -eq 1 ] && [ -z "$icon" ]; then
+    echo 'Release builds require the Moogle icon. See docs/BUILDING.md for setup.' >&2
+    exit 1
+fi
 ff6_input_rom=$(cd -- "$(dirname -- "$2")" && pwd)/$(basename -- "$2")
 if [ -z "${DEVELOPER_DIR:-}" ]; then
     selected=$(xcode-select -p)
@@ -38,7 +46,7 @@ python3 "$root/tools/build_metal.py" --check \
     --identity "$root/config/metal_identity.json" --developer-dir "$DEVELOPER_DIR"
 cmake -S "$root" -B "$root/build" -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_OSX_ARCHITECTURES=arm64 -DFF6_METAL_DEVELOPER_DIR="$DEVELOPER_DIR" \
-    -DFF6_ROM_FILE="$ff6_input_rom" -DFF6_BUILDER_ICON_ARTWORK=
+    -DFF6_ROM_FILE="$ff6_input_rom" -DFF6_BUILDER_ICON_ARTWORK="$icon"
 cmake --build "$root/build" --target ff6-builder-package --parallel "${FF6_BUILD_JOBS:-6}"
 printf '\nBuilder: %s/build/FFVI Builder.app\n' "$root"
 if [ "$ff6_release" -eq 1 ]; then

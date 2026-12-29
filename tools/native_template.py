@@ -246,7 +246,7 @@ def code_signature_hash_intervals(data):
     return result
 
 
-def load_artifact_probe_reviews(path, root, specs):
+def load_artifact_probe_reviews(path, root, specs, builder_icon):
     """Admit hash-bound incidental matches in icons and licensed FFmpeg artifacts.
 
     Game executables and material recipes remain subject to stripping. The
@@ -256,8 +256,12 @@ def load_artifact_probe_reviews(path, root, specs):
     are built from pinned FFmpeg sources without any game input.
     """
     doc = json.loads(Path(path).read_text())
-    if set(doc) != {'schema', 'artifacts'} or doc['schema'] != 1:
+    if set(doc) != {'schema', 'artifacts', 'source_icon'} or doc['schema'] != 2:
         raise ValueError('Invalid artifact probe review schema')
+    # Both icons have their own digest and exact compressed-byte matches.
+    # Only the release icon is accepted by the archive verifier.
+    if sha(builder_icon).hex() == doc['source_icon']['sha256']:
+        doc['artifacts']['Contents/Resources/BuilderIcon.icns'] = doc['source_icon']
     identities = {row['id'] for row in specs}
     converter = json.loads((Path(root) / 'config/ffmpeg.json').read_text())
     archive = 'Contents/Resources/FFmpeg/ffmpeg-' + converter['version'] + '.tar.xz'

@@ -4,8 +4,8 @@ if(APPLE)
 endif()
 project(ff6_native VERSION 0.1.0 LANGUAGES CXX)
 # Builder releases are independent of the frozen extractor/game format version.
-set(FF6_BUILDER_VERSION "0.6.42")
-set(FF6_BUILDER_BUILD "57")
+set(FF6_BUILDER_VERSION "0.6.43")
+set(FF6_BUILDER_BUILD "58")
 if(APPLE)
   enable_language(OBJC OBJCXX)
   set(CMAKE_OBJCXX_STANDARD 20)
@@ -325,18 +325,23 @@ if(FF6_BUILD_BUILDER)
   target_include_directories(ff6-builder-icon-generator PRIVATE src)
   target_link_libraries(ff6-builder-icon-generator PRIVATE ff6_builder_icon)
   set(builder_icon "${CMAKE_CURRENT_BINARY_DIR}/generated/BuilderIcon.icns")
-  set(FF6_BUILDER_ICON_ARTWORK "" CACHE FILEPATH "Optional local builder icon PNG; empty uses procedural artwork")
-  set(builder_icon_arguments "${builder_icon}")
+  set(FF6_BUILDER_ICON_ARTWORK "" CACHE FILEPATH "Reviewed Builder PNG or ICNS. Empty selects the procedural source icon.")
+  set(builder_icon_command ff6-builder-icon-generator "${builder_icon}")
   set(builder_icon_dependencies ff6-builder-icon-generator)
   if(FF6_BUILDER_ICON_ARTWORK)
-    list(APPEND builder_icon_arguments "${FF6_BUILDER_ICON_ARTWORK}")
+    if(FF6_BUILDER_ICON_ARTWORK MATCHES "[.]icns$")
+      # Preserve all ten sizes from an existing verified release.
+      set(builder_icon_command "${CMAKE_COMMAND}" -E copy "${FF6_BUILDER_ICON_ARTWORK}" "${builder_icon}")
+    else()
+      list(APPEND builder_icon_command "${FF6_BUILDER_ICON_ARTWORK}")
+    endif()
     list(APPEND builder_icon_dependencies "${FF6_BUILDER_ICON_ARTWORK}")
   endif()
   # Also regenerate when changing back to the source-only procedural design.
   file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/builder-icon-input.txt"
     CONTENT "${FF6_BUILDER_ICON_ARTWORK}\n")
   add_custom_command(OUTPUT "${builder_icon}"
-    COMMAND ff6-builder-icon-generator ${builder_icon_arguments}
+    COMMAND ${builder_icon_command}
     DEPENDS ${builder_icon_dependencies} "${CMAKE_CURRENT_BINARY_DIR}/generated/builder-icon-input.txt" VERBATIM)
   add_custom_target(ff6-builder-icon DEPENDS "${builder_icon}")
   add_executable(ff6-builder MACOSX_BUNDLE src/builder_main.mm src/builder_install.mm src/builder_checks.mm src/builder_theme.mm src/ps1_movies.mm)

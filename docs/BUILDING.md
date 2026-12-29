@@ -48,6 +48,21 @@ not included in this repository.
 
 ## Verify and package a Builder release
 
+Source builds use the procedural crystal icon by default. Published releases
+use the Moogle icon. To reproduce the release package, copy the compiled icon
+from a verified 0.6.43 or later download into the ignored artwork folder once.
+You can also set `FF6_BUILDER_ICON_ARTWORK` to an absolute path to the
+reviewed ICNS file or the original design PNG.
+
+```sh
+mkdir -p .local/artwork
+cp "/path/to/FFVI Builder.app/Contents/Resources/BuilderIcon.icns" .local/artwork/
+```
+
+Packaging verifies each icon against its own digest and content checks.
+The release archive check requires the Moogle design in the signed app
+and again after unzipping.
+
 ```sh
 ./build.sh --release --rom "/absolute/path/to/Final Fantasy III (USA) (Rev 1).sfc"
 ```
@@ -74,7 +89,7 @@ compatibility require separate testing. Before committing, stage the intended so
 
 **No ROM is included. Never upload or distribute any generated app, extracted
 content or ROM-derived icons through this repository or its releases.** Only the
-source and the ROM-free Builder are published. The Builder's icon is procedural.
+source and the ROM-free Builder are published. The Moogle Builder icon comes from separate artwork.
 The game's Terra icon is generated locally from your ROM.
 
 Comparative widescreen research was informed by [jeff-strutb/ff6](https://github.com/jeff-strutb/ff6) and [nativeshvc](https://github.com/jeff-strutb/nativeshvc). This port implements the presentation changes in its own native C++ renderer and loads artwork from the user-supplied game data.

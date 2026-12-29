@@ -1,8 +1,8 @@
 {
-  "schema": 1,
+  "schema": 2,
   "artifacts": {
     "Contents/Resources/BuilderIcon.icns": {
-      "sha256": "208bfe21fd96c0063ac61ee2a979052b407fb1c5f1d73848d1afc5ac0b077d78",
+      "sha256": "198465f236f66a93d71ce98fddf643f8716044c5aab76a5029dd89b47d5185db",
       "producers": {
         "src/builder_icon.mm": "c3598dce07eaea42a058f37539a5223a18f558d4748ef518642637a1528199e1",
         "tools/builder_icon_main.cpp": "fcefb8b18dd89f5e6367f2f5774583f81b7372bf5db45fd71049fb70175b6d95"
@@ -10,16 +10,11 @@
       "matches": [
         {
           "material": "opening_armor_x",
-          "offset": 170461,
-          "length": 3
-        },
-        {
-          "material": "opening_armor_x",
-          "offset": 335062,
+          "offset": 1985355,
           "length": 3
         }
       ],
-      "evidence": "Both three-byte matches lie inside PNG IDAT compressed data in the ic14 and ic09 renditions of the independently drawn procedural crystal/forge icon. Reviewed generator has no ROM input or original artwork on this path; optional artwork is not selected. Complete icon hash, producer hashes, material identities, lengths and positions are pinned. This incidental equality does not waive any source, native-template or executable check; changed artwork/producer/output requires new review."
+      "evidence": "The Moogle Builder icon was rendered from separately supplied artwork without ROM inputs. The single three-byte match is inside compressed PNG IDAT data of the ic10 rendition. The digest covers all ten sizes. Source-only builds without this artwork use the separately reviewed procedural icon."
     },
     "Contents/Resources/FFmpeg/ffmpeg-9.0.2.tar.xz": {
       "sha256": "8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e",
@@ -716,5 +711,25 @@
       },
       "evidence": "Independent main and public builds produced the identical decoder from pinned FFmpeg 9.0.2 and the reviewed bridge without game inputs. One eight-byte match at offset 92 is Mach-O segment metadata. The constant sections account for 51 eight-byte matches and one four-byte match. Two eight-byte matches are unwind metadata in __eh_frame. All positions, producer hashes and the exact binary are pinned. Clean rebuild using -idirafter for private FFmpeg include roots to avoid case-insensitive VERSION/libc++ <version> collision reproduced the reviewed artifact byte-for-byte; every material probe was rechecked."
     }
+  },
+  "source_icon": {
+    "sha256": "208bfe21fd96c0063ac61ee2a979052b407fb1c5f1d73848d1afc5ac0b077d78",
+    "producers": {
+      "src/builder_icon.mm": "c3598dce07eaea42a058f37539a5223a18f558d4748ef518642637a1528199e1",
+      "tools/builder_icon_main.cpp": "fcefb8b18dd89f5e6367f2f5774583f81b7372bf5db45fd71049fb70175b6d95"
+    },
+    "matches": [
+      {
+        "material": "opening_armor_x",
+        "offset": 170461,
+        "length": 3
+      },
+      {
+        "material": "opening_armor_x",
+        "offset": 335062,
+        "length": 3
+      }
+    ],
+    "evidence": "Both three-byte matches lie inside PNG IDAT compressed data in the ic14 and ic09 renditions of the independently drawn procedural crystal/forge icon. Reviewed generator has no ROM input or original artwork on this path; optional artwork is not selected. Complete icon hash, producer hashes, material identities, lengths and positions are pinned. This incidental equality does not waive any source, native-template or executable check; changed artwork/producer/output requires new review."
   }
 }

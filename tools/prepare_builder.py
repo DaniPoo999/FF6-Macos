@@ -26,7 +26,8 @@ builder, game, sdl_license, crt_library, builder_icon, private_materials, ffmpeg
 supplemental_notices = checked_notices(sdl_license.parent)
 recipe, materials, representations, specs, profiles = read_materials(ROOT / 'config/rom_materials.json', private_materials)
 probes = material_probes(materials, representations, specs)
-probe_reviews = load_artifact_probe_reviews(ROOT / 'config/artifact_probe_reviews.json', ROOT, specs)
+probe_reviews = load_artifact_probe_reviews(ROOT / 'config/artifact_probe_reviews.json', ROOT, specs,
+                                            builder_icon.read_bytes())
 resources = builder / 'Contents/Resources'
 resources.mkdir(parents=True, exist_ok=True)
 (resources / NOTICE_NAME).write_bytes(supplemental_notices)
