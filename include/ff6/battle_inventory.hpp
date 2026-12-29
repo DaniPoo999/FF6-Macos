@@ -28,6 +28,9 @@ struct BattleInventory {
     std::uint32_t gil = 0;
     std::vector<BattleItemStack> items = std::vector<BattleItemStack>(native_inventory_slots);
     std::array<std::uint16_t, 4> actor_masks{};
+    // C2/39EC, 3A7C and 62C7. Each actor keeps only the last successful
+    // acquisition until the command ends, even across repeated hits.
+    std::array<std::optional<BattleItem>, 4> action_items;
     std::vector<BattleItemStack> obtained;
     // One optional pair per occupied actor: right hand, then left hand. A real
     // character's empty hand is distinct from an absent character's hand list.
@@ -38,7 +41,7 @@ struct BattleInventory {
 // Obtained items retain their metadata and wait if the bag is full. Existing
 // identities take precedence over empty slots, matching the battle menu owner.
 void queue_battle_item(BattleInventory& inventory, const BattleInventoryData& data,
-                       ItemId identity);
+                       ItemId identity, std::optional<unsigned> actor = {});
 void publish_battle_items(BattleInventory& inventory);
 // Equipment swaps are immediate menu operations, not queued Item actions.
 // Empty bag slots unequip a hand. Invalid/full native inventories are rejected

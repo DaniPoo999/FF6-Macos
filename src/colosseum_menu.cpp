@@ -30,6 +30,7 @@
 #include "rom-materials/party_actor_graphics_alias.macros.inc"
 #include "rom-materials/menu_imp_portrait.macros.inc"
 #include "rom-materials/colosseum_battle_background.macros.inc"
+#include "menu_list.hpp"
 #include <algorithm>
 
 namespace ff6 {
@@ -113,12 +114,8 @@ ColosseumMenu::ColosseumMenu(const ContentPack& pack, FieldMenuValues values,
     }
 }
 const Character* ColosseumMenu::character(unsigned position) const {
-    for (unsigned id = 0; id < values_.roster.characters.size(); ++id) {
-        const auto& m = values_.roster.membership[id];
-        if (m.party == values_.roster.active_party && m.position == position && values_.roster.characters[id].properties)
-            return &values_.roster.characters[id];
-    }
-    return nullptr;
+    const auto id = current_menu_party(values_.roster).at(position);
+    return id ? &values_.roster.characters[*id] : nullptr;
 }
 FieldMenuUpdate ColosseumMenu::advance(Buttons buttons) {
     ++ticks_;
@@ -126,44 +123,38 @@ FieldMenuUpdate ColosseumMenu::advance(Buttons buttons) {
     FieldMenuUpdate out;
     if (page_ == ColosseumPage::closed) { if (intensity_) --intensity_; return out; }
     if (intensity_ < 15) { ++intensity_; return out; }
-    const auto before = cursor_;
     if (page_ == ColosseumPage::wager) {
-        const auto last = static_cast<unsigned>(values_.inventory.slots.size() - 1);
-        if (held(input_.repeating, Button::up) && cursor_) --cursor_;
-        else if (held(input_.repeating, Button::down) && cursor_ < last) ++cursor_;
-        else if (held(input_.repeating, Button::l))
-            cursor_ = cursor_ < FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0 ? 0 :
-                      cursor_ - FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0;
-        else if (held(input_.repeating, Button::r)) cursor_ = std::min(last, cursor_ + FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0);
-        if (cursor_ < scroll_) scroll_ = cursor_;
-        if (cursor_ >= scroll_ + FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0)
-            scroll_ = cursor_ - (FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0 - 1);
-        if (held(input_.pressed, Button::b)) {
-            selection_.reset(); page_ = ColosseumPage::closed;
-            out.sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
-        } else if (held(input_.pressed, Button::a)) {
-            if (!can_select_colosseum_wager(data_, values_.inventory, cursor_))
-                out.sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_BOUND_0);
+        // C3/ACDC shares the item menu's list. A page turn consumes the input.
+        const auto move = move_menu_list(cursor_, scroll_, menu_inventory_size(values_.inventory),
+                                         menu_inventory_rows, input_.repeating);
+        if (move.play_sound) out.sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
+        if (move.paged) return out;
+        if (held(input_.pressed, Button::a)) {
+            if (!can_select_colosseum_wager(data_, values_.inventory, cursor_)) out.sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_BOUND_0);
             else {
                 selection_ = select_colosseum_wager(data_, values_.inventory, cursor_, shadow_waiting_);
                 page_ = ColosseumPage::challenger; cursor_ = 0; intensity_ = 0;
                 out.sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 & 255U);
+                return out;
             }
         }
+        if (held(input_.pressed, Button::b)) {
+            selection_.reset(); page_ = ColosseumPage::closed; out.sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
+        }
     } else {
+        const auto before = cursor_;
         if (held(input_.repeating, Button::left)) cursor_ = (cursor_ + 3) % 4;
         else if (held(input_.repeating, Button::right)) cursor_ = (cursor_ + 1) % 4;
+        if (cursor_ != before) out.sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
         // C3/AE0F admits only A after committing the wager selection.
         if (held(input_.pressed, Button::a)) {
             if (!character(cursor_)) out.sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_BOUND_0);
             else {
                 select_colosseum_challenger(*selection_, values_.roster, cursor_);
-                page_ = ColosseumPage::closed;
-                out.sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 & 255U);
+                page_ = ColosseumPage::closed; out.sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 & 255U);
             }
         }
     }
-    if (cursor_ != before) out.sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
     return out;
 }
 RasterScene ColosseumMenu::scene() const {
@@ -176,22 +167,24 @@ RasterScene ColosseumMenu::scene() const {
         if (selected != 255) c.description(assets_.item_descriptions[selected],
             FF6_ROM_VALUE_MENU_ITEM_DESCRIPTION_COLUMN_0 * 8, FF6_ROM_VALUE_MENU_ITEM_DESCRIPTION_ROW_0 * 8 - 1);
         // C3/7D2B and C3/7F88 share the item-list layout with this wager screen.
-        for (unsigned row = 0; row < FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0 && scroll_ + row < values_.inventory.slots.size(); ++row) {
+        const auto count = menu_inventory_size(values_.inventory);
+        const auto columns = stock_columns(assets_.translated, FF6_ROM_VALUE_MENU_ITEM_LIST_COLUMNS_1 * 8,
+                                           FF6_ROM_VALUE_MENU_ITEM_LIST_SYMBOL_X_0);
+        for (unsigned row = 0; row < menu_inventory_rows && scroll_ + row < count; ++row) {
             const auto stock = values_.inventory.slots[scroll_ + row];
             if (stock.item == 255) continue;
             const int y = FF6_ROM_VALUE_MENU_ITEM_LIST_CURSOR_Y_0 - 1 +
                           int(row) * FF6_ROM_VALUE_MENU_ITEM_LIST_ROW_STEP_0;
-            c.inventory_name(stock.item, FF6_ROM_VALUE_MENU_ITEM_LIST_COLUMNS_0 * 8, y);
-            c.number(stock.quantity, 2, FF6_ROM_VALUE_MENU_ITEM_LIST_COLUMNS_1 * 8, y);
+            c.inventory_name(stock.item, FF6_ROM_VALUE_MENU_ITEM_LIST_COLUMNS_0 * 8, y, 0, columns.extra_cells);
+            c.number(stock.quantity, 2, columns.quantity, y);
             const auto icon = items_.items[stock.item].icon;
             if (icon >= 0xd8 && icon <= 0xe7)
-                c.text(assets_.item_symbols[icon - 0xd8], FF6_ROM_VALUE_MENU_ITEM_LIST_SYMBOL_X_0, y);
+                c.text(assets_.item_symbols[icon - 0xd8], columns.category, y);
         }
         c.cursor(FF6_ROM_VALUE_MENU_ITEM_LIST_CURSOR_X_0, FF6_ROM_VALUE_MENU_ITEM_LIST_CURSOR_Y_0 +
                  int(cursor_ - scroll_) * FF6_ROM_VALUE_MENU_ITEM_LIST_ROW_STEP_0);
-        const auto maximum = static_cast<unsigned>(values_.inventory.slots.size() - FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0);
-        c.scroll_indicator(scroll_, maximum,
-                           (256U - FF6_ROM_VALUE_MENU_ITEM_LIST_ROWS_0) * FF6_ROM_VALUE_MENU_ITEM_LIST_SCROLLBAR_0 / maximum,
+        const auto maximum = count - menu_inventory_rows;
+        c.scroll_indicator(scroll_, maximum, menu_inventory_scroll_rate(maximum),
                            FF6_ROM_VALUE_MENU_ITEM_LIST_SCROLLBAR_1,
                            FF6_ROM_VALUE_MENU_ITEM_LIST_SCROLLBAR_2, ticks_);
         return c.finish();

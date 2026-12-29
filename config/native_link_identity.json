@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.38 battle mechanics and scripted mosaics (2026-12-29). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.39 progression and inventory (2026-12-29). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8808576,
-      "signed_prefix_size": 8791120,
-      "masked_prefix_sha256": "149d3b2b83c025f32fa19b443624a8fc18aeed8a3a68a65603b9911939988c4b",
-      "restored_prefix_sha256": "b33f710c51f7a30cbd6e1807890209324e63c0d103d9d19128469b3dc87ca6c2",
+      "image_size": 8809248,
+      "signed_prefix_size": 8791792,
+      "masked_prefix_sha256": "324b7738bda194875cbc19286089d22e8199b05f212c642e5aae0d043e17f41e",
+      "restored_prefix_sha256": "eb65cffcfa6a089ccc857f6accb38c3ce36827977fd710d9e1ea1aaf9a7ca295",
       "fields": {
-        "uuid": "916e8a80c2dc352b95fcdb87afe02d9f",
+        "uuid": "9037b92024233e0dbf7d9d71299889e1",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

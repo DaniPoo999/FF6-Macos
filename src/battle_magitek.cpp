@@ -677,7 +677,10 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
             }
             result.obtained_items.push_back(obtained);
             // C2/3A7C shares the actor's held item with Steal and Item.
-            if (source < 4) next.selections.items[source] = 255;
+            if (source < 4) {
+                queue_battle_item(next.inventory, extended->inventory, obtained, source);
+                next.selections.items[source] = 255;
+            }
             status.pending.apply |= status_mask(S::dead);
         }
         if (effect.special == 19) {
@@ -1169,7 +1172,6 @@ BattleAttackResult resolve_battle_slot(BattleState& state, std::uint8_t attacker
     shared.random = data.random;
     auto next = state;
     auto result = resolve_magic(next, attacker, command, effect, shared, false, {}, 0, &data);
-    for (const auto item : result.obtained_items) queue_battle_item(next.inventory, data.inventory, item);
     if (command.attack == 254) result.messages.push_back({7, {}}); // C2/173B: Slot failure.
     state = std::move(next);
     return result;
@@ -1184,7 +1186,6 @@ BattleAttackResult resolve_battle_summon(BattleState& state, std::uint8_t attack
     auto next = state;
     auto result = resolve_magic(next, attacker, command, data.effects[command.attack], shared,
                                 false, {}, 0, &data);
-    for (const auto item : result.obtained_items) queue_battle_item(next.inventory, data.inventory, item);
     state = std::move(next);
     return result;
 }
@@ -1204,7 +1205,6 @@ BattleAttackResult resolve_battle_item_summon(BattleState& state, std::uint8_t a
     shared.random = data.random;
     auto next = state;
     auto result = resolve_magic(next, attacker, command, effect, shared, false, {}, 0, &data);
-    for (const auto id : result.obtained_items) queue_battle_item(next.inventory, data.inventory, id);
     state = std::move(next);
     return result;
 }
@@ -1454,7 +1454,7 @@ BattleAttackResult resolve_battle_item_magic(BattleState& state, std::uint8_t at
     // Mimic bypasses item reservation (C2/4DAF). Returning a copy without a
     // reservation would manufacture equipment each time the command is mimicked.
     if (reusable && attacker < 4 && next.selections.items[attacker] == command.attack)
-        queue_battle_item(next.inventory, data.inventory, command.attack);
+        queue_battle_item(next.inventory, data.inventory, command.attack, attacker);
     if (attacker < 4) next.selections.items[attacker] = 255;
     state = std::move(next);
     return result;

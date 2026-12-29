@@ -1,6 +1,7 @@
 #pragma once
 #include "ff6/advance_den_treasures.hpp"
 #include "ff6/advance_learning.hpp"
+#include "ff6/battle_formation.hpp"
 #include "ff6/battle_state.hpp"
 namespace ff6 {
 struct AdvanceCredit;
@@ -35,6 +36,8 @@ struct BattleRewards {
     std::uint32_t experience = 0, gil = 0;
     std::vector<BattleRewardItem> items;
     std::vector<std::uint8_t> levelled_characters;
+    // First battle slot to unlock each technique family during this victory.
+    std::optional<std::uint8_t> learned_bushido_by, learned_blitz_by;
 };
 // Ordinary victory commits vitals, inventory, AP learning and level bonuses together.
 // Shared persistent return state. Scripted exits use this without EXP/gil/drop
@@ -51,7 +54,8 @@ BattleRewards award_battle_victory(BattleState& battle, const BattleParty& party
                                     const std::array<std::uint8_t, 256>& random,
                                     Roster& roster, Inventory& inventory, bool on_veldt = false,
                                     const BattleRewardData& learning = {},
-                                    std::uint16_t formation = 512, bool morph_available = false,
+                                    BattleFormationSelection selection = {512, 512},
+                                    bool morph_available = false,
                                     std::uint8_t cursed_shield_battles = 0,
                                     AdvanceProgress* advance = nullptr);
 } // namespace ff6

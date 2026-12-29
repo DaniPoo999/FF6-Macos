@@ -20,7 +20,7 @@ struct ColosseumSelection {
 };
 // Item reservation is semantic: the original removes the wager only on battle
 // return. Cancellation leaves inventory untouched; equipped-only items cannot
-// be wagered. Character identity is the roster's persistent property identity.
+// be wagered. The menu passes the selected roster index to battle entry.
 bool can_select_colosseum_wager(const ColosseumData&, const Inventory&, unsigned slot);
 ColosseumSelection select_colosseum_wager(const ColosseumData&, const Inventory&,
                                           unsigned slot, bool shadow_waiting);

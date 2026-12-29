@@ -726,7 +726,7 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
                     preparation.monsters, scene_.assets_.party, preparation.random,
                     scene_.owned_.state.roster, scene_.owned_.state.inventory,
                     battle_entry_->request.on_veldt, load_battle_reward_data(pack),
-                    battle_formation_->selection.formation,
+                    battle_formation_->selection,
                     (scene_.owned_.state.battle_variables[8] & 8U) != 0,
                     battle_menus_->cursed_shield_battles(),
                     scene_.owned_.advance ? &*scene_.owned_.advance : nullptr);
@@ -1374,7 +1374,7 @@ void FieldSession::return_from_battle(const ContentPack& pack) {
                        retained.colosseum->wager == advance_events_->coliseum.auction_item;
     if (battle_state_->colosseum) {
         if (!retained.colosseum) throw std::logic_error("Coliseum return lost its wager");
-        // Sneeze/escape clears the wager in C2/48E0; other endings pay it,
+        // Sneeze/escape clears the wager in C2/4897. Other endings pay it
         // after the victory prize has entered the shared inventory.
         if (battle_state_->end_event != 2)
             consume_colosseum_wager(retained.state.inventory, retained.colosseum->wager);

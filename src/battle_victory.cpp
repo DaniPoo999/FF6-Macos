@@ -40,11 +40,13 @@ BattleVictory::BattleVictory(std::shared_ptr<const BattleVictoryAssets> assets,
     };
     if (rewards.experience) add(39, rewards.experience, 0);
     if (rewards.announce_magic_points) add(53, rewards.magic_points, 0);
-    // C2/5E92: each character's level message precedes their learned spells.
+    // C2/5E92, C2/61B6: level, new technique, then the slot's learned spells.
     for (unsigned reverse = 4; reverse; --reverse) {
         const auto slot = static_cast<std::uint8_t>(reverse - 1);
         if (std::ranges::find(rewards.levelled_characters, slot) != rewards.levelled_characters.end())
             add(46, 0, slot);
+        if (rewards.learned_bushido_by == slot) add(0x42, 0, slot);
+        if (rewards.learned_blitz_by == slot) add(0x33, 0, slot);
         for (const auto learned : rewards.learned_spells)
             if (learned.character == slot) add(50, learned.spell, slot);
     }

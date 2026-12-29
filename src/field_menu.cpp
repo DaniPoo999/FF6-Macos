@@ -24,6 +24,7 @@
 #include "rom-materials/menu_navigation_sound_bound.macros.inc"
 #include "rom-materials/menu_select_sound.macros.inc"
 #include "ff6/advance.hpp"
+#include "menu_list.hpp"
 #include <algorithm>
 
 namespace ff6 {
@@ -108,7 +109,9 @@ void FieldMenu::enter_page() {
         cursor_ = saved_skill_cursor_;
         scroll_ = saved_skill_scroll_;
     }
-    if (page_ == FieldMenuPage::equipment) {
+    // DrawRelicMenu (C3/906A) takes a new baseline on every character
+    // change, including L/R while the Equip or Remove cursor stays in a slot.
+    if (page_ == FieldMenuPage::equipment || page_ == FieldMenuPage::equip_slot) {
         relics_ = kind_ == CharacterMenuKind::relic;
         const auto& c = values_.roster.characters[selected_character()];
         old_relics_ = {c.equipment[4], c.equipment[5]};
@@ -131,52 +134,17 @@ void FieldMenu::reject(FieldMenuUpdate& out) {
     out.sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_BOUND_0);
     invalid_ticks_ = FF6_ROM_VALUE_MENU_MOSAIC_ENVELOPE_0;
 }
-// C3/1F50 and C3/81C7. Scroll offsets are item indices. Page jumps retain
-// the visible row and column, even when the last jump is shorter than a page.
 bool FieldMenu::move_list(unsigned size, unsigned height, Buttons repeat, FieldMenuUpdate& out,
                           unsigned columns, bool paging) {
-    if (!size) {
-        cursor_ = scroll_ = 0;
-        return false;
-    }
     const auto before = cursor_;
-    const auto page = height * columns;
-    const bool forward = held(repeat, Button::r);
-    const bool paged = paging && size > page && (forward || held(repeat, Button::l));
-    if (paged) {
-        const auto next = forward ? std::min(scroll_ + page, size - page)
-                                  : scroll_ > page ? scroll_ - page : 0U;
-        if (next == scroll_) {
-            cursor_ = next + (forward ? page - columns : 0U) + cursor_ % columns;
-            if (before != cursor_)
-                description_ticks_ = 0;
-            return true;
-        }
-        cursor_ = next + (cursor_ - scroll_);
-        scroll_ = next;
-    } else {
-        const bool horizontal = size > page || page_ != FieldMenuPage::equip_list;
-        if (held(repeat, Button::up)) {
-            if (cursor_ >= columns)
-                cursor_ -= columns;
-        } else if (held(repeat, Button::down)) {
-            if (cursor_ + columns < size)
-                cursor_ += columns;
-        } else if (horizontal && held(repeat, Button::left) && cursor_)
-            --cursor_;
-        else if (horizontal && held(repeat, Button::right) && cursor_ + 1 < size)
-            ++cursor_;
-        const auto row = cursor_ / columns * columns;
-        if (row < scroll_)
-            scroll_ = row;
-        if (row >= scroll_ + page)
-            scroll_ = row + columns - page;
-    }
-    if (cursor_ != before) {
+    const bool horizontal = size > height * columns || page_ != FieldMenuPage::equip_list;
+    const auto move = move_menu_list(cursor_, scroll_, size, height, repeat, columns, paging,
+                                     horizontal);
+    if (move.play_sound)
         out.sounds.push_back(menu_sound_effect(MenuSound::move));
+    if (cursor_ != before)
         description_ticks_ = 0;
-    }
-    return paged;
+    return move.paged;
 }
 
 // Fixed ability and command grids use MoveCursor, not the scrolling list task.

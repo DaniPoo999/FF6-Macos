@@ -599,9 +599,9 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
                     if (automatic || (chance >= 0 && (unsigned{draw()} * 100U >> 8U) < threshold)) {
                         const auto item = stock[draw() < FF6_ROM_VALUE_PHYSICAL_STEAL_RARE_CHANCE_0 ? 0 : 1];
                         if (item != 255) {
-                            queue_battle_item(b.inventory, data.inventory, item);
+                            queue_battle_item(b.inventory, data.inventory, item, attacker);
                             // C2/39EC replaces the same actor's held item.
-                            if (character) b.selections.items[attacker] = 255;
+                            b.selections.items[attacker] = 255;
                             stock.fill(255);
                             result.messages.push_back({3, {item}});
                             message = 3;

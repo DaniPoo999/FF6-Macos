@@ -1,5 +1,6 @@
 #include "ff6/colosseum.hpp"
 #include "rom-materials/colosseum_recruitment_wager.macros.inc"
+#include "ff6/menu_items.hpp"
 #include <algorithm>
 #include <stdexcept>
 
@@ -27,7 +28,7 @@ ColosseumData decode_colosseum_data(ByteView bytes, std::span<const AdvanceItem>
     return result;
 }
 bool can_select_colosseum_wager(const ColosseumData& data, const Inventory& inventory, unsigned slot) {
-    if (slot >= inventory.slots.size() || inventory.slots[slot].item == 255 ||
+    if (slot >= menu_inventory_size(inventory) || inventory.slots[slot].item == 255 ||
         inventory.slots[slot].item >= data.size() ||
         !inventory.slots[slot].quantity)
         return false;
@@ -50,15 +51,10 @@ void select_colosseum_challenger(ColosseumSelection& selection, const Roster& ro
                                  unsigned position) {
     if (selection.wager == 255 || position >= 4)
         throw std::invalid_argument("Invalid Coliseum challenger selection");
-    for (unsigned i = 0; i < roster.membership.size(); ++i) {
-        const auto& member = roster.membership[i];
-        const auto& character = roster.characters[i];
-        if (member.party == roster.active_party && member.position == position && character.properties) {
-            selection.actor = *character.properties;
-            return;
-        }
-    }
-    throw std::invalid_argument("Empty Coliseum challenger slot");
+    // C3/B2EC passes InitCharProp's zCharID through $0208 to C2/2F75.
+    const auto actor = current_menu_party(roster)[position];
+    if (!actor) throw std::invalid_argument("Empty Coliseum challenger slot");
+    selection.actor = *actor;
 }
 void consume_colosseum_wager(Inventory& inventory, ItemId wager) {
     if (wager == 255) return;

@@ -7,6 +7,7 @@
 #include "rom-materials/shop_gil_limit_parts.macros.inc"
 #include "rom-materials/menu_navigation_sound_choices.macros.inc"
 #include "rom-materials/menu_navigation_sound_bound.macros.inc"
+#include "menu_list.hpp"
 #include <algorithm>
 #include "rom-materials/shop_presentation_choices.macros.inc"
 
@@ -26,7 +27,7 @@ ShopData load_shop_data(const ContentPack& pack) {
         ShopDefinition shop;
         shop.type = shops[at] & 7U;
         shop.price_rule = (shops[at] >> 3U) & 7U;
-        for (unsigned i = 1; i <= 8; ++i)
+        for (unsigned i = 1; i <= FF6_ROM_VALUE_SHOP_BUY_LIST_ROWS_0; ++i)
             if (shops[at + i] != 255)
                 shop.items.push_back(shops[at + i]);
         data.shops.push_back(std::move(shop));
@@ -209,6 +210,48 @@ void ShopMenu::return_to_list() {
                                                                         : ShopPage::sell;
     message_ = page_ == ShopPage::buy ? "shopbuymsgtext" : "shopsellmsgtext";
 }
+namespace {
+// C3/B511 and C3/B682. A buy-side price check ends this input tick, even
+// when the requested increase fails. Selling continues to the buttons.
+bool adjust_quantity(unsigned& quantity, unsigned limit, Buttons repeat, bool buying,
+                     std::uint16_t price, std::uint32_t gil, FieldMenuUpdate& out) {
+    const auto move = [&] { out.sounds.push_back(menu_sound_effect(MenuSound::move)); };
+    if (held(repeat, Button::right)) {
+        move();
+        if (quantity == limit)
+            return false;
+        if (!buying || price * (quantity + 1) <= gil)
+            ++quantity;
+        return buying;
+    }
+    if (held(repeat, Button::left)) {
+        move();
+        if (quantity == 1)
+            return false;
+        --quantity;
+    }
+    if (held(repeat, Button::up)) {
+        move();
+        if (!buying)
+            quantity = std::min(limit, quantity + FF6_ROM_VALUE_SHOP_QUANTITY_STEP_0);
+        else if (quantity + FF6_ROM_VALUE_SHOP_QUANTITY_STEP_0 <= limit && price * (quantity + FF6_ROM_VALUE_SHOP_QUANTITY_STEP_0) <= gil)
+            quantity += FF6_ROM_VALUE_SHOP_QUANTITY_STEP_0;
+        return buying;
+    }
+    if (held(repeat, Button::down)) {
+        move();
+        if (quantity > FF6_ROM_VALUE_SHOP_QUANTITY_STEP_0) {
+            quantity -= FF6_ROM_VALUE_SHOP_QUANTITY_STEP_0;
+            return buying;
+        }
+        // Exactly ten stays at ten. Smaller amounts reset to one.
+        if (quantity < FF6_ROM_VALUE_SHOP_QUANTITY_STEP_0)
+            quantity = 1;
+    }
+    return false;
+}
+} // namespace
+
 FieldMenuUpdate ShopMenu::advance(Buttons buttons) {
     ++ticks_;
     FieldMenuUpdate out;
@@ -246,6 +289,28 @@ FieldMenuUpdate ShopMenu::advance(Buttons buttons) {
         return out;
     }
     const bool quantity = page_ == ShopPage::buy_quantity || page_ == ShopPage::sell_quantity;
+    if (quantity) {
+        const bool buying = page_ == ShopPage::buy_quantity;
+        const auto price = buying ? shop_price(data_.prices[definition().items[cursor_]],
+                                               definition().price_rule, graphics_)
+                                  : std::uint16_t{0};
+        if (adjust_quantity(quantity_, limit(), repeat, buying, price, values_.inventory.gil, out))
+            return out;
+    } else if (page_ == ShopPage::sell) {
+        // C3/B616 uses the same item grid and paging controls as Inventory.
+        const auto move = move_menu_list(cursor_, scroll_, menu_inventory_size(values_.inventory),
+                                         FF6_ROM_VALUE_SHOP_SELL_LIST_ROWS_0, repeat);
+        if (move.play_sound)
+            sounds.push_back(menu_sound_effect(MenuSound::move));
+        if (move.paged)
+            return out;
+    } else if (held(repeat, Button::up) || held(repeat, Button::down)) {
+        // C3/B8AF disables horizontal wrapping only. The vertical extent
+        // is the number of offers, including shops with fewer than eight.
+        const auto count = static_cast<unsigned>(definition().items.size());
+        cursor_ = (cursor_ + (held(repeat, Button::up) ? count - 1 : 1)) % count;
+        sounds.push_back(menu_sound_effect(MenuSound::move));
+    }
     if (held(press, Button::b)) {
         sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
         if (quantity)
@@ -257,27 +322,6 @@ FieldMenuUpdate ShopMenu::advance(Buttons buttons) {
         return out;
     }
     if (quantity) {
-        auto next = quantity_;
-        if (held(repeat, Button::right))
-            next = std::min(limit(), next + 1);
-        else if (held(repeat, Button::left))
-            next = std::max(1U, next - 1);
-        else if (held(repeat, Button::up)) {
-            if (page_ == ShopPage::sell_quantity)
-                next = std::min(limit(), next + FF6_ROM_VALUE_SHOP_QUANTITY_STEP_0);
-            else if (next + FF6_ROM_VALUE_SHOP_QUANTITY_STEP_0 <= limit())
-                next += FF6_ROM_VALUE_SHOP_QUANTITY_STEP_0; // Buy's upward step does not clamp.
-        } else if (held(repeat, Button::down) && next != FF6_ROM_VALUE_SHOP_QUANTITY_STEP_0)
-            next = next > FF6_ROM_VALUE_SHOP_QUANTITY_STEP_0 ? next - FF6_ROM_VALUE_SHOP_QUANTITY_STEP_0 : 1;
-        if (next != quantity_) {
-            const auto price = page_ == ShopPage::buy_quantity
-                                   ? shop_price(data_.prices[definition().items[cursor_]],
-                                                definition().price_rule, graphics_)
-                                   : std::uint16_t{0};
-            if (std::uint32_t{price} * next <= values_.inventory.gil)
-                quantity_ = next;
-            sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
-        }
         if (held(press, Button::a)) {
             const bool ok =
                 page_ == ShopPage::buy_quantity
@@ -291,25 +335,6 @@ FieldMenuUpdate ShopMenu::advance(Buttons buttons) {
             wait_ = FF6_ROM_VALUE_SHOP_PRESENTATION_CHOICES_1;
         }
     } else {
-        const unsigned count = page_ == ShopPage::buy
-            ? static_cast<unsigned>(definition().items.size()) : menu_inventory_size(values_.inventory);
-        const unsigned columns = 1;
-        const auto old = cursor_;
-        if (held(repeat, Button::down))
-            cursor_ = std::min(count - 1, cursor_ + columns);
-        else if (held(repeat, Button::up))
-            cursor_ = cursor_ >= columns ? cursor_ - columns : cursor_;
-        else if (columns == 2 && held(repeat, Button::right))
-            cursor_ |= 1;
-        else if (columns == 2 && held(repeat, Button::left))
-            cursor_ &= ~1U;
-        if (cursor_ != old)
-            sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
-        const unsigned rows = page_ == ShopPage::buy ? FF6_ROM_VALUE_SHOP_BUY_LIST_ROWS_0 : FF6_ROM_VALUE_SHOP_SELL_LIST_ROWS_0;
-        if (cursor_ / columns < scroll_)
-            scroll_ = cursor_ / columns;
-        if (cursor_ / columns >= scroll_ + rows)
-            scroll_ = cursor_ / columns - rows + 1;
         if (held(press, Button::a)) {
             auto result = ShopResult::success;
             if (page_ == ShopPage::buy) {

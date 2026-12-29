@@ -128,8 +128,8 @@ BattleInventory initialize_battle_inventory(const BattleInventoryData& data,
     return result;
 }
 void queue_battle_item(BattleInventory& inventory, const BattleInventoryData& data,
-                       ItemId identity) {
-    if (identity == 255 || inventory.obtained.size() >= 16)
+                       ItemId identity, std::optional<unsigned> actor) {
+    if (identity == 255 || (!actor && inventory.obtained.size() >= 16))
         throw std::invalid_argument("Invalid obtained battle item or full pending queue");
     const auto& source = data.items.at(identity);
     BattleItem item{identity, source.usage_flags, source.targeting, {}};
@@ -138,9 +138,18 @@ void queue_battle_item(BattleInventory& inventory, const BattleInventoryData& da
         for (unsigned i = 0; i < 4; ++i)
             (*item.equippable_by)[i] = (*source.equipment_mask & inventory.actor_masks[i]) != 0;
     }
-    inventory.obtained.push_back({item, 1});
+    if (actor) inventory.action_items.at(*actor) = item;
+    else inventory.obtained.push_back({item, 1});
 }
 void publish_battle_items(BattleInventory& inventory) {
+    // Keep previously blocked items ahead of this command's acquisitions.
+    for (auto i = inventory.action_items.size(); i-- > 0;) {
+        auto& held = inventory.action_items[i];
+        if (held) {
+            inventory.obtained.push_back({held, 1});
+            held.reset();
+        }
+    }
     while (!inventory.obtained.empty()) {
         const auto& gained = inventory.obtained.front();
         auto target = std::ranges::find_if(inventory.items, [&](const auto& slot) {
