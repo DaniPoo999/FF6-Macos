@@ -217,6 +217,7 @@ struct BattleState {
     std::array<StealStock, 10> steal_stock;
     std::array<BattleAttackMemory, 10> attack_memory;
     void record_attack_damage(std::uint8_t attacker, unsigned target, int net_change);
+    void update_attack_status();
     // ForceField protects the battlefield, independently of each actor's gear.
     std::uint8_t nullified_elements = 0;
     BattleParticipation participation;

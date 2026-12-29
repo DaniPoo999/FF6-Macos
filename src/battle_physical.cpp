@@ -805,9 +805,7 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
         if (std::ranges::none_of(result.impacts, [slot](const auto& i) { return i.slot == slot; }))
             result.impacts.push_back({static_cast<std::uint8_t>(slot), true, {}, {}});
     }
-    std::array<BattleStatusContext, 10> contexts;
-    for (unsigned i = 0; i < 10; ++i) contexts[i] = {b.stats[i].hp, b.stats[i].blocked_status};
-    update_battle_status(b.status, contexts);
+    b.update_attack_status();
     // A skipped possessor gets neither damage nor a MISS numeral.
     std::erase_if(result.impacts, [&](const auto& impact) {
         return b.zinger && b.zinger->attacker == impact.slot;

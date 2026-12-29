@@ -946,10 +946,7 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
     if (effect.options & 64U) {
         next.status.targets[attacker].pending.apply |= status_mask(S::dead);
     }
-    std::array<BattleStatusContext, 10> context{};
-    for (unsigned i = 0; i < 10; ++i)
-        context[i] = {next.stats[i].hp, next.stats[i].blocked_status};
-    update_battle_status(next.status, context);
+    next.update_attack_status();
     for (auto& target : result.targets) {
         if (next.invincible[target.slot] && target.display_amount && !target.healing)
             target.amount = 0;

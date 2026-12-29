@@ -68,6 +68,16 @@ void BattleState::record_attack_damage(std::uint8_t attacker, unsigned target, i
     if (net_change < 0 && target != attacker)
         attack_memory.at(target).last_damage_attacker = attacker;
 }
+void BattleState::update_attack_status() {
+    std::array<BattleStatusContext, 10> contexts{};
+    for (unsigned i = 0; i < attack_memory.size(); ++i) {
+        contexts[i] = {stats[i].hp, stats[i].blocked_status};
+        // C2/4566 uses the pending contact bit from the attacker record.
+        // Capture during the status pass, before death or other cleanup.
+        status.targets[i].capture_retaliation = attack_memory[i].retaliation_pending;
+    }
+    update_battle_status(status, contexts);
+}
 void release_battle_target_links(BattleState& state, std::uint8_t participant) {
     if (participant >= 10)
         throw std::invalid_argument("Invalid departing participant");

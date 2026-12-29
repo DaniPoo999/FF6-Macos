@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.39 progression and inventory (2026-12-29). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.40 battle AI (2026-12-29). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8809248,
-      "signed_prefix_size": 8791792,
-      "masked_prefix_sha256": "324b7738bda194875cbc19286089d22e8199b05f212c642e5aae0d043e17f41e",
-      "restored_prefix_sha256": "eb65cffcfa6a089ccc857f6accb38c3ce36827977fd710d9e1ea1aaf9a7ca295",
+      "image_size": 8809344,
+      "signed_prefix_size": 8791888,
+      "masked_prefix_sha256": "980eb0a106dcbadf38cc21e51db8927708acac7df110459403931bd96d0f2da5",
+      "restored_prefix_sha256": "1f03200ccf86ccbfc13cd5e9d6b75f82536a7d37fcf2a051e8e5b7de889224cb",
       "fields": {
-        "uuid": "9037b92024233e0dbf7d9d71299889e1",
+        "uuid": "e521e6df38e336cab5d92579ddffc71a",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

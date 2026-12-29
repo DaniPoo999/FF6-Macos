@@ -334,11 +334,12 @@ BattleExecutionRequest begin_battle_retaliation(BattleState& battle, BattleQueue
             if (next_queue.retaliation_evaluated[participant]) continue;
             next_queue.retaliation_evaluated.set(participant);
             auto& status = next.status.targets[participant];
-            const bool self_death = status.died && !request.command.parameters;
+            // C2/4BFF..4C30: an external killing blow bypasses the Quick
+            // restriction, then rejoins the same status and charm checks.
+            const bool restricted = status.died ? !request.command.parameters
+                : next.quick && next.quick->target != participant;
             status.died = false;
-            const bool unresponsive = self_death ||
-                (next.quick && next.quick->target != participant) ||
-                next.links[participant].charm_attacker ||
+            const bool unresponsive = restricted || next.links[participant].charm_attacker ||
                 (status.retaliation &
                  (status_mask(BattleStatus::sleep) | status_mask(BattleStatus::confuse) |
                   status_mask(BattleStatus::berserk) | status_mask(BattleStatus::frozen) |
@@ -446,6 +447,11 @@ bool execute_battle_ai_control(BattleState& battle, BattleAiEnvironment& ai,
     }
     if (command.command == 48 && (command.attack == 11 || command.attack == 12)) {
         require(command.parameters < 32, "Invalid AI status index");
+        // ExecSelfAttack (C2/3167) disables retargeting. C2/5917 still
+        // checks participation and target permissions, skipping only the
+        // away mask. A rejected self effect consumes the command without a hit.
+        if (!battle_target_admission(battle, 0x3f, true)[participant])
+            return true;
         // C2/1EDA..1EFF builds a guaranteed-hit, zero-power self effect, then
         // joins ExecSelfAttack. Use the ordinary status owner so immunity,
         // mutually exclusive conditions and ATB/menu refreshes still apply.
@@ -466,10 +472,7 @@ bool execute_battle_ai_control(BattleState& battle, BattleAiEnvironment& ai,
         memory.command = BattleObservedAttackValue{participant, command.command};
         memory.elements = BattleObservedAttackValue{participant, 0};
         // No spell or item was loaded: retain those independent histories.
-        std::array<BattleStatusContext, 10> contexts{};
-        for (unsigned i = 0; i < 10; ++i)
-            contexts[i] = {battle.stats[i].hp, battle.stats[i].blocked_status};
-        update_battle_status(battle.status, contexts);
+        battle.update_attack_status();
         return true;
     }
     if (command.command == 48 && command.attack == 13) {

@@ -131,10 +131,7 @@ void copy_rows(const TileLayer& from, TileLayer& to, unsigned row, unsigned coun
 }
 void finish_anchor_death(BattleState& battle, unsigned slot) {
     battle.status.targets[slot].pending.apply |= status_mask(BattleStatus::dead);
-    std::array<BattleStatusContext, 10> contexts{};
-    for (unsigned i = 0; i < 10; ++i)
-        contexts[i] = {battle.stats[i].hp, battle.stats[i].blocked_status};
-    update_battle_status(battle.status, contexts);
+    battle.update_attack_status();
     resolve_battle_status_consequences(battle);
     update_battle_participation(battle);
     update_battle_action_readouts(battle);
@@ -2567,12 +2564,14 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
                 next.untargetable.reset(i + 4);
                 pending_show_.set(i);
             } else {
+                // C2/4FCE clears the active mask for every F5 exit. A
+                // temporary hide keeps the slot and its scripted turns,
+                // but UpdateDead must stop counting it as a living enemy.
+                next.participation.active.reset(i + 4);
                 status.active |= status_mask(BattleStatus::hide);
                 status.monster_alive = false;
-                if (operation == 1) {
+                if (operation == 1)
                     status.present = false;
-                    next.participation.active.reset(i + 4);
-                }
                 pending_hide_.set(i);
             }
             result.targets.push_back({static_cast<std::uint8_t>(i + 4), true});
