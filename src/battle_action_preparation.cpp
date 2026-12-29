@@ -45,6 +45,7 @@ std::uint16_t choose(const BattleState& battle, std::uint8_t attacker, std::uint
         require(*environment.previous_attacker < 10, "Invalid previous attacker");
     if (rules.targeting == 2)
         return mask(attacker); // Explicit SELF bypasses eligibility and consumes no RNG.
+    const bool defer = rules.defer_single && !(rules.targeting & 0x2cU);
     const auto& policy = rules.policy;
     const auto filter = [&] {
         if (environment.skip_next_filter) {
@@ -65,7 +66,7 @@ std::uint16_t choose(const BattleState& battle, std::uint8_t attacker, std::uint
     if (!policy.force_retarget) {
         present();
         if (targets)
-            return (rules.targeting & 0x2cU) ? targets : single(targets, table, random);
+            return (rules.targeting & 0x2cU) || defer ? targets : single(targets, table, random);
     }
     const auto initial = rules.targeting & 12U;
     if (policy.force_retarget || !policy.no_retarget) {
@@ -120,7 +121,7 @@ std::uint16_t choose(const BattleState& battle, std::uint8_t attacker, std::uint
     }
     if (!targets && policy.use_backup)
         targets = environment.backup_targets; // Intentional: the backup is not refiltered.
-    if (initial || ((rules.targeting & 32U) && odd()))
+    if (initial || defer || ((rules.targeting & 32U) && odd()))
         return targets;
     return single(targets, table, random);
 }

@@ -87,6 +87,9 @@ struct BattleAttackResult {
     // Magicite schedules a free summon after its item picture, within the
     // same action. The caller retains item consumption and return ownership.
     std::optional<std::uint8_t> follow_up_summon{};
+    // Fixed single-target selection before reflection, for Mimic and the
+    // next hit of the same command. Runic retains the incoming selection.
+    std::optional<std::uint16_t> direct_selection{};
 
 };
 // Ordinary Magitek effects, through UpdateStatus. Selection is a converted

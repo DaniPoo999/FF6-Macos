@@ -62,6 +62,12 @@ void release_death_links(BattleState& state, std::size_t slot) {
         state.quick.reset();
 }
 } // namespace
+void BattleState::record_attack_damage(std::uint8_t attacker, unsigned target, int net_change) {
+    // C2/12F6 and US Advance 0807E6D4 test net HP/MP loss before clamping.
+    // The damage pass uses the original actor even after reflection.
+    if (net_change < 0 && target != attacker)
+        attack_memory.at(target).last_damage_attacker = attacker;
+}
 void release_battle_target_links(BattleState& state, std::uint8_t participant) {
     if (participant >= 10)
         throw std::invalid_argument("Invalid departing participant");
@@ -85,6 +91,8 @@ void validate_battle_state(const BattleState& state) {
             throw std::invalid_argument("Invalid battle participant reference");
     };
     for (const auto& memory : state.attack_memory) {
+        if (memory.last_damage_attacker)
+            participant(*memory.last_damage_attacker);
         if (memory.retaliation_attacker)
             participant(*memory.retaliation_attacker);
         for (const auto& observed : {memory.command, memory.attack, memory.elements})
@@ -176,6 +184,40 @@ void schedule_battle_turn(BattleState& state, std::uint8_t participant, bool rea
     queue.write = wrap8(unsigned{queue.write} + 1U);
     if (!ready)
         state.turns[participant].bypass_advance_wait = false;
+}
+void schedule_battle_first_strike(BattleState& state, std::uint8_t monster) {
+    if (monster >= 6)
+        throw std::invalid_argument("Invalid first-strike monster");
+    const auto slot = static_cast<std::uint8_t>(monster + 4U);
+    auto& turn = state.turns[slot];
+    // C2/2DA1 and Advance 08086248 write only the two high bytes.
+    turn.atb_stopped = true;
+    turn.atb &= 255U;
+    turn.advance_wait |= 0xff00U;
+    schedule_battle_turn(state, slot, false);
+}
+void admit_battle_arrivals(BattleState& state, std::bitset<10> arrivals) {
+    // C2/147A and Advance 0807F4CC visit higher slots first. An arriving
+    // monster gets its own advance behind any counters still in progress.
+    for (unsigned slot = 10; slot-- > 0;) {
+        if (!arrivals[slot])
+            continue;
+        state.arrival_override.reset(slot);
+        auto& status = state.status.targets[slot];
+        status.present = true;
+        status.active &= ~(mask(S::dead) | mask(S::petrify) | mask(S::imp) |
+                           mask(S::zombie) | mask(S::hide));
+        if (slot < 4)
+            continue;
+        const auto monster = static_cast<std::uint8_t>(slot - 4);
+        status.monster_alive = true;
+        status.monster_dead_or_escaped = false;
+        state.participation.active.set(slot);
+        state.untargetable.reset(slot);
+        state.departed_monsters.reset(monster);
+        if (state.monster_information[monster].first_strike)
+            schedule_battle_first_strike(state, monster);
+    }
 }
 std::uint8_t battle_character_command_mp_cost(const BattleState& state, unsigned slot, BattleQueuedCommand command) {
     if (slot >= 4)
@@ -279,22 +321,14 @@ BattleState initialize_battle_state(const BattlePreparation& preparation, const 
                                              (monster->behavior & 16U) != 0,
                                              (monster->behavior & 4U) != 0,
                                              (monster->behavior & 32U) != 0, monster->identity,
-                                             (monster->behavior & 128U) != 0, monster->gil};
+                                             (monster->behavior & 128U) != 0, monster->gil,
+                                             (monster->behavior & 2U) != 0};
         }
     for (const auto monster : preparation.monsters.first_strike_queue) {
-        if (monster >= 6)
-            throw std::invalid_argument("Invalid first-strike monster");
         // C2/2D58..2D5E retains CheckFirstStrike's carry in the global
         // menu gate. Scripted opening chains must run before player input.
         result.menus_disabled = true;
-        const auto slot = static_cast<std::uint8_t>(monster + 4U);
-        auto& turn = result.turns[slot];
-        turn.atb_stopped = true;
-        turn.atb &= 255U;
-        turn.advance_wait = 0xff00;
-        auto& queue = result.advance_schedule;
-        queue.entries[queue.write] = slot;
-        queue.write = wrap8(unsigned{queue.write} + 1U);
+        schedule_battle_first_strike(result, monster);
     }
     // Requests from the record loaders were already transferred to status.
     // Keep one live owner, even for hidden targets that have not consumed them.

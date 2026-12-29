@@ -99,6 +99,9 @@ struct BattleObservedAttackValue {
     std::uint8_t attacker = 0, value = 0;
 };
 struct BattleAttackMemory {
+    // IF_HIT uses the last damaging action, independently of contact and
+    // the counterattacker candidate used by target selector 45.
+    std::optional<std::uint8_t> last_damage_attacker;
     std::optional<std::uint8_t> retaliation_attacker;
     bool retaliation_pending = false;
     std::optional<BattleObservedAttackValue> command, attack, item, elements;
@@ -143,6 +146,8 @@ struct BattleMonsterInformation {
     bool cannot_control = false;
     // Enemy GP Rain spends this battle-owned stock; victory awards the remainder.
     std::uint16_t remaining_gil = 0;
+    // Keep the record flag even when the formation initially hides this slot.
+    bool first_strike = false;
 };
 struct BattleMonsterNameRow {
     std::optional<std::uint16_t> identity;
@@ -211,6 +216,7 @@ struct BattleState {
     };
     std::array<StealStock, 10> steal_stock;
     std::array<BattleAttackMemory, 10> attack_memory;
+    void record_attack_damage(std::uint8_t attacker, unsigned target, int net_change);
     // ForceField protects the battlefield, independently of each actor's gear.
     std::uint8_t nullified_elements = 0;
     BattleParticipation participation;
@@ -345,4 +351,7 @@ void append_battle_normal_action(BattleState& state, std::uint8_t participant,
 void append_battle_retaliation_action(BattleState& state, std::uint8_t participant,
                                       BattleQueuedCommand action);
 void schedule_battle_turn(BattleState& state, std::uint8_t participant, bool ready);
+void schedule_battle_first_strike(BattleState& state, std::uint8_t monster);
+// Consume scripted arrivals after their graphics and before the action refresh.
+void admit_battle_arrivals(BattleState& state, std::bitset<10> arrivals);
 } // namespace ff6

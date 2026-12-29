@@ -19,9 +19,6 @@ struct BattleAiEnvironment {
     std::array<std::uint8_t, 36> variables{};
     std::array<std::uint8_t, 10> personal_variables{};
     std::array<std::optional<std::uint8_t>, 10> preferred_targets;
-    // IF_HIT reads a separate retained target, not the pending counterattacker
-    // candidate used by target selector 45.
-    std::array<std::optional<std::uint8_t>, 10> last_hit_targets;
     std::uint16_t battle_identity = 0;
     bool gau_recruited = false;
 };

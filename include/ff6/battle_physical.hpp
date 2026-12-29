@@ -35,6 +35,10 @@ struct BattlePhysicalEnvironment {
     std::uint16_t golem_hp = 0;
     std::uint8_t nullified_elements = 0;
     bool random_retarget = false;
+    // The last recipient (after Cover) is distinct from the union of targets
+    // available as a fallback for this attack. Neither belongs to the queue.
+    bool continuing_strike = false;
+    std::uint16_t last_targets = 0;
     // The action owner retains Jump's chosen hand across Dragon Horn landings.
     std::optional<std::uint8_t> weapon_hand;
     // Sketch loads offensive properties from a monster; the character still
@@ -54,8 +58,7 @@ struct BattlePhysicalImpact {
 struct BattlePhysicalResult {
     std::uint8_t attacker = 0;
     bool special = false, critical = false, affects_mp = false, capture = false;
-    // C2/3865 records the selected mask before Cover redirects the impact.
-    // Mimic reuses that selection, not the protector or a new random target.
+    // C2/3865 records the mask after Cover for later strikes and Mimic.
     std::uint16_t selected_targets = 0;
     // Attack targets stay separate from additional drain-recipient numerals.
     std::bitset<10> targets, hits;

@@ -250,7 +250,7 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
     if (jumping) {
         // C2/17F6 selects one hand, then uses ordinary weapon physical rules.
         // Jump bypasses evasion and the attacker row, but not Vanish, defense,
-        // Safe, target row, elements or the ordinary critical roll.
+        // Safe, target row or elements. Fight's critical lottery is disabled.
         const auto& left = battle.stats[attacker].hands[1];
         if (!env.weapon_hand && left.attack && (!hand.attack || (draw() & 1U))) {
             hand = left;
@@ -275,7 +275,9 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
     const unsigned weapon_effect = character && !technique && !capture && (command.attack != 239 || has(b, attacker, S::imp))
         ? hand.special >> 4U : 0;
     const bool offering = !technique && (b.stats[attacker].relic_effects[2] & 1U);
-    const bool no_critical = offering || weapon_effect == 2;
+    // Fight enables Cover and random criticals together (C2/1633).
+    // Offering disables both again. Jump never enables either one.
+    const bool ordinary_strike = !jumping && !offering && !technique;
     const bool mp_critical = !technique &&
         (weapon_effect == 7 || weapon_effect == 14 || weapon_effect == 15);
     require(character || technique || !(hand.special & 240U),
@@ -308,19 +310,20 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
         rules.policy.no_retarget = false;
     if (umaro && umaro->ally) rules.policy.exclude_attacker = true; // C2/1700.
     rules.policy.force_retarget = rules.policy.force_retarget || env.random_retarget;
-    // Fight checks presence before saving its initial targets (C2/162A–162F).
-    // Otherwise an empty retarget can bring back a departed actor through
-    // the unfiltered backup at C2/58D6. Keep earlier hits' history intact.
-    if (!technique)
+    if (env.continuing_strike) {
+        // C2/3243 restores the previous strike. Only forced retargeting
+        // overrides the later passes' no-retarget policy (C2/31B3).
+        command.parameters = env.last_targets;
+        rules.policy.no_retarget = true;
+    } else if (!technique && !jumping) {
+        // Fight/Capture seed the backup before Offering can choose anew.
+        // C2/162A filters out actors already lost while the action waited.
         command.parameters = battle_present_targets(b, command.parameters);
-    if (!env.random_retarget) env.targets.backup_targets = command.parameters;
-    auto targets = choose_battle_targets(b, attacker, command.parameters, rules, env.targets,
-                                         data.targeting.random, b.random);
-    result.selected_targets = targets;
-    // C2/3865 unions the selected targets across an attack sequence. The
-    // command's authored backup flag permits its remaining strikes even if
-    // every opponent has already fallen; their graphics depart after the turn.
-    if (env.random_retarget) env.targets.backup_targets |= targets;
+        env.targets.backup_targets = command.parameters;
+    }
+    const auto selection = choose_battle_targets(b, attacker, command.parameters, rules, env.targets,
+                                                 data.targeting.random, b.random);
+    auto targets = selection;
     if (technique && technique->special == 48) {
         // Suplex chooses one eligible monster from the admitted side. If all
         // are immune, it still chooses a target and the target effect misses
@@ -340,8 +343,13 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
         }
     }
     const auto target_count = std::popcount(targets);
-    if (!technique)
+    if (ordinary_strike)
         targets = cover(b, attacker, targets, result);
+    // C2/3292 calls Cover before C2/3865 records the target for the next
+    // strike and Mimic. The original selection stays in the backup union.
+    result.selected_targets = ordinary_strike ? targets : selection;
+    env.last_targets = result.selected_targets;
+    env.targets.backup_targets |= env.last_targets;
     auto power = hand.attack;
     if (!character && has(b, attacker, S::imp) && !(b.stats[attacker].monster_flags & 64U)) power = 1;
     // Advance 0855F8 also uses ordinary character scaling for a power-one
@@ -431,7 +439,7 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
     // The charge is one random 12..19 MP amount (28..35 for the unused variant),
     // not a queued spell cost and not conditional on a successful hit.
     bool paid_critical = false;
-    if (mp_critical && !no_critical && target_count) {
+    if (mp_critical && !offering && target_count) {
         const unsigned cost = (weapon_effect == 15 ? unsigned{FF6_ROM_VALUE_PHYSICAL_MP_CRITICAL_UNUSED_COST_0} :
             unsigned{FF6_ROM_VALUE_PHYSICAL_MP_CRITICAL_COST_0}) +
             (draw() & unsigned{FF6_ROM_VALUE_PHYSICAL_MP_CRITICAL_VARIANCE_0});
@@ -500,7 +508,7 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
     }
     result.critical = (umaro && umaro->ally && b.actors[attacker] == 10) || paid_critical || (!character && (b.stats[attacker].monster_flags & 64U) &&
                                         has(b, attacker, S::imp));
-    if (!no_critical && (!technique || umaro) && !result.critical && !result.special && !missed &&
+    if ((ordinary_strike || umaro) && weapon_effect != 2 && !result.critical && !result.special && !missed &&
         (targets & (character ? 0xff00U : 15U)))
         result.critical = draw() < FF6_ROM_VALUE_PHYSICAL_CRITICAL_CHANCE_0 && target_count != 0;
     if (result.critical) half_steps += 2;
@@ -663,6 +671,8 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
                 ((weapon_effect == 3 && undead) || (draw() < FF6_ROM_VALUE_PHYSICAL_WEAPON_DEATH_CHANCE_0 && (draw() & 127U) > stats.stamina));
             const bool killed = admitted && !(jumping && env.remaining_hits);
             if (killed) {
+                // C2/38B6 removes instant kills from the fallback pool.
+                env.targets.backup_targets &= static_cast<std::uint16_t>(~mask(slot));
                 status.pending.apply |= status_mask(S::dead);
                 result.death_animation = weapon_effect == 3 ? 126 : 238;
             }
@@ -776,6 +786,7 @@ BattlePhysicalResult resolve_physical(BattleState& battle, BattlePhysicalEnviron
         auto& v = result.affects_mp ? b.stats[slot].mp : b.stats[slot].hp;
         const int taken = blocked ? 0 : damage[slot].value_or(0);
         const int net = int{healing[slot].value_or(0)} - taken;
+        b.record_attack_damage(attacker, slot, net);
         v.current = static_cast<std::uint16_t>(std::clamp(int{v.current} + net, 0, int{v.maximum}));
         if (result.affects_mp && net != 0)
             b.status.targets[slot].updates.set(static_cast<unsigned>(BattleStatusUpdate::spells));

@@ -107,7 +107,7 @@ BattleExecutionRequest begin(BattleState& battle, BattleQueueContext& queue,
             break;
         }
         if (turn.normal.front().command == 18) load_mimic(battle, execution, participant);
-        const auto initialized = initialize_battle_command(battle, queue, data, participant,
+        const auto initialized = initialize_battle_command(battle, data, participant,
                                                             turn.normal.front(), true);
         command = initialized.command;
         if (initialized.queued_identity == 31) {
@@ -161,6 +161,18 @@ BattleExecutionRequest begin(BattleState& battle, BattleQueueContext& queue,
     turn.menu_requests_allowed = true;
     return {BattleExecutionDisposition::execute, command};
 }
+BattleExecutionDisposition counter_disposition(const BattleState& battle, std::uint8_t slot,
+                                                std::uint8_t command) {
+    // C2/4BAA–4BD5 checks ordinary character responses after dequeue.
+    // Internal work and monsters (including death scripts) bypass these gates.
+    if (slot >= 4 || command >= 30) return BattleExecutionDisposition::execute;
+    if (battle.departed_characters[slot]) return BattleExecutionDisposition::absent;
+    if (battle.participation.enemy_characters[slot]) return BattleExecutionDisposition::execute;
+    const auto& turn = battle.turns[slot];
+    if (!battle.participation.enemy_count || turn.status_actions_blocked || turn.actions_blocked)
+        return BattleExecutionDisposition::suppressed;
+    return BattleExecutionDisposition::execute;
+}
 } // namespace
 BattleQueuedCommand begin_battle_rage(BattleState& battle, std::uint8_t slot,
     BattleQueuedCommand command, const MonsterStatsData& monsters, const BattleAiData& ai) {
@@ -200,7 +212,7 @@ BattleExecutionData load_battle_execution(const ContentPack& pack, BattleFormati
         data.advance_choices = load_advance_enemy_actions(pack).control;
     return data;
 }
-BattleInitializedCommand initialize_battle_command(BattleState& battle, BattleQueueContext& queue,
+BattleInitializedCommand initialize_battle_command(BattleState& battle,
                                                     const BattleExecutionData& data,
                                                     std::uint8_t participant,
                                                     BattleQueuedCommand command,
@@ -212,12 +224,12 @@ BattleInitializedCommand initialize_battle_command(BattleState& battle, BattleQu
         (void)advance_magic_effect(*data.queue.preparation.advance, command);
     }
     auto random = battle.random;
-    auto changed = queue.retarget_pending;
+    auto& pending = battle.status.targets[participant].retarget_pending;
     const auto original = command.command;
     // Original status invalidation touches the character byte only; Magitek and
     // internal commands retain their parameters even when status changed.
-    if (retarget_changed_status && original < 29 && participant < 4 && changed[participant]) {
-        changed.reset(participant);
+    if (retarget_changed_status && original < 29 && participant < 4 && pending) {
+        pending = false;
         command.parameters = 0;
     }
     if (original < 30 && (battle.status.targets[participant].active & status_mask(BattleStatus::imp)) &&
@@ -231,7 +243,6 @@ BattleInitializedCommand initialize_battle_command(BattleState& battle, BattleQu
         command.parameters = random_target(command.parameters, random, data.queue.ai.random);
     }
     battle.random = random;
-    queue.retarget_pending = changed;
     return {command, original};
 }
 BattleExecutionRequest begin_battle_normal_action(BattleState& battle, BattleQueueContext& queue,
@@ -313,7 +324,7 @@ BattleExecutionRequest begin_battle_retaliation(BattleState& battle, BattleQueue
             queue = std::move(next_queue);
             return {BattleExecutionDisposition::no_action, {}};
         }
-        const auto request = initialize_battle_command(next, next_queue, data, participant,
+        const auto request = initialize_battle_command(next, data, participant,
                                                         commands.front(), false);
         commands.erase(commands.begin());
         if (request.queued_identity == 31) {
@@ -338,13 +349,14 @@ BattleExecutionRequest begin_battle_retaliation(BattleState& battle, BattleQueue
             continue;
         }
         next.retaliation_action = true;
-        const bool departed = participant < 4 && next.departed_characters[participant] &&
-                              request.command.command < 30;
+        const auto disposition = counter_disposition(next, participant, request.command.command);
+        // C2/4BD5 requests a rate refresh only on the path into ExecCmd.
+        if (disposition == BattleExecutionDisposition::execute)
+            next.status.targets[participant].updates.set(static_cast<unsigned>(BattleStatusUpdate::speed));
         battle = std::move(next);
         queue = std::move(next_queue);
         execution.executing = participant;
-        return {departed ? BattleExecutionDisposition::absent : BattleExecutionDisposition::execute,
-                request.command};
+        return {disposition, request.command};
     }
 }
 void finish_battle_retaliation(BattleState& battle, BattleQueueContext& queue,

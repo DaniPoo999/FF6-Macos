@@ -1606,7 +1606,7 @@ bool BattleMenuPreview::begin_monster_death(const BattleState& battle) {
     for (unsigned i = 0; i < 6; ++i) {
         const auto slot = i + 4;
         const auto& status = battle.status.targets[slot];
-        dying[i] = status.present && status.monster_dead_or_escaped &&
+        dying[i] = status.present && status.monster_dead_or_escaped && !battle.arrival_override[slot] &&
                    seed_.rules.shown_monsters[i] && actor.animation.monster_entry_visible[i] &&
                    actor.animation.monster_visible[i] && !pending_hide_[i] &&
                    !battle.departed_monsters[i] && !battle.away_from_battle[slot] &&
@@ -1658,16 +1658,7 @@ void BattleMenuPreview::advance_selected_action(BattleState& battle, const Battl
         event_.reset();
         // C2/147A admits arrivals before AfterAction2; C2/144F retires leavers
         // after it. Their on-screen movement belongs to the event scripts.
-        for (unsigned i = 0; i < 4; ++i)
-            if (event_arrivals_[i]) {
-                auto& status = battle.status.targets[i];
-                status.present = true;
-                status.active &=
-                    ~(status_mask(BattleStatus::dead) | status_mask(BattleStatus::petrify) |
-                      status_mask(BattleStatus::imp) | status_mask(BattleStatus::zombie) |
-                      status_mask(BattleStatus::hide));
-                battle.arrival_override.reset(i);
-            }
+        admit_battle_arrivals(battle, event_arrivals_.to_ulong());
         if (!immediate_event_)
             finish_selected_action(battle);
         else {
@@ -1735,13 +1726,6 @@ void BattleMenuPreview::advance_selected_action(BattleState& battle, const Battl
                 if (action_result_->rematerialize[i]) {
                     const auto slot = i + 4;
                     battle.stats[slot].hp.current = battle.stats[slot].hp.maximum;
-                    auto& status = battle.status.targets[slot];
-                    status.active &=
-                        ~(status_mask(BattleStatus::dead) | status_mask(BattleStatus::hide));
-                    status.monster_alive = status.present = true;
-                    status.monster_dead_or_escaped = false;
-                    battle.participation.active.set(slot);
-                    battle.untargetable.reset(slot);
                     seed_.rules.shown_monsters[i] = true;
                     context.attacker = static_cast<std::uint8_t>(slot);
                     context.targets.set(slot);
@@ -1750,6 +1734,7 @@ void BattleMenuPreview::advance_selected_action(BattleState& battle, const Battl
                     context.control.monster_visible[i] = true;
                     context.control.monster_entry_visible[i] = false;
                 }
+            admit_battle_arrivals(battle, action_result_->rematerialize.to_ulong() << 4U);
             update_battle_participation(battle);
             update_battle_action_readouts(battle);
             refresh_battle_actions(battle, commands_, magitek_.random,
@@ -2348,6 +2333,16 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
     bool instant_visibility = false;
     std::optional<BattlePhysicalResult> physical_result;
     numeral_requests_.clear();
+    // C2/3225–3292: preserve side/group and command admission here, but
+    // leave the fixed single draw to the spell, after possible interception.
+    const auto select_magic = [&](BattleAttackTargetRules rules, std::uint8_t effect_targeting) {
+        rules.defer_single = !(effect_targeting & 0x2cU) && effect_targeting != 2;
+        request.command.parameters = choose_battle_targets(next, slot, request.command.parameters,
+            rules, next_queue.targets, execution_data_.queue.ai.random, next.random);
+    };
+    const auto command_rules = [&] {
+        return battle_attack_target_rules(execution_data_.queue.preparation, request.command);
+    };
     const bool retort_stance = bushido && command.attack == 86 &&
                                !(next.stats[slot].retaliation_flags & 1U);
     if (bushido && command.attack == 86) next.stats[slot].retaliation_flags ^= 1U;
@@ -2363,9 +2358,7 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
         presentation = {BattleActionAnimationKind::outcome_only, 0, true, true};
     } else if (retort_stance) {
         // C2/1847 arms Retort without its strike; C1/B9AF skips the body.
-        request.command.parameters = choose_battle_targets(next, slot, command.parameters,
-            battle_attack_target_rules(execution_data_.queue.preparation, command.command, command.attack),
-            next_queue.targets, execution_data_.queue.ai.random, next.random);
+        select_magic(command_rules(), cast_effect.targeting);
         result = resolve_battle_bushido_magic(next, slot, request.command, magic_, false, true);
         presentation = {BattleActionAnimationKind::bushido, command.attack, false, true};
         presentation.stance_only = true;
@@ -2374,9 +2367,7 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
         presentation = {BattleActionAnimationKind::command_effect,
                         static_cast<std::uint16_t>(command.command == 3 ? FF6_ROM_VALUE_BATTLE_PRESENTATION_MORPH_PRELUDE_0 : (FF6_ROM_VALUE_BATTLE_PRESENTATION_MORPH_PRELUDE_0 + FF6_ROM_VALUE_BATTLE_PRESENTATION_REVERT_DELTA_0)), true, true};
     } else if (command.command == 17) {
-        request.command.parameters = choose_battle_targets(next, slot, command.parameters,
-            battle_attack_target_rules(execution_data_.queue.preparation, 17, 255),
-            next_queue.targets, execution_data_.queue.ai.random, next.random);
+        select_magic(battle_attack_target_rules(execution_data_.queue.preparation, 17, 255), 0x40);
         result = resolve_battle_leap(next, slot, request.command, magitek_);
         presentation = {BattleActionAnimationKind::command_effect, FF6_ROM_VALUE_BATTLE_PRESENTATION_LEAP_0, true, true};
     } else if (command.command == 10 && (command.attack & 128U)) {
@@ -2401,9 +2392,7 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
                     target.healing ? BattleDamageNumberKind::healing : BattleDamageNumberKind::damage,
                     target.amount});
     } else if (command.command == 14 || command.command == 24) {
-        request.command.parameters = choose_battle_targets(next, slot, command.parameters,
-            battle_attack_target_rules(execution_data_.queue.preparation, command.command, command.attack),
-            next_queue.targets, execution_data_.queue.ai.random, next.random);
+        select_magic(command_rules(), command.command == 14 ? 0 : 8);
         result = command.command == 14 ? resolve_battle_control(next, slot, request.command, magic_)
                                       : resolve_battle_gil_toss(next, slot, request.command, magic_);
         presentation = {BattleActionAnimationKind::command_effect,
@@ -2421,11 +2410,7 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
     } else if (command.command == 26 || command.command == 27) {
         // C2/171A..1725: command targeting with a built-in spell effect.
         request.command.attack = command.command == 26 ? FF6_ROM_VALUE_BATTLE_CONTINUATION_HEALTH_0 : FF6_ROM_VALUE_BATTLE_CONTINUATION_SHOCK_0;
-        request.command.parameters = choose_battle_targets(
-            next, slot, command.parameters,
-            battle_attack_target_rules(execution_data_.queue.preparation, command.command,
-                                       request.command.attack),
-            next_queue.targets, execution_data_.queue.ai.random, next.random);
+        select_magic(command_rules(), magic_.effects[request.command.attack].targeting);
         result = resolve_battle_innate_magic(next, slot, request.command, magic_);
         // CmdAnimPropPtrs maps Shock directly to definition 130; its own
         // sword gesture releases the wave, without a Magic casting prelude.
@@ -2441,11 +2426,7 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
                                              target.amount});
     } else if (request.command.command == 29) {
         if (live_)
-            request.command.parameters = choose_battle_targets(
-                next, slot, request.command.parameters,
-                battle_attack_target_rules(execution_data_.queue.preparation,
-                                           request.command.command, request.command.attack),
-                next_queue.targets, execution_data_.queue.ai.random, next.random);
+            select_magic(command_rules(), magic_.effects[request.command.attack].targeting);
         result = resolve_battle_magitek(next, slot, request.command, magitek_);
         presentation = {BattleActionAnimationKind::magitek, result.attack, false, true};
         for (const auto& target : result.targets)
@@ -2469,10 +2450,16 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
             // retains Joker's selected side, including an enemy character.
             if (command.command == 15 && command.attack == 148)
                 next_queue.targets.skip_next_filter = true;
-            request.command.parameters =
-                choose_battle_targets(next, slot, command.parameters,
-                                      targeting,
-                                      next_queue.targets, execution_data_.queue.ai.random, next.random);
+            // Empowerer's MP pass belongs to the same attack. Its HP pass
+            // may have defeated the chosen target before this continuation.
+            if (bushido && repeated_hit_ && cast_effect.special == 54) {
+                targeting.policy.no_retarget = true;
+                targeting.policy.allow_dead = true;
+            }
+            const auto effect_targeting = !extended && targeting.spell
+                ? magic_.effects[*targeting.spell].targeting
+                : command.command == 1 ? items_.effects[command.attack].targeting : cast_effect.targeting;
+            select_magic(targeting, effect_targeting);
         }
         const bool item = command.command == 1;
         const auto item_spell = item ? items_.item_spells[command.attack] : std::nullopt;
@@ -2536,11 +2523,7 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
     } else if (slot >= 4 && !(magic_.effects[command.attack].flags & 1U) &&
                (command.command == 2 || command.command == 23 || command.command == 12 || command.command == 7)) {
         if (magic_.effects[command.attack].special != 68)
-            request.command.parameters =
-            choose_battle_targets(next, slot, command.parameters,
-                                  battle_attack_target_rules(execution_data_.queue.preparation,
-                                                             command.command, command.attack),
-                                  next_queue.targets, execution_data_.queue.ai.random, next.random);
+            select_magic(command_rules(), cast_effect.targeting);
         result = resolve_battle_monster_magic(next, slot, request.command, magic_);
         presentation = {BattleActionAnimationKind::monster_effect, result.attack, true, true};
         for (const auto& target : result.targets)
@@ -2578,15 +2561,12 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
                 next.ending_inhibited = true; // C2/4FC2: hide, but retain the battle.
             if (show) {
                 next.ending_inhibited = false; // C2/4FEC: a replacement releases the hold.
-                status.present = true;
-                status.active &=
-                    ~(status_mask(BattleStatus::hide) | status_mask(BattleStatus::dead));
-                status.monster_alive = true;
-                status.monster_dead_or_escaped = false;
+                // F5 publishes HP and the arrival mask before graphics. The
+                // old KO must neither zero HP again nor start a death effect.
+                next.arrival_override.set(i + 4);
                 next.participation.active.set(i + 4);
                 next.untargetable.reset(i + 4);
                 pending_show_.set(i);
-                next.departed_monsters.reset(i);
             } else {
                 status.active |= status_mask(BattleStatus::hide);
                 status.monster_alive = false;
@@ -2614,9 +2594,12 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
                (bushido && (magic_.effects[command.attack].flags & 1U)) ||
                ((slot >= 4 || sketch_attack) && (magic_.effects[command.attack].flags & 1U) &&
                 (command.command == 2 || command.command == 23 || command.command == 12 || command.command == 7))) {
-        const auto previous_targets = next_physical.targets.backup_targets;
+        const auto backup = next_physical.targets.backup_targets;
         next_physical.targets = next_queue.targets;
-        next_physical.random_retarget = sketch_attack || (bushido && repeated_count_ == FF6_ROM_VALUE_BATTLE_QUADRA_TOTAL_HITS_0) ||
+        next_physical.continuing_strike = repeated_hit_ != 0 && (bushido || !weapon_sequence_.empty());
+        next_physical.targets.backup_targets = next_physical.continuing_strike ? backup : 0;
+        // C2/40F1 enables random choice for the remaining strikes only.
+        next_physical.random_retarget = sketch_attack || (bushido && repeated_count_ == FF6_ROM_VALUE_BATTLE_QUADRA_TOTAL_HITS_0 && repeated_hit_) ||
                                         (command.command == 22 && repeated_hit_ != 0) ||
                                         ((command.command == 0 || command.command == 6) && !umaro_physical && (next.stats[slot].relic_effects[2] & 1U));
         next_physical.weapon_hand = weapon_sequence_.empty() ? std::nullopt
@@ -2625,8 +2608,6 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
                                                                : weapon_sequence_.front().remaining;
         next_physical.counterattack = battle.retaliation_action;
         next_physical.clock = clock();
-        if (next_physical.random_retarget)
-            next_physical.targets.backup_targets = repeated_hit_ ? previous_targets : 0;
         std::bitset<10> facing_right;
         for (unsigned i = 0; i < 4; ++i)
             facing_right[i] = (seed_.actors.characters.layout.poses[i].facing & 1U) != 0;
@@ -2800,6 +2781,7 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
         presentation = {BattleActionAnimationKind::character_fight, FF6_ROM_VALUE_BATTLE_CONTINUATION_DARTS_0, true, true};
         presentation.body_repetitions = 3;
     }
+    if (result.direct_selection) request.command.parameters = *result.direct_selection;
     if (sketch_attack)
         for (const auto& target : result.targets) {
             auto& memory = next.attack_memory[target.slot];
@@ -2897,6 +2879,7 @@ void BattleMenuPreview::execute_selected_attack(BattleState& battle, const Battl
     if (result.targets.empty() || instant_visibility) {
         repeated_count_ = repeated_hit_ + 1;
         battle = std::move(next);
+        physical_environment_ = std::move(next_physical);
         queue_context_ = std::move(next_queue);
         execution_context_ = std::move(next_execution);
         executing_command_ = command;
@@ -3029,6 +3012,8 @@ void BattleMenuPreview::finish_selected_action(BattleState& battle) {
     // AfterAction2 follows the attack/outcome graphics caller. ATB reset and
     // actor return follow that refresh; doing them before the body fills the
     // visible caster gauge early and admits subsequent work prematurely.
+    if (executing_command_->command == 36)
+        admit_battle_arrivals(battle, pending_show_.to_ulong() << 4U);
     refresh_battle_actions(battle, commands_, magitek_.random, battle.stats[slot].level);
     refresh_battle_control_commands(battle, magic_);
     publish_battle_items(battle.inventory);
@@ -3095,16 +3080,12 @@ void BattleMenuPreview::queue_retaliations(BattleState& battle, bool physical,
             if (!memory.retaliation_pending && !battle.status.targets[target].died)
                 continue;
             if (!action_result_->suppress_retaliation) {
-                if (memory.retaliation_pending && memory.retaliation_attacker &&
-                    *memory.retaliation_attacker != target)
-                    queue_context_.ai.last_hit_targets[target] = *memory.retaliation_attacker;
                 queue_battle_ai_retaliation(battle, static_cast<std::uint8_t>(target));
-            }
-            if (!action_result_->suppress_retaliation)
                 queue_battle_retort(battle, static_cast<std::uint8_t>(target), physical);
-            if (interceptor == target && !action_result_->suppress_retaliation)
-                queue_battle_interceptor(battle, execution_data_.queue,
-                                         static_cast<std::uint8_t>(target));
+                if (interceptor == target)
+                    queue_battle_interceptor(battle, execution_data_.queue,
+                                             static_cast<std::uint8_t>(target));
+            }
             memory.retaliation_pending = false;
         }
     }

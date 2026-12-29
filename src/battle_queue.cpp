@@ -383,8 +383,9 @@ bool prepare_battle_advance(BattleState& battle, BattleQueueContext& context,
         turn.advance_duration = 0;
     turn.defending = false;
     next.stats[participant].retaliation_flags &= 0xfaU; // Clear Retort and Runic, retain other effects.
+    // C2/0344: a fresh advance already chooses under the current status.
     if (participant < 4)
-        next_context.retarget_pending.reset(participant);
+        next.status.targets[participant].retarget_pending = false;
     if (participant < 4 && next.ai[participant].entry)
         run_ai(next, next_context, data, participant, BattleCommandChain::normal, 0, false);
     else if (participant >= 4 && turn.normal.empty())

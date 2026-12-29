@@ -206,6 +206,7 @@ std::uint16_t battle_magic_base(std::uint8_t power, std::uint8_t magic, std::uin
                   ((std::uint32_t{power} * magic * level) >> 5U));
 }
 namespace {
+enum class MagicRecipient { ordinary, immediate_self, captive, paired_drain };
 // ExecAttack performs direct effects first, then one non-recursive reflection
 // pass. Damage is accumulated before changing vitals, including both ends of a
 // drain; self-targets and several reflected rays can share one recipient.
@@ -214,7 +215,9 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
                                  const BattleMagitekData& data, bool item = false,
                                  std::optional<std::uint16_t> fixed_base = {},
                                  unsigned multiplier = 0, const BattleMagicData* extended = nullptr,
-                                 bool immediate_self = false, bool seize_drain = false) {
+                                 MagicRecipient recipient = MagicRecipient::ordinary) {
+    const bool immediate_self = recipient == MagicRecipient::immediate_self;
+    const bool seize_drain = recipient == MagicRecipient::captive;
     validate_battle_state(state);
     require(state.can_resolve_attack(attacker), "Magic requires a valid attacker");
     require(!(command.parameters & 0xc0f0U), "Invalid magical target mask");
@@ -342,7 +345,7 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
             continue; // The link, not ordinary target selection, owns this recipient.
         const bool joker = command.command == 15 && command.attack == 148;
         const bool eligible = next.status.targets[slot].present && (joker || next.participation.targetable[slot]) &&
-                    (!has(next, slot, S::dead) || (effect.flags & 4U) ||
+                    (!has(next, slot, S::dead) || recipient == MagicRecipient::paired_drain || (effect.flags & 4U) ||
                      (item && (effect.status & 0xc2U))) &&
                     !has(next, slot, S::hide) &&
                     !(slot >= 4 && (has(next, slot, S::petrify) || has(next, slot, S::zombie)) &&
@@ -359,10 +362,12 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
                 ", present " + std::to_string(next.status.targets[slot].present) +
                 ", targetable " + std::to_string(next.participation.targetable[slot]));
     }
-    // Runic divides by all eligible owners before this spell's ordinary
-    // target policy. Fixed single-target spells still choose only one owner.
-    if (!(effect.targeting & 44U) && effect.targeting != 2)
+    // C2/3225 -> C2/3292. Roll once, after Runic has replaced the
+    // recipients and before reflection chooses its own destination.
+    if (!(effect.targeting & 44U) && effect.targeting != 2) {
         targets = random_set_bit(targets, next, data);
+        if (!result.runic) result.direct_selection = targets;
+    }
     if (next.stats[attacker].mp.current < command.mp_cost) {
         // Runic admission already consumed character stances. CalcAttackEffect
         // reports insufficient MP without a spell animation or resource charge.
@@ -492,6 +497,7 @@ BattleAttackResult resolve_magic(BattleState& state, std::uint8_t attacker,
             auto& stats = next.stats[slot];
             auto& vital = (effect.options & 128U) ? stats.mp : stats.hp;
             const int net = int{healing[slot].value_or(0)} - int{damage[slot].value_or(0)};
+            next.record_attack_damage(attacker, slot, net);
             vital.current = static_cast<std::uint16_t>(
                 std::clamp(int{vital.current} + net, 0, int{vital.maximum}));
             if ((effect.options & 128U) && net)
@@ -1056,7 +1062,7 @@ BattleAttackResult resolve_battle_immediate_spell(BattleState& state, std::uint8
     BattleMagitekData shared;
     shared.random = data.random;
     return resolve_magic(state, target, {2, attack, target_bit(target), 0}, effect, shared,
-                         false, {}, 0, &data, true);
+                         false, {}, 0, &data, MagicRecipient::immediate_self);
 }
 BattleAttackResult resolve_battle_doom(BattleState& state, std::uint8_t target,
                                       const BattleMagicData& data) {
@@ -1252,15 +1258,15 @@ BattleAttackResult resolve_battle_bushido_magic(BattleState& state, std::uint8_t
         effect.flags &= 254U;
     }
     if (effect.special == 54) {
-        // C2/421B toggles HP/MP each pass and quarters power only once. The
-        // second pass suppresses its body/name but still dispatches numerals.
-        effect.power >>= 2U;
+        // CalcDmg runs before C2/421B quarters power for the next (MP) pass.
+        if (mp_pass) effect.power >>= 2U;
         effect.options = static_cast<std::uint8_t>((effect.options & 127U) | (mp_pass ? 128U : 0U));
         effect.special = 255;
     } else require(!mp_pass, "MP continuation requires a paired drain");
     BattleMagitekData shared;
     shared.random = data.random;
-    return resolve_magic(state, attacker, command, effect, shared);
+    return resolve_magic(state, attacker, command, effect, shared, false, {}, 0, nullptr,
+                         mp_pass ? MagicRecipient::paired_drain : MagicRecipient::ordinary);
 }
 BattleAttackResult resolve_battle_blitz_magic(BattleState& state, std::uint8_t attacker,
                                               BattleQueuedCommand command,
@@ -1471,7 +1477,7 @@ BattleAttackResult resolve_battle_periodic(BattleState& state, std::uint8_t targ
     BattleMagitekData shared;
     shared.random = data.random;
     result = resolve_magic(next, target, {18, command.attack, target_bit(target), 0},
-                           effect, shared, false, power, multiplier, nullptr, true);
+                           effect, shared, false, power, multiplier, nullptr, MagicRecipient::immediate_self);
     result.suppress_retaliation = true;
     state = std::move(next);
     return result;
@@ -1497,7 +1503,7 @@ BattleAttackResult resolve_battle_seize_drain(BattleState& state, std::uint8_t a
         BattleMagitekData shared;
         shared.random = data.random;
         result = resolve_magic(next, attacker, {18, command.attack, target_bit(*captive), 0},
-                               effect, shared, false, FF6_ROM_VALUE_MAGIC_SEIZE_POWER_0 * 4U, 0, nullptr, false, true);
+                               effect, shared, false, FF6_ROM_VALUE_MAGIC_SEIZE_POWER_0 * 4U, 0, nullptr, MagicRecipient::captive);
         result.suppress_retaliation = true;
     }
     state = std::move(next);

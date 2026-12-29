@@ -62,7 +62,8 @@ struct BattleStatusTarget {
     bool present = false, capture_retaliation = false;
     bool menu_allowed = false, wake_action_pending = false;
     bool overcast = false, phantasm = false;
-    bool appearance_changed = false, reversed_facing = false, invisible = false;
+    // Confuse/Zombie changes invalidate a character's already prepared target.
+    bool retarget_pending = false, reversed_facing = false, invisible = false;
     bool died = false, monster_alive = false, monster_dead_or_escaped = false;
     bool operator==(const BattleStatusTarget&) const = default;
 };

@@ -36,6 +36,9 @@ struct BattleAttackTargetRules {
     std::optional<ItemId> item;
     bool break_item = false;
     BattleAttackBank bank = BattleAttackBank::native;
+    // Magic may still replace the recipients with Runic owners. Let the
+    // effect perform the fixed single-target roll on the final pool.
+    bool defer_single = false;
     bool operator==(const BattleAttackTargetRules&) const = default;
 };
 BattleAttackTargetRules battle_attack_target_rules(const BattleActionPreparationData& data,

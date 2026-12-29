@@ -131,9 +131,10 @@ bool condition(std::uint8_t code, std::uint8_t a, std::uint8_t b, BattleAiExecut
     case 3: return remember(battle.attack_memory[self].item, false);
     case 4: return remember(battle.attack_memory[self].elements, true);
     case 5: {
-        if (!environment.last_hit_targets[self])
+        const auto source = battle.attack_memory[self].last_damage_attacker;
+        if (!source)
             return false;
-        e.targets = mask(*environment.last_hit_targets[self]);
+        e.targets = mask(*source);
         return true;
     }
     case 6: case 7: case 8: case 9: case 14: case 15: case 23: case 26: {

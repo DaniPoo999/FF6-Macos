@@ -24,7 +24,7 @@ struct BattleInitializedCommand {
     // the command that the attack consumer will execute.
     std::uint8_t queued_identity = 0;
 };
-BattleInitializedCommand initialize_battle_command(BattleState& battle, BattleQueueContext& queue,
+BattleInitializedCommand initialize_battle_command(BattleState& battle,
                                                     const BattleExecutionData& data,
                                                     std::uint8_t participant,
                                                     BattleQueuedCommand command,
@@ -40,7 +40,7 @@ struct BattleExecutionContext {
     std::optional<std::uint8_t> executing;
     bool sonic_dive = false, normal_in_progress = false, refresh_monsters = false;
 };
-enum class BattleExecutionDisposition { execute, absent, blocked, jump_wait, no_action };
+enum class BattleExecutionDisposition { execute, absent, blocked, jump_wait, no_action, suppressed };
 struct BattleExecutionRequest {
     BattleExecutionDisposition disposition = BattleExecutionDisposition::execute;
     BattleQueuedCommand command{18, 0, 0, 0};
@@ -71,6 +71,7 @@ void remember_battle_mimic_action(BattleExecutionContext&, const BattleExecution
 // Deferred AI decisions observe the battlefield when consumed. A scheduled
 // visit may outlive its chain, or a decision may emit nothing. no_action releases its continuation
 // without starting an execution; the caller must not finish or present it.
+// A suppressed counter was dequeued. Finish its chain without playing an attack.
 BattleExecutionRequest begin_battle_retaliation(BattleState& battle, BattleQueueContext& queue,
     BattleExecutionContext& execution, const BattleExecutionData& data, std::uint8_t participant);
 void finish_battle_retaliation(BattleState& battle, BattleQueueContext& queue,

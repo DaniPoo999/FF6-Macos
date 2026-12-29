@@ -39,12 +39,10 @@ struct StatusApplication {
             target.monster_dead_or_escaped = false;
         }
     }
-    void refresh_appearance() {
-        // The source helper loads the target mask through an eight-bit index;
-        // only character bits reach the changed-appearance mask. Death and
-        // facing use separate full-width updates and also affect monsters.
+    void invalidate_selection() {
+        // C2/45C1 reads only the character byte. Facing is independent.
         if (!monster)
-            target.appearance_changed = true;
+            target.retarget_pending = true;
     }
     void petrify() {
         target.died = true;
@@ -63,11 +61,11 @@ struct StatusApplication {
         case Status::zombie:
             clear_existing(mask(Status::dead));
             target.died = true;
-            refresh_appearance();
+            invalidate_selection();
             break;
         case Status::confuse:
             target.reversed_facing = true;
-            refresh_appearance();
+            invalidate_selection();
             break;
         case Status::vanish:
             if (monster)
@@ -130,11 +128,11 @@ struct StatusApplication {
         switch (status) {
         case Status::zombie:
             revive();
-            refresh_appearance();
+            invalidate_selection();
             break;
         case Status::confuse:
             target.reversed_facing = false;
-            refresh_appearance();
+            invalidate_selection();
             break;
         case Status::vanish:
             if (monster)

@@ -118,15 +118,8 @@ void FieldSession::change_battle(const ContentPack& pack) {
         battle.turns[i].actions_blocked = false;
         battle.turns[i].status_actions_blocked = false;
     }
-    for (auto id : preparation.monsters.first_strike_queue) {
-        const auto slot = static_cast<std::uint8_t>(id + 4);
-        battle.turns[slot].atb_stopped = true;
-        battle.turns[slot].atb &= 255U;
-        battle.turns[slot].advance_wait = 0xff00;
-        auto& queue = battle.advance_schedule;
-        queue.entries[queue.write] = slot;
-        queue.write = wrap8(unsigned{queue.write} + 1U);
-    }
+    for (auto id : preparation.monsters.first_strike_queue)
+        schedule_battle_first_strike(battle, id);
     std::array<BattleStatusContext, 10> contexts;
     for (unsigned i = 0; i < 10; ++i)
         contexts[i] = {battle.stats[i].hp, battle.stats[i].blocked_status};

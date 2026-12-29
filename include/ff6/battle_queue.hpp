@@ -26,7 +26,6 @@ struct BattleQueueContext {
     BattleTargetEnvironment targets;
     std::array<BattleAiProgress, 10> normal_progress, retaliation_progress;
     std::optional<std::uint8_t> continuing_action, continuing_retaliation;
-    std::bitset<10> retarget_pending;
     // One AI response per participant until the entire counter chain drains.
     std::bitset<10> retaliation_evaluated;
 };
