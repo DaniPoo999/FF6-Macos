@@ -144,7 +144,13 @@ FieldMove corner_direction(const FieldLocalTiles& tiles, FieldPlayerTerrain terr
                            !allows_edge(here, side_y.flags, y, terrain, true);
     if (confirm && (contact_x || contact_y)) return contact_x ? horizontal : vertical;
     if (door_tile(side_y) && !((here.flags & 4U) && terrain.level == 2)) return vertical;
-    if (open_x && corner.horizontal_event) return horizontal;
+    // Two event cells can flank the same switch. Break the horizontal
+    // tie only when the other approach is the sole reachable event.
+    if (open_x && corner.horizontal_event) {
+        if (contact_x && open_y && corner.vertical_event && !contact_y)
+            return vertical;
+        return horizontal;
+    }
     if (open_y && corner.vertical_event) return vertical;
     // Ordinary character contact still stops the party instead of sliding.
     if (contact_x || contact_y) return contact_x ? horizontal : vertical;

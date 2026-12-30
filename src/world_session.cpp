@@ -112,6 +112,7 @@ void FieldSession::reload_world(const ContentPack& pack) {
     world.clock = 0;
     world_water_phase_offset_ = 0;
     world.remaining = world.walk_phase = world.walk_clock = world.poison_flash = 0;
+    world.boarding_ready = false;
     world.stop_walking();
     boundary_ = FieldLoopBoundary::frame;
     stopped_ = pending_tick_ = loading_ = false;
@@ -259,6 +260,10 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
                 seed.state.flags.story.reset(0x1bb);
                 doom_gaze_locations_ = initialize_doom_gaze_locations(
                     seed.actions.random_index, world_assets_->battles.random);
+            } else {
+                // ExitVehicle reloads the direction saved at world entry
+                // ($1F68), independently of walking or flight heading.
+                world.facing = seed.travel.return_facing & 3U;
             }
             if (song) {
                 seed.map_song = *song;
@@ -269,7 +274,19 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
         publish_world_picture();
         return tick;
     }
+    if (world.remaining && world.poison_flash)
+        world.poison_flash -= FF6_ROM_VALUE_WORLD_POISON_MOSAIC_PARAMETERS_0;
     if (world_script_) {
+        if (!world.vehicle && !world.chocobo) world.boarding_ready = true;
+        // MovePlayer reaches ExecWorldCmd only at a tile boundary
+        // (EE/1D4E, 1E1F). A pending event owns the next arrival, so
+        // finish the accepted step without polling for another one.
+        if (world.remaining) {
+            advance_world_walk(*world_assets_, world, 0);
+            if (!world.remaining) world.stop_walking();
+            publish_world_picture();
+            return tick;
+        }
         // Publish the camera origin and sprites before the next authored
         // movement/perspective update. Judgment moves under the beam this
         // way too. Vector instead publishes the already advanced origin
@@ -506,12 +523,13 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
         publish_world_picture();
         return tick;
     }
-    if (world.remaining && world.poison_flash)
-        world.poison_flash -= FF6_ROM_VALUE_WORLD_POISON_MOSAIC_PARAMETERS_0;
     const auto walk = world_assets_->diagonal ? walk_buttons(seed.input.held, scene_.walk_stick_)
                                               : seed.input.held;
     const bool completed_step = !world.remaining && (world.dx || world.dy);
     if (completed_step) {
+        // EE/1D54 applies destination cover before events, entrances and
+        // encounters. Any of them can skip the next walking update entirely.
+        world.forest = (world_tile_properties(*world_assets_, world) & 32U) != 0;
         const FieldTilePosition tile{wrap8(world.x / 16), wrap8(world.y / 16)};
         const auto [destination, on_trigger] =
             world_entrance_at(*world_assets_, field_event_script(pack), seed.state.flags, tile);
@@ -558,28 +576,28 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
             }
         }
     }
-    if (!world_battle_zoom_ && !world.remaining && seed.parked_airship &&
-        seed.state.flags.story[0x1b9] && held(seed.input.pressed, Button::a) &&
-        world.x / 16 == seed.parked_airship->x && world.y / 16 == seed.parked_airship->y) {
-        // Keep the boarding picture until the new owner draws its first
-        // frame. EE/9504 updates the rotor before drawing the empty deck.
-        world.stop_walking();
-        publish_world_picture();
-        if (seed.state.flags.story[0x1ba])
-            begin_world_event(pack, seed.events, world_assets_->airship_ground_event);
-        else
-            begin_airship_liftoff(world);
-        return tick;
-    }
     if (!world_battle_zoom_) {
         if (!world.remaining && held(seed.input.pressed, Button::start)) {
             world.minimap = !world.minimap;
             seed.world_minimap = world.minimap;
         }
-        if (!world.remaining && held(seed.input.pressed, Button::x) &&
-            !(walk & (button(Button::up) | button(Button::down) | button(Button::left) |
-                                 button(Button::right)))) {
-            world.stop_walking();
+        const bool ground_event = seed.state.flags.story[0x1ba];
+        const auto input = advance_world_foot(*world_assets_, world, walk, seed.input.pressed,
+            seed.state.flags.story[0x1b9] ? seed.parked_airship : std::nullopt, ground_event);
+        if (input.started_step && apply_world_step_effects(seed.state.roster, seed.player.effects)) {
+            world.poison_flash = FF6_ROM_VALUE_WORLD_POISON_MOSAIC_PARAMETERS_1;
+            tick.audio.push_back(GameSoundEffect{FF6_ROM_VALUE_WORLD_SESSION_EFFECTS_3, 128});
+        }
+        if (input.board) {
+            // EE/9504 updates the rotor before drawing the empty deck.
+            publish_world_picture();
+            if (ground_event)
+                begin_world_event(pack, seed.events, world_assets_->airship_ground_event);
+            else
+                begin_airship_liftoff(world);
+            return tick;
+        }
+        if (input.open_menu) {
             // EE/03A3 can open the menu before the world has fully faded
             // in. Start FadeOut at the current level. The optional blur
             // instead uses 15 as its capture cue and opacity clock.
@@ -590,11 +608,6 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
                 return tick;
             }
             menu_fade_ = 15;
-        } else if (advance_world_walk(*world_assets_, world, walk)) {
-            if (apply_world_step_effects(seed.state.roster, seed.player.effects)) {
-                world.poison_flash = FF6_ROM_VALUE_WORLD_POISON_MOSAIC_PARAMETERS_1;
-                tick.audio.push_back(GameSoundEffect{FF6_ROM_VALUE_WORLD_SESSION_EFFECTS_3, 128});
-            }
         }
     }
     publish_world_picture();

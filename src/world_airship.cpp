@@ -307,7 +307,8 @@ bool advance_airship_transition(const WorldAssets& a, WorldState& w) {
         reload_water_palette(w);
         w.x &= 4080U;
         w.y &= 4080U;
-        w.facing = 2;
+        w.boarding_ready = false;
+        w.walk_clock = w.walk_phase = w.poison_flash = 0;
         w.forest = (world_tile_properties(a, w) & 32U) != 0;
         w.encounter_origin = {wrap8(w.x / 16), wrap8(w.y / 16)};
         t.phase = Phase::land_ground;

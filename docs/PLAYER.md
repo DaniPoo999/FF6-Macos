@@ -10,7 +10,7 @@ You need an Apple Silicon Mac running macOS 13 or later and your own legally obt
 **Final Fantasy III (USA) (Rev 1)** SNES ROM. [Check your ROM](#supported-rom)
 if the Builder rejects it.
 
-1. Download the Builder ZIP from the [0.6.45 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.45) and check it against the release’s `SHA256SUMS`.
+1. Download the Builder ZIP from the [0.6.46 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.46) and check it against the release’s `SHA256SUMS`.
 2. Unzip it and open **FFVI Builder.app**.
 3. Click **Choose game ROM…**, select your US ROM and choose **Original SNES**, **All Features** or **Custom**.
    Supply the [additional files](#optional-features) for the options you select.
@@ -238,6 +238,12 @@ ends or a shop closes. Release Confirm and press again to interact with
 someone else, including after walking through a doorway. An NPC beside
 a clear door no longer keeps you waiting. An NPC in the doorway still
 blocks your path.
+
+On the world map, press Confirm when you reach a vehicle. With Diagonal
+movement enabled, you can keep holding a direction while boarding.
+When two paths lead to a floor switch and another party blocks one,
+a diagonal takes the clear approach. Lifts and conveyors set their own
+speed, even when you hold Dash.
 
 This option works with or without **Dash & Sprint Shoes**. Vehicles,
 scripted movement and menu navigation keep their original controls.

@@ -362,6 +362,44 @@ bool advance_world_walk(const WorldAssets& a, WorldState& w, Buttons buttons) {
     ++w.clock;
     return started;
 }
+WorldFootResult advance_world_foot(const WorldAssets& a, WorldState& w, Buttons walk, Buttons pressed,
+                                   std::optional<FieldTilePosition> airship, bool ground_event) {
+    // EE/204E checks the parked tile at the start of the input visit.
+    // WorldMain enables this check after the first visit (EE/045F).
+    const bool board = w.boarding_ready && !w.remaining && held(pressed, Button::a) &&
+                       airship && airship->x == w.x / 16 && airship->y == w.y / 16;
+    w.boarding_ready = true;
+    const bool menu = !w.remaining && held(pressed, Button::x);
+    if (!board && !menu)
+        return {.started_step = advance_world_walk(a, w, walk)};
+
+    // EE/1FF3 tests accepted motion, so pushing into a wall still allows
+    // the menu. Use the actual walk decision, including diagonal slides.
+    auto next = w;
+    const bool started = advance_world_walk(a, next, walk);
+    if (menu && !started) {
+        w.facing = next.facing;
+        w.stop_walking();
+        return {.open_menu = true};
+    }
+    if (board && a.diagonal) {
+        // Board at the committed destination without starting a second stride.
+        w.stop_walking();
+        return {.board = true};
+    }
+    if (board && !ground_event) {
+        // EE/03F2 takes the tile after one pixel of simultaneous movement.
+        // West and north can change tiles. EE/2092 instead starts a script
+        // which waits for the entire step before it records the parent.
+        w.x = next.x & 4080U;
+        w.y = next.y & 4080U;
+        w.facing = next.facing;
+        w.stop_walking();
+    } else {
+        w = std::move(next);
+    }
+    return {.started_step = started, .board = board};
+}
 std::optional<FieldBattleRequest> select_world_encounter(const WorldAssets& a, const WorldState& w,
                                                          FieldBattleRandom& rng,
                                                          std::uint16_t& counter,

@@ -106,6 +106,7 @@ struct WorldState {
     std::int8_t dx = 0, dy = 0;
     FieldTilePosition encounter_origin;
     bool forest = false, minimap = true;
+    bool boarding_ready = false; // Transient. The first on-foot visit enables boarding.
     std::uint32_t clock = 0;
     std::optional<WorldChocobo> chocobo;
     std::optional<WorldVehicle> vehicle;
@@ -359,6 +360,11 @@ bool advance_world_chocobo(const WorldAssets& assets, WorldState& world, Buttons
 // boundaries, in the original right/left/down/up priority; blocked steps face
 // the obstruction without moving or advancing encounter RNG.
 bool advance_world_walk(const WorldAssets& assets, WorldState& state, Buttons buttons);
+struct WorldFootResult {
+    bool started_step = false, open_menu = false, board = false;
+};
+WorldFootResult advance_world_foot(const WorldAssets&, WorldState&, Buttons walk, Buttons pressed,
+                                   std::optional<FieldTilePosition> airship, bool ground_event = false);
 std::optional<FieldBattleRequest>
 select_world_encounter(const WorldAssets& assets, const WorldState& world,
                        FieldBattleRandom& random, std::uint16_t& counter,

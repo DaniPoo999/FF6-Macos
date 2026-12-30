@@ -36,6 +36,7 @@ struct FieldActionContext {
     bool camera_locked = false;
     TileStride player_stride{};
     std::uint8_t stride_actor = 0;
+    void commit_stride_reservation(FieldObjects& field, const FieldMap& map);
     bool operator==(const FieldActionContext&) const = default;
 };
 struct FieldActionGates {

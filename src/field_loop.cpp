@@ -727,6 +727,10 @@ void FieldLoop::move_objects() {
     // separate $47 only schedules which six poses latch this visit.
     step_field_objects(field, assets_.objects,
                        {owned_.vblank, owned_.vblank, (tile.flags & 192U) != 0, ladder});
+    // A diagonal or dash can land between scheduled player visits. Contact,
+    // a battle or an event that hides the leader can take over before the
+    // next one. Commit the cell now without running any actor early.
+    owned_.actions.commit_stride_reservation(field, assets_.map);
     if (drawn_stride_pose_) {
         // Keep the normal slot ready for a stop, even between scheduled visits.
         auto& actor = field.objects[owned_.actions.stride_actor];

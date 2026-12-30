@@ -38,6 +38,13 @@ void detect_contact(const FieldObject& actor, std::uint8_t identity, FieldAction
         }
     }
 }
+void release_previous_cell(FieldOccupancy& grid, FieldTilePosition old, std::uint8_t identity) {
+    if (old.x >= grid.width || old.y >= grid.height)
+        return;
+    auto& occupant = grid.cells[std::size_t{old.y} * grid.width + old.x];
+    if (occupant == identity)
+        occupant.reset();
+}
 void arrive(FieldState& state, FieldActionContext& context, const FieldMap& map, std::uint8_t slot,
             std::uint8_t identity, FieldActionGates gates) {
     auto& actor = state.field.objects[identity];
@@ -47,12 +54,7 @@ void arrive(FieldState& state, FieldActionContext& context, const FieldMap& map,
     if (ordinary) {
         if (identity == FieldObjects::camera)
             return;
-        const auto old = actor.occupancy_tile;
-        if (old.x < grid.width && old.y < grid.height) {
-            auto& occupant = grid.cells[std::size_t{old.y} * grid.width + old.x];
-            if (occupant == identity)
-                occupant.reset();
-        }
+        release_previous_cell(grid, actor.occupancy_tile, identity);
         if (!actor.membership.visible)
             return;
         actor.occupancy_tile = field_object_cell(map, actor);
@@ -136,6 +138,21 @@ void refresh_scroll(const FieldState& state, FieldActionContext& context, const 
                               {camera.velocity_x, camera.velocity_y}});
 }
 } // namespace
+void FieldActionContext::commit_stride_reservation(FieldObjects& field, const FieldMap& map) {
+    if (!player_stride.finished() || field.update_order[0] != stride_actor)
+        return;
+    auto& actor = field.objects.at(stride_actor);
+    if (!aligned(actor))
+        return;
+    const auto destination = field_object_cell(map, actor);
+    // Only transfer an actual reservation. Stairs and lower bridge levels
+    // can leave the destination empty or occupied by a different actor.
+    if (destination == actor.occupancy_tile ||
+        occupancy.at(destination.x, destination.y) != stride_actor)
+        return;
+    release_previous_cell(occupancy, actor.occupancy_tile, stride_actor);
+    actor.occupancy_tile = destination;
+}
 FieldActionPass::FieldActionPass(std::uint8_t event_visits)
     : next_slot_(static_cast<std::uint8_t>((event_visits & 3U) * 6U)),
       end_slot_(static_cast<std::uint8_t>(next_slot_ + 6U)) {}

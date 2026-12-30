@@ -42,11 +42,18 @@ bool switch_field_party(FieldLoopSeed& seed, std::optional<std::uint8_t> target)
     auto& field = next.state.field;
     const auto old_id = *field.update_order[0];
     auto& old = field.objects[old_id];
-    if (next.state.roster.active_party < next.party_levels.size())
-        next.party_levels[next.state.roster.active_party] = next.actions.player_terrain.level;
-    auto party = target.value_or(static_cast<std::uint8_t>(next.state.roster.active_party % 3 + 1));
+    // C0/A441 enters ChangeParty one slot before the requested group.
+    // Only CheckChangeParty (C0/6D26) consumes the held Y button.
+    auto party = next.state.roster.active_party;
+    if (target)
+        party = static_cast<std::uint8_t>(*target - 1U);
+    else
+        next.party_switch_ready = false;
     std::optional<std::uint8_t> leader;
     for (unsigned attempt = 0; attempt < 3 && !leader; ++attempt) {
+        // C0/6D77 saves the level again when skipping an empty group.
+        next.party_levels[party] = next.actions.player_terrain.level;
+        party = static_cast<std::uint8_t>(party % 3U + 1U);
         unsigned position = 4;
         for (std::uint8_t id = 0; id < 16; ++id) {
             const auto& member = field.objects[id].membership;
@@ -55,11 +62,9 @@ bool switch_field_party(FieldLoopSeed& seed, std::optional<std::uint8_t> target)
                 position = member.position;
             }
         }
-        if (!leader) party = static_cast<std::uint8_t>(party % 3 + 1);
     }
     require(leader.has_value(), "No enabled party is available");
     next.state.roster.active_party = party;
-    next.party_switch_ready = false;
     if (*leader == old_id) {
         seed = std::move(next);
         return false;
