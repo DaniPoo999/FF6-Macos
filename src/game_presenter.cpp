@@ -185,7 +185,7 @@ class SDLBackend final : public Backend {
             check(SDL_SetTextureScaleMode(texture_.get(),frame.width == 320 && frame.height == 240 ?
                                           SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST));
         }
-        if (settings.adaptive && !settings.enabled) {
+        if (settings.adaptive) {
             int w=0,h=0;
             check(SDL_GetRenderOutputSize(renderer_.get(),&w,&h));
             const auto v=fit_frame(w,h,settings,frame.width,frame.height);
@@ -214,11 +214,7 @@ GamePresenter::GamePresenter(SDL_Window* window, const std::filesystem::path& li
     : window_(window), preferences_(std::move(preferences)),
       backend_(std::move(backend)),
       settings_(persist ? load_settings(preferences_) : Settings{}), persist_(persist) {
-    if (initial) {
-        settings_.enabled = *initial != Mode::off;
-        settings_.adaptive = false;
-        if (settings_.enabled) settings_.shader = *initial;
-    }
+    if (initial) settings_.set_mode(*initial);
     requested_ = settings_.mode();
 #ifdef __APPLE__
     if (!backend_ && std::string_view(SDL_GetCurrentVideoDriver()) == "cocoa") {
@@ -241,9 +237,7 @@ void GamePresenter::fallback(const std::string& error) {
 }
 void GamePresenter::select(Mode mode, bool save) {
     auto settings = settings_;
-    settings.enabled = mode != Mode::off;
-    settings.adaptive = false;
-    if (settings.enabled) settings.shader = mode;
+    settings.set_mode(mode);
     configure(settings, save);
 }
 void GamePresenter::configure(Settings settings, bool save) {
@@ -294,7 +288,7 @@ void GamePresenter::present_movie(const ff6::FrameBuffer& frame, std::uint64_t n
 }
 void GamePresenter::present(const ff6::FrameBuffer& frame, const std::string& notice,
                             std::uint64_t next_tick_ns,bool menu_composite) {
-    const bool wide = settings_.adaptive && !settings_.enabled;
+    const bool wide = settings_.adaptive;
     int resolution=frame.height/224;
     bool taller=false;
     if(wide&&frame.width%256==0){
@@ -318,8 +312,8 @@ void GamePresenter::present(const ff6::FrameBuffer& frame, const std::string& no
     std::string message = notice;
     if (SDL_GetTicks() < notice_until_) {
         if (!message.empty()) message += '\n';
-        message += settings_.adaptive ? "Adaptive widescreen (experimental)" :
-                   requested_ == Mode::off ? "CRT Off" : requested_ == Mode::sdr ? "CRT SDR" : "CRT HDR";
+        if (settings_.adaptive) message += "Adaptive widescreen / ";
+        message += requested_ == Mode::off ? "CRT Off" : requested_ == Mode::sdr ? "CRT SDR" : "CRT HDR";
         if (requested_ != Mode::off && !state.metal) message += " - unavailable; unfiltered";
         else if (requested_ == Mode::hdr && effective_ != Mode::hdr) message += " - SDR until HDR is available";
     }

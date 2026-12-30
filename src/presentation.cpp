@@ -35,7 +35,6 @@ Settings sanitized(Settings s) {
     s.phosphor_strength = bounded(s.phosphor_strength,0,1,.85F);
     s.glow = bounded(s.glow,0,.15F,.04F);
     s.brightness = bounded(s.brightness,.5F,1.5F,1);
-    if (s.enabled) s.adaptive = false;
     if(s.world_resolution<1||s.world_resolution>4)s.world_resolution=1;
     return s;
 }
@@ -84,9 +83,7 @@ Settings load_settings(const std::filesystem::path& folder) {
 Mode load_preference(const std::filesystem::path& folder) { return load_settings(folder).mode(); }
 void save_preference(const std::filesystem::path& folder, Mode mode) {
     auto settings = load_settings(folder);
-    settings.enabled = mode != Mode::off;
-    settings.adaptive = false;
-    if (settings.enabled) settings.shader = mode;
+    settings.set_mode(mode);
     save_settings(folder, settings);
 }
 void save_settings(const std::filesystem::path& folder, Settings settings) {
@@ -137,7 +134,7 @@ std::uint16_t adaptive_height(int width, int height) {
     return static_cast<std::uint16_t>(224+2*margin);
 }
 Viewport fit_frame(int width, int height, Settings profile, int source_width, int source_height) {
-    if (!profile.adaptive || profile.enabled) return fit(width,height,profile.aspect_4_3);
+    if (!profile.adaptive) return fit(width,height,profile.aspect_4_3);
     if (width <= 0 || height <= 0 || source_width <= 0 || source_height <= 0) return {};
     const double physical_width=static_cast<double>(source_width)*7.0/6.0;
     const double height_scale=static_cast<double>(height)/source_height;
@@ -188,13 +185,14 @@ float hdr_detail(float scale, float gain, Settings s) {
     }
     return lo;
 }
-Uniforms uniforms(Viewport v, Mode mode, float current, float gain, Settings s, float source_height) {
+Uniforms uniforms(Viewport v, Mode mode, float current, float gain, Settings s, unsigned source_height) {
     s = sanitized(s);
-    const float scale = v.height/source_height;
+    const float scale = crt_display_scale(v,source_height);
     return {v,static_cast<std::uint32_t>(mode),gain,headroom(current),
             mode == Mode::hdr ? hdr_detail(scale,gain,s) : detail(scale),
             s.curvature ? s.curvature_strength*.4F : 0, s.sharpness,s.scanlines,s.phosphor_size,
-            s.phosphor_strength,s.glow,s.brightness,0};
+            s.phosphor_strength,s.glow,s.brightness,0,0,0,s.adaptive ? 256.F : 0.F,
+            static_cast<float>(raster_scale(source_height))};
 }
 float approach_gain(float previous, float target, float seconds) {
     if (target <= previous) return target;
@@ -211,11 +209,6 @@ float srgb_to_linear(float signal) {
     return signal <= 0.04045F ? signal / 12.92F : std::pow((signal + 0.055F) / 1.055F, 2.4F);
 }
 namespace {
-float channel(std::span<const std::uint32_t> source, int x, int y, unsigned c) {
-    if (x < 0 || x >= 256 || y < 0 || y >= 224) return 0;
-    return static_cast<float>((source[static_cast<std::size_t>(y * 256 + x)] >>
-                               (24U - c * 8U)) & 255U) / 255.0F;
-}
 double integral(double distance, double signal) {
     const double radius = (0.45 + 0.45 * signal) * 0.5;
     const double t = std::min(std::abs(distance) / radius, 1.0);
@@ -246,41 +239,68 @@ double pulse_integral(double x) {
 double smooth(double x) { x=std::clamp(x,0.0,1.0); return x*x*(3-2*x); }
 }
 RGB reference_pixel(std::span<const std::uint32_t> source, float x, float y,
-                    const Uniforms& u) {
-    if (source.size() != 256U * 224U) throw std::invalid_argument("Expected a 256x224 frame");
+                    const Uniforms& u, int columns, int rows) {
+    if (columns <= 0 || rows <= 0 ||
+        source.size() != static_cast<std::size_t>(columns) * static_cast<std::size_t>(rows))
+        throw std::invalid_argument("Incorrect reference frame dimensions");
+    const int scale = u.mode ? static_cast<int>(raster_scale(static_cast<unsigned>(rows))) : 1;
+    if(columns%scale) throw std::invalid_argument("Incomplete reference raster cell");
+    const int width=columns/scale, height=rows/scale;
+    const auto channel = [&](int px,int py,unsigned c) {
+        const auto index = static_cast<std::size_t>(std::clamp(py,0,rows-1)) *
+                           static_cast<std::size_t>(columns) + static_cast<std::size_t>(std::clamp(px,0,columns-1));
+        return static_cast<float>((source[index] >> (24U-c*8U)) & 255U) / 255.F;
+    };
     const auto v=u.viewport;
     if (v.width<=0 || v.height<=0 || x<v.x || y<v.y || x>=v.x+v.width || y>=v.y+v.height) return {};
     const double nx=(x-v.x)*2.0/v.width-1, ny=(y-v.y)*2.0/v.height-1;
     const double aspect=v.height/v.width;
     const auto pos=surface(nx,ny,u.mode ? u.curvature : 0,aspect);
-    const double sx=(pos[0]+1)*128, sy=(pos[1]+1)*112;
+    const double sx=(pos[0]+1)*width*.5, sy=(pos[1]+1)*height*.5;
     const int ix=static_cast<int>(std::floor(sx-.5)), iy=static_cast<int>(std::floor(sy));
     RGB result{};
     if (u.mode==0) {
-        for (unsigned c=0;c<3;++c) result[c]=srgb_to_linear(channel(source,static_cast<int>(sx),iy,c));
+        for (unsigned c=0;c<3;++c) result[c]=srgb_to_linear(channel(static_cast<int>(sx),iy,c));
         return result;
     }
     const auto dx=surface(nx+1.0/v.width,ny,u.curvature,aspect), mx=surface(nx-1.0/v.width,ny,u.curvature,aspect);
     const auto dy=surface(nx,ny+1.0/v.height,u.curvature,aspect), my=surface(nx,ny-1.0/v.height,u.curvature,aspect);
-    const double fx=std::max((std::abs(dx[0]-mx[0])+std::abs(dy[0]-my[0]))*128,1e-5);
-    const double fy=std::max((std::abs(dx[1]-mx[1])+std::abs(dy[1]-my[1]))*112,1e-5);
-    const double border=std::clamp(std::min(sx,256-sx)/fx+.5,0.0,1.0)*
-                        std::clamp(std::min(sy,224-sy)/fy+.5,0.0,1.0);
+    const double fx=std::max((std::abs(dx[0]-mx[0])+std::abs(dy[0]-my[0]))*width*.5,1e-5);
+    const double fy=std::max((std::abs(dx[1]-mx[1])+std::abs(dy[1]-my[1]))*height*.5,1e-5);
+    const double border=std::clamp(std::min(sx,width-sx)/fx+.5,0.0,1.0)*
+                        std::clamp(std::min(sy,height-sy)/fy+.5,0.0,1.0);
     if (border==0) return {};
     const double sigma=.65-.4*u.sharpness;
     double weights[4], sum=0;
     for (int i=0;i<4;++i) { const double d=(ix+i-1+.5)-sx; weights[i]=std::exp(-.5*d*d/(sigma*sigma)); sum+=weights[i]; }
     const double scan=u.detail*u.scanlines*(u.mode==1 ? .25 : 1);
     const double period=480/u.phosphor_size;
-    const double footprint=fx*period/256;
+    const double span=u.grille_width > 0 ? static_cast<double>(u.grille_width) : width;
+    const double footprint=fx*period/span;
     const double mask=u.detail*u.phosphor_strength*(u.mode==1 ? .22 : 1)*smooth((1/footprint-2)/2);
     const double coverage=(1-.415*scan)*(1-.75*mask);
-    const auto linear=[&](int px,int py,unsigned c) { return std::pow(channel(source,std::clamp(px,0,255),std::clamp(py,0,223),c),2.22); };
+    const auto linear=[&](int px,int py,unsigned c) { return std::pow(channel(px,py,c),2.22); };
+    const auto focused=[&](int px,int py,unsigned c) {
+        if (scale==1) return linear(px,py,c);
+        const double fx0=std::clamp((sx-px)*scale-.5,0.,double(scale-1));
+        const double fy0=std::clamp((sy-py)*scale-.5,0.,double(scale-1));
+        const int ax=static_cast<int>(fx0), ay=static_cast<int>(fy0);
+        const int x0=px*scale+ax, y0=py*scale+ay;
+        return std::lerp(std::lerp(linear(x0,y0,c),linear(x0+1,y0,c),fx0-ax),
+                         std::lerp(linear(x0,y0+1,c),linear(x0+1,y0+1,c),fx0-ax),fy0-ay);
+    };
+    const auto diffuse=[&](int px,int py,unsigned c) {
+        if (scale==1) return linear(px,py,c);
+        double sum_light=0;
+        for(int j=0;j<scale;++j) for(int i=0;i<scale;++i)
+            sum_light+=linear(std::clamp(px,0,width-1)*scale+i,std::clamp(py,0,height-1)*scale+j,c);
+        return sum_light/(scale*scale);
+    };
     for (unsigned c=0;c<3;++c) {
         double beam=0, base=0;
         for (int row=iy-1;row<=iy+1;++row) {
             double signal=0;
-            for (int i=0;i<4;++i) signal+=linear(ix+i-1,row,c)*weights[i]/sum;
+            for (int i=0;i<4;++i) signal+=focused(ix+i-1,row,c)*weights[i]/sum;
             if (row==iy) base=signal;
             const double distance=sy-(row+.5);
             beam+=signal*.585/((.45+.45*signal)*(.5+.15*signal))*
@@ -293,13 +313,13 @@ RGB reference_pixel(std::span<const std::uint32_t> source, float x, float y,
         double blurred=0;
         for (int oy=0;oy<2;++oy) for (int ox=0;ox<2;++ox) {
             // Clamp the bilinear sample before accessing the finite blur texture.
-            const int xx=std::clamp(bx+ox,0,255), yy=std::clamp(by+oy,0,223);
+            const int xx=std::clamp(bx+ox,0,width-1), yy=std::clamp(by+oy,0,height-1);
             double tap=0;
             for(int j=-2;j<=2;++j) for(int i=-2;i<=2;++i)
-                tap+=kernel[i+2]*kernel[j+2]*linear(xx+i,yy+j,c);
+                tap+=kernel[i+2]*kernel[j+2]*diffuse(xx+i,yy+j,c);
             blurred+=tap*(ox ? tx : 1-tx)*(oy ? ty : 1-ty);
         }
-        const double phase=sx*period/256-(c+.5)/3+.125;
+        const double phase=(sx-(width-span)*.5)*period/span-(c+.5)/3+.125;
         const double grille=(pulse_integral(phase+footprint*.5)-pulse_integral(phase-footprint*.5))/footprint;
         const double light=(base+(beam-base)*scan)*(1-mask+mask*grille);
         result[c]=static_cast<float>(light*(1-u.glow)+blurred*coverage*u.glow);

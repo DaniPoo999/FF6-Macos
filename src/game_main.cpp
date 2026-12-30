@@ -62,8 +62,6 @@ int main(int argc, char** argv) {
         }
         if (!interactive && save_folder.empty())
             throw std::invalid_argument("Smoke tests require an isolated --save-folder");
-        if (force_adaptive && (crt_mode || cycle_crt))
-            throw std::invalid_argument("Adaptive and CRT options are mutually exclusive");
         if (cycle_crt && interactive)
             throw std::invalid_argument("--smoke-cycle-crt requires --smoke-test");
 #ifdef __APPLE__
@@ -121,7 +119,7 @@ int main(int argc, char** argv) {
             force_smoothness=true;
         }
 #endif
-        const bool start_wide = force_adaptive || (!crt_mode && interactive && presentation::load_settings(preferences_folder).adaptive);
+        const bool start_wide = force_adaptive || (interactive && presentation::load_settings(preferences_folder).adaptive);
         SDL_Window* raw_window = SDL_CreateWindow("Final Fantasy VI",start_wide?1280:768,start_wide?720:672,
             SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
         check(raw_window != nullptr);
@@ -130,7 +128,11 @@ int main(int argc, char** argv) {
                                                preferences_folder,crt_mode,interactive);
         if (force_adaptive || force_smoothness || force_world_resolution || force_blurred_menus) {
             auto profile = presenter.settings();
-            if(force_adaptive){profile.enabled = false; profile.adaptive = true;}
+            if (force_adaptive) {
+                profile.adaptive = true;
+                // Preserve unfiltered --adaptive smoke runs unless a filter is requested.
+                if (!interactive && !crt_mode) profile.set_mode(presentation::Mode::off);
+            }
             if(force_smoothness)profile.improved_smoothness=true;
             if(force_blurred_menus)profile.blurred_menu=true;
             if(force_world_resolution)profile.world_resolution=force_world_resolution;
@@ -258,8 +260,8 @@ int main(int argc, char** argv) {
                     auto width=prior_width;auto height=prior_height;
                     if(host->session.field_menu_fade()==15){
                         int w{},h{};SDL_GetWindowSizeInPixels(window.get(),&w,&h);
-                        width=settings.adaptive&&!settings.enabled?presentation::adaptive_width(w,h):std::uint16_t{256};
-                        height=settings.adaptive&&!settings.enabled?presentation::adaptive_height(w,h):std::uint16_t{224};
+                        width=settings.adaptive?presentation::adaptive_width(w,h):std::uint16_t{256};
+                        height=settings.adaptive?presentation::adaptive_height(w,h):std::uint16_t{224};
                     }
                     menu_presentation.observe(host->session,settings,width,height);
                 }
@@ -278,9 +280,9 @@ int main(int argc, char** argv) {
             int drawable_w{}, drawable_h{};
             SDL_GetWindowSizeInPixels(window.get(),&drawable_w,&drawable_h);
             const auto profile=presenter.settings();
-            const auto wanted=profile.adaptive && !profile.enabled ?
+            const auto wanted=profile.adaptive ?
                 presentation::adaptive_width(drawable_w,drawable_h) : std::uint16_t{256};
-            const auto wanted_height=profile.adaptive&&!profile.enabled?
+            const auto wanted_height=profile.adaptive?
                 presentation::adaptive_height(drawable_w,drawable_h):std::uint16_t{224};
             const auto world_resolution=profile.effective_world_resolution();
             if (completed || wanted != prior_width || wanted_height!=prior_height || profile.improved_smoothness != prior_smoothness || world_resolution!=prior_world_resolution || profile.effective_blurred_menu()!=prior_blurred) {
@@ -298,7 +300,7 @@ int main(int argc, char** argv) {
                 }catch(const std::exception& e){menu_presentation.clear();adaptive_notice=std::string("Menu backdrop fallback: ")+e.what();}
                 if(!menu_composite){
                     std::optional<ff6::CanonicalFrame> expanded;
-                    if ((profile.adaptive && !profile.enabled) || profile.improved_smoothness || world_resolution>1) {
+                    if (profile.adaptive || profile.improved_smoothness || world_resolution>1) {
                         try {
                             if (profile.improved_smoothness) {
                                 expanded=host->session.responsive_field_picture(wanted,wanted_height);

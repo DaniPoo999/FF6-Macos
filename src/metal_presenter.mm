@@ -115,11 +115,10 @@ class MetalBackend final : public Backend {
                         const auto viewport = fit_frame(static_cast<int>(drawable.texture.width),
                                                    static_cast<int>(drawable.texture.height),s.profile,
                                                    static_cast<int>(s.source_width),static_cast<int>(s.source_height));
-                        const float source_height = static_cast<float>(s.source_height);
-                        const float scale = viewport.height/source_height;
+                        const float scale = crt_display_scale(viewport,s.source_height);
                         const float gain = std::min(packet.settings.gain,target_gain(scale,packet.settings.current,packet.settings.profile));
                         const auto parameters = uniforms(viewport,packet.settings.effective,
-                            packet.settings.current,gain,packet.settings.profile,source_height);
+                            packet.settings.current,gain,packet.settings.profile,s.source_height);
                         id<MTLCommandBuffer> commands = [pipeline_.queue commandBuffer];
                         if (!commands) throw std::runtime_error("Cannot create presentation commands");
                         pipeline_.encode(commands,frame,drawable.texture,parameters,packet.pixels->edges);
@@ -272,7 +271,7 @@ class MetalBackend final : public Backend {
             const float seconds = time_ == 0 ? 0 : static_cast<float>(now-time_)/1e9F;
             time_ = now;
             const float target = status_.effective == Mode::hdr ?
-                target_gain(viewport.height/static_cast<float>(frame.height),status_.current,profile) : 1.0F;
+                target_gain(crt_display_scale(viewport,static_cast<unsigned>(frame.height)),status_.current,profile) : 1.0F;
             gain_ = approach_gain(gain_,target,seconds);
             if (std::abs(gain_-target) < 0.0001F) gain_ = target;
             const auto flags = SDL_GetWindowFlags(window_);

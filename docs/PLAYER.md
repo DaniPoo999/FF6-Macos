@@ -10,7 +10,7 @@ You need an Apple Silicon Mac running macOS 13 or later and your own legally obt
 **Final Fantasy III (USA) (Rev 1)** SNES ROM. [Check your ROM](#supported-rom)
 if the Builder rejects it.
 
-1. Download the Builder ZIP from the [0.6.47 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.47) and check it against the release’s `SHA256SUMS`.
+1. Download the Builder ZIP from the [0.6.48 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.48) and check it against the release’s `SHA256SUMS`.
 2. Unzip it and open **FFVI Builder.app**.
 3. Click **Choose game ROM…**, select your US ROM and choose **Original SNES**, **All Features** or **Custom**.
    Supply the [additional files](#optional-features) for the options you select.
@@ -102,7 +102,9 @@ You can also type character names directly. Use Backspace to delete a letter and
 ## Graphics
 
 Press **⌘,** to open **Settings**, then select **Graphics**.
-Choose **Classic (unfiltered)**, **Adaptive widescreen** or **CRT**.
+Choose **Classic** or **Adaptive widescreen** under **Display mode**.
+Set **CRT filter** to **Off**, **CRT SDR** or **CRT HDR**. Your filter
+follows the layout when you switch or resize the window.
 The graphics settings work independently of the eleven optional Builder features.
 
 ### Experimental graphics
@@ -117,7 +119,7 @@ The graphics settings work independently of the eleven optional Builder features
   from a menu or battle to the same view.
   In Adaptive, world travel keeps terrain and vehicles aligned during
   flight, takeoff, landing and returns from battle.
-  Adaptive also supports narrow windows. Switch out of CRT to use it.
+  Adaptive also supports narrow windows. Both CRT filters cover the full view.
 - **Improved Smoothness** works in every display mode. Camera pans,
   scrolling backgrounds and the ATB, Bushido and Morph meters can move
   by fractions of a pixel. It also smooths battle movement, projectiles,
@@ -128,10 +130,15 @@ The graphics settings work independently of the eleven optional Builder features
   supported effects. Try **3×** first. Choose **1×** for the original
   resolution, **2×** for lighter processing or **4×** for maximum detail.
   At 3× and 4×, enable **Improved Smoothness** to reduce shimmer on
-  distant terrain during flight. CRT always uses the original resolution.
+  distant terrain during flight. The CRT scanlines keep their original spacing.
 - **Blurred Field Menus** keeps the menu sharp over a softly blurred, animated
   view of the field or world map. When you close the menu, the background
-  animation continues from the same point. Available outside CRT.
+  animation continues from the same point.
+
+Adaptive supports all three enhancements together with either CRT filter.
+Classic with a CRT filter keeps Improved Smoothness available and uses
+1× Mode 7 and the original menu transitions. Switch to Adaptive or turn
+the filter off to restore your resolution and menu blur settings.
 
 These options are off by default. Changing graphics settings leaves saves
 intact. Some scenes and unusual aspect ratios may still have visual glitches.
@@ -144,7 +151,7 @@ The game switches to SDR if the display cannot show HDR. You can also choose
 **CRT SDR** directly.
 
 In **Advanced**, tune curvature, sharpness, scanlines, phosphor size and
-strength, glass glow and brightness. The optional 8:7 aspect ratio preserves
+strength, glass glow and brightness. In Classic, the optional 8:7 aspect ratio preserves
 the original pixel proportions. Changes apply immediately. The game remembers
 them even when you turn CRT off. **Restore Defaults** resets the full profile.
 

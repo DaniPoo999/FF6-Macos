@@ -5,7 +5,7 @@
 namespace presentation {
 namespace {
 id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> library,
-                                  NSString* fragment, int mode = -1, bool full = false) {
+                                  NSString* fragment, int mode = -1, bool supersampled = false) {
     MTLRenderPipelineDescriptor* description = [MTLRenderPipelineDescriptor new];
     description.vertexFunction = [library newFunctionWithName:@"fullscreen"];
     NSError* error = nil;
@@ -14,7 +14,7 @@ id<MTLRenderPipelineState> pipeline(id<MTLDevice> device, id<MTLLibrary> library
         auto* values = [MTLFunctionConstantValues new];
         auto selected = static_cast<std::uint32_t>(mode);
         [values setConstantValue:&selected type:MTLDataTypeUInt atIndex:0];
-        [values setConstantValue:&full type:MTLDataTypeBool atIndex:1];
+        [values setConstantValue:&supersampled type:MTLDataTypeBool atIndex:1];
         description.fragmentFunction = [library newFunctionWithName:fragment constantValues:values error:&error];
     }
     description.colorAttachments[0].pixelFormat = MTLPixelFormatRGBA16Float;
@@ -45,9 +45,12 @@ MetalPipeline::MetalPipeline(const std::filesystem::path& path) {
     if (!library) throw std::runtime_error(error ? error.localizedDescription.UTF8String : "Cannot load CRT shaders");
     prepare_ = pipeline(device, library, @"prepare_source");
     diffuse_ = pipeline(device, library, @"diffuse_source");
-    for (unsigned mode=0;mode<3;++mode)
-        for (unsigned full=0;full<2;++full)
-            present_[mode][full] = pipeline(device,library,@"present_frame",static_cast<int>(mode),full!=0);
+    // Specialize the inner beam taps once. Switching between 1× field
+    // frames and HD maps/menus requires no compilation on the render thread.
+    for (unsigned mode=0;mode<3;++mode) {
+        present_[mode][0] = pipeline(device,library,@"present_frame",static_cast<int>(mode));
+        if (mode) present_[mode][1] = pipeline(device,library,@"present_frame",static_cast<int>(mode),true);
+    }
 }
 MetalFrame MetalPipeline::make_frame(unsigned width, unsigned height) const {
     MTLTextureDescriptor* raw = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
@@ -58,7 +61,14 @@ MetalFrame MetalPipeline::make_frame(unsigned width, unsigned height) const {
                                    width:width height:height mipmapped:NO];
     linear.storageMode = MTLStorageModePrivate;
     linear.usage = MTLTextureUsageRenderTarget | MTLTextureUsageShaderRead;
-    MetalFrame result{[device newTextureWithDescriptor:raw], [device newTextureWithDescriptor:linear],
+    // Keep the full linear source for the beam, but diffuse light at the
+    // original pitch. This also avoids two large 4× intermediate textures.
+    const unsigned scale = raster_scale(height);
+    if (width % scale) throw std::invalid_argument("Incomplete CRT source cell");
+    auto* signal = [device newTextureWithDescriptor:linear];
+    linear.width = width / scale;
+    linear.height = height / scale;
+    MetalFrame result{[device newTextureWithDescriptor:raw], signal,
                       [device newTextureWithDescriptor:linear], [device newTextureWithDescriptor:linear]};
     if (!result.raw || !result.linear || !result.blur || !result.diffuse) throw std::runtime_error("Cannot allocate CRT source textures");
     return result;
@@ -104,7 +114,12 @@ void MetalPipeline::encode(id<MTLCommandBuffer> commands, MetalFrame& frame,
     if (!edges.empty() && frame.raw.height % edges.size() != 0)
         throw std::invalid_argument("Invalid subpixel edge dimensions");
     auto params = uniforms;
-    params.edge_scale = edges.empty() ? 0.F : static_cast<float>(frame.raw.height / edges.size());
+    // Nearest output addresses texels. The CRT beam addresses logical rows.
+    const auto rows = params.mode ? frame.diffuse.height : frame.raw.height;
+    if (params.mode && (params.raster_scale != static_cast<float>(frame.raw.height / rows) ||
+                        (!edges.empty() && rows % edges.size() != 0)))
+        throw std::invalid_argument("Mismatched CRT raster scale");
+    params.edge_scale = edges.empty() ? 0.F : static_cast<float>(rows / edges.size());
     // Send only the occupied band so two meters per row fit Metal's
     // inline argument buffer even with a high-resolution battlefield.
     const ff6::HorizontalEdgeRow none{};
@@ -128,7 +143,7 @@ void MetalPipeline::encode(id<MTLCommandBuffer> commands, MetalFrame& frame,
     if (uniforms.mode != 0 && !frame.diffused) {
         for (unsigned axis=0;axis<2;++axis) {
             auto blur = encoder(commands,axis==0 ? frame.blur : frame.diffuse);
-            const std::array<int,2> direction{axis==0 ? 1 : 0,axis==1 ? 1 : 0};
+            const std::array<int,2> direction{axis==0 ? static_cast<int>(params.raster_scale) : 0,axis==1 ? 1 : 0};
             [blur setRenderPipelineState:diffuse_];
             [blur setFragmentTexture:axis==0 ? frame.linear : frame.blur atIndex:0];
             [blur setFragmentBytes:direction.data() length:sizeof(direction) atIndex:0];
@@ -138,7 +153,8 @@ void MetalPipeline::encode(id<MTLCommandBuffer> commands, MetalFrame& frame,
         frame.diffused = true;
     }
     auto present = encoder(commands, output);
-    [present setRenderPipelineState:present_.at(uniforms.mode)[uniforms.detail==1 ? 1 : 0]];
+    const bool supersampled = params.mode && params.raster_scale > 1;
+    [present setRenderPipelineState:present_.at(params.mode)[supersampled ? 1 : 0]];
     [present setFragmentBytes:&params length:sizeof(params) atIndex:0];
     [present setFragmentBytes:edges.data() length:edges.size_bytes() atIndex:1];
     static_assert(sizeof(ff6::FieldGrid) == 32);

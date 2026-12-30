@@ -6,10 +6,10 @@ struct Uniforms {
     float4 viewport; uint mode; float gain; float headroom; float detail;
     float curvature; float sharpness; float scanlines; float phosphor_size;
     float phosphor_strength; float glow; float brightness; float edge_scale;
-    uint edge_start; uint edge_count;
+    uint edge_start; uint edge_count; float grille_width; float raster_scale;
 };
 constant uint crt_mode [[function_constant(0)]];
-constant bool full_detail [[function_constant(1)]];
+constant bool supersampled [[function_constant(1)]];
 vertex Vertex fullscreen(uint id [[vertex_id]]) {
     const float2 positions[] = {float2(-1,-1), float2(3,-1), float2(-1,3)};
     return {float4(positions[id],0,1)};
@@ -24,9 +24,29 @@ float3 read_edge(texture2d<half> source, int2 p) {
     const int2 last=int2(source.get_width(),source.get_height())-1;
     return float3(source.read(uint2(clamp(p,int2(0),last))).rgb);
 }
+// Only the glass glow uses the mean light from each logical pixel. Four
+// bilinear taps integrate a 3×3 or 4×4 block, one integrates a 2×2 block.
+float3 glow_cell(texture2d<half> source, int2 cell, int scale) {
+    constexpr sampler block_filter(coord::pixel,address::clamp_to_edge,filter::linear);
+    const int2 last=int2(source.get_width(),source.get_height())/scale-1;
+    const float2 center=(float2(clamp(cell,int2(0),last))+.5f)*float(scale);
+    if (scale==2) return float3(source.sample(block_filter,center).rgb);
+    const float d=scale==3 ? 2.0f/3.0f : 1.0f;
+    return .25f*(float3(source.sample(block_filter,center+float2(-d,-d)).rgb)+
+                 float3(source.sample(block_filter,center+float2( d,-d)).rgb)+
+                 float3(source.sample(block_filter,center+float2(-d, d)).rgb)+
+                 float3(source.sample(block_filter,center+float2( d, d)).rgb));
+}
 fragment half4 diffuse_source(Vertex in [[stage_in]], texture2d<half> source [[texture(0)]],
                               constant int2& direction [[buffer(0)]]) {
     const int2 p=int2(in.position.xy);
+    if (direction.x>1) {
+        const int n=direction.x;
+        const float3 light=(glow_cell(source,p-int2(2,0),n)+glow_cell(source,p+int2(2,0),n)+
+                           4*(glow_cell(source,p-int2(1,0),n)+glow_cell(source,p+int2(1,0),n))+
+                           6*glow_cell(source,p,n))/16;
+        return half4(half3(light),1);
+    }
     const float3 light=(read_edge(source,p-direction*2)+read_edge(source,p+direction*2)+
                        4*(read_edge(source,p-direction)+read_edge(source,p+direction))+6*read_edge(source,p))/16;
     return half4(half3(light),1);
@@ -116,10 +136,13 @@ fragment half4 present_frame(Vertex in [[stage_in]], constant Uniforms& u [[buff
     const float2 local=in.position.xy-u.viewport.xy;
     if (any(local<0) || any(local>=u.viewport.zw)) return half4(0,0,0,1);
     const float2 p=local*2/u.viewport.zw-1;
-    const float2 size=float2(raw.get_width(),raw.get_height());
-    const bool field=grid.x.w>1 || grid.y.w>1;
+    const float2 texture_size=float2(raw.get_width(),raw.get_height());
+    // Field motion planes have native resolution. HD terrain and composed
+    // menus carry their resolved samples in the image itself.
+    const bool field=!supersampled && (grid.x.w>1 || grid.y.w>1);
     constexpr sampler bilinear(coord::normalized,address::clamp_to_edge,filter::linear);
     if (crt_mode==0) {
+        const float2 size=texture_size;
         // Keep unfiltered movies smooth and game pixels sharp.
         const uint2 texel=uint2(local*size/u.viewport.zw);
         float3 rgb;
@@ -155,6 +178,9 @@ fragment half4 present_frame(Vertex in [[stage_in]], constant Uniforms& u [[buff
         }
         return half4(half3(decode_srgb(rgb)),1);
     }
+    // Beam, grille, motion boundaries and curvature live in the original
+    // raster. Terrain detail can change without moving any of these.
+    const float2 size=supersampled ? texture_size/u.raster_scale : texture_size;
     const auto projected=surface(p,u.viewport.zw,u.curvature,size);
     const float2 source=projected.position;
     const float2 footprint=max(projected.footprint,1e-5f);
@@ -190,6 +216,13 @@ fragment half4 present_frame(Vertex in [[stage_in]], constant Uniforms& u [[buff
                 const float4 wx=field_beam(grid.x,float(pos.x),source.x,max(sigma,footprint.x*.5f));
                 const uint2 sample=uint2(clamp(pos,int2(0),int2(size)-1));
                 color=field_color(colors,grid,sample,uint2(size),wx,wy);
+            } else if (supersampled) {
+                // Resolve detail inside the current tap. Clamping at texel
+                // centers keeps replicated text and sprites identical to 1×.
+                constexpr sampler hd(coord::pixel,address::clamp_to_edge,filter::linear);
+                const float2 origin=float2(pos)*u.raster_scale;
+                const float2 sample=clamp(source*u.raster_scale,origin+.5f,origin+u.raster_scale-.5f);
+                color=float3(linear.sample(hd,sample).rgb);
             } else color=read_edge(linear,pos);
             if (e.y && pos.x>=float(e.x)*u.edge_scale && pos.x<float(e.x+1)*u.edge_scale) {
                 const float split=(float(e.x)+float(e.y)/256)*u.edge_scale;
@@ -203,11 +236,14 @@ fragment half4 present_frame(Vertex in [[stage_in]], constant Uniforms& u [[buff
             (beam_integral(distance+footprint.y*.5f,signal)-beam_integral(distance-footprint.y*.5f,signal))/footprint.y;
     }
     const float scan=u.detail*u.scanlines*(crt_mode==1 ? .25f : 1.0f);
-    const float triads=480/u.phosphor_size, width=footprint.x*triads/size.x;
+    // Keep pitch and RGB phase locked to the central game image. Additional
+    // scenery continues the grille on both sides, even during live resizing.
+    const float span=u.grille_width>0 ? u.grille_width : size.x;
+    const float triads=480/u.phosphor_size, width=footprint.x*triads/span;
     // Integrate each phosphor over this pixel's footprint; fade unresolved color
     // stripes towards their mean rather than letting them alias into broad bands.
     const float mask=u.detail*u.phosphor_strength*(crt_mode==1 ? .22f : 1.0f)*smoothstep(2.0f,4.0f,1/width);
-    const float3 phase=source.x*triads/size.x-float3(.5f,1.5f,2.5f)/3+.125f;
+    const float3 phase=(source.x-(size.x-span)*.5f)*triads/span-float3(.5f,1.5f,2.5f)/3+.125f;
     const float3 grille=(pulse_integral(phase+width*.5f)-pulse_integral(phase-width*.5f))/width;
     const float coverage=(1-.415f*scan)*(1-.75f*mask);
     float3 light=mix(base,beam,scan)*mix(float3(1),grille,mask);

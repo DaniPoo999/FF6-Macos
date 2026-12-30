@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.47 diagonal scrolling (2026-12-30). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.48 Adaptive CRT (2026-12-30). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8832016,
-      "signed_prefix_size": 8814528,
-      "masked_prefix_sha256": "d053450228b39c6161c20a6727358562cc61ff051c1adb671b5cb7312d5ccf28",
-      "restored_prefix_sha256": "221e2223d3899b5b1ac063aeb6dac8db6285e264aaa9e33bc7d589b0462d3cf5",
+      "image_size": 8832256,
+      "signed_prefix_size": 8814736,
+      "masked_prefix_sha256": "d60cb46af9f4041795e9bfae3a2e3442236bcadb072ea5dcfd75f7b9e55090d2",
+      "restored_prefix_sha256": "e25e4660a5199797e7d94b300e27b6f5d3e97ed2a6eeb0260f57b747744193a5",
       "fields": {
-        "uuid": "9c304ddeb41334c5ae68d7b40c340283",
+        "uuid": "1e66b364ee013d2dab2b41d40de2db33",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,
