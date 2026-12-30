@@ -68,15 +68,32 @@ struct TileStride {
     // Use sixteenths of a pixel, the common precision of field parallax
     // and actor positions. Keep whole-pixel trigger tests off both endpoints
     // until arrival. This also keeps slow diagonal velocity nonzero.
+    int diagonal_position() const {
+        if (!elapsed || finished()) return elapsed ? 4096 : 0;
+        const int pos = static_cast<int>(distance(256));
+        return 16 * (pos < 16 ? 16 : pos > 240 ? 240 : pos);
+    }
     int advance_diagonal() {
-        const auto progress = [&](int t) {
-            if (!t || t == duration) return t ? 256 : 0;
-            const int pos = (256 * t + duration / 2) / duration;
-            return pos < 16 ? 16 : pos > 240 ? 240 : pos;
-        };
-        const int from = progress(elapsed);
+        const int from = diagonal_position();
         advance();
-        return 16 * (progress(elapsed) - from);
+        return diagonal_position() - from;
+    }
+    // The preview can use the full 8.8 range between accepted endpoints.
+    // Neither the trigger guard nor the parallax rounding belongs in its pace.
+    int diagonal_preview_lag(unsigned entry_pixels = 0) const {
+        // A straight dash may still have 1–2 pixels left to display. Pay
+        // that distance along the new path (256 / sqrt(2) per axis) and
+        // never sample behind the accepted corner, even on a dash release.
+        const unsigned gap = entry_pixels * 181;
+        const auto travel = distance(4096 + gap);
+        return diagonal_position() - static_cast<int>(travel > gap ? travel - gap : 0);
+    }
+    // The straight 3x preview trails a manual arrival by 0–2 pixels.
+    // Round after adding the one-pixel bias. Truncating a fractional
+    // remainder towards zero breaks the cadence after a diagonal.
+    int manual_dash_gap() const {
+        constexpr auto one = 1LL << 32;
+        return static_cast<int>((time_error + 3 * one / 2) / one);
     }
     bool operator==(const TileStride&) const = default;
     bool finished() const { return duration && elapsed == duration; }
@@ -121,9 +138,8 @@ struct PixelDash {
             stride.duration > (TileStride::tile_pixels + speed - 1) / speed)
             return 0;
         const int remaining = speed * (stride.duration - stride.elapsed);
-        const int phase = stride.speed ? static_cast<int>(stride.time_error / (1LL << 32))
-                                       : stride.remainder / ticks[3];
-        const int target = TileStride::tile_pixels - 1 - phase - remaining;
+        const int gap = stride.speed ? stride.manual_dash_gap() : 1 + stride.remainder / ticks[3];
+        const int target = TileStride::tile_pixels - gap - remaining;
         return static_cast<int>(stride.distance()) - target;
     }
 };

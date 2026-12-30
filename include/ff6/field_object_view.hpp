@@ -63,6 +63,7 @@ struct FieldObjectView {
     int margin = 0; // Presentation only; simulation and published pose selection are unchanged.
     int vertical_margin=0; // Fixed small-room camera may expose actors above/below original OAM window.
     FieldObjectMask excluded{}; // Presentation only, before splitting actors into drawing bands.
+    bool fractional_stride = false; // Independent of the selected pose or mount.
 };
 struct FieldOverlaySprites;
 // Produces character, vehicle and special pieces in the game's draw order. Unsupported visible

@@ -187,6 +187,7 @@ struct RasterSprite {
     // Retain the origin used to place each piece, including mounted actors.
     // Screen-space objects such as the event timer have no field plane.
     std::uint8_t field_plane = 0, field_fraction_x = 0, field_fraction_y = 0;
+    bool field_stride = false; // Pieces of the manually moving leader.
 };
 // Replace ordinary layer/composite blending with a fixed color effect on a
 // completed row. Transparent backdrop participation is explicitly selected.

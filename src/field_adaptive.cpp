@@ -787,14 +787,42 @@ bool FieldLoop::smooth_parallax(RasterScene& picture, const LayerPhases& phases)
         applied[i] = phase;
         changed = true;
     }
-    if (changed && picture.objects) {
+    if (picture.objects && (changed || assets_.diagonal)) {
+        // The display grid fits three independent boundaries per axis. A
+        // wrapping viewport can introduce a fourth when all three planes
+        // already move at different rates. Use the closest existing boundary
+        // for the leader in that case, keeping the terrain samples intact.
+        const auto boundary = [&](unsigned axis, int target) {
+            const int a = applied[0][axis], b = applied[1][axis], c = applied[2][axis];
+            if (!a || !b || !c || a == b || a == c || b == c) return target;
+            int nearest = 0;
+            for (int candidate : {a, b, c, 256})
+                if (std::abs(candidate - target) < std::abs(nearest - target)) nearest = candidate;
+            return nearest;
+        };
         for (auto& sprite : picture.objects->sprites) {
             if (!sprite.field_plane) continue;
-            const auto phase = applied.at(sprite.field_plane - 1U);
-            // Equal world and camera remainders cancel on a tracked actor.
-            // The camera samples forward, so scenery moves left and up.
-            sprite.presentation_x = phase[0] == sprite.field_fraction_x ? 0 : phase[0];
-            sprite.presentation_y = phase[1] == sprite.field_fraction_y ? 0 : phase[1];
+            const auto plane = sprite.field_plane - 1U;
+            const auto phase = applied.at(plane);
+            // Screen travel is world travel minus the final camera travel.
+            // This cancels on a tracked axis, survives a clamp and reverses
+            // at a wrapping margin. The grid samples left/up, so represent
+            // a positive fraction as one pixel minus its complement.
+            const auto project = [&](unsigned axis, std::int32_t& pixel,
+                                     std::uint8_t actor) -> std::uint8_t {
+                const int offset = actor - phase[axis];
+                if (!offset) return 0;
+                if (!sprite.field_stride || !actor) return phase[axis];
+                // A missing terrain sample suppresses interpolation for
+                // this axis. That is different from a stationary camera.
+                if (phase[axis] != phases[plane][axis]) return 0;
+                const int cut = boundary(axis, offset > 0 ? 256 - offset : -offset);
+                pixel += (offset > 0) - (cut == 256);
+                changed = true;
+                return static_cast<std::uint8_t>(cut);
+            };
+            sprite.presentation_x = project(0, sprite.x, sprite.field_fraction_x);
+            sprite.presentation_y = project(1, sprite.y, sprite.field_fraction_y);
             sprite.presentation_dx = sprite.presentation_dy = -1;
         }
     }

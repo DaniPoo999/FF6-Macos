@@ -94,6 +94,7 @@
 #include "rom-materials/world_scene_judgment_arithmetic.macros.inc"
 #include "rom-materials/world_scene_forest_arithmetic.macros.inc"
 #include <algorithm>
+#include <cstdlib>
 
 namespace ff6 {
 namespace {
@@ -480,6 +481,23 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
         scene.affine_layers.push_back(std::move(layer));
         return scene;
     }
+    // The world simulation rounds each axis to a whole pixel. Recover the
+    // signed remainder from the accepted leg, never by differencing wrapped
+    // map coordinates. A late second direction shortens only the first axis.
+    // Both the native sampler and the HD rays consume this same translation.
+    const bool smooth_walk = smooth && free_motion && a.diagonal && w.map < 2 &&
+                             !vehicle_view && !transition && w.remaining && w.dx && w.dy;
+    const auto fraction = [&](unsigned span, int direction) {
+        if (!smooth_walk) return 0;
+        const auto& stride = w.walk_stride;
+        return direction * (int(stride.distance(span * 256U)) - int(stride.distance(span)) * 256);
+    };
+    const int walk_x = fraction(w.walk_span[0], w.dx);
+    const int walk_y = fraction(w.walk_span[1], w.dy);
+    layer.presentation_x = static_cast<std::uint8_t>(std::abs(walk_x));
+    layer.presentation_y = static_cast<std::uint8_t>(std::abs(walk_y));
+    layer.presentation_dx = walk_x < 0 ? -1 : 1;
+    layer.presentation_dy = walk_y < 0 ? -1 : 1;
     // Native perspective rows recovered from WorldMain/UpdateMode7Vars.
     // The camera center follows the world pixel with ROM-selected axis offsets.
     // Both on-foot WorldNMI paths select these same operands.
@@ -911,15 +929,22 @@ RasterScene compose_world_scene(const WorldAssets& a, const WorldState& w, std::
             const auto relative=[&](int n){return (enhanced||margin)?int(wrapped(n+2048,4095))-2048:n;};
             const int dy=relative(int(at.y)*16-int(w.y));
             if (dy >= -int(FF6_ROM_VALUE_WORLD_PARKED_VERTICAL_BOUNDS_0) && dy < int(FF6_ROM_VALUE_WORLD_PARKED_VERTICAL_BOUNDS_1)) {
-                const unsigned depth=a.parked_airship_projection[static_cast<unsigned>(dy+int(FF6_ROM_VALUE_WORLD_PARKED_VERTICAL_BOUNDS_0))];
+                const auto& projection = a.parked_airship_projection;
+                const unsigned depth = projection[static_cast<unsigned>(dy + int(FF6_ROM_VALUE_WORLD_PARKED_VERTICAL_BOUNDS_0))];
                 if(enhanced){
-                    const unsigned scale=camera_scale/((FF6_ROM_VALUE_WORLD_ONFOOT_PROJECTION_ORIGIN_0+depth*FF6_ROM_VALUE_WORLD_ONFOOT_PROJECTION_STEP_0)>>8U);
-                    // Project the ship's actual tile center against the same
-                    // Mode 7 ground row; the original lookup still owns Y.
-                    const int dx=relative(int(at.x)*16-int(w.x));
-                    const int projected=dx*256/int(std::max(1U,scale));
-                    draw_smooth_parked_airship(a,presentation,(w.map?FF6_ROM_VALUE_WORLD_PARKED_FRAME_CHOICES_0+FF6_ROM_VALUE_WORLD_PARKED_FRAME_CHOICES_1+0U:FF6_ROM_VALUE_WORLD_PARKED_FRAME_CHOICES_0+0U)+3U,
-                                              FF6_ROM_VALUE_WORLD_PARKED_SPRITE_ORIGIN_0+projected,int(depth)-4,depth,scene);
+                    // Camera motion decreases the ship's relative position.
+                    // Interpolate the original depth lookup before snapping
+                    // the complete hull to the native sprite grid.
+                    const int next = std::clamp(dy + int(FF6_ROM_VALUE_WORLD_PARKED_VERTICAL_BOUNDS_0) + (walk_y < 0 ? 1 : -1),
+                                                0, static_cast<int>(projection.size()) - 1);
+                    const unsigned adjacent = projection[static_cast<unsigned>(next)];
+                    const unsigned weight = static_cast<unsigned>(std::abs(walk_y));
+                    const unsigned row = (depth * (256U - weight) + adjacent * weight + 128U) / 256U;
+                    const unsigned scale = camera_scale / ((FF6_ROM_VALUE_WORLD_ONFOOT_PROJECTION_ORIGIN_0 + row * FF6_ROM_VALUE_WORLD_ONFOOT_PROJECTION_STEP_0) >> 8U);
+                    const int dx = relative(int(at.x) * 16 - int(w.x));
+                    const int projected = (dx * 256 - walk_x) / int(std::max(1U, scale));
+                    draw_smooth_parked_airship(a, presentation, (w.map?FF6_ROM_VALUE_WORLD_PARKED_FRAME_CHOICES_0+FF6_ROM_VALUE_WORLD_PARKED_FRAME_CHOICES_1+0U:FF6_ROM_VALUE_WORLD_PARKED_FRAME_CHOICES_0+0U)+3U,
+                                               FF6_ROM_VALUE_WORLD_PARKED_SPRITE_ORIGIN_0 + projected, int(row) - 4, row, scene);
                 }else{
                     const int dx=relative(int(at.x)*16-int(w.x)-FF6_ROM_VALUE_WORLD_PARKED_HORIZONTAL_BIAS_0);
                     const unsigned distance=static_cast<unsigned>(std::abs(dx));

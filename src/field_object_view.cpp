@@ -573,6 +573,7 @@ SpriteLayer make_field_object_layer(const FieldObjects& field, const FieldObject
                 piece->field_plane = bg2 ? 2 : 1;
                 piece->field_fraction_x = static_cast<std::uint8_t>(anchor.x);
                 piece->field_fraction_y = static_cast<std::uint8_t>(anchor.y);
+                piece->field_stride = i == 0 && view.fractional_stride && &anchor == &object;
             }
         auto& target = groups[static_cast<std::size_t>(group)];
         const auto capacity = group == FieldObject::DrawGroup::normal ? 40U : 8U;

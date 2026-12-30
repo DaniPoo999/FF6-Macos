@@ -382,7 +382,7 @@ def load_specs(path):
             if native:
                 f=g[5:]; kind=f[2]
                 if len(f) in (14,15):
-                    direct = f[13:] in ([20,24], [25,376])
+                    direct = f[13:] in ([20,24], [20,27], [25,376])
                     if len(f)==15 and not direct and f[14] not in (23,28):
                         raise ValueError('Invalid particle strip draw register')
                     stacked = len(f)==15 and f[13:]==[12,23]
@@ -422,7 +422,7 @@ def load_specs(path):
                 raise ValueError('Invalid palette cycle representation')
             if native:
                 if len(g)==7:
-                    if (row['count']!=96 or g[2:4]!=[10,0] or g[6]!=2 or
+                    if (row['count']!=96 or g[2:4] not in ([10,0],[11,0]) or g[6]!=2 or
                             not 0<=g[4]<=32760 or g[4]%8 or not 0<=g[5]<=8192-2*g[1] or g[5]%2):
                         raise ValueError('Invalid 32-bit palette cycle ABI')
                 elif (not 32<=row['count']<=4096 or row['count']%4 or
@@ -1051,11 +1051,14 @@ def load_specs(path):
                 raise ValueError('Invalid paired-particle representation')
         elif row['transform'] in ('paired_tile_copy_layout', 'arm64_paired_tile_copy'):
             g=row['groups']; native=row['transform']=='arm64_paired_tile_copy'
-            prefix = 100 if len(g)==7 and g[6]==22 else 96
+            registers = g[6:]
+            if native and registers not in ([], [22], [23], [25], [28], [23,20]):
+                raise ValueError('Invalid native paired tile-copy registers')
+            prefix = 100 if registers == [22] else 96
             if (any(type(row[k]) is not int for k in ('source_count','count','source_width','native_width')) or
                     (row['source_count'],row['source_width'],row['native_width'])!=(14,1,1 if native else 4) or
                     row['native_representation']!=('generated_native_block' if native else 'generated_block_input') or
-                    (len(g)!=(6 if native else 2) and not (native and len(g)==7 and g[6] in (22,23,25,28))) or any(type(v) is not int for v in g) or
+                    (len(g)<6 if native else len(g)!=2) or any(type(v) is not int for v in g) or
                     not 0<=g[0]<65536 or g[0]%16 or not 1<=g[1]<=512 or g[1]*16>65536-g[0] or
                     (not native and row['count']!=5)):
                 raise ValueError('Invalid paired tile-copy representation')

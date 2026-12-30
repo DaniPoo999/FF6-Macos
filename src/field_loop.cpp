@@ -597,6 +597,12 @@ void FieldLoop::run_action_pass(FieldActionPass pass, bool startup) {
                                           : leader.speed == 3;
                 const unsigned speed = 1U + unsigned(shoes) + unsigned(dash);
                 auto& stride = context.player_stride;
+                turn_gap_.reset();
+                if (!stairs && stride.finished() && context.stride_actor == *result.object &&
+                    stride.diagonal() != free_step && (free_step || speed == 3)) {
+                    const int gap = std::max(std::abs(drawn_stride_lag_[0]), std::abs(drawn_stride_lag_[1]));
+                    turn_gap_ = static_cast<std::uint8_t>(gap / 256);
+                }
                 stride = TileStride::manual(speed, free_step, stride.time_error);
                 if (free_step) {
                     stride.dx = leader.velocity_x > 0 ? 1 : -1;
@@ -658,23 +664,32 @@ void FieldLoop::move_objects() {
     // where the camera stops. Only the optional preview uses these offsets.
     if (stride.duration && field.update_order[0] == owned_.actions.stride_actor) {
         const auto& actor = selected(field);
-        const int lag = assets_.dash.preview_lag(stride);
+        int lag;
+        if (stride.diagonal()) {
+            lag = stride.diagonal_preview_lag(turn_gap_.value_or(0));
+        } else if (turn_gap_) {
+            // A diagonal arrives exactly on the corner. Join the straight
+            // 3x cadence at its next endpoint, including a one-axis slide.
+            const auto span = static_cast<unsigned>(4096 - 256 * stride.manual_dash_gap());
+            lag = 256 * static_cast<int>(stride.distance()) - static_cast<int>(stride.distance(span));
+        } else {
+            lag = assets_.dash.preview_lag(stride) * 256;
+        }
         const auto offset = [&](int velocity, int previous) {
             const int direction = (velocity > 0) - (velocity < 0);
             // Going from 3x to 2x in the same direction can leave two
             // pixels to settle. Recover one per tick to avoid a 4px jump.
-            // A 3x diagonal can also take eight ticks. Its axes must
-            // start together, with no inherited single-axis offset.
             if (!stride.diagonal() && stride.elapsed == 1 &&
                 stride.duration == TileStride::tile_pixels / 2 &&
-                drawn_.update_order[0] == field.update_order[0] && previous * direction == 2)
-                return static_cast<std::int8_t>(direction);
-            return static_cast<std::int8_t>(direction * lag);
+                drawn_.update_order[0] == field.update_order[0] && previous * direction == 512)
+                return static_cast<std::int16_t>(direction * 256);
+            return static_cast<std::int16_t>(direction * lag);
         };
         drawn_stride_lag_ = {offset(actor.velocity_x, drawn_stride_lag_[0]),
                              offset(actor.velocity_y, drawn_stride_lag_[1])};
     } else {
         drawn_stride_lag_ = {};
+        turn_gap_.reset();
     }
     if (walk_cycle_) {
         const auto& actor = selected(field);
@@ -749,22 +764,23 @@ void FieldLoop::smooth_player_stride() {
     // Called only on the disposable free-movement preview. Stay inside the
     // last accepted step even at a reversal, wall or event boundary.
     const auto& actions = owned_.actions;
-    if (!actions.player_stride.duration || drawn_.update_order[0] != actions.stride_actor)
+    const auto& stride = actions.player_stride;
+    if (!stride.duration || drawn_.update_order[0] != actions.stride_actor)
         return;
     auto& actor = drawn_.objects[actions.stride_actor];
     for (unsigned axis = 0; axis < 2; ++axis) {
         const int lag = drawn_stride_lag_[axis];
         if (!lag) continue;
         auto& position = axis == 0 ? actor.x : actor.y;
-        position = (position - static_cast<std::uint32_t>(lag * 256)) & 0xffffffU;
+        position = (position - static_cast<std::uint32_t>(lag)) & 0xffffffU;
         // Only rewind the party component. Keep independent scenery drift,
         // scripted camera movement and the terrain mask's direction intact.
-        const int pixels = drawn_scroll_.layers[0][axis].follow_rate / 256;
-        if (!actions.camera_locked && pixels) {
+        const int follow = drawn_scroll_.layers[0][axis].follow_rate;
+        if (!actions.camera_locked && follow) {
             for (std::size_t i = 0; i < drawn_scroll_.layers.size(); ++i) {
                 auto& plane = drawn_scroll_.layers[i][axis];
                 const auto prepared = plane.position;
-                plane.position -= static_cast<std::uint32_t>(plane.follow_rate * lag / pixels);
+                plane.position -= static_cast<std::uint32_t>(plane.follow_rate * lag / follow);
                 // The new edge reuses the trailing edge's slot in the 16x16
                 // map window. Keep that slot until this preview crosses too.
                 if (plane.position / 4096U != prepared / 4096U)
@@ -947,6 +963,8 @@ void FieldLoop::publish_frame(bool advance_palette, std::optional<std::uint8_t> 
     // not draw actors; the first ordinary DrawObjSprites produces that list.
     adaptive_object_publication_.reset();
     if (drawing_ready_) {
+        const bool fractional = (owned_.actions.player_stride.diagonal() || turn_gap_) &&
+                                leader == owned_.actions.stride_actor;
         auto overlay = overlay_view(drawn_scroll_);
         overlay.shake_y = owned_.shake.offsets[3];
         auto masks = make_field_overlay_sprites(
@@ -959,7 +977,7 @@ void FieldLoop::publish_frame(bool advance_palette, std::optional<std::uint8_t> 
                                                  drawn_terrain_.low_priority,
                                                  owned_.object_colors,
                                                  assets_.map.composition.objects,
-                                                 drawn_vblank_, drawn_stride_pose_},
+                                                 drawn_vblank_, drawn_stride_pose_, 0, 0, {}, fractional},
                                                 &masks);
         // Presentation-only expansion has to happen here, not after the next
         // movement/pose/event visit. Keep original publication independent.
@@ -971,7 +989,7 @@ void FieldLoop::publish_frame(bool advance_palette, std::optional<std::uint8_t> 
                 owned_.object_colors, assets_.map.composition.objects,
                 drawn_vblank_, drawn_stride_pose_, adaptive_field_sprite_margin,
                 (owned_.state.field.current_map>=104&&owned_.state.field.current_map<=107)?128:0,
-                excluded}, &masks);
+                excluded, fractional}, &masks);
         } catch (const std::invalid_argument&) {
             // An unresolved offscreen sprite must never stop Classic gameplay.
             // Fall back to the published canonical object list for this frame.

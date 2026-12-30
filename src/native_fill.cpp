@@ -426,12 +426,14 @@ std::array<std::uint32_t, 5> native_paired_tile_copy_layout(
 }
 
 Bytes make_native_paired_tile_copy(ByteView operands, std::span<const std::uint32_t> format) {
-    require(format.size()==6 || format.size()==7, "Invalid native paired tile-copy ABI");
-    const unsigned destination = format.size()==7 ? format[6] : 24;
+    // The destination alone cannot distinguish the two x23 layouts.
+    const bool explicit_pair = format.size()==8 && format[6]==23 && format[7]==20;
+    require(format.size()==6 || format.size()==7 || explicit_pair, "Invalid native paired tile-copy ABI");
+    const unsigned destination = format.size()==6 ? 24 : format[6];
     unsigned assets;
     switch(destination) {
     case 22: case 28: assets=11; break;
-    case 23: assets=25; break;
+    case 23: assets=explicit_pair ? format[7] : 25; break;
     case 24:
         require(format.size()==6, "Invalid implicit tile-copy destination");
         assets=27;
@@ -592,7 +594,8 @@ static Bytes make_native_particle_strip_direct(std::span<const std::uint32_t> l,
     const auto draw_arg=f.size()==15?f[14]:28U;
     // The terrain pass can leave the asset and scene pointers in x20/x24.
     // Accept that pair together and retain the existing x25 flag base.
-    const bool direct = f[13]==20 && draw_arg==24;
+    const bool scene_in_x27 = f[13]==20 && draw_arg==27;
+    const bool direct = f[13]==20 && (draw_arg==24 || scene_in_x27);
     // When the assets occupy x25 the draw destination is a stack argument.
     const bool stack_draw = f[13]==25 && draw_arg==376;
     valid(direct || stack_draw || draw_arg==23 || draw_arg==28);
@@ -647,7 +650,8 @@ static Bytes make_native_particle_strip_direct(std::span<const std::uint32_t> l,
     const unsigned code=origin+(stacked?4U:0U);
     const auto counter=code+(kind==1?56U:76U),accumulate=counter+12U,
         carry=code+(kind==1?92U:56U),draw=separate_update?f[5]:code+(kind==0?120U:116U);
-    byte(8,stack_draw?24U:stacked?23U:alternate?21U:25U,f[12]);branch(f[4],14,0x37000008U,5);
+    const unsigned flag_base = (stack_draw || scene_in_x27) ? 24U : stacked ? 23U : alternate ? 21U : 25U;
+    byte(8,flag_base,f[12]);branch(f[4],14,0x37000008U,5);
     if(stacked)load(12,31,384);
     load(9,f[13],f[10]);byte(8,9,p+2);byte(10,9,p+5);branch(draw,19,0x34000013U,5);
     byte(16,9,p+3);byte(11,9,p+4);load(13,f[13],f[11]+8);load(12,f[13],f[11]);
@@ -818,7 +822,10 @@ std::array<std::uint32_t, 3> native_palette_cycle_layout(
 static Bytes make_native_palette_cycle_clock32(ByteView operands,
                                                  std::span<const std::uint32_t> f) {
     auto valid=[](bool ok){if(!ok)throw std::invalid_argument("Invalid 32-bit palette rotation ABI");};
-    valid(f.size()==7 && f[6]==2 && f[2]==10 && f[3]==0);
+    valid(f.size()==7 && f[6]==2 && (f[2]==10 || f[2]==11) && f[3]==0);
+    // The clock register selects the complete scratch register layout.
+    const unsigned clock=f[2], phase=clock-1, index=clock+1, alternate=clock+2;
+    const unsigned palette=clock==10 ? 15U : 14U;
     const auto l=native_palette_cycle_layout(operands,f[0],f[1]);
     const unsigned first=l[0],count=l[1],period=l[2],pointer=f[4],dest=f[5];
     valid(count==3 && period>=4 && std::has_single_bit(period) && first>0 && ((first-1)&3U)==0 &&
@@ -833,22 +840,22 @@ static Bytes make_native_palette_cycle_clock32(ByteView operands,
     auto add=[&](unsigned rd,unsigned rn,unsigned v){valid(v<=4095);w(0x11000000U|(v<<10)|(rn<<5)|rd);};
     auto cmp=[&](unsigned rn,unsigned v){w(0x7100001fU|(v<<10)|(rn<<5));};
     auto store=[&](unsigned rt,unsigned i){w(0x790003e0U|((dest/2+first+i)<<10)|rt);};
-    w(0x53007c00U|(static_cast<unsigned>(std::countr_zero(period))<<16)|(10U<<5)|9U);
-    mov(10,reciprocal&65535U);w(0x72a00000U|((reciprocal>>16)<<5)|10U);
-    w(0x9ba07c00U|(10U<<16)|(9U<<5)|10U);
-    w(0xd360fc00U|(10U<<5)|10U);
-    w(0x0b000000U|(10U<<16)|(1U<<10)|(10U<<5)|10U);
-    mov(11,first-1);w(0x4b000000U|(10U<<16)|(9U<<5)|9U);
-    w(0x2a000000U|(11U<<16)|(9U<<5)|10U);
-    const auto fetch=[&](unsigned index,unsigned i) {
-        w(0x78605800U|(index<<16)|(15U<<5)|index);
-        store(index,i);
+    w(0x53007c00U|(static_cast<unsigned>(std::countr_zero(period))<<16)|(clock<<5)|phase);
+    mov(clock,reciprocal&65535U);w(0x72a00000U|((reciprocal>>16)<<5)|clock);
+    w(0x9ba07c00U|(clock<<16)|(phase<<5)|clock);
+    w(0xd360fc00U|(clock<<5)|clock);
+    w(0x0b000000U|(clock<<16)|(1U<<10)|(clock<<5)|clock);
+    mov(index,first-1);w(0x4b000000U|(clock<<16)|(phase<<5)|phase);
+    w(0x2a000000U|(index<<16)|(phase<<5)|clock);
+    const auto fetch=[&](unsigned reg,unsigned i) {
+        w(0x78605800U|(reg<<16)|(palette<<5)|reg);
+        store(reg,i);
     };
-    add(11,9,first);w(0xf94003e0U|((pointer/8)<<10)|15U);fetch(11,0);
-    add(11,9,first+1);mov(12,first);cmp(9,count-1);
-    w(0x1a800000U|(11U<<16)|(12U<<5)|11U);fetch(11,1);
-    mov(11,first+count-1);cmp(9,0);
-    w(0x1a800000U|(10U<<16)|(11U<<5)|9U);fetch(9,2);
+    add(index,phase,first);w(0xf94003e0U|((pointer/8)<<10)|palette);fetch(index,0);
+    add(index,phase,first+1);mov(alternate,first);cmp(phase,count-1);
+    w(0x1a800000U|(index<<16)|(alternate<<5)|index);fetch(index,1);
+    mov(index,first+count-1);cmp(phase,0);
+    w(0x1a800000U|(clock<<16)|(index<<5)|phase);fetch(phase,2);
     return out;
 }
 

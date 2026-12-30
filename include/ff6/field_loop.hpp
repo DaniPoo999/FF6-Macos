@@ -250,7 +250,10 @@ class FieldLoop {
     };
     std::optional<WalkCycle> walk_cycle_;
     std::optional<std::uint8_t> drawn_stride_pose_;
-    std::array<std::int8_t, 2> drawn_stride_lag_{}; // Signed preview pixels, independent of rendering frequency.
+    // Display only. A change between free diagonal and straight travel
+    // carries the previous endpoint's gap (pixels) into the new stride.
+    std::optional<std::uint8_t> turn_gap_;
+    std::array<std::int16_t, 2> drawn_stride_lag_{}; // Signed 8.8 preview offsets.
     // A separate composition is only needed for a window, bars or forced blank.
     std::optional<RasterScene> visible_;
     // Published field pixels are retained independently of the live dialogue
