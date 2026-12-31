@@ -316,8 +316,8 @@ void GamePresenter::present(const ff6::FrameBuffer& frame, const std::string& no
         if(taller)resolution=scale;
     }
     if (resolution<1||resolution>4||(!taller&&frame.height!=224*resolution)||
-        (resolution>1&&settings_.effective_world_resolution()!=static_cast<unsigned>(resolution)&&
-         !(menu_composite&&settings_.effective_blurred_menu()&&static_cast<unsigned>(resolution)==std::max(2U,settings_.effective_world_resolution())))||
+        (resolution>1&&settings_.world_resolution!=static_cast<unsigned>(resolution)&&
+         !(menu_composite&&settings_.blurred_menu&&static_cast<unsigned>(resolution)==settings_.menu_raster_scale()))||
         frame.width < 256*resolution || frame.width > (wide ? 512 : 256)*resolution ||
         frame.width%resolution||frame.rgba.size() != static_cast<std::size_t>(frame.width)*static_cast<unsigned>(frame.height))
         throw std::invalid_argument("Unexpected game presentation dimensions");

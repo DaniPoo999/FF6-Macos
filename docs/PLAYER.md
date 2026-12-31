@@ -10,7 +10,7 @@ You need an Apple Silicon Mac running macOS 13 or later and your own legally obt
 **Final Fantasy III (USA) (Rev 1)** SNES ROM. [Check your ROM](#supported-rom)
 if the Builder rejects it.
 
-1. Download the Builder ZIP from the [0.6.49 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.49) and check it against the release’s `SHA256SUMS`.
+1. Download the Builder ZIP from the [0.6.50 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.50) and check it against the release’s `SHA256SUMS`.
 2. Unzip it and open **FFVI Builder.app**.
 3. Click **Choose game ROM…**, select your US ROM and choose **Original SNES**, **All Features** or **Custom**.
    Supply the [additional files](#optional-features) for the options you select.
@@ -135,10 +135,10 @@ The graphics settings work independently of the eleven optional Builder features
   view of the field or world map. When you close the menu, the background
   animation continues from the same point.
 
-Adaptive supports all three enhancements together with either CRT filter.
-Classic with a CRT filter keeps Improved Smoothness available and uses
-1× Mode 7 and the original menu transitions. Switch to Adaptive or turn
-the filter off to restore your resolution and menu blur settings.
+Classic and Adaptive support all three enhancements together with either
+CRT filter. Switching layouts keeps your chosen Mode 7 resolution and
+menu blur. For the original look, choose **1×** and turn off
+**Blurred Field Menus**.
 
 These options are off by default. Changing graphics settings leaves saves
 intact. Some scenes and unusual aspect ratios may still have visual glitches.

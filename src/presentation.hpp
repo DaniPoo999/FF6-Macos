@@ -22,11 +22,10 @@ struct Settings {
     bool adaptive{false}; // Scene framing is independent of the CRT filter.
     bool improved_smoothness{false}; // Independent visual interpolation, any display mode.
     bool blurred_menu{false};
-    // Classic CRT keeps its original raster and native menu transitions.
-    bool supports_hd_and_blur() const { return adaptive || !enabled; }
-    bool effective_blurred_menu() const { return blurred_menu && supports_hd_and_blur(); }
     unsigned world_resolution{1}; // 1× original, 2–4× genuine terrain render resolution.
-    unsigned effective_world_resolution() const { return supports_hd_and_blur() ? world_resolution : 1U; }
+    // The blurred backdrop needs at least 2× even when the terrain is 1×.
+    // The CRT beam follows the logical raster in both layouts.
+    unsigned menu_raster_scale() const { return world_resolution < 2 ? 2U : world_resolution; }
     Mode mode() const { return enabled ? shader : Mode::off; }
     void set_mode(Mode value) {
         enabled = value != Mode::off;

@@ -44,13 +44,13 @@
         smoothness_.toolTip=@"Smooth supported animations at their original speed, in any display mode.";
         blurredMenu_=[NSButton checkboxWithTitle:@"Blurred Field Menus" target:self action:@selector(changeSettings:)];
         blurredMenu_.identifier=@"ffvi.graphics.blurred-menus";
-        blurredMenu_.toolTip=@"Blur the field or world map behind the menu panels. With a CRT filter, choose Adaptive widescreen to use this option.";
+        blurredMenu_.toolTip=@"Blur the field or world map behind the menu panels.";
         worldResolutionLabel_=[NSTextField labelWithString:@"Mode 7 resolution:"];
         worldResolution_=[[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
         worldResolution_.identifier=@"ffvi.graphics.mode7-resolution";
         [worldResolution_ setAccessibilityLabel:@"Mode 7 resolution"];
         [worldResolution_ addItemsWithTitles:@[@"Original (1×)",@"2×",@"3× (recommended)",@"4× (experimental)"]];
-        worldResolution_.toolTip=@"Render supported maps and effects at higher resolution. With a CRT filter, choose Adaptive widescreen to use this option.";
+        worldResolution_.toolTip=@"Render supported maps and effects at higher resolution.";
         worldResolution_.target=self; worldResolution_.action=@selector(changeSettings:);
         shaderLabel_=[NSTextField labelWithString:@"CRT filter:"];
         shader_=[[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
@@ -134,9 +134,7 @@
     smoothness_.state=s.improved_smoothness ? NSControlStateValueOn : NSControlStateValueOff;
     smoothness_.enabled=YES;
     blurredMenu_.state=s.blurred_menu ? NSControlStateValueOn : NSControlStateValueOff;
-    blurredMenu_.enabled=s.supports_hd_and_blur();
     [worldResolution_ selectItemAtIndex:static_cast<NSInteger>(s.world_resolution-1U)];
-    worldResolution_.enabled=s.supports_hd_and_blur();
     curvature_.enabled=s.enabled;
     aspect_.enabled=!s.adaptive;
     curvature_.state=s.curvature ? NSControlStateValueOn : NSControlStateValueOff;

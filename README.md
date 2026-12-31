@@ -5,8 +5,8 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/DaniPoo999/FF6-Macos/releases/download/v0.6.49/FFVI-Builder-0.6.49-macOS-arm64.zip">Download Builder 0.6.49</a></strong> ·
-  <a href="https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.49">Release notes &amp; checksum</a> ·
+  <strong><a href="https://github.com/DaniPoo999/FF6-Macos/releases/download/v0.6.50/FFVI-Builder-0.6.50-macOS-arm64.zip">Download Builder 0.6.50</a></strong> ·
+  <a href="https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.50">Release notes &amp; checksum</a> ·
   <a href="docs/PLAYER.md">Player guide</a> ·
   <a href="docs/BUILDING.md">Build from source</a>
 </p>
@@ -40,7 +40,7 @@ The offline Builder turns your own **Final Fantasy III (USA) (Rev 1)** SNES ROM 
 </p>
 
 In [Settings → Graphics](docs/PLAYER.md#graphics), choose **Classic** or **Adaptive widescreen**, then select **Off**, **CRT SDR** or **CRT HDR**.
-Both CRT filters support widescreen with higher Mode 7 resolutions and blurred field menus.
+Both layouts support higher Mode 7 resolutions and blurred field menus with either CRT filter.
 Enable **Improved Smoothness** for smoother camera pans, scrolling backgrounds, battle animations and gauges at the original game speed.
 
 | Source edition | Builder options |

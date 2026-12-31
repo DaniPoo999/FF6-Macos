@@ -301,7 +301,11 @@ RGB reference_pixel(std::span<const std::uint32_t> source, float x, float y,
         for (int row=iy-1;row<=iy+1;++row) {
             double signal=0;
             for (int i=0;i<4;++i) signal+=focused(ix+i-1,row,c)*weights[i]/sum;
-            if (row==iy) base=signal;
+            // Integrate the uniform part of the beam across row boundaries.
+            const double begin=sy-fy*.5, end=sy+fy*.5;
+            const double lo=row<iy ? begin : std::max(begin,double(row));
+            const double hi=row>iy ? end : std::min(end,double(row+1));
+            base+=signal*std::max(0.,hi-lo)/fy;
             const double distance=sy-(row+.5);
             beam+=signal*.585/((.45+.45*signal)*(.5+.15*signal))*
                  (integral(distance+fy*.5,signal)-integral(distance-fy*.5,signal))/fy;

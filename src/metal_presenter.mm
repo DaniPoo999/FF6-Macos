@@ -312,7 +312,7 @@ class MetalBackend final : public Backend {
                     notice_scale_ = scale;
                 }
             }
-            RenderSettings settings{profile,requested,status_.effective,status_.current,gain_,
+            RenderSettings settings{profile,requested,status_.effective,status_.render_headroom(),gain_,
                               width > 0 && height > 0 && !(flags & (SDL_WINDOW_MINIMIZED|SDL_WINDOW_HIDDEN)),
                               requested == Mode::hdr && status_.potential > 1,
                               paced_display(fastest,slowest),

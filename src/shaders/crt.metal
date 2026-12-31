@@ -172,10 +172,16 @@ inline Beam project_beam(texture2d<half> linear, constant Uniforms& u,
     const float4 distances=float(pixel.x)+float4(-.5f,.5f,1.5f,2.5f)-source.x;
     float4 weights=exp(-.5f*distances*distances/(sigma*sigma));
     weights/=dot(weights,float4(1));
+    // The unmodulated light covers whole rows. Integrate it over the same
+    // projected pixel as the scanned beam so thin strokes keep their weight
+    // as a curved or fractionally scaled image moves across display pixels.
+    const float y=source.y-float(pixel.y);
+    const float2 sides=saturate(.5f-float2(y,1-y)/footprint.y);
+    const float3 coverage=float3(sides.x,1-sides.x-sides.y,sides.y);
     float3 beam=0, base=0;
     for (int row=-1;row<=1;++row) {
         const float distance=source.y-(float(pixel.y+row)+.5f);
-        if (row!=0 && abs(distance)>=.45f+footprint.y*.5f) continue;
+        if (row!=0 && abs(distance)>=.5f+footprint.y*.5f) continue;
         float3 signal=0;
         float4 wy=0;
         if (field) wy=field_beam(grid.y,float(pixel.y+row),source.y,max(.25f,footprint.y*.5f));
@@ -211,7 +217,7 @@ inline Beam project_beam(texture2d<half> linear, constant Uniforms& u,
             }
             signal+=color*weights[tap];
         }
-        if (row==0) base=signal;
+        base+=signal*coverage[row+1];
         beam+=signal*.585f/((.45f+.45f*signal)*(.5f+.15f*signal))*
             (beam_integral(distance+footprint.y*.5f,signal)-beam_integral(distance-footprint.y*.5f,signal))/footprint.y;
     }

@@ -17,6 +17,10 @@ struct Status {
     std::uint64_t presented{}, coalesced{};
     double gpu_p95_ms{};
     std::string error;
+
+    // macOS can keep adjusting current headroom for several seconds
+    // after HDR is disabled. Only an active HDR image depends on it.
+    float render_headroom() const { return effective == Mode::hdr ? current : 1.0F; }
 };
 // On fast variable-refresh displays, target the next 60 Hz boundary.
 // Use the SDL tick epoch for both timestamps. Zero means present ASAP

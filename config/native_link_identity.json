@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.49 CRT performance (2026-12-31). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.50 Classic CRT (2026-12-31). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8874720,
-      "signed_prefix_size": 8857136,
-      "masked_prefix_sha256": "5d906d4a56270e4b786dc91639296524d8688673198f6516ab726997dcbed3c2",
-      "restored_prefix_sha256": "aded0e42f55fdbfc10ea158415ef21ad858e473c5a7669c8d87a4b9b9ee4a16b",
+      "image_size": 8874688,
+      "signed_prefix_size": 8857104,
+      "masked_prefix_sha256": "3ecf6d1122eab2074f9638937347497a1ab05ff55f80163900e0da9b66e119e8",
+      "restored_prefix_sha256": "3bbc3b2e8070f2051eae1c1b53af5840e5d7561b1dbded530fd05b232143e8fa",
       "fields": {
-        "uuid": "d18dba1994d735e98133722ef74ef706",
+        "uuid": "3a0839452d0433aa8b9df9cf88d67dc7",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

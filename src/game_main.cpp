@@ -155,10 +155,10 @@ int main(int argc, char** argv) {
 #endif
         ff6::FrameBuffer frame(256, 224, 0x000000ffU);
         presentation::FieldMenuPresentation menu_presentation;
-        bool menu_composite=false, prior_blurred=presenter.settings().effective_blurred_menu();
+        bool menu_composite=false, prior_blurred=presenter.settings().blurred_menu;
         std::uint16_t prior_width = 256, prior_height=224, widest_frame = 256;
         bool prior_smoothness=presenter.settings().improved_smoothness;
-        unsigned prior_world_resolution=presenter.settings().effective_world_resolution();
+        unsigned prior_world_resolution=presenter.settings().world_resolution;
         std::string adaptive_notice;
         std::string current_title;
         bool running = true;
@@ -247,7 +247,7 @@ int main(int argc, char** argv) {
             for (unsigned work = 0;
                  active && work < 64 && completed < 8 && host->clock.due(); ++work) {
                 host->session.exploration_stick(activity.controls.exploration_stick());
-                host->session.quick_field_menu_fade(presenter.settings().effective_blurred_menu());
+                host->session.quick_field_menu_fade(presenter.settings().blurred_menu);
                 if (host->tick(pack, activity.controls.buttons(0), activity.controls.buttons(1),
                                activity.controls.name_keyboard())) {
                     host->clock.consume();
@@ -284,9 +284,9 @@ int main(int argc, char** argv) {
                 presentation::adaptive_width(drawable_w,drawable_h) : std::uint16_t{256};
             const auto wanted_height=profile.adaptive?
                 presentation::adaptive_height(drawable_w,drawable_h):std::uint16_t{224};
-            const auto world_resolution=profile.effective_world_resolution();
-            if (completed || wanted != prior_width || wanted_height!=prior_height || profile.improved_smoothness != prior_smoothness || world_resolution!=prior_world_resolution || profile.effective_blurred_menu()!=prior_blurred) {
-                prior_blurred=profile.effective_blurred_menu();
+            const auto world_resolution=profile.world_resolution;
+            if (completed || wanted != prior_width || wanted_height!=prior_height || profile.improved_smoothness != prior_smoothness || world_resolution!=prior_world_resolution || profile.blurred_menu!=prior_blurred) {
+                prior_blurred=profile.blurred_menu;
                 menu_composite=false;
                 prior_width=wanted;prior_height=wanted_height;
                 prior_smoothness=profile.improved_smoothness;

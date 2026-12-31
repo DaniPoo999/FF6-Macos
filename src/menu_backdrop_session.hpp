@@ -14,7 +14,7 @@ class FieldMenuPresentation {
     void clear(){backdrop_.clear();resize_world_.reset();opening_=had_menu_=false;return_started_.reset();return_wait_.reset();}
     bool active()const{return backdrop_.active();}
     void observe(const ff6::FieldSession& session, Settings profile,std::uint16_t wanted,std::uint16_t height=224){
-        if(!profile.effective_blurred_menu()||session.stopped()){clear();return;}
+        if(!profile.blurred_menu||session.stopped()){clear();return;}
         if(session.field_menu_fade()==15&&!opening_&&session.exploration_picture()){
             clear();
             // The request tick still owns the undimmed field/world picture.
@@ -25,7 +25,7 @@ class FieldMenuPresentation {
                 anchors[i]=session.exploration_anchor(static_cast<std::uint16_t>(256U+2U*i));
             // A second 512-column HD world render is only needed on resize.
             // Freeze its scene here, but draw just the requested aspect now.
-            const auto resolution=profile.effective_world_resolution();
+            const auto resolution=profile.world_resolution;
             if(height==224&&wanted!=512)
                 resize_world_=session.menu_resize_world(profile.improved_smoothness,resolution);
             const auto wide=height==224&&!resize_world_?
@@ -52,7 +52,7 @@ class FieldMenuPresentation {
         if(backdrop_.active()&&session.field_menu()){had_menu_=true;opening_=false;}
     }
     std::optional<ff6::FrameBuffer> compose(const ff6::FieldSession& session,Settings profile,std::uint16_t width,std::uint16_t height=224){
-        if(!profile.effective_blurred_menu()||session.stopped()){clear();return {};}
+        if(!profile.blurred_menu||session.stopped()){clear();return {};}
         if(!backdrop_.active())return {};
         if(backdrop_.height()!=height){clear();return {};}
         if(resize_world_&&width!=backdrop_.width()){
@@ -62,7 +62,7 @@ class FieldMenuPresentation {
             copy_game_pixels(view,wide);
             backdrop_.expand(std::move(wide));
         }
-        const auto scale=std::max(2U,profile.effective_world_resolution());
+        const auto scale=profile.menu_raster_scale();
         if(session.field_menu_fade()!=0)
             return backdrop_.compose(width,scale,15U-session.field_menu_fade());
         if(session.field_menu()){
@@ -83,7 +83,7 @@ class FieldMenuPresentation {
         if(return_started_&&session.ticks()-*return_started_>=6&&session.exploration_brightness()==15){
             clear();return {};
         }
-        const auto current=session.menu_return_picture(width,profile.improved_smoothness,profile.effective_world_resolution(),height);
+        const auto current=session.menu_return_picture(width,profile.improved_smoothness,profile.world_resolution,height);
         if(!current){
             // A new battle, screen or authored event can interrupt the return.
             // Never hold a stale menu backdrop over a new scene indefinitely.
