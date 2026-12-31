@@ -149,9 +149,17 @@ std::optional<CanonicalFrame> FieldSession::responsive_field_picture(std::uint16
         scene_.event_running())
         return {};
     const auto& field = scene_.owned_;
-    if (field.startup || field.transition.pending || field.transition.fade.active() ||
-        field.transition.fade.brightness != 240 || field.dialogue.open() ||
-        field.dialogue.title_remaining() || field.dialogue.status().ending_bars ||
+    // Holding a direction through an ordinary map reveal or a location
+    // title already moves the party. Switching to the prepared pose only
+    // when the overlay ends would skip a movement sample at that boundary.
+    const auto& fade = field.transition.fade;
+    const bool revealing = fade.direction == FieldFadeDirection::brighter && fade.step == 16 &&
+                           fade.brightness == scene_.published_field_brightness() &&
+                           fade.brightness != 0 && fade.brightness % 16U == 0;
+    if (field.startup || field.transition.pending ||
+        (!revealing && (fade.active() || fade.brightness != 240)) ||
+        ((revealing || field.dialogue.title_remaining()) && !published_picture_->objects) ||
+        field.dialogue.open() || field.dialogue.status().ending_bars ||
         field.ending_bars || field.flashlight.active || field.pyramid.object ||
         field.flash.rate || field.shake.control || field.player.effects.mosaic_counter ||
         field.selected_encounter || field.battle ||
@@ -170,6 +178,10 @@ std::optional<CanonicalFrame> FieldSession::responsive_field_picture(std::uint16
     // Invoke only the existing display publication (not advance_impl).
     auto next = scene_;
     next.smooth_player_stride();
+    // Only the motion gets a preview. Keep the current light level and
+    // title lifetime, including the first actor-free LoadMap picture.
+    if (revealing)
+        next.owned_.transition.fade = FieldFade{fade.brightness};
     next.publish_frame();
     auto picture = *next.visible();
     if (width > 256 || height > 224) {
@@ -1440,6 +1452,11 @@ void FieldSession::return_from_battle(const ContentPack& pack) {
         return;
     }
     if (retained.world) {
+        // Battle returns with the screen blank (EE/1E00). The on-foot zoom
+        // used its own brightness table, leaving travel's old level intact.
+        // Defeat and reward scenes can bypass ReloadMap and go to a field
+        // directly, so their exit must also start from black.
+        world_brightness_ = 0;
         if (battle_menus_->defeat_complete()) {
             doom_gaze_encounter_ = false;
             // World PartyDefeated enters the blank field map with the common

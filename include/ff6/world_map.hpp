@@ -64,8 +64,9 @@ struct WorldVehicle {
     std::int16_t turn = 0, climb = 0;
     std::uint8_t fraction_x = 0, fraction_y = 0, controls = 0;
     std::uint8_t arrow_clock = 0, movement_flags = 0;
-    // The camera rotor pauses during normal flight and resumes on descent.
-    std::uint8_t lift_wait = 1;
+    // Only a completed lift leaves a camera rotor to resume on descent.
+    // Direct flight and battle re-entry start without one (EE/9072).
+    std::uint8_t lift_wait = 0;
     std::int16_t camera_lean = 0;
     std::uint16_t camera_ground_rows = FF6_ROM_VALUE_WORLD_VEHICLE_GROUND_ORIGIN_0;
     // VehicleMain initializes this on entry. A completed lift leaves its own endpoint.
@@ -340,8 +341,8 @@ void enter_world_chocobo(WorldState& world, FieldFacing header_facing);
 // The deck remembers navigation after direct steering, before inertial motion.
 WorldFlightResume advance_world_vehicle(const WorldAssets& assets, WorldState& world, Buttons buttons,
                                         FieldFlags& flags, bool player_control = false);
-void begin_airship_liftoff(WorldState& world);
-void begin_airship_landing(WorldState& world);
+void begin_airship_liftoff(WorldState& world, std::uint8_t brightness = 15);
+void begin_airship_landing(WorldState& world, std::uint8_t brightness = 15);
 // Returns true at the completed on-foot/flying handoff. Presentation and input
 // remain blocked until the rotor/camera sequence finishes.
 bool advance_airship_transition(const WorldAssets& assets, WorldState& world);

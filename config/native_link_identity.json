@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.50 Classic CRT (2026-12-31). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.51 Scene transitions (2026-12-31). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
       "image_size": 8874688,
       "signed_prefix_size": 8857104,
-      "masked_prefix_sha256": "3ecf6d1122eab2074f9638937347497a1ab05ff55f80163900e0da9b66e119e8",
-      "restored_prefix_sha256": "3bbc3b2e8070f2051eae1c1b53af5840e5d7561b1dbded530fd05b232143e8fa",
+      "masked_prefix_sha256": "8d0ae83dfce0fe125d0092e10e74d789e6e39f927f2e2d21d419474a13fac115",
+      "restored_prefix_sha256": "1dc54a3a5b39b331e4e265f8ebc67818bcc71b37af052ab1d7b6af4436541310",
       "fields": {
-        "uuid": "3a0839452d0433aa8b9df9cf88d67dc7",
+        "uuid": "5908edc2d5273eceab9e2c49feb1f450",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

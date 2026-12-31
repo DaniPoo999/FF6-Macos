@@ -136,16 +136,17 @@ void draw_flight_shadow(const WorldAssets& a, const WorldState& w, const WorldPr
     scene.objects->sprites.push_back(std::move(half));
 }
 
-void begin_airship_liftoff(WorldState& w) {
+void begin_airship_liftoff(WorldState& w, std::uint8_t brightness) {
     if (w.vehicle || w.chocobo || w.airship_transition || w.map > 1 || w.remaining)
         throw std::logic_error("Airship liftoff requires a stopped party on the world map");
     w.dx = w.dy = 0;
     w.airship_transition.emplace();
+    w.airship_transition->brightness = brightness;
     w.airship_transition->sprite_frame = w.map
         ? FF6_ROM_VALUE_AIRSHIP_TRANSITION_FALCON_FRAME_0
         : FF6_ROM_VALUE_AIRSHIP_TRANSITION_BLACKJACK_FRAME_0;
 }
-void begin_airship_landing(WorldState& w) {
+void begin_airship_landing(WorldState& w, std::uint8_t brightness) {
     if (!w.vehicle || w.airship_transition || w.map > 1)
         throw std::logic_error("Airship landing requires free flight");
     auto& v = *w.vehicle;
@@ -154,6 +155,7 @@ void begin_airship_landing(WorldState& w) {
     v.turn = v.climb = 0;
     v.controls = 0;
     w.airship_transition.emplace();
+    w.airship_transition->brightness = brightness;
     w.airship_transition->phase = WorldAirshipTransition::Phase::descend;
 }
 bool advance_airship_transition(const WorldAssets& a, WorldState& w) {
@@ -166,6 +168,7 @@ bool advance_airship_transition(const WorldAssets& a, WorldState& w) {
     // These are the source's visible rotor/camera phases (EE/94D4..97FE),
     // expressed as a native animation rather than a hardware transfer schedule.
     if (t.phase == Phase::descend) {
+        t.brightness = advance_world_brightness(w, t.brightness);
         auto& v = *w.vehicle;
         // MoveVehicle and UpdateSpriteAnim still run before the automatic
         // descent tests the next height (EE/1B61, 01CB, 1C56). As in
@@ -204,7 +207,9 @@ bool advance_airship_transition(const WorldAssets& a, WorldState& w) {
         }
         return false;
     }
-    if (!--t.timer) {
+    // Animation 08 can resume 07, but never starts it (EE/4CC2).
+    // With no suspended rotor the landing sweep holds its first pose.
+    if (t.timer && !--t.timer) {
         t.propeller ^= 1U;
         if (t.phase == Phase::lift_ground)
             t.period = std::max<std::uint16_t>(
@@ -230,8 +235,10 @@ bool advance_airship_transition(const WorldAssets& a, WorldState& w) {
                                       int(t.sprite_y) - t.velocity / 256);
                 t.velocity += FF6_ROM_VALUE_AIRSHIP_TRANSITION_ACCELERATION_0;
             }
-            if (t.velocity >= FF6_ROM_VALUE_AIRSHIP_TRANSITION_LIFT_FADE_VELOCITY_0 && t.brightness)
-                --t.brightness;
+            // EE/951D continues the current reveal until the rotor sets
+            // the target to black. Boarding is possible during that reveal.
+            t.brightness = advance_world_brightness(w, t.brightness,
+                t.velocity >= FF6_ROM_VALUE_AIRSHIP_TRANSITION_LIFT_FADE_VELOCITY_0 ? 0 : 15);
             if (!t.brightness) {
                 t.phase = Phase::lift_camera;
                 // InitAirship clears the grounded sprite. Animation 07
@@ -251,7 +258,7 @@ bool advance_airship_transition(const WorldAssets& a, WorldState& w) {
                 t.sprite_y = std::min(FF6_ROM_VALUE_AIRSHIP_TRANSITION_LANDING_SPRITE_LIMIT_0,
                                       int(t.sprite_y) + t.velocity);
             }
-            t.brightness = std::min<std::uint8_t>(15, t.brightness + 1);
+            t.brightness = advance_world_brightness(w, t.brightness);
             if (t.period == FF6_ROM_VALUE_AIRSHIP_TRANSITION_LANDING_COMPLETE_0) return true;
         }
         return false;
@@ -260,20 +267,20 @@ bool advance_airship_transition(const WorldAssets& a, WorldState& w) {
     // vertical anchor for this step (EE/95A3, EE/96C2, EE/A5A4).
     prepare_world_vehicle_picture(w);
     const bool lift = t.phase == Phase::lift_camera;
+    // EE/9756 changes the landing target after the opening camera steps.
+    const auto fade_start = FF6_ROM_VALUE_AIRSHIP_TRANSITION_LANDING_FADE_STEPS_0 -
+                            FF6_ROM_VALUE_AIRSHIP_TRANSITION_LANDING_FADE_STEPS_1;
+    t.brightness = advance_world_brightness(w, t.brightness, !lift && t.frame >= fade_start ? 0 : 15);
     if (lift) {
         t.velocity -= FF6_ROM_VALUE_AIRSHIP_TRANSITION_ACCELERATION_0;
         t.sprite_y = std::min(FF6_ROM_VALUE_AIRSHIP_TRANSITION_SPRITE_CENTER_0,
                              int(t.sprite_y) + t.velocity / 256);
-        t.brightness = std::min<std::uint8_t>(15, t.brightness + 1);
     } else {
         // Animation 08 starts centered even if B interrupted the final lift.
         if (!t.frame) t.sprite_y = FF6_ROM_VALUE_AIRSHIP_TRANSITION_SPRITE_CENTER_0;
         t.sprite_y = std::max(int{FF6_ROM_VALUE_AIRSHIP_TRANSITION_SPRITE_TOP_0} - 65536,
                              int(t.sprite_y) - t.velocity / 256);
         t.velocity += FF6_ROM_VALUE_AIRSHIP_TRANSITION_ACCELERATION_0;
-        if (t.frame >= FF6_ROM_VALUE_AIRSHIP_TRANSITION_LANDING_FADE_STEPS_0 -
-                           FF6_ROM_VALUE_AIRSHIP_TRANSITION_LANDING_FADE_STEPS_1 && t.brightness)
-            --t.brightness;
     }
     t.sprite_frame = static_cast<std::uint8_t>(FF6_ROM_VALUE_AIRSHIP_TRANSITION_CAMERA_FRAME_0 + t.propeller);
     // The count belongs to the extracted seven-byte record format. Retain the

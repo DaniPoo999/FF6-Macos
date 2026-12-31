@@ -53,12 +53,19 @@ WorldEventExit destination(ByteView script, std::uint32_t pc) {
 void walk(WorldScriptState& e, WorldState& world) {
     // WorldCmd movement runs to a tile boundary before admitting another
     // command. Its speed is in sixteenths of a pixel, not tiles per frame.
-    const unsigned distance = e.walk_fraction + e.walk_speed;
-    const auto pixels = std::min<unsigned>(e.walk_distance, distance / 16);
+    // EE/1E56 accumulates signed motion before taking the high 12 bits of
+    // each coordinate. Truncating the distance first delays north and west,
+    // and loses half-steps on the longer axis of a diagonal.
+    const unsigned distance = std::min<unsigned>(e.walk_fraction + e.walk_speed, e.walk_distance * 16U);
+    const auto advance_axis = [&](std::uint16_t& position, int direction) {
+        const int before = (direction * e.walk_fraction) >> 4;
+        const int after = (direction * int(distance)) >> 4;
+        position = static_cast<std::uint16_t>((position + after - before) & 4095);
+    };
+    advance_axis(world.x, e.walk_x);
+    advance_axis(world.y, e.walk_y);
     e.walk_fraction = static_cast<std::uint8_t>(distance % 16);
-    world.x = static_cast<std::uint16_t>((int(world.x) + e.walk_x * int(pixels)) & 4095);
-    world.y = static_cast<std::uint16_t>((int(world.y) + e.walk_y * int(pixels)) & 4095);
-    e.walk_distance = static_cast<std::uint16_t>(e.walk_distance - pixels);
+    e.walk_distance = static_cast<std::uint16_t>(e.walk_distance - distance / 16);
     world.walk_clock = wrap8(unsigned{world.walk_clock} + e.walk_speed);
     world.walk_phase = (world.walk_clock >> 5U) & 3U;
 }

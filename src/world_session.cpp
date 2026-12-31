@@ -86,8 +86,10 @@ void FieldSession::begin_advance_scene(const AdvanceSceneEntry& encounter) {
                                            scene_.assets_.player.idle_event);
     if (encounter.ferry_direction)
         seed.events.set_advance_flag(advance_events_->ferry.direction_flag, *encounter.ferry_direction);
+    // The pending exit blocks further commands. Keep the script's picture
+    // (including the ferry) until advance_world_exit retires it at black,
+    // just as for an authored world exit (EE/045F, EE/22B6).
     queue_world_exit(std::move(plan), WorldExitFade::event);
-    world_script_.reset();
     seed.world->dx = seed.world->dy = 0;
 }
 void FieldSession::reload_world(const ContentPack& pack) {
@@ -142,13 +144,15 @@ void FieldSession::publish_world_picture(std::optional<std::uint8_t> brightness_
         seed.state.field.objects[*leader].upper.palette,brightness_override.value_or(world_brightness_)};
     // The Trench is controlled by an authored route, but its camera uses
     // the same continuous vehicle coordinates as ordinary free flight.
-    // A fade preserves the outgoing projection, including the last free
-    // flight picture when an interaction immediately dispatches a map load.
-    const bool fading_travel = world_exit_ && published_world_ && published_world_->free_motion &&
-                               published_world_->state.map == seed.world->map;
+    // A pending interaction can still be finishing a player step. Keep
+    // the travel projection through that step and any immediate exit fade.
+    const bool continuing_travel = published_world_ && published_world_->free_motion &&
+                                   published_world_->state.map == seed.world->map &&
+                                   (world_exit_ || published_world_->state.remaining);
     snapshot.presentation.hold_vehicle_projection = world_battle_zoom_ && seed.world->vehicle;
-    snapshot.free_motion = (!world_battle_zoom_ || snapshot.presentation.hold_vehicle_projection) &&
-        (!world_script_ || fading_travel || (seed.world->map == 2 && seed.world->vehicle));
+    // Encounter selection still publishes the last travel picture. Keep
+    // its projection until BattleZoom publishes its own object-free view.
+    snapshot.free_motion = !world_script_ || continuing_travel || (seed.world->map == 2 && seed.world->vehicle);
     publish_picture(compose_world_scene(*world_assets_,snapshot.state,snapshot.graphics,snapshot.palette,
         snapshot.brightness,0x9000,snapshot.presentation),PictureKind::world);
     published_world_=std::move(snapshot);
@@ -277,7 +281,15 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
     if (world.remaining && world.poison_flash)
         world.poison_flash -= FF6_ROM_VALUE_WORLD_POISON_MOSAIC_PARAMETERS_0;
     if (world_script_) {
-        if (!world.vehicle && !world.chocobo) world.boarding_ready = true;
+        const bool on_foot = !world.vehicle && !world.chocobo;
+        if (on_foot) {
+            world.boarding_ready = true;
+            // EE/049A advances light on every ordinary walking visit, even
+            // while a script waits for the party to reach the next tile.
+            // The exit command then fades from that already prepared level.
+            world_brightness_ = advance_world_brightness(
+                world, world_brightness_, world_script_->presentation.target_brightness);
+        }
         // MovePlayer reaches ExecWorldCmd only at a tile boundary
         // (EE/1D4E, 1E1F). A pending event owns the next arrival, so
         // finish the accepted step without polling for another one.
@@ -357,7 +369,7 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
             world_brightness_ = world_script_->presentation.ruin->brightness;
         else if (world_script_->presentation.crash)
             world_brightness_ = world_script_->presentation.crash->picture_brightness;
-        else if (!exit)
+        else if (!on_foot && !exit)
             world_brightness_ = advance_world_brightness(world, world_brightness_, target);
         ++world.clock;
         if (exit) {
@@ -460,7 +472,7 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
                     seed.parked_airship = FieldTilePosition{wrap8(world.x / 16), wrap8(world.y / 16)};
                     seed.state.flags.story.set(0x1b9);
                     seed.airship_resume.reset();
-                    begin_airship_landing(world);
+                    begin_airship_landing(world, world_brightness_);
                 }
             }
         }
@@ -594,7 +606,7 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
             if (ground_event)
                 begin_world_event(pack, seed.events, world_assets_->airship_ground_event);
             else
-                begin_airship_liftoff(world);
+                begin_airship_liftoff(world, world_brightness_);
             return tick;
         }
         if (input.open_menu) {

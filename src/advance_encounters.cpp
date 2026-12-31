@@ -21,7 +21,9 @@ std::optional<AdvanceSceneEntry> advance_ferry_encounter(
     // US Advance 0804ABF8. The rumor NPC is not a prerequisite. Direction
     // comes from the first crossing hit, not the ship's current facing.
     const auto& ferry = events.ferry;
-    if (!script.presentation.ship || (!script.walk_x && !script.walk_y) ||
+    // A westbound or northbound ship can display the intercept pixel
+    // before its fractional movement reaches the actual tile boundary.
+    if (!script.presentation.ship || script.walk_fraction || (!script.walk_x && !script.walk_y) ||
         !available(progress, ferry.award) || !flags.story.test(ferry.falcon_flag))
         return {};
     for (unsigned i = 0; i < ferry.routes.size(); ++i)
