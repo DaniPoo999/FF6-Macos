@@ -4,6 +4,7 @@
 #include "ff6/video.hpp"
 #include <filesystem>
 #include <span>
+#include <string>
 
 // Objective-C++ only. The game core never includes this header.
 namespace presentation {
@@ -11,9 +12,17 @@ struct MetalFrame {
     id<MTLTexture> raw, linear, blur, diffuse;
     std::uint64_t generation{};
     bool prepared{}, diffused{};
-    id<MTLBuffer> field_colors{};
+    id<MTLBuffer> field_colors{}, field_light{};
     ff6::FieldGrid field_grid{};
 };
+// AppKit lays out text on the main thread. A queued frame owns immutable
+// glyph coverage at the window's backing scale, independent of game pixels.
+struct MetalNotice {
+    id<MTLTexture> mask{};
+    unsigned inset{};
+    bool operator==(const MetalNotice&) const = default;
+};
+MetalNotice make_metal_notice(id<MTLDevice> device, const std::string& text, int width, double scale);
 class MetalPipeline {
   public:
     id<MTLDevice> device;
@@ -24,9 +33,13 @@ class MetalPipeline {
                 std::uint64_t generation, const ff6::FieldSamples* field = nullptr) const;
     void encode(id<MTLCommandBuffer> commands, MetalFrame& frame,
                 id<MTLTexture> output, const Uniforms& uniforms,
-                std::span<const ff6::HorizontalEdgeRow> edges = {}) const;
+                std::span<const ff6::HorizontalEdgeRow> edges = {}, MetalNotice notice = {}) const;
   private:
-    id<MTLRenderPipelineState> prepare_, diffuse_;
-    std::array<std::array<id<MTLRenderPipelineState>,2>,3> present_;
+    id<MTLRenderPipelineState> prepare_, diffuse_, notice_;
+    id<MTLComputePipelineState> prepare_field_{};
+    struct Presentation {
+        id<MTLRenderPipelineState> standard, subpixel;
+    };
+    std::array<std::array<Presentation,2>,3> present_{};
 };
 } // namespace presentation

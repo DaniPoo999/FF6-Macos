@@ -93,6 +93,14 @@ class FieldSession {
     };
     // Presentation observers only; native menu logic and timers remain unchanged.
     std::optional<MenuOverlay> field_menu_overlay(std::uint16_t width) const;
+    // Own the request tick's scene so a later window resize can render it
+    // without borrowing the live world, its water clock or its assets.
+    struct WorldView {
+        RasterScene scene;
+        unsigned resolution, terrain_count;
+        CanonicalFrame render() const;
+    };
+    std::optional<WorldView> menu_resize_world(bool smooth,unsigned resolution) const;
     // Keep a split field visit on the same input sample as the digital pad.
     void exploration_stick(Buttons value) {
         if (!pending_tick_) scene_.walk_stick_ = value;
@@ -228,7 +236,7 @@ class FieldSession {
         bool free_motion=false;
     };
     std::optional<PublishedWorld> published_world_;
-    CanonicalFrame render_published_world(std::uint16_t width, std::uint16_t height,
+    WorldView published_world_view(std::uint16_t width, std::uint16_t height,
         bool smooth, unsigned resolution, std::uint8_t brightness) const;
     void publish_picture(RasterScene image, PictureKind kind = PictureKind::classic);
     void publish_world_picture(std::optional<std::uint8_t> brightness_override=std::nullopt);

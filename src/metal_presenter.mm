@@ -9,6 +9,41 @@
 #include <thread>
 
 namespace presentation {
+MetalNotice make_metal_notice(id<MTLDevice> device, const std::string& text, int width, double scale) {
+    if (text.empty() || width <= 0 || !std::isfinite(scale) || scale <= 0 || 24 * scale >= width)
+        return {};
+    const auto inset = static_cast<unsigned>(std::lround(12 * scale));
+    if (static_cast<unsigned>(width) <= 2 * inset) return {};
+    const unsigned w = static_cast<unsigned>(width) - 2 * inset;
+    const auto h = static_cast<unsigned>(std::lround(56 * scale));
+    if (!h) return {};
+    auto* desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR8Unorm
+                                   width:w height:h mipmapped:NO];
+    desc.usage = MTLTextureUsageShaderRead;
+    desc.storageMode = MTLStorageModeShared;
+    auto mask = [device newTextureWithDescriptor:desc];
+    if (!mask) throw std::runtime_error("Cannot allocate the display notice");
+    // Draw white coverage only. No window-backed text view or separate
+    // compositor layer changes visibility when the notice expires.
+    const auto stride = (w + 63U) & ~63U;
+    auto* bitmap = CGBitmapContextCreate(nullptr,w,h,8,stride,nullptr,kCGImageAlphaOnly);
+    if (!bitmap) throw std::runtime_error("Cannot draw the display notice");
+    CGContextClearRect(bitmap,CGRectMake(0,0,w,h));
+    CGContextScaleCTM(bitmap,scale,scale);
+    [NSGraphicsContext saveGraphicsState];
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:bitmap flipped:NO];
+    NSString* message = [NSString stringWithUTF8String:text.c_str()];
+    NSDictionary* attributes = @{NSFontAttributeName:[NSFont systemFontOfSize:13 weight:NSFontWeightMedium],
+                                 NSForegroundColorAttributeName:NSColor.whiteColor};
+    [message drawWithRect:NSMakeRect(0,0,w/scale,h/scale)
+                  options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading
+               attributes:attributes];
+    [NSGraphicsContext restoreGraphicsState];
+    [mask replaceRegion:MTLRegionMake2D(0,0,w,h) mipmapLevel:0
+              withBytes:CGBitmapContextGetData(bitmap) bytesPerRow:stride];
+    CGContextRelease(bitmap);
+    return {mask,inset};
+}
 namespace {
 struct RenderSettings {
     Settings profile;
@@ -17,6 +52,7 @@ struct RenderSettings {
     bool active{}, edr{}, paced{}, track_phase{};
     int width{}, height{};
     unsigned source_width{}, source_height{};
+    MetalNotice notice{};
     bool operator==(const RenderSettings&) const = default;
 };
 struct Packet {
@@ -44,7 +80,8 @@ class MetalBackend final : public Backend {
     MetalPipeline pipeline_;
     SDL_MetalView view_{};
     CAMetalLayer* layer_;
-    NSTextField* label_;
+    MetalNotice notice_;
+    double notice_scale_{};
     std::shared_ptr<Shared> shared_ = std::make_shared<Shared>();
     std::thread worker_;
     Status status_;
@@ -121,7 +158,7 @@ class MetalBackend final : public Backend {
                             packet.settings.current,gain,packet.settings.profile,s.source_height);
                         id<MTLCommandBuffer> commands = [pipeline_.queue commandBuffer];
                         if (!commands) throw std::runtime_error("Cannot create presentation commands");
-                        pipeline_.encode(commands,frame,drawable.texture,parameters,packet.pixels->edges);
+                        pipeline_.encode(commands,frame,drawable.texture,parameters,packet.pixels->edges,s.notice);
                         // Only the packet that survived drawable acquisition owns
                         // a deadline. An untimed or expired request stays immediate.
                         const auto timing = cadence.timing(packet.present_at,CACurrentMediaTime());
@@ -204,17 +241,9 @@ class MetalBackend final : public Backend {
             layer_.colorspace = space;
             CGColorSpaceRelease(space);
             layer_.EDRMetadata = nil; // Application maps to the current headroom.
-            label_ = [NSTextField wrappingLabelWithString:@""];
-            label_.font = [NSFont systemFontOfSize:13 weight:NSFontWeightMedium];
-            label_.textColor = [NSColor whiteColor];
-            label_.backgroundColor = [NSColor colorWithWhite:0 alpha:0.85];
-            label_.drawsBackground = YES;
-            label_.hidden = YES;
-            [(__bridge NSView*)view_ addSubview:label_];
             status_.metal = true;
             try { worker_ = std::thread([this] { render(); }); }
             catch (...) {
-                [label_ removeFromSuperview];
                 SDL_Metal_DestroyView(view_);
                 view_ = nullptr;
                 throw;
@@ -230,7 +259,6 @@ class MetalBackend final : public Backend {
         if (worker_.joinable()) worker_.join();
         @autoreleasepool {
             layer_.wantsExtendedDynamicRangeContent = NO;
-            [label_ removeFromSuperview];
             if (view_) SDL_Metal_DestroyView(view_);
         }
     }
@@ -277,6 +305,13 @@ class MetalBackend final : public Backend {
             const auto flags = SDL_GetWindowFlags(window_);
             const double fastest = screen.minimumRefreshInterval;
             const double slowest = maximum_interval(refresh_range_,screen,now,fastest);
+            if (!overlay_.empty() && width > 0) {
+                const double scale = view.window.backingScaleFactor;
+                if (!notice_.mask || width != previous_.width || scale != notice_scale_) {
+                    notice_ = make_metal_notice(pipeline_.device,overlay_,width,scale);
+                    notice_scale_ = scale;
+                }
+            }
             RenderSettings settings{profile,requested,status_.effective,status_.current,gain_,
                               width > 0 && height > 0 && !(flags & (SDL_WINDOW_MINIMIZED|SDL_WINDOW_HIDDEN)),
                               requested == Mode::hdr && status_.potential > 1,
@@ -284,7 +319,7 @@ class MetalBackend final : public Backend {
                               paced_display(fastest,slowest) && (frame.height % 224 == 0 || profile.adaptive) &&
                                   std::abs(fastest - presentation_period / 2) < presentation_period / 200,
                               width,height,
-                              static_cast<unsigned>(frame.width),static_cast<unsigned>(frame.height)};
+                              static_cast<unsigned>(frame.width),static_cast<unsigned>(frame.height),notice_};
             // Request EDR even before current headroom rises above one.
             if (settings.edr != previous_.edr) layer_.wantsExtendedDynamicRangeContent = settings.edr;
             // A timed drawable can still be queued when the next frame needs
@@ -321,16 +356,15 @@ class MetalBackend final : public Backend {
                 shared_->wake.notify_one();
             }
             previous_ = settings;
-            label_.frame = NSMakeRect(12,std::max(0.0,view.bounds.size.height-68),
-                                     std::max(0.0,view.bounds.size.width-24),56);
         }
     }
     void overlay(const std::string& text) override {
         if (text == overlay_) return;
         overlay_ = text;
+        notice_ = {};
         @autoreleasepool {
-            label_.stringValue = [NSString stringWithUTF8String:text.c_str()];
-            label_.hidden = text.empty();
+            NSView* view = (__bridge NSView*)view_;
+            view.accessibilityHelp = text.empty() ? nil : [NSString stringWithUTF8String:text.c_str()];
         }
     }
     Status status() const override {

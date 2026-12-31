@@ -7,10 +7,11 @@ namespace presentation {
 // edits or reloads a FieldSession, or changes the exploration tick frequency.
 class FieldMenuPresentation {
     MenuBackdrop backdrop_;
+    std::optional<ff6::FieldSession::WorldView> resize_world_;
     bool opening_=false,had_menu_=false;
     std::optional<std::uint64_t> return_started_,return_wait_;
   public:
-    void clear(){backdrop_.clear();opening_=had_menu_=false;return_started_.reset();return_wait_.reset();}
+    void clear(){backdrop_.clear();resize_world_.reset();opening_=had_menu_=false;return_started_.reset();return_wait_.reset();}
     bool active()const{return backdrop_.active();}
     void observe(const ff6::FieldSession& session, Settings profile,std::uint16_t wanted,std::uint16_t height=224){
         if(!profile.effective_blurred_menu()||session.stopped()){clear();return;}
@@ -22,16 +23,24 @@ class FieldMenuPresentation {
             std::array<int,129> anchors{};
             for(unsigned i=0;i<anchors.size();++i)
                 anchors[i]=session.exploration_anchor(static_cast<std::uint16_t>(256U+2U*i));
-            const auto wide=height==224?session.adaptive_picture(512,profile.improved_smoothness,profile.effective_world_resolution()):std::nullopt;
-            const auto current=session.adaptive_picture(wanted,profile.improved_smoothness,profile.effective_world_resolution(),height);
+            // A second 512-column HD world render is only needed on resize.
+            // Freeze its scene here, but draw just the requested aspect now.
+            const auto resolution=profile.effective_world_resolution();
+            if(height==224&&wanted!=512)
+                resize_world_=session.menu_resize_world(profile.improved_smoothness,resolution);
+            const auto wide=height==224&&!resize_world_?
+                session.adaptive_picture(512,profile.improved_smoothness,resolution):std::nullopt;
+            const auto current=wide&&wanted==512?std::nullopt:
+                session.adaptive_picture(wanted,profile.improved_smoothness,resolution,height);
             const auto& picture=wide?wide:current?current:session.visible();
             // The exact initial aspect also preserves HUD objects (minimap)
             // that are not at identical logical coordinates at other widths.
             std::optional<ff6::FrameBuffer> exact;
-            const auto& at_current=current?current:session.visible();
-            if(at_current&&wanted!=512){
-                exact.emplace(at_current->width,at_current->height,0);
-                copy_game_pixels(*at_current,*exact);
+            if(wide&&wanted!=512){
+                if(const auto& at_current=current?current:session.visible()){
+                    exact.emplace(at_current->width,at_current->height,0);
+                    copy_game_pixels(*at_current,*exact);
+                }
             }
             if(picture&&(height==224||(picture->width%wanted==0&&picture->height==height*(picture->width/wanted)))){
                 ff6::FrameBuffer snapshot(picture->width,picture->height,0);
@@ -46,6 +55,13 @@ class FieldMenuPresentation {
         if(!profile.effective_blurred_menu()||session.stopped()){clear();return {};}
         if(!backdrop_.active())return {};
         if(backdrop_.height()!=height){clear();return {};}
+        if(resize_world_&&width!=backdrop_.width()){
+            const auto view=resize_world_->render();
+            resize_world_.reset();
+            ff6::FrameBuffer wide(view.width,view.height,0);
+            copy_game_pixels(view,wide);
+            backdrop_.expand(std::move(wide));
+        }
         const auto scale=std::max(2U,profile.effective_world_resolution());
         if(session.field_menu_fade()!=0)
             return backdrop_.compose(width,scale,15U-session.field_menu_fade());

@@ -55,20 +55,27 @@ int FieldSession::exploration_anchor(std::uint16_t width)const{
 }
 // A menu return can substitute full brightness, but still uses the same
 // published camera, scenery, apertures and hidden-object state as gameplay.
-CanonicalFrame FieldSession::render_published_world(std::uint16_t width, std::uint16_t height,
+FieldSession::WorldView FieldSession::published_world_view(std::uint16_t width, std::uint16_t height,
         bool smooth, unsigned resolution, std::uint8_t brightness) const {
     const auto& p=*published_world_;
     auto scene=compose_world_scene(*world_assets_,p.state,p.graphics,p.palette,brightness,p.camera_scale,
                                    p.presentation,width,smooth,p.free_motion,height);
     if(p.hide_objects)scene.objects.reset();
-    if(resolution>1&&!p.state.poison_flash){
-        const auto& shot=p.presentation;
-        if(!shot.approach&&!shot.falcon&&!shot.crash&&!shot.ruin&&!shot.judgment){
-            if(auto hd=render_world_hd(scene,resolution,p.state.chocobo?2U:1U))return std::move(*hd);
-        }
+    const auto& shot=p.presentation;
+    const bool cinematic=shot.approach||shot.falcon||shot.crash||shot.ruin||shot.judgment;
+    return {std::move(scene),p.state.poison_flash?1U:resolution,cinematic?0U:(p.state.chocobo?2U:1U)};
+}
+CanonicalFrame FieldSession::WorldView::render() const {
+    if(resolution>1){
+        if(terrain_count)
+            if(auto hd=render_world_hd(scene,resolution,terrain_count))return std::move(*hd);
         return render_affine_hd(scene,resolution);
     }
     return render_scene(scene);
+}
+std::optional<FieldSession::WorldView> FieldSession::menu_resize_world(bool smooth,unsigned resolution) const {
+    if(picture_kind_!=PictureKind::world||!published_world_||!world_assets_)return {};
+    return published_world_view(512,224,smooth,resolution,published_world_->brightness);
 }
 std::optional<FieldSession::MenuOverlay> FieldSession::field_menu_overlay(std::uint16_t width)const{
     if(!field_menu_||picture_kind_!=PictureKind::menu||!published_picture_)return {};
@@ -92,7 +99,7 @@ std::optional<CanonicalFrame> FieldSession::menu_return_picture(std::uint16_t wi
         return current?current:visible();
     }
     if(picture_kind_==PictureKind::world&&published_world_&&world_assets_)
-        return render_published_world(width,224,smooth,resolution,15);
+        return published_world_view(width,224,smooth,resolution,15).render();
     if(picture_kind_==PictureKind::field&&published_picture_&&published_field_frame_==scene_.frames()){
         auto scene=*published_picture_;
         if(width>256)if(auto wide=scene_.adaptive_scene(scene,width,224,smooth))scene=std::move(*wide);
@@ -117,7 +124,7 @@ std::optional<CanonicalFrame> FieldSession::menu_return_picture(std::uint16_t wi
         return {};
     }
     if(picture_kind_==PictureKind::world&&published_world_&&world_assets_)
-        return render_published_world(width,height,smooth,resolution,15);
+        return published_world_view(width,height,smooth,resolution,15).render();
     if(picture_kind_==PictureKind::field&&published_picture_&&published_field_frame_==scene_.frames())
         if(auto field=scene_.adaptive_tall_scene(*published_picture_,height,smooth)){
             for(auto& intensity:field->intensity)if(intensity==level)intensity=15;
@@ -207,7 +214,7 @@ std::optional<CanonicalFrame> FieldSession::adaptive_picture(std::uint16_t width
     if(picture_kind_==PictureKind::world&&published_world_&&world_assets_){
         if(width==256&&!improved_smoothness&&(world_resolution<=1||published_world_->state.poison_flash))
             return std::nullopt;
-        return render_published_world(width,224,improved_smoothness,world_resolution,published_world_->brightness);
+        return published_world_view(width,224,improved_smoothness,world_resolution,published_world_->brightness).render();
     }
     const auto smooth_terrain = [&]() -> std::optional<RasterScene> {
         if (continent_rise_) return continent_rise_->scene(true);
@@ -348,7 +355,7 @@ std::optional<CanonicalFrame> FieldSession::adaptive_picture(std::uint16_t width
     if(!fractional_field&&std::ranges::all_of(published_picture_->intensity,[](auto level){return level==0;}))
         return CanonicalFrame{width,height,std::vector<Rgb555>(std::size_t{width}*height),std::vector<std::uint8_t>(height)};
     if(picture_kind_==PictureKind::world&&published_world_&&world_assets_)
-        return render_published_world(width,height,improved_smoothness,world_resolution,published_world_->brightness);
+        return published_world_view(width,height,improved_smoothness,world_resolution,published_world_->brightness).render();
     if(picture_kind_==PictureKind::field&&published_picture_&&published_field_frame_==scene_.frames()){
         if(auto field=scene_.adaptive_tall_scene(*published_picture_,height,improved_smoothness))
             return render_scene(*field);

@@ -16,11 +16,11 @@ struct Overlay {
     unsigned main_depth=0,operand_depth=0;
     CompositeBlend mix{};
 };
-struct ObjectPixel {
-    ColorSample color;
-    unsigned main_depth=0,operand_depth=0;
-    CompositeBlend mix{};
-};
+// Objects used to be compared last, so terrain wins equal-depth ties.
+// Reserve the intervening ranks for sprites to keep that order when
+// resolving the two native planes before sampling the HD ground.
+constexpr unsigned layer_rank(unsigned depth) { return depth*2; }
+constexpr unsigned sprite_rank(unsigned depth) { return depth ? layer_rank(depth)-1 : 0; }
 std::int64_t floor_div(std::int64_t n,std::int64_t d) {
     return n/d-(n%d<0?1:0);
 }
@@ -149,11 +149,11 @@ CanonicalFrame render(const RasterScene& s,unsigned terrain_count) {
         for(unsigned y=0;y<h;++y){const auto& line=l.lines[y];if(!line.enabled)continue;const auto cov=line.coverage.value_or(RasterCoverage{l.visible,l.operand});
             for(unsigned x=line.left;x<line.right;++x){
                 const auto c=sample(l,int(floor_div(std::int64_t{line.source_x}+std::int64_t{x}*line.step_x,256)),int(floor_div(std::int64_t{line.source_y}+std::int64_t{x}*line.step_y,256)));
-                apply(base[std::size_t{y}*w+x],c,cov.visible?l.depth:0U,cov.operand?l.depth:0U,l.mix);
+                apply(base[std::size_t{y}*w+x],c,cov.visible?layer_rank(l.depth):0U,
+                      cov.operand?layer_rank(l.depth):0U,l.mix);
             }
         }
     }
-    std::vector<ObjectPixel> objects(logical_count);
     if(s.objects){
         const auto& l=*s.objects;
         std::vector<bool> claimed(logical_count,false);
@@ -166,7 +166,9 @@ CanonicalFrame render(const RasterScene& s,unsigned terrain_count) {
                 const auto pos=std::size_t(yy)*w+static_cast<unsigned>(xx);if(claimed[pos])continue;
                 const auto index=o.pixels[(o.flip_y?o.height-1U-sy:sy)*o.width+(o.flip_x?o.width-1U-sx:sx)];if(!index)continue;
                 claimed[pos]=true;const auto inside=xx>=line.left&&xx<line.right;
-                objects[pos]={{o.colors[index],0,0,true},cov.visible&&inside?o.depth:0U,cov.operand&&(!l.clip_operand||inside)?o.depth:0U,o.mix};
+                const auto rank=sprite_rank(o.depth);
+                apply(base[pos],{o.colors[index],0,0,true},cov.visible&&inside?rank:0U,
+                      cov.operand&&(!l.clip_operand||inside)?rank:0U,o.mix);
             }
         }
     }
@@ -190,6 +192,14 @@ CanonicalFrame render(const RasterScene& s,unsigned terrain_count) {
             out.intensity[Y]=s.intensity[y];
             const auto& row = channels.at(unsigned{out.intensity[Y]} * 16U);
             const auto& [terrain,a,start,advance]=ground[y];
+            // Sky-only rows have no subpixel projection. Bands start at
+            // logical rows, so the first subrow is owned by this worker.
+            if(!a&&phase){
+                const auto pos=std::size_t{Y}*W;
+                std::copy_n(out.colors.data()+pos-W,W,out.colors.data()+pos);
+                if(precise)std::copy_n(out.presentation_rgba.data()+pos-W,W,out.presentation_rgba.data()+pos);
+                continue;
+            }
             auto fx=start.x*Scale+advance.x*phase;
             auto fy=start.y*Scale+advance.y*phase;
             const auto dx=start.dx*Scale+advance.dx*phase;
@@ -209,6 +219,8 @@ CanonicalFrame render(const RasterScene& s,unsigned terrain_count) {
                                 (skips_texels(advance) || skips_texels(above));
             RasterCoverage coverage{};
             if(a)coverage=a->coverage.value_or(RasterCoverage{terrain->visible,terrain->operand});
+            const auto main_rank=a&&coverage.visible?layer_rank(terrain->depth):0U;
+            const auto sub_rank=a&&coverage.operand?layer_rank(terrain->depth):0U;
             for(unsigned X=0;X<W;++X,fx+=dx,fy+=dy){
                 const unsigned x=X/Scale;const auto logical=std::size_t{y}*w+x,pos=std::size_t{Y}*W+X;
                 const bool inside = a && x >= a->left && x < a->right;
@@ -218,9 +230,8 @@ CanonicalFrame render(const RasterScene& s,unsigned terrain_count) {
                     auto p=base[logical];
                     if (inside) {
                         const auto texel=sample(*terrain,int(floor_div(u,denominator)),int(floor_div(v,denominator)));
-                        apply(p,texel,coverage.visible?terrain->depth:0U,coverage.operand?terrain->depth:0U,terrain->mix);
+                        apply(p,texel,main_rank,sub_rank,terrain->mix);
                     }
-                    const auto& obj=objects[logical];apply(p,obj.color,obj.main_depth,obj.operand_depth,obj.mix);
                     const auto op=p.operand_depth?p.mix.covered:p.mix.uncovered;
                     Pixel pixel{compose(p.main.color,p.operand.color,op),0};
                     if (p.main.weight || p.operand.weight)

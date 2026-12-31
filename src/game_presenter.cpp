@@ -52,8 +52,9 @@ void copy_game_pixels(const ff6::CanonicalFrame& source, ff6::FrameBuffer& outpu
     if(!source.presentation_intensity.empty()&&source.presentation_intensity.size()!=source.height)
         throw std::invalid_argument("Invalid fractional brightness extent");
     // Accumulate one row at a time so adjacent pixels can be vectorized.
-    // At full brightness RGB555 expands directly. Fades and precise
-    // palette overrides still use the general conversion below.
+    // At full brightness RGB555 expands directly. Fades and fractional
+    // blends with precise colors still use the general conversion below.
+    const auto expand = [](unsigned v) { return (v << 3U) | (v >> 2U); };
     constexpr unsigned max_width = 512;
     const bool plain_regions = base_area != pixel_area && source.width <= max_width &&
         source.presentation_rgba.empty() &&
@@ -66,12 +67,29 @@ void copy_game_pixels(const ff6::CanonicalFrame& source, ff6::FrameBuffer& outpu
         const unsigned fixed = source.presentation_intensity.empty() ? unsigned{level} * 16U :
                                source.presentation_intensity[y];
         if (fixed >= channels.size()) throw std::runtime_error("Invalid fractional brightness");
+        if (fixed == 240 && !source.presentation_blend) {
+            // HD terrain and battle effects already resolved any fractional
+            // colors. Expand the ordinary samples in parallel across a row,
+            // preserving precise overrides and validating even hidden colors.
+            const auto* colors = source.colors.data() + pixel;
+            const auto* precise = source.presentation_rgba.empty() ? nullptr : source.presentation_rgba.data() + pixel;
+            auto* out = output.rgba.data() + pixel;
+            unsigned used_bits = 0;
+            for (unsigned x=0;x<source.width;++x) {
+                const unsigned c=colors[x];
+                used_bits |= c;
+                const auto rgba = (expand(c&31U)<<24U) | (expand((c>>5U)&31U)<<16U) |
+                                  (expand(c>>10U)<<8U) | 255U;
+                out[x] = precise && precise[x] ? precise[x] : rgba;
+            }
+            if (used_bits > 0x7fff) throw std::runtime_error("Canonical color exceeds RGB555");
+            return;
+        }
         if (plain_regions && fixed == 240) {
             // Areas sum to 65536. Even full white fits in 24 bits per
             // channel. Check the reserved color bit once for the whole row.
             unsigned used_bits = 0;
             std::array<unsigned, max_width> red{}, green{}, blue{};
-            const auto expand = [](unsigned v) { return (v << 3U) | (v >> 2U); };
             const auto add = [&](const auto& colors, unsigned area, std::size_t plane) {
                 auto* dest = field ? field->colors.data() + plane * source.colors.size() + pixel : nullptr;
                 for (unsigned j = 0; j < source.width; ++j) {

@@ -1,4 +1,5 @@
 #include "menu_backdrop.hpp"
+#include "raster_rows.hpp"
 #include <algorithm>
 #include <stdexcept>
 
@@ -13,46 +14,113 @@ std::uint32_t mix(std::uint32_t a,std::uint32_t b,unsigned w,unsigned denominato
         result|=((((a>>shift)&255U)*(denominator-w)+((b>>shift)&255U)*w+denominator/2U)/denominator)<<shift;
     return result;
 }
-// A running sum is independent of blur radius. Three separable box passes
-// approximate a gentle Gaussian, at two samples per logical pixel.
-ff6::FrameBuffer blur_pass(const ff6::FrameBuffer& in,int r,bool horizontal){
-    ff6::FrameBuffer out(in.width,in.height,0);
-    const int across=horizontal?in.width:in.height,rows=horizontal?in.height:in.width;
-    const unsigned divisor=static_cast<unsigned>(2*r+1);
-    const auto at=[&](int row,int x){return horizontal?std::size_t(row)*static_cast<unsigned>(in.width)+static_cast<unsigned>(x):
-        std::size_t(x)*static_cast<unsigned>(in.width)+static_cast<unsigned>(row);};
-    for(int row=0;row<rows;++row){
-        std::array<int,3> sum{};
-        const auto add=[&](int x,int sign){
-            const auto c=in.rgba[at(row,std::clamp(x,0,across-1))];
-            for(unsigned k=0;k<3;++k)sum[k]+=sign*int((c>>(24U-8U*k))&255U);
-        };
-        for(int p=-r;p<=r;++p)add(p,1);
-        for(int x=0;x<across;++x){
-            std::uint32_t rgb=alpha;
-            for(unsigned k=0;k<3;++k)rgb|=((static_cast<unsigned>(sum[k])+divisor/2U)/divisor)<<(24U-8U*k);
-            out.rgba[at(row,x)]=rgb;
-            add(x-r,-1);add(x+r+1,1);
-        }
+// Three separable box passes approximate a Gaussian at two samples per
+// logical pixel. Preserve rounding after *each* axis. Specializing the five
+// radii makes the divisions constant without changing the filter kernel.
+struct Sum {
+    unsigned r=0,g=0,b=0;
+    void add(std::uint32_t c){r+=c>>24;g+=(c>>16)&255U;b+=(c>>8)&255U;}
+    void remove(std::uint32_t c){r-=c>>24;g-=(c>>16)&255U;b-=(c>>8)&255U;}
+    std::uint32_t average(unsigned radius)const{
+        const unsigned n=2*radius+1;
+        return ((r+radius)/n<<24)|((g+radius)/n<<16)|((b+radius)/n<<8)|alpha;
     }
-    return out;
+};
+template<unsigned R>
+void blur(const ff6::FrameBuffer& input,ff6::FrameBuffer& result){
+    const auto w=static_cast<unsigned>(input.width),h=static_cast<unsigned>(input.height);
+    ff6::FrameBuffer scratch(input.width,input.height,0);
+    for(unsigned pass=0;pass<3;++pass){
+        const auto& src=pass==0?input:result;
+        ff6::detail::render_rows(w,h,1,[&](unsigned begin,unsigned end){
+            for(unsigned y=begin;y<end;++y){
+                const auto* row=src.rgba.data()+y*w;
+                auto* out=scratch.rgba.data()+y*w;
+                Sum sum;
+                for(unsigned i=0;i<R;++i)sum.add(row[0]);
+                for(unsigned i=0;i<=R;++i)sum.add(row[i]);
+                for(unsigned x=0;x<w;++x){
+                    out[x]=sum.average(R);
+                    sum.remove(row[x<R?0:x-R]);
+                    sum.add(row[std::min(x+R+1,w-1)]);
+                }
+            }
+        });
+        // Keep one rolling sum per column. Each band seeds from the
+        // completed horizontal pass, including rows outside its own band.
+        ff6::detail::render_rows(w,h,1,[&](unsigned begin,unsigned end){
+            std::vector<Sum> sums(w);
+            const auto row=[&](unsigned y){return scratch.rgba.data()+y*w;};
+            for(unsigned i=0;i<2*R;++i){
+                const auto* first=row(std::min(std::max(begin+i,R)-R,h-1));
+                for(unsigned x=0;x<w;++x)sums[x].add(first[x]);
+            }
+            for(unsigned y=begin;y<end;++y){
+                const auto* next=row(std::min(y+R,h-1));
+                const auto* prev=row(y<R?0:y-R);
+                auto* out=result.rgba.data()+y*w;
+                for(unsigned x=0;x<w;++x){
+                    sums[x].add(next[x]);
+                    out[x]=sums[x].average(R);
+                    sums[x].remove(prev[x]);
+                }
+            }
+        });
+    }
 }
-std::uint32_t bilinear(const ff6::FrameBuffer& in,unsigned x,unsigned y,unsigned scale){
-    if(scale==2)return in.rgba[std::size_t{y}*static_cast<unsigned>(in.width)+x];
-    const int ux=int((2U*x+1U)*256U/scale)-128,uy=int((2U*y+1U)*256U/scale)-128;
-    const int bx=std::max(0,ux),by=std::max(0,uy);
-    const unsigned fx=static_cast<unsigned>(bx%256),fy=static_cast<unsigned>(by%256);
-    const int x0=std::min(bx/256,in.width-1),y0=std::min(by/256,in.height-1);
-    const int x1=std::min(x0+1,in.width-1),y1=std::min(y0+1,in.height-1);
-    const auto at=[&](int a,int b){return in.rgba[std::size_t(b)*static_cast<unsigned>(in.width)+static_cast<unsigned>(a)];};
-    return mix(mix(at(x0,y0),at(x1,y0),fx,256),mix(at(x0,y1),at(x1,y1),fx,256),fy,256);
+struct Sample { unsigned first,second,weight; };
+Sample sample(unsigned pos,unsigned extent,unsigned scale){
+    const auto center=(2*pos+1)*256/scale;
+    const auto fixed=std::max(center,128U)-128;
+    const auto first=std::min(fixed/256,extent-1);
+    return {first,std::min(first+1,extent-1),fixed%256};
+}
+// The original bilinear filter rounds horizontally before vertically.
+// Keep the two contributing rows per band, reusing them as the output advances.
+void resize_blur(const ff6::FrameBuffer& src,ff6::FrameBuffer& dst,unsigned scale){
+    const auto w=static_cast<unsigned>(dst.width),h=static_cast<unsigned>(dst.height);
+    const auto sw=static_cast<unsigned>(src.width),sh=static_cast<unsigned>(src.height);
+    if(scale==2){dst.rgba=src.rgba;return;}
+    std::vector<Sample> columns(w);
+    for(unsigned x=0;x<w;++x)columns[x]=sample(x,sw,scale);
+    ff6::detail::render_rows(w,h,1,[&](unsigned begin,unsigned end){
+        std::array<unsigned,2> filled{sh,sh};
+        std::vector<std::uint32_t> rows(2*w);
+        const auto horizontal=[&](unsigned y){
+            auto* values=rows.data()+(y%2)*w;
+            if(filled[y%2]!=y){
+                const auto* in=src.rgba.data()+y*sw;
+                for(unsigned x=0;x<w;++x){
+                    const auto c=columns[x];
+                    values[x]=mix(in[c.first],in[c.second],c.weight,256);
+                }
+                filled[y%2]=y;
+            }
+            return values;
+        };
+        for(unsigned y=begin;y<end;++y){
+            const auto c=sample(y,sh,scale);
+            const auto* top=horizontal(c.first);
+            const auto* bottom=horizontal(c.second);
+            auto* out=dst.rgba.data()+y*w;
+            for(unsigned x=0;x<w;++x)out[x]=mix(top[x],bottom[x],c.weight,256);
+        }
+    });
 }
 }
 void blend_menu_backdrops(ff6::FrameBuffer& destination,const ff6::FrameBuffer& live,unsigned weight,unsigned denominator){
     if(destination.width!=live.width||destination.height!=live.height||destination.rgba.size()!=live.rgba.size()||!denominator)
         throw std::invalid_argument("Menu return blend extent mismatch");
-    for(std::size_t i=0;i<destination.rgba.size();++i)
-        destination.rgba[i]=mix(destination.rgba[i],live.rgba[i],weight,denominator);
+    const auto w=static_cast<unsigned>(destination.width);
+    ff6::detail::render_rows(w,static_cast<unsigned>(destination.height),1,[&](unsigned begin,unsigned end){
+        if(weight==1&&denominator==2){
+            for(auto i=begin*w;i<end*w;++i)
+                destination.rgba[i]=mix(destination.rgba[i],live.rgba[i],1,2);
+        }else{
+            for(auto i=begin*w;i<end*w;++i)
+                destination.rgba[i]=mix(destination.rgba[i],live.rgba[i],weight,denominator);
+        }
+    });
 }
 void MenuBackdrop::clear(){
     snapshot_.reset();exact_.reset();selected_=nullptr;exact_width_=0;cached_.reset();for(auto& f:gaussian_)f.reset();
@@ -77,30 +145,47 @@ void MenuBackdrop::begin(ff6::FrameBuffer snapshot,std::array<int,129> anchors,s
         else exact_width_=0;
     }
 }
-std::uint32_t MenuBackdrop::sharp(unsigned x,unsigned y,unsigned scale)const{
+void MenuBackdrop::expand(ff6::FrameBuffer wide){
+    // Keep the original framing (including the HUD) for a resize back.
+    begin(std::move(wide),anchors_,std::move(snapshot_),static_cast<std::uint16_t>(source_height_));
+}
+void MenuBackdrop::copy_sharp(ff6::FrameBuffer& dst,unsigned scale)const{
     const auto& src=*selected_;
-    const int sx=left_*source_scale_+int((2U*x+1U)*static_cast<unsigned>(source_scale_)/(2U*scale));
-    const int sy=int((2U*y+1U)*static_cast<unsigned>(source_scale_)/(2U*scale));
-    return src.rgba[std::size_t(std::clamp(sy,0,src.height-1))*static_cast<unsigned>(src.width)+
-                    static_cast<unsigned>(std::clamp(sx,0,src.width-1))];
+    const auto w=static_cast<unsigned>(dst.width),h=static_cast<unsigned>(dst.height);
+    const auto from=static_cast<unsigned>(source_scale_);
+    const auto left=static_cast<unsigned>(left_)*from;
+    const auto nearest=[&](unsigned pos){return (2*pos+1)*from/(2*scale);};
+    std::vector<unsigned> columns(w);
+    for(unsigned x=0;x<w;++x)columns[x]=nearest(x);
+    ff6::detail::render_rows(w,h,1,[&](unsigned begin,unsigned end){
+        for(unsigned y=begin;y<end;++y){
+            const auto* in=src.rgba.data()+nearest(y)*static_cast<unsigned>(src.width)+left;
+            auto* out=dst.rgba.data()+y*w;
+            if(scale==from)std::copy_n(in,w,out);
+            else for(unsigned x=0;x<w;++x)out[x]=in[columns[x]];
+        }
+    });
 }
 const ff6::FrameBuffer& MenuBackdrop::radius(unsigned r){
     if(gaussian_[r])return *gaussian_[r];
     if(!gaussian_[0]){
         gaussian_[0].emplace(static_cast<int>(last_width_*2U),static_cast<int>(source_height_*2U),0);
-        auto& dst=*gaussian_[0];
-        for(unsigned y=0;y<source_height_*2U;++y)for(unsigned x=0;x<last_width_*2U;++x)
-            dst.rgba[std::size_t{y}*last_width_*2U+x]=sharp(x,y,2);
+        copy_sharp(*gaussian_[0],2);
     }
-    if(!r)return *gaussian_[0];
-    auto frame=*gaussian_[0];
-    for(unsigned p=0;p<3;++p){
-        frame=blur_pass(frame,static_cast<int>(r),true);
-        frame=blur_pass(frame,static_cast<int>(r),false);
+    const auto& input=*gaussian_[0];
+    if(!r)return input;
+    auto& result=gaussian_[r].emplace(input.width,input.height,0);
+    switch(r){
+        case 1:blur<1>(input,result);break;
+        case 2:blur<2>(input,result);break;
+        case 3:blur<3>(input,result);break;
+        case 4:blur<4>(input,result);break;
+        case 5:blur<5>(input,result);break;
+        default:throw std::logic_error("Invalid blur radius");
     }
-    gaussian_[r]=std::move(frame);return *gaussian_[r];
+    return result;
 }
-void MenuBackdrop::prepare(unsigned width,unsigned scale,unsigned phase){
+const ff6::FrameBuffer& MenuBackdrop::prepare(unsigned width,unsigned scale,unsigned phase){
     if(width!=last_width_){
         for(auto& f:gaussian_)f.reset();
         cached_.reset();last_blur_=99;
@@ -111,22 +196,24 @@ void MenuBackdrop::prepare(unsigned width,unsigned scale,unsigned phase){
         left_=std::clamp(src-anchors_[(width-256U)/2U],0,actual-static_cast<int>(width));
         last_width_=width;
     }
-    if(cached_&&last_scale_==scale&&last_blur_==phase)return;
+    const auto lo=phase/3U,remainder=phase%3U;
+    if(scale==2&&!remainder)return radius(lo);
+    if(cached_&&last_scale_==scale&&last_blur_==phase)return *cached_;
     last_scale_=scale;last_blur_=phase;
-    cached_.emplace(static_cast<int>(width*scale),static_cast<int>(source_height_*scale),0);
-    const auto lo=phase*5U/15U,remainder=phase*5U%15U;
-    const auto* a=lo?&radius(lo):nullptr;
-    const auto* b=remainder?&radius(lo+1U):nullptr;
-    for(unsigned y=0;y<source_height_*scale;++y)for(unsigned x=0;x<width*scale;++x){
-        const auto first=a?bilinear(*a,x,y,scale):sharp(x,y,scale);
-        cached_->rgba[std::size_t{y}*width*scale+x]=b?mix(first,bilinear(*b,x,y,scale),remainder,15):first;
+    auto& output=cached_.emplace(static_cast<int>(width*scale),static_cast<int>(source_height_*scale),0);
+    if(lo)resize_blur(radius(lo),output,scale);
+    else copy_sharp(output,scale);
+    if(remainder){
+        ff6::FrameBuffer second(output.width,output.height,0);
+        resize_blur(radius(lo+1),second,scale);
+        blend_menu_backdrops(output,second,remainder,3);
     }
+    return output;
 }
 std::optional<ff6::FrameBuffer> MenuBackdrop::compose(std::uint16_t width,unsigned scale,unsigned blur,
         const ff6::CanonicalFrame* menu,std::span<const std::uint8_t> opacity){
     if(!snapshot_||width<256||width>source_width_||width%2||scale<1||scale>4||blur>15)return {};
-    prepare(width,scale,blur);
-    auto result=*cached_;
+    auto result=prepare(width,scale,blur);
     if(!menu)return result;
     if(menu->width!=width||menu->height!=224||opacity.size()!=std::size_t{width}*224)
         throw std::invalid_argument("Menu backdrop overlay extent mismatch");
