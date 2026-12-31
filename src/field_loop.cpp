@@ -358,7 +358,7 @@ bool FieldLoop::run_events(std::size_t& budget) {
         if (const auto* line = std::get_if<EventDialogue>(&owned_.events.pending_request()->operation);
             assets_.dialogue.recorded_opera && line &&
             (line->message == 1211 || line->message == 1214 || line->message == 1216))
-            audio_.push_back(StopPlayback{PlaybackGroup::music});
+            stop_sound(PlaybackGroup::music);
         if (const auto* adjustment =
                 std::get_if<EventMusicAdjustment>(&owned_.events.pending_request()->operation)) {
             if (adjustment->pitch)
@@ -369,7 +369,7 @@ bool FieldLoop::run_events(std::size_t& budget) {
             continue;
         }
         if (const auto* stop = std::get_if<EventStopSound>(&owned_.events.pending_request()->operation)) {
-            audio_.push_back(StopPlayback{stop->group});
+            stop_sound(stop->group);
             owned_.events.complete_request(owned_.events.pending_request()->identity, flags);
             continue;
         }
@@ -403,14 +403,11 @@ bool FieldLoop::run_events(std::size_t& budget) {
         if (const auto* song =
                 std::get_if<EventPlaySong>(&owned_.events.pending_request()->operation)) {
             require(song->identity < 85, "Event requests a song outside the supported content");
-            if (song->suspend_current && song->identity != owned_.map_song)
-                owned_.suspended_song = owned_.map_song;
             if (song->update_map_song)
                 owned_.map_song = song->identity;
             // F6/10 and F6/11 retain the map's return song. All go through the
             // session's ordinary song selector, which suppresses duplicate loads.
-            audio_.push_back(SongLoad{song->identity, song->volume, song->alternate,
-                                     song->suspend_current});
+            play_song({song->identity, song->volume, song->alternate, song->suspend_current});
             if (song->fade_in)
                 audio_.push_back(PlaybackVolumeRamp{PlaybackGroup::music, *song->fade_in, 255});
             // Keep this request and event visit alive across display/audio work.
@@ -421,8 +418,9 @@ bool FieldLoop::run_events(std::size_t& budget) {
         }
         if (const auto* resume =
                 std::get_if<EventResumeSong>(&owned_.events.pending_request()->operation)) {
-            owned_.map_song = owned_.suspended_song;
-            audio_.push_back(SongLoad{owned_.map_song, 0});
+            // C0/B827 selects the previous song at zero, then fades it in.
+            owned_.map_song = owned_.songs.previous;
+            play_song({owned_.map_song, 0});
             audio_.push_back(PlaybackVolumeRamp{PlaybackGroup::music, resume->fade, 255});
             audio_resume_ = phase_;
             phase_ = Phase::audio_wait;
@@ -818,7 +816,7 @@ void FieldLoop::finish_startup() {
     if (owned_.map_presentation_pending) {
         if (const auto song = field_map_song(assets_.map.definition.song,
                                              owned_.state.flags.story[0x1cc], owned_.map_song))
-            audio_.push_back(*song);
+            play_song(*song);
         owned_.travel.run_startup = owned_.travel.keep_dimensions = false;
         owned_.travel.fade_in = true;
         owned_.fade_in = false;
@@ -1361,6 +1359,14 @@ FieldLoopResult FieldLoop::advance_impl(Buttons first, Buttons second, std::size
     }
     phase_ = Phase::frame_begin;
     return {FieldLoopBoundary::frame};
+}
+void FieldLoop::play_song(SongLoad song) {
+    owned_.songs.select(song.identity);
+    audio_.push_back(song);
+}
+void FieldLoop::stop_sound(PlaybackGroup group) {
+    if (group != PlaybackGroup::effects) owned_.songs.select(std::nullopt);
+    audio_.push_back(StopPlayback{group});
 }
 std::vector<FieldAudioCommand> FieldLoop::take_audio() {
     auto result = std::move(audio_);

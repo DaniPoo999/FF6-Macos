@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <limits>
 #include <map>
 #include <numeric>
 #include <cstddef>
@@ -205,8 +206,10 @@ void validate_field(const NativeMaterialField& field, std::size_t count) {
                 (field.projection == NativeMaterialProjection::pair_clear_bit32 &&
                  field.count == 2 && field.multiplier == 1 && field.addend == 0 &&
                  field.divisor_shift == 0 && field.width == 13) ||
-                ((field.projection == NativeMaterialProjection::logical_mask32 ||
-                  field.projection == NativeMaterialProjection::byte_bound_mask32 ||
+                (field.projection == NativeMaterialProjection::logical_mask32 &&
+                 field.count == 1 && std::has_single_bit(field.multiplier) && field.addend == 0 &&
+                 field.divisor_shift == 0 && field.width == 13) ||
+                ((field.projection == NativeMaterialProjection::byte_bound_mask32 ||
                   field.projection == NativeMaterialProjection::word_bound_mask32 ||
                   field.projection == NativeMaterialProjection::period_mask32 ||
                   field.projection == NativeMaterialProjection::repeated_byte_logical_immediate) &&
@@ -2559,6 +2562,12 @@ std::uint32_t native_material_field(ByteView values, unsigned element_width,
             const auto combined = wanted | lower;
             const auto alignment = combined & (0U - combined);
             wanted = domain & ~(alignment - 1U);
+        }
+        if (field.projection == NativeMaterialProjection::logical_mask32) {
+            // A packed result can place the extracted mask above other fields.
+            require(wanted <= std::numeric_limits<std::uint32_t>::max() / field.multiplier,
+                    "Native logical mask exceeds the result width");
+            wanted *= field.multiplier;
         }
         if (field.projection == NativeMaterialProjection::domain_complement_mask32) {
             const auto domain = (std::uint32_t{1} << static_cast<unsigned>(field.addend)) - 1U;

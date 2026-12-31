@@ -409,7 +409,9 @@ FieldSessionTick FieldSession::advance_world(const ContentPack& pack, Buttons bu
             FieldBattleRequest request;
             request.formation = world_assets_->battles.event_groups[group][seed.menu.time_frames < FF6_ROM_VALUE_WORLD_VEHICLE_BATTLE_SPLIT_0 ? 0 : 1];
             request.background = background;
-            request.continue_music = seed.state.flags.story[0x2bc];
+            // VehicleCmd_ca (EE/72EA, commands CA–CF) clears $11E4.
+            // Only walking encounters inherit the map's music switch.
+            request.continue_music = false;
             request.field_return.fade_in = true;
             seed.battle = request;
             world_script_->battle.reset();

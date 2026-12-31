@@ -13,7 +13,8 @@ struct BattleVictoryAssets {
 BattleVictoryAssets load_battle_victory_assets(const ContentPack& pack);
 struct BattleVictoryMusic {
     bool fanfare = true;
-    bool fade_on_return = true;
+    bool continue_music = false;
+    std::optional<PlaybackVolumeRamp> return_fade(bool won, bool reload_field) const;
 };
 BattleVictoryMusic battle_victory_music(bool victory_enabled, bool formation_continues_music,
                                        bool field_continues_music);

@@ -1420,7 +1420,6 @@ void BattleMenuPreview::connect_combat(const BattleFormationEntry& formation,
     require(!action_result_, "Cannot connect combat during an action");
     live_ = true;
     continue_field_music_ = continue_field_music;
-    formation_continues_music_ = formation.formation.continue_music;
     victory_animation_ = formation.formation.victory_music;
     victory_music_ = battle_victory_music(formation.formation.victory_music,
                                         formation.formation.continue_music, continue_field_music);
@@ -1471,7 +1470,6 @@ void BattleMenuPreview::replace_monsters(const BattleEntrance& entrance,
         }
     }
     victory_animation_ = formation.formation.victory_music;
-    formation_continues_music_ = formation.formation.continue_music;
     battle.monsters_on_left = seed.actors.monsters.groups.monsters_on_left;
     victory_music_ = battle_victory_music(formation.formation.victory_music,
                                         formation.formation.continue_music, continue_field_music_);
@@ -1847,8 +1845,7 @@ void BattleMenuPreview::advance_selected_action(BattleState& battle, const Battl
                 // C2/48BD and C1/0117 suppress both poses and fanfare. The
                 // normal reward display and field-song return still run.
                 victory_animation_ = false;
-                victory_music_ = battle_victory_music(false, formation_continues_music_,
-                                                      continue_field_music_);
+                victory_music_.fanfare = false;
                 break;
             }
             victory_ready_ = true;

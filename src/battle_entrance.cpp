@@ -296,6 +296,10 @@ BattleEntranceTick BattleEntrance::advance(bool audio_ready, std::size_t command
             tick.interval = true;
             return tick;
         }
+        // C2/BE1F restores effect volume after the song load. Only the
+        // map flag skips this, even when the formation keeps its own music.
+        if (!seed_.continue_field_music)
+            tick.audio.push_back(PlaybackVolumeRamp{PlaybackGroup::effects, 0, 255});
         // C1/3D27 leaves the status transfer on slot 3. The first two
         // displays publish slots 3 and 4 before character entry draws
         // on slot 5. Fold the initial upload into this readiness boundary.
@@ -459,6 +463,7 @@ BattleEntrance make_battle_entrance(const ContentPack& pack, const BattleFormati
     BattleEntranceSeed seed;
     seed.approach = battle.entry.approach;
     seed.characters_first = data.characters_first[type];
+    seed.continue_field_music = continue_field_music;
     seed.song = select_battle_song(data, formation.formation, continue_field_music, script.song);
     seed.hide_names = script.hide_names;
     seed.enemy_character_proxy = script.enemy_character_proxy;

@@ -219,7 +219,10 @@ def load_profiles(path, specs):
                       field['destination_shift'], field['width']) != (2,1,0,0,10,13)) or
                     (field['projection'] in ('color_math_layers', 'color_math_mode') and field['count'] % 3 != 0) or
                     (field['projection'] in ('composite_covered_mode', 'composite_uncovered_mode') and field['count'] != 2) or
-                    (field['projection'] in ('logical_mask32', 'byte_bound_mask32', 'word_bound_mask32', 'period_mask32',
+                    (field['projection'] == 'logical_mask32' and
+                     (field['multiplier'] & (field['multiplier'] - 1) or
+                      (field['count'], field['addend'], field['divisor_shift'], field['width']) != (1, 0, 0, 13))) or
+                    (field['projection'] in ('byte_bound_mask32', 'word_bound_mask32', 'period_mask32',
                                             'repeated_byte_logical_immediate') and
                      (field['count'], field['multiplier'], field['addend'], field['divisor_shift'], field['width']) !=
                      (1, 1, 0, 0, 13)) or
@@ -971,6 +974,14 @@ def field_value(data, element_width, field):
                 raise ValueError('Native domain mask requires one selected bit within its format')
             # The selected bit comes from data; width/scale describe its format.
             values = [(domain ^ values[0]) * field['multiplier']]
+        elif projection == 'logical_mask32':
+            # A packed result can place the extracted mask above other fields.
+            scale = field['multiplier']
+            if ((len(values), field['addend'], field['divisor_shift'], field['width']) != (1, 0, 0, 13) or
+                    not 0 < scale <= 65536 or scale & (scale - 1) or
+                    not 0 <= field['destination_shift'] <= 19 or values[0] > 0xffffffff // scale):
+                raise ValueError('Invalid native logical mask scale or width')
+            values = [values[0] * scale]
         elif ((len(values), field['multiplier'], field['addend'], field['divisor_shift'], field['width']) !=
                 (1, 1, 0, 0, 13) or not 0 <= field['destination_shift'] <= 19):
             raise ValueError('Invalid native logical mask projection')

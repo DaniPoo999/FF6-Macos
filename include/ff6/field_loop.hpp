@@ -58,6 +58,20 @@ FieldLoopAssets load_field_loop_assets(const ContentPack& pack, std::uint16_t ma
 std::optional<SongLoad> field_map_song(std::uint8_t map_song, bool override_song,
                                        std::uint8_t& retained_song);
 
+// C5/04FA and C5/05C7 retain the last displaced song for field F3.
+// This is transient command history, independent of both the map default
+// and the driver's optional paused playback position.
+struct SongHistory {
+    std::optional<std::uint8_t> current;
+    std::uint8_t previous = 0;
+
+    void select(std::optional<std::uint8_t> next) {
+        if (current == next) return;
+        if (current) previous = *current;
+        current = next;
+    }
+};
+
 struct FieldMenuMemory {
     // Palette identities, not the shifted attribute bits stored in original SRAM.
     std::array<std::uint8_t, 16> character_palettes{};
@@ -124,7 +138,7 @@ struct FieldLoopSeed {
     FieldDialogue dialogue;
     std::uint8_t window_skin = 0, message_spell = 0;
     std::uint8_t map_song = 0;
-    std::uint8_t suspended_song = 0;
+    SongHistory songs;
     std::uint8_t vblank = 0;
     bool third_phase = false;
     // LoadMap starts the arrival fade only after releasing startup control.
@@ -216,6 +230,8 @@ class FieldLoop {
     bool field_confirm_consumed_ = false;
     void sample_field_input(Buttons first, Buttons second);
     void check_timers();
+    void play_song(SongLoad song);
+    void stop_sound(PlaybackGroup group);
     void complete_cutscene(std::uint64_t identity, EventCutscene expected, bool skipped);
     bool complete_load_without_save(OriginalSram& storage);
     void publish_battle_transition(Buttons buttons, std::uint8_t mosaic_size, bool visible);

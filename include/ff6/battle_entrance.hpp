@@ -47,6 +47,7 @@ struct BattleEntranceSeed {
     bool characters_first = false;
     bool hide_names = false;
     std::optional<std::uint8_t> song;
+    bool continue_field_music = false;
     BattleBackgroundMotion background_motion;
     std::uint8_t background_random_index = 0;
 };

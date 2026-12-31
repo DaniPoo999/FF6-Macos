@@ -197,6 +197,10 @@ class FieldSession {
     }
 
   private:
+    FieldSessionTick advance_tick(const ContentPack& pack, Buttons buttons, std::size_t budget,
+                                  bool audio_ready, Buttons second, bool music_finished,
+                                  std::optional<std::uint8_t> music_position,
+                                  std::string_view name_keyboard);
     bool fractional_field_fade(bool smooth) const;
     FieldLoop scene_;
     std::optional<WorldAssets> world_assets_;

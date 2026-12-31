@@ -16,10 +16,13 @@ BattleVictoryAssets load_battle_victory_assets(const ContentPack& pack) {
 BattleVictoryMusic battle_victory_music(bool victory_enabled, bool formation_continues_music,
                                        bool field_continues_music) {
     // C1/0117: only the field event's continuation flag suppresses fanfare.
-    // C1/00AF: either continuation flag preserves the song on return, unless
-    // victory actually replaced it with fanfare (the original $6284 marker).
-    const bool fanfare = victory_enabled && !field_continues_music;
-    return {fanfare, fanfare || !(formation_continues_music || field_continues_music)};
+    return {victory_enabled && !field_continues_music, formation_continues_music || field_continues_music};
+}
+std::optional<PlaybackVolumeRamp> BattleVictoryMusic::return_fade(bool won, bool reload_field) const {
+    // C1/00AF is common to every outcome. Either continuation flag preserves
+    // the music unless this battle actually played the fanfare ($6284).
+    if (continue_music && !(won && fanfare)) return {};
+    return PlaybackVolumeRamp{PlaybackGroup::music, FF6_ROM_VALUE_BATTLE_VICTORY_CHOICES_1, 0, reload_field};
 }
 BattleVictory::BattleVictory(std::shared_ptr<const BattleVictoryAssets> assets,
                               const BattleRewards& rewards, const BattleParty& party,
@@ -91,8 +94,6 @@ std::vector<MusicPlayerCommand> BattleVictory::advance(const BattleActorSceneAss
             waits_ = message_ < messages_.size() && !messages_[message_].wait_for_confirm ? message_wait_ : 0;
         }
     } else {
-        if (music_.fade_on_return)
-            audio.push_back(PlaybackVolumeRamp{PlaybackGroup::music, FF6_ROM_VALUE_BATTLE_VICTORY_CHOICES_1, 0});
         finished_ = true;
     }
     // C1/0117 inhibits running before checking the fanfare flag. It also

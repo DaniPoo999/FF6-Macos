@@ -383,6 +383,31 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
                                        bool audio_ready, Buttons second, bool music_finished,
                                        std::optional<std::uint8_t> music_position,
                                        std::string_view name_keyboard) {
+    // Field events can consult their history immediately, even after a stop
+    // in the same visit. Commit the complete command stream from the entry
+    // snapshot so interleaved battle, world and field changes count once.
+    auto songs = scene_.owned_.songs;
+    auto tick = advance_tick(pack, buttons, budget, audio_ready, second, music_finished,
+                             music_position, name_keyboard);
+    if (tick.complete) {
+        for (const auto& command : tick.audio) {
+            if (const auto* song = std::get_if<GameSong>(&command))
+                songs.select(song->identity);
+            else if (const auto* load = std::get_if<SongLoad>(&command))
+                songs.select(load->identity);
+            else if (const auto* stop = std::get_if<StopPlayback>(&command);
+                     stop && stop->group != PlaybackGroup::effects)
+                songs.select(std::nullopt);
+        }
+        scene_.owned_.songs = songs;
+    }
+    return tick;
+}
+FieldSessionTick FieldSession::advance_tick(const ContentPack& pack, Buttons buttons,
+                                            std::size_t budget, bool audio_ready, Buttons second,
+                                            bool music_finished,
+                                            std::optional<std::uint8_t> music_position,
+                                            std::string_view name_keyboard) {
     FieldSessionTick tick;
     if (stopped_)
         return tick;
@@ -723,6 +748,13 @@ FieldSessionTick FieldSession::advance(const ContentPack& pack, Buttons buttons,
             // A completed outcome only waits for the display. Never resubmit
             // commands, award items again or resume ATB while fading out.
             if (battle_menus_->return_ready()) {
+                if (!leaving) {
+                    // Start once, even when the last battle picture is already black.
+                    // EE/1E00 reselects world music immediately, unlike a field reload.
+                    const bool reload_field = !scene_.owned_.world && !mine_cart_;
+                    if (const auto fade = battle_menus_->return_music_fade(reload_field))
+                        tick.audio.push_back(*fade);
+                }
                 if (std::ranges::all_of(published_picture_->intensity, [](auto level) { return !level; }))
                     return_from_battle(pack);
                 return tick;
@@ -1427,7 +1459,7 @@ void FieldSession::return_from_battle(const ContentPack& pack) {
             scene_.owned_ = std::move(retained);
             mine_cart_->resume_after_battle();
             // Re-init requests the ride song, including after the boss's song.
-            scene_.audio_.push_back(SongLoad{mine_cart_->song(), 255, false});
+            scene_.play_song({mine_cart_->song(), 255, false});
         } else {
             // World PartyDefeated abandons the suspended cinematic and enters
             // the common field defeat event. It must not resume Cid's escape.

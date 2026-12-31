@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.51 Scene transitions (2026-12-31). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.52 Music continuity (2026-12-31). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8874688,
-      "signed_prefix_size": 8857104,
-      "masked_prefix_sha256": "8d0ae83dfce0fe125d0092e10e74d789e6e39f927f2e2d21d419474a13fac115",
-      "restored_prefix_sha256": "1dc54a3a5b39b331e4e265f8ebc67818bcc71b37af052ab1d7b6af4436541310",
+      "image_size": 8875520,
+      "signed_prefix_size": 8857936,
+      "masked_prefix_sha256": "2a541c00a5b4a49961ca552f4770ea4fb55ce6e35eb68362d3863e08363e52cb",
+      "restored_prefix_sha256": "3ee15c69ef4600e41d548d177514b6445d26565c7e46bfb2778274bb7a2793d5",
       "fields": {
-        "uuid": "5908edc2d5273eceab9e2c49feb1f450",
+        "uuid": "f77eb1001b023a2c9b5f658bc8115fc4",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

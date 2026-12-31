@@ -309,6 +309,9 @@ class BattleMenuPreview {
         return victory_complete() || escape_complete() || defeat_complete() ||
                scripted_return_ready() || leap_complete();
     }
+    std::optional<PlaybackVolumeRamp> return_music_fade(bool reload_field) const {
+        return victory_music_.return_fade(victory_complete(), reload_field);
+    }
     void advance_termination(std::optional<std::uint16_t> timer);
     bool ending() const { return victory_ready_ || escape_ready_ || defeat_ ||
                                  leap_complete_ || scripted_return_ready_; }
@@ -408,7 +411,7 @@ class BattleMenuPreview {
     unsigned completed_actions_ = 0;
     bool victory_animation_ = true;
     BattleVictoryMusic victory_music_;
-    bool continue_field_music_ = false, formation_continues_music_ = false;
+    bool continue_field_music_ = false;
     std::uint8_t message_speed_ = 0;
     std::shared_ptr<const BattleVictoryAssets> victory_assets_;
     std::optional<BattleRewards> rewards_;

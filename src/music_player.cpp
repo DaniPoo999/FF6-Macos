@@ -570,6 +570,11 @@ struct MusicPlayer::Impl {
     // CPU-side requested identity survives natural driver termination/fade-out;
     // only an explicit music stop invalidates it. It is not a voice-owner mask.
     std::optional<std::uint8_t> game_song;
+    // Field map loading can finish before the outgoing battle fade. Keep
+    // this one accepted resume outside the command queue so input, events
+    // and effects continue on time while the score reaches silence.
+    bool finish_before_resume = false;
+    std::optional<SongLoad> field_resume;
     bool music_poll = false;
     struct ScheduledCommand {
         SoundTime at;
@@ -607,6 +612,8 @@ struct MusicPlayer::Impl {
         performance.append(finish.output);
         music_poll = false;
         game_song = command.identity;
+        finish_before_resume = false;
+        field_resume.reset();
     }
     struct CommandResult {
         bool advanced = false;
@@ -628,9 +635,34 @@ struct MusicPlayer::Impl {
                     performance.append_effect_note_owners(change.at, effects);
         music_poll = begin.music_poll;
     }
+    CommandResult dispatch_song(SongLoad selected, std::uint8_t preview_movement = 0) {
+        const auto dispatch = 16U + driver_dispatch_work(DriverRequestFamily::allocation).duration();
+        if (timeline.available_at() > std::numeric_limits<SoundTime>::max() - dispatch)
+            throw std::overflow_error("Music command timeline exhausted");
+        load(selected, timeline.available_at() + dispatch, preview_movement);
+        return {true, {}};
+    }
     CommandResult inspect_command() {
-        if (commands.empty() || commands.front().at > timeline.available_at())
-            return {};
+        const bool due = !commands.empty() && commands.front().at <= timeline.available_at();
+        if (field_resume) {
+            // Loading a song clears the effect voices too. Finish the handoff
+            // before a new command so a fresh field effect cannot be cut off
+            // by the delayed load. Stop cancels it without opening a stream.
+            if (due) {
+                const auto& next = commands.front().command;
+                if (const auto* song = std::get_if<GameSong>(&next);
+                    song && !song->preview_movement && song->identity == field_resume->identity) {
+                    commands.pop_front(); // PlaySong already accepted this identity.
+                    return {};
+                }
+                if (const auto* stop = std::get_if<StopPlayback>(&next);
+                    stop && stop->group != PlaybackGroup::effects)
+                    field_resume.reset();
+            }
+            if (field_resume && (due || !driver.state().playback.controls.music_volume.remaining))
+                return dispatch_song(*field_resume);
+        }
+        if (!due) return {};
         CommandResult result;
         const auto& command = commands.front().command;
         std::optional<SongLoad> selected;
@@ -647,14 +679,15 @@ struct MusicPlayer::Impl {
         } else if (const auto* song = std::get_if<SongLoad>(&command))
             selected = *song;
         if (selected) {
-            const auto dispatch =
-                16U + driver_dispatch_work(DriverRequestFamily::allocation).duration();
-            if (timeline.available_at() > std::numeric_limits<SoundTime>::max() - dispatch)
-                throw std::overflow_error("Music command timeline exhausted");
-            // Retain the sequencer, publication and synthesis owners. The load
-            // handler supplies its documented partial reset or song restoration.
-            load(*selected, timeline.available_at() + dispatch, preview_movement);
-            result.advanced = true;
+            const auto& playback = driver.state().playback;
+            if (finish_before_resume && std::holds_alternative<GameSong>(command) &&
+                !preview_movement && !selected->suspend_current && !selected->alternate &&
+                playback.ownership.suspended_song == selected->identity &&
+                playback.controls.music_volume.remaining && !playback.ownership.paused()) {
+                field_resume = *selected;
+            } else {
+                result = dispatch_song(*selected, preview_movement);
+            }
         } else if (const auto* effect = std::get_if<GameSoundEffect>(&command)) {
             result.handled = {DriverRequestFamily::allocation,
                               driver.effect(effect->identity, effect->pan), false};
@@ -676,6 +709,9 @@ struct MusicPlayer::Impl {
             const auto control = playback_control(command);
             if (!control)
                 throw std::logic_error("Unhandled native music command");
+            if (const auto* ramp = std::get_if<PlaybackVolumeRamp>(&command);
+                ramp && ramp->group != PlaybackGroup::effects)
+                finish_before_resume = ramp->finish_before_resume && !ramp->target && ramp->duration;
             if (replacement)
                 replacement->before_control(*control, driver.state().playback.controls);
             const auto requested =
@@ -692,6 +728,7 @@ struct MusicPlayer::Impl {
             result.handled = {family, requested.work, false};
             if (const auto* stop = std::get_if<StopPlayback>(&command);
                 stop && stop->group != PlaybackGroup::effects) {
+                finish_before_resume = false;
                 game_song.reset();
                 if (replacement)
                     replacement->stop();
@@ -847,7 +884,7 @@ bool MusicPlayer::music_finished() const {
     // Event FA observes the driver's selected completion condition: after a
     // music fade to zero, Main reports the remaining fade duration, not live
     // sequencer voices. A silent looping song need not terminate to release it.
-    if (!commands_ready()) return false;
+    if (!commands_ready() || impl_->field_resume) return false;
     if (playback.controls.fade_status) return playback.controls.music_volume.remaining == 0;
     if (impl_->replacement)
         if (auto ended = impl_->replacement->finished()) return *ended;
