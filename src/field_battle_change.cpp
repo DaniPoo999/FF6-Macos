@@ -31,8 +31,7 @@ void FieldSession::advance_final_tier(const ContentPack& pack) {
         roster, inventory, {scene_.owned_.menu, scene_.owned_.battle_command_rules,
                             scene_.owned_.saved_doom_gaze_hp, {},
                             advance_menu ? &*advance_menu : nullptr, progress});
-    auto battle = initialize_battle_state(preparation, party, initialize_battle_status(preparation, party));
-    retain_final_battle_state(battle, *battle_state_, retained);
+    auto battle = initialize_final_battle_state(preparation, party, *battle_state_, retained);
     battle.morph.saved_gauge = roster.morph_gauge;
     battle.morph.permanent = scene_.owned_.battle_command_rules.permanent_morph;
     battle.morph.double_duration = scene_.owned_.battle_command_rules.double_morph_duration;

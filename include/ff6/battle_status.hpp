@@ -82,8 +82,9 @@ struct BattleStatusContext {
 // slots, so the pass must not be replaced by independent per-target calls.
 void update_battle_status(BattleStatusState& state,
                           const std::array<BattleStatusContext, 10>& context);
-// Fresh entry only. Preparation remains the immutable entry record; this
-// returned owner holds live conditions, pending requests and refresh intentions.
+// Only surviving final-battle characters enter with live conditions. Equipment
+// and HP updates run against these conditions just as they do on fresh entry.
 BattleStatusState initialize_battle_status(const BattlePreparation& preparation,
-                                           const BattleParty& party);
+                                           const BattleParty& party,
+                                           const std::array<std::uint32_t, 4>& carried = {});
 } // namespace ff6

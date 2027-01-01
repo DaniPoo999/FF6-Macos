@@ -10,7 +10,7 @@ You need an Apple Silicon Mac running macOS 13 or later and your own legally obt
 **Final Fantasy III (USA) (Rev 1)** SNES ROM. [Check your ROM](#supported-rom)
 if the Builder rejects it.
 
-1. Download the Builder ZIP from the [0.6.62 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.62) and check it against the release’s `SHA256SUMS`.
+1. Download the Builder ZIP from the [0.6.63 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.63) and check it against the release’s `SHA256SUMS`.
 2. Unzip it and open **FFVI Builder.app**.
 3. Click **Choose game ROM…**, select your US ROM and choose **Original SNES**, **All Features** or **Custom**.
    Supply the [additional files](#optional-features) for the options you select.
@@ -226,6 +226,13 @@ ally removes Vanish.
 Equipping a Star Pendant or Ribbon clears Poison before the next step.
 Goggles clear Blind and a White Cape clears Imp. Cherub Down grants
 Float while equipped.
+
+## Final battle
+
+When the battle moves to the next tier, surviving characters keep eligible
+status effects. Equipment effects and low-HP conditions update again.
+A character wearing a Cursed Ring starts a new countdown. A replacement
+character enters with their own conditions and equipment.
 
 ## Graphics
 

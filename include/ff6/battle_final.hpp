@@ -5,8 +5,10 @@
 namespace ff6 {
 std::optional<std::uint16_t> next_final_battle(std::uint16_t formation);
 BattlePartyContext final_battle_party_context(const BattleState& battle, const BattleParty& party);
-void retain_final_battle_state(BattleState& next, const BattleState& previous,
-                              const BattlePartyContext& retained);
+std::array<std::uint32_t, 4> final_battle_statuses(const BattleState& previous,
+                                                   const BattlePartyContext& retained);
+BattleState initialize_final_battle_state(const BattlePreparation& preparation, const BattleParty& party,
+                                          const BattleState& previous, const BattlePartyContext& retained);
 void resume_final_battle_jumps(BattleState& battle);
 struct BattleTierPicture {
     RasterScene terrain;

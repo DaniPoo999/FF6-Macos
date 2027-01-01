@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.62 Field magic and relics (2027-01-01). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.63 Final battle status refresh (2027-01-01). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "bundles": {
     "Final Fantasy VI.app": {
       "Contents/Helpers/Final Fantasy VI.app/Contents/Info.plist": "7ff1abf67186f9184c73a035a85a87570dde94656bb96cefdfb58120289f2347",
-      "Contents/Helpers/Final Fantasy VI.app/Contents/MacOS/ff6-game": "92e95aecf377a38211535126e170d5fe3c5bffe31b3e9c6a994f6484c583c1eb",
+      "Contents/Helpers/Final Fantasy VI.app/Contents/MacOS/ff6-game": "05b14215cb6b3fb5620980d3d8c3117ef476e0a9e55efd8280295b83c9b4be0b",
       "Contents/Helpers/Final Fantasy VI.app/Contents/Resources/GameIcon.icns": "4b29a99f34cc56b05eacd1511d905a72db87d12446673f52b43f294bb160bb9a",
       "Contents/Helpers/Final Fantasy VI.app/Contents/_CodeSignature/CodeResources": "5f7b1fe24c28d69fefd589c1051fa7c7e5dbe17acf8b2bc00469182662243cb2",
       "Contents/Info.plist": "a1a3448a78a9a1596d399b818d089d31bde641adc0c00b3ed5754ed611e366a8",
-      "Contents/MacOS/ff6-game": "1394f0160682b807f3ad2cac8a97adf873263ef0cdb24c676982f57f40b5cc47",
+      "Contents/MacOS/ff6-game": "9bdb6b71eb1844accae074b4e95e0fb50af22214b8324dd12133c53b312b71a3",
       "Contents/Resources/GameIcon.icns": "4b29a99f34cc56b05eacd1511d905a72db87d12446673f52b43f294bb160bb9a",
       "Contents/Resources/LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
       "Contents/Resources/SDL-LICENSE.txt": "1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd",
@@ -16,7 +16,7 @@
       "Contents/Resources/content-manifest.json": "84ec8e2f861345afdc149afe68ffa0b7f3588579eaafc492cb0388575ad44295",
       "Contents/Resources/content.ff6pack": "4ed8be0aef3e01f5f7b90148c06de12f216fc0e060d8aff223a9bb7640c6ec88",
       "Contents/Resources/crt.metallib": "d96df227539a8e6931f9c7e4c001f4bbf30b9762a730238141e58cf3f5192f16",
-      "Contents/_CodeSignature/CodeResources": "9d379e06bd299e19f54ae14750c8e1b15a61e4c47c1ce97adbed1d0e27f99987"
+      "Contents/_CodeSignature/CodeResources": "927b3f8bc1d111d678f743fbd36fff93c486e0946bb7151f9b76136b02e5197b"
     }
   }
 }

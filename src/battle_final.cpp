@@ -29,27 +29,34 @@ BattlePartyContext final_battle_party_context(const BattleState& battle, const B
             battle.deferred_death[slot]) result.retained[slot] = {};
     return result;
 }
-void retain_final_battle_state(BattleState& next, const BattleState& previous, const BattlePartyContext& retained) {
-    // C2/4A22 retains surviving actors/statuses and their once-per-battle flags.
-    // Fresh equipment/commands, queues, links and timers belong to InitBattle.
+std::array<std::uint32_t, 4> final_battle_statuses(const BattleState& previous,
+                                                   const BattlePartyContext& retained) {
+    // C2/4A22 strips these three statuses before restarting the battle.
     constexpr auto cleared = status_mask(BattleStatus::dance) | status_mask(BattleStatus::rage) |
                              status_mask(BattleStatus::control);
+    std::array<std::uint32_t, 4> carried{};
+    for (unsigned slot = 0; slot < carried.size(); ++slot)
+        if (retained.retained[slot].actor) carried[slot] = previous.status.targets[slot].active & ~cleared;
+    return carried;
+}
+BattleState initialize_final_battle_state(const BattlePreparation& preparation, const BattleParty& party,
+                                          const BattleState& previous, const BattlePartyContext& retained) {
+    // C2/2459, 27A8 and 4391 apply equipment and HP changes on top of the
+    // survivors. Overwriting the result also cancels equipment countdowns.
+    const auto status = initialize_battle_status(preparation, party, final_battle_statuses(previous, retained));
+    auto next = initialize_battle_state(preparation, party, status);
     next.entry.final_scrolling = true;
     next.field_steps = previous.field_steps;
     next.terra_magic_pending = previous.terra_magic_pending;
     next.morph = previous.morph;
     for (unsigned slot = 0; slot < 4; ++slot) if (retained.retained[slot].actor) {
-        next.status.targets[slot].active = previous.status.targets[slot].active & ~cleared;
-        next.status.targets[slot].pending = {};
-        // InitBattle requests its ordinary refresh flags, not every status
-        // callback. Setting all bits would spuriously apply Palidor to survivors.
-        next.status.targets[slot].updates = 0xbc;
         next.away_from_battle[slot] = previous.away_from_battle[slot];
         next.availability.used_espers[slot] = previous.availability.used_espers[slot];
         next.desperation_used[slot] = previous.desperation_used[slot];
     }
     if (next.morph.owner)
         next.status.targets[*next.morph.owner].updates.set(static_cast<unsigned>(BattleStatusUpdate::morph));
+    return next;
 }
 void resume_final_battle_jumps(BattleState& battle) {
     // C2/24FE turns retained Jump/Seize departures into ordinary landing actions

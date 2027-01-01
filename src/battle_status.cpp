@@ -224,7 +224,8 @@ void update_battle_status(BattleStatusState& state,
     }
 }
 BattleStatusState initialize_battle_status(const BattlePreparation& preparation,
-                                           const BattleParty& party) {
+                                           const BattleParty& party,
+                                           const std::array<std::uint32_t, 4>& carried) {
     BattleStatusState result;
     result.menu_window_graphics_index = 255;
     std::array<BattleStatusContext, 10> context;
@@ -242,6 +243,7 @@ BattleStatusState initialize_battle_status(const BattlePreparation& preparation,
                 stats = &record->stats;
         } else {
             target.present = party.slots[i].present;
+            target.active = carried[i];
             target.equipment_refresh_count = 255;
             if (const auto& record = preparation.characters.slots[i]) {
                 stats = &record->combat.stats;

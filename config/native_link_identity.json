@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.62 Field magic and relics (2027-01-01). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.63 Final battle status refresh (2027-01-01). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8916784,
-      "signed_prefix_size": 8899104,
-      "masked_prefix_sha256": "5529d7cc0cc7c617de5750f8ac6ee527221a40bec638a9248f25be00a0a92fdc",
-      "restored_prefix_sha256": "b737bd5bd98609b629c86cdac41d62fe4b51780e36de7ea7f2a6826abe5616cb",
+      "image_size": 8917088,
+      "signed_prefix_size": 8899408,
+      "masked_prefix_sha256": "49cc4c94f9e17778b2de8f185658dd3a79d482acbe92b63ecf3934771d93d444",
+      "restored_prefix_sha256": "9c13e73982c8a98a69e9e1f77ed007023b2c5bd03d7872b4066fd513c628d227",
       "fields": {
-        "uuid": "3e8522c0a100329d841f5d13e5c72017",
+        "uuid": "157ca815730f3dfcaad13beead00ee83",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,
