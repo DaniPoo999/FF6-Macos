@@ -265,6 +265,8 @@ if(FF6_BUILD_INSPECTOR OR FF6_BUILD_BUILDER)
     set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
     set(SDL_TESTS OFF CACHE BOOL "" FORCE)
     set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
+    # Homebrew's libusb would otherwise add a backend and change the game's frozen hashes.
+    set(SDL_HIDAPI_LIBUSB OFF CACHE BOOL "" FORCE)
     FetchContent_Declare(SDL3
       URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.16/SDL3-3.4.16.tar.gz
       URL_HASH SHA256=7322236cd12090c3eb40b9728be4d49c76f66ad17d04369584d4ecad5cf77c68
@@ -373,8 +375,12 @@ if(FF6_BUILD_BUILDER)
   if(NOT ffmpeg_arch)
     set(ffmpeg_arch "${CMAKE_SYSTEM_PROCESSOR}")
   endif()
+  # Rebuild the helper after an Xcode or macOS update; its output depends on both.
+  execute_process(COMMAND /usr/bin/clang --version OUTPUT_VARIABLE ffmpeg_compiler ERROR_QUIET)
+  execute_process(COMMAND /usr/bin/xcrun --show-sdk-build-version OUTPUT_VARIABLE ffmpeg_sdk ERROR_QUIET)
+  execute_process(COMMAND /usr/bin/sw_vers -buildVersion OUTPUT_VARIABLE ffmpeg_host ERROR_QUIET)
   file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/ffmpeg-build-input.txt"
-    CONTENT "${ffmpeg_arch}\n${CMAKE_OSX_DEPLOYMENT_TARGET}\n${FF6_FFMPEG_SOURCE_ARCHIVE}\n")
+    CONTENT "${ffmpeg_arch}\n${CMAKE_OSX_DEPLOYMENT_TARGET}\n${FF6_FFMPEG_SOURCE_ARCHIVE}\n${ffmpeg_compiler}${ffmpeg_sdk}${ffmpeg_host}")
   add_custom_command(OUTPUT "${ffmpeg_directory}/ffmpeg" "${ffmpeg_directory}/ff6-hca.dylib"
     COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tools/build_ffmpeg.py"
       --output "${ffmpeg_directory}" --arch "${ffmpeg_arch}"

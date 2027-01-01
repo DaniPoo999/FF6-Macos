@@ -33,6 +33,9 @@ The offline Builder turns your own **Final Fantasy III (USA) (Rev 1)** SNES ROM 
 now play with real-time 4× enhancement. Select either movie when building
 your game. The filter runs locally and leaves gameplay graphics unchanged.
 
+**Building from source?** The build is byte-exact and needs the exact toolchain in
+[Build from source](docs/BUILDING.md). Read its requirements before you start.
+
 ## Display and game options
 
 <p align="center">
