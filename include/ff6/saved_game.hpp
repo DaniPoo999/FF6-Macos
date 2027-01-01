@@ -1,5 +1,6 @@
 #pragma once
 #include "ff6/field_loop.hpp"
+#include "ff6/sha256.hpp"
 #include <filesystem>
 #include <stdexcept>
 #include <system_error>
@@ -76,6 +77,16 @@ FieldLoop restore_saved_game(const ContentPack& pack, const SavedGame& game);
 // Inventory, story progress, learned magic and equipment come from the save.
 SavedGame retain_game_over_progress(SavedGame saved, const Roster& defeated,
                                     const PartyData& growth);
+// Only Save inspects both files. Keep their on-disk identities separate from
+// the migrated game shown by the menu, including missing vs damaged files.
+struct SaveFiles {
+    std::optional<Digest> primary, backup;
+    bool backup_valid = false, backup_cleared = false;
+    bool operator==(const SaveFiles&) const = default;
+};
+struct SaveChanged : std::runtime_error {
+    SaveChanged() : std::runtime_error("Slot changed. Review slots") {}
+};
 struct SaveSlot {
     std::optional<SavedGame> game;
     bool recovered = false;
@@ -83,6 +94,12 @@ struct SaveSlot {
     bool write_blocked = false;
     SaveIssue issue = SaveIssue::none;
     bool cleared() const { return game && game->advance && game->advance->game_cleared; }
+    SaveFiles files{};
+    // Keep the last Load-visible clear even if a different slot has a hidden
+    // clear backup. When losing a backup, any other recoverable clear suffices.
+    bool has_clear(bool include_backup) const {
+        return cleared() || (include_backup && files.backup_cleared);
+    }
     bool empty() const {
         return !game && !recovered && !write_blocked && issue == SaveIssue::none && error.empty();
     }
@@ -92,6 +109,7 @@ enum class SaveIntent { normal, replace_last_clear, retry_flush };
 // interrupted writes, and corruption is reported separately from an empty slot.
 class SaveStore {
   public:
+    using WriteResult = SaveFiles;
     explicit SaveStore(std::filesystem::path folder, SaveBank bank = SaveBank::vanilla,
                        bool adventures_enabled = false);
     std::array<SaveSlot, 3> read() const;
@@ -99,8 +117,8 @@ class SaveStore {
     std::optional<unsigned> last_saved_slot() const;
     // The menu supplies the destination it showed to the player, including
     // vacant slots. Check it again under the same lock used for publication.
-    void write(unsigned slot, const SavedGame& game, const SaveSlot* preview = nullptr,
-               SaveIntent intent = SaveIntent::normal) const;
+    WriteResult write(unsigned slot, const SavedGame& game, const SaveSlot* preview = nullptr,
+                      SaveIntent intent = SaveIntent::normal) const;
     // All API slots are 0..2, displayed as 1..3. Copy a valid current
     // vanilla slot only into an empty Advance slot, leaving both banks'
     // previous saves intact.
@@ -115,8 +133,8 @@ class SaveStore {
     void check_compatible(const SavedGame& game) const;
     SaveSlot inspect_slot(unsigned slot, bool saving, Bytes* current = nullptr,
                           bool reconcile = true) const;
-    void publish_slot(unsigned slot, const SavedGame& game, const SaveSlot* preview, bool importing,
-                      SaveIntent intent) const;
+    WriteResult publish_slot(unsigned slot, const SavedGame& game, const SaveSlot* preview,
+                             bool importing, SaveIntent intent) const;
     std::filesystem::path folder_;
     SaveBank bank_;
     bool adventures_enabled_;

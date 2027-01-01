@@ -188,27 +188,35 @@ void SaveMenu::writer_busy() {
 }
 
 bool SaveMenu::replacing_last_clear() const {
-    return mode_ == SaveMenuMode::save && !clear_data_ && !saving_cleared_ &&
-           slots_[cursor_].cleared() && std::ranges::count_if(slots_, &SaveSlot::cleared) == 1;
+    if (mode_ != SaveMenuMode::save || clear_data_ || saving_cleared_)
+        return false;
+    const auto& target = slots_[cursor_];
+    if (!target.has_clear(true) || (uncertain_[cursor_] && !target.recovered &&
+                                  uncertain_[cursor_] == target.files.primary))
+        return false;
+    const bool include_backup = !target.cleared();
+    return std::ranges::count_if(slots_, [include_backup](const SaveSlot& slot) {
+        return slot.has_clear(include_backup);
+    }) == 1;
 }
 
 void SaveMenu::write_selected(const SaveStore& store, SavedGame& game) {
     const unsigned slot = choice_.value().slot;
-    const auto& shown = selected_slot();
+    auto& shown = slots_.at(slot);
     auto& pending = uncertain_[slot];
-    if (!pending.empty() && shown.game && !shown.recovered &&
-        encode_saved_game(*shown.game) == pending) {
+    if (pending && shown.game && !shown.recovered && pending == shown.files.primary) {
         // The live clock has moved on. Restart and saved time must match
         // the first publication, even after several failed flush attempts.
         game = *shown.game;
-        store.write(slot, game, &shown, SaveIntent::retry_flush);
+        shown.files = store.write(slot, game, &shown, SaveIntent::retry_flush);
     } else {
-        pending.clear();
+        pending.reset();
         try {
-            store.write(slot, game, &shown, replacing_last_clear()
-                ? SaveIntent::replace_last_clear : SaveIntent::normal);
+            const auto intent = replacing_last_clear() ? SaveIntent::replace_last_clear
+                                                        : SaveIntent::normal;
+            shown.files = store.write(slot, game, &shown, intent);
         } catch (const SaveUncertain&) {
-            pending = encode_saved_game(game);
+            pending = sha256(encode_saved_game(game));
             throw;
         }
     }
@@ -225,6 +233,7 @@ bool SaveMenu::refresh_selection(const SaveStore& store) {
     // protected. A newly vacant slot must never consume the old Yes.
     auto latest = store.save_destinations();
     bool changed = !same_row(slots_[cursor_], latest[cursor_]);
+    changed = changed || slots_[cursor_].files != latest[cursor_].files;
     // A temporary permission or backup problem can change the row without
     // changing the published bytes. Keep the retry until write_selected
     // compares it with the freshly confirmed game and the store rechecks it.
@@ -464,7 +473,11 @@ void SaveMenu::saved(SavedGame&& game) {
     if (mode_ != SaveMenuMode::save || phase_ != SaveMenuPhase::request || !choice_)
         throw std::logic_error("No pending field save");
     cursor_ = choice_->slot;
-    slots_.at(cursor_) = SaveSlot{std::move(game), false, {}};
+    SaveSlot saved{std::move(game), false, {}};
+    // Keep exactly what the writer published. A later external change
+    // should invalidate the next selection, not our own successful save.
+    saved.files = slots_.at(cursor_).files;
+    slots_.at(cursor_) = std::move(saved);
     choice_.reset();
     update_notice();
     intensity_ = 0;
@@ -491,6 +504,8 @@ void SaveMenu::request_failed(const SaveStore* store, const std::exception& erro
     std::string_view hint;
     if (uncertain)
         hint = "Save uncertain. Check slot";
+    else if (dynamic_cast<const SaveChanged*>(&error))
+        hint = "Slot changed. Review slots";
     else if (const auto* io = dynamic_cast<const std::system_error*>(&error))
         hint = io_hint(save_io_issue(io->code()));
     if (hint.empty())
@@ -534,9 +549,12 @@ RasterScene SaveMenu::scene() const {
         if (replacing_last_clear()) {
             MenuCanvas prompt(assets_, appearance_, 32767, intensity_);
             prompt.rectangle({0, 2, 7, 26, 12});
-            prompt.label(small_menu_text("Overwrite last clear save?"), 24, 79, 3, 26, true);
+            const bool backup = !slots_[cursor_].cleared();
+            prompt.label(small_menu_text(backup ? "Erase last clear backup?" :
+                                                 "Overwrite last clear save?"), 24, 79, 3, 26, true);
             prompt.label(small_menu_text("Slot " + std::to_string(cursor_ + 1) +
-                                         " will lose clear data."), 24, 95, 0, 26, true);
+                                         (backup ? " will lose its backup." : " will lose clear data.")),
+                         24, 95, 0, 26, true);
             prompt.label(small_menu_text("Yes"), 104, 119, 0, 12);
             prompt.label(small_menu_text("No"), 104, 135, 0, 12);
             prompt.cursor(84, 116 + 16 * int(answer_));

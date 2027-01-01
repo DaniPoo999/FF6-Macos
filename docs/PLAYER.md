@@ -10,7 +10,7 @@ You need an Apple Silicon Mac running macOS 13 or later and your own legally obt
 **Final Fantasy III (USA) (Rev 1)** SNES ROM. [Check your ROM](#supported-rom)
 if the Builder rejects it.
 
-1. Download the Builder ZIP from the [0.6.58 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.58) and check it against the release’s `SHA256SUMS`.
+1. Download the Builder ZIP from the [0.6.59 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.59) and check it against the release’s `SHA256SUMS`.
 2. Unzip it and open **FFVI Builder.app**.
 3. Click **Choose game ROM…**, select your US ROM and choose **Original SNES**, **All Features** or **Custom**.
    Supply the [additional files](#optional-features) for the options you select.
@@ -99,11 +99,22 @@ keeps the previous backup until it can replace the current save.
 Use a Mac save folder that supports hard links, such as the default
 Application Support folder on APFS.
 
+If the current save or its backup changes while you choose a slot,
+the game shows **Slot changed. Review slots**. Check the slot again
+before confirming. Saving exactly the same data keeps a valid backup.
+A different saved time or save count makes it a new save.
+
 **Clear** marks completed Advance saves on Save and Load. If you try
 to replace your last cleared save with ordinary progress, the game
 selects **No**. Press **A** to keep it. To overwrite, move to **Yes**
 and press **A** separately. Choose another slot to keep your postgame
 progress and Music Player access.
+
+If you overwrite your last cleared Advance save, the clear may still
+be in the backup. Before erasing that last copy, the game asks
+**Erase last clear backup?** with **No** selected. Press **A** to keep
+it and choose another slot. A clear hidden behind a valid ordinary
+save does not unlock Music Player.
 
 After an interrupted overwrite, the game checks for a recovery record
 and restores the previous backup when the files match. If you see

@@ -72,7 +72,7 @@ class SaveMenu {
     bool saving_cleared_ = false;
     bool replacing_last_clear() const;
     // Only the open Save screen can retry one of its own uncertain snapshots.
-    std::array<Bytes, 3> uncertain_{};
+    std::array<std::optional<Digest>, 3> uncertain_{};
     unsigned load_cursor_ = 0, initial_load_cursor_ = 0;
     unsigned preferred_load_cursor(std::optional<unsigned> last_slot) const;
     bool refresh_selection(const SaveStore& store);

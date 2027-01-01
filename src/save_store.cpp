@@ -156,13 +156,19 @@ class Rotation {
         remove_record();
     }
 
-    void overwrite(StagedFile& current, ByteView previous, ByteView next) const {
+    void overwrite(StagedFile& current, ByteView previous, const SaveFiles& expected,
+                   const Digest& next) const {
         StagedFile rotated(backup_, previous);
         const auto older = regular_bytes(backup_);
+        // Also check the bytes about to go into the recovery record. An
+        // external restore need not participate in the game's writer lock.
+        if (older.has_value() != expected.backup.has_value() ||
+            (older && sha256(*older) != *expected.backup))
+            throw SaveChanged{};
         Bytes record = header_;
         record.push_back(older ? 1 : 0);
-        append(record, sha256(previous));
-        append(record, sha256(next));
+        append(record, expected.primary.value());
+        append(record, next);
         if (older)
             append(record, *older);
         append(record, sha256(record));
@@ -271,8 +277,14 @@ SaveSlot SaveStore::inspect_slot(unsigned index, bool saving, Bytes* current, bo
             if (!std::filesystem::is_regular_file(status))
                 throw std::runtime_error("Expected a regular save file");
             auto bytes = read_file(candidate, 16384);
+            if (saving)
+                (backup ? slot.files.backup : slot.files.primary) = sha256(bytes);
             auto game = decode_saved_game(bytes);
             check_compatible(game);
+            if (saving && backup) {
+                slot.files.backup_valid = true;
+                slot.files.backup_cleared = game.advance && game.advance->game_cleared;
+            }
             if (slot.game)
                 break;
             // Upgrade an extras-only slot in memory. Loading never writes.
@@ -352,9 +364,9 @@ std::optional<unsigned> SaveStore::last_saved_slot() const {
     }
     return {};
 }
-void SaveStore::write(unsigned slot, const SavedGame& game, const SaveSlot* preview,
-                      SaveIntent intent) const {
-    publish_slot(slot, game, preview, false, intent);
+SaveStore::WriteResult SaveStore::write(unsigned slot, const SavedGame& game,
+                                        const SaveSlot* preview, SaveIntent intent) const {
+    return publish_slot(slot, game, preview, false, intent);
 }
 std::array<SaveSlot, 3> SaveStore::import_sources() const {
     if (bank_ != SaveBank::advance)
@@ -383,8 +395,9 @@ void SaveStore::import_vanilla(unsigned source_slot, unsigned destination_slot,
     game.advance.emplace().requires_adventures = adventures_enabled_;
     publish_slot(destination_slot, game, nullptr, true, SaveIntent::normal);
 }
-void SaveStore::publish_slot(unsigned slot, const SavedGame& game, const SaveSlot* preview,
-                             bool importing, SaveIntent intent) const {
+SaveStore::WriteResult SaveStore::publish_slot(unsigned slot, const SavedGame& game,
+                                               const SaveSlot* preview, bool importing,
+                                               SaveIntent intent) const {
     const auto path = slot_path(folder_, slot);
     check_compatible(game);
     const auto bytes = encode_saved_game(game);
@@ -400,6 +413,8 @@ void SaveStore::publish_slot(unsigned slot, const SavedGame& game, const SaveSlo
     rotation.recover();
     Bytes previous;
     const auto destination = inspect_slot(slot, true, &previous, false);
+    if (preview && preview->files != destination.files)
+        throw SaveChanged{};
     if (destination.write_blocked)
         throw std::runtime_error(destination.error);
     if (importing && !destination.empty())
@@ -411,29 +426,41 @@ void SaveStore::publish_slot(unsigned slot, const SavedGame& game, const SaveSlo
                     (destination.game && (!preview->game ||
                         encode_saved_game(*preview->game) != encode_saved_game(*destination.game)))))
         throw std::runtime_error("The slot changed. Reopen the save menu");
-    // A second window can remove the other clear after confirmation.
-    // Only the explicit warning may authorize that newly destructive write.
-    if (preview && destination.cleared() && !(game.advance && game.advance->game_cleared) &&
-        intent != SaveIntent::replace_last_clear) {
+    // Recheck other slots under the same lock. A retry or identical write
+    // never displaces a valid backup, even if it is the last clear.
+    if (preview && previous != bytes && destination.has_clear(true) &&
+        !(game.advance && game.advance->game_cleared) && intent != SaveIntent::replace_last_clear) {
+        const bool include_backup = !destination.cleared();
         bool another = false;
         for (unsigned i = 0; i < 3; ++i)
-            if (i != slot && inspect_slot(i, false, nullptr, false).cleared())
+            if (i != slot && inspect_slot(i, include_backup, nullptr, false).has_clear(include_backup))
                 another = true;
         if (!another)
-            throw std::runtime_error("Last clear save changed. Review slots");
+            throw SaveChanged{};
     }
     File directory(::open(folder_.c_str(), O_RDONLY));
     if (intent == SaveIntent::retry_flush && (!preview || previous != bytes))
         throw std::runtime_error("Uncertain save changed. Review slots");
-    if (intent != SaveIntent::retry_flush && previous == bytes) {
-        // A separate intentional save of identical data needs only a backup.
+    auto files = destination.files;
+    if (intent != SaveIntent::retry_flush && previous == bytes && !files.backup_valid) {
+        // Supply a missing or damaged backup, but never rotate away a good
+        // generation just to duplicate the current one.
         publish(path.string() + ".previous", previous);
+        files.backup = files.primary;
+        files.backup_valid = true;
+        files.backup_cleared = destination.cleared();
     } else if (previous != bytes) {
+        const auto next = sha256(bytes);
         StagedFile current(path, bytes);
         if (previous.empty())
             current.install(path);
-        else
-            rotation.overwrite(current, previous, bytes);
+        else {
+            rotation.overwrite(current, previous, files, next);
+            files.backup = files.primary;
+            files.backup_valid = true;
+            files.backup_cleared = destination.cleared();
+        }
+        files.primary = next;
     }
     if (::fsync(directory.fd) < 0 && errno != EINVAL)
         throw SaveUncertain(errno, std::generic_category(), "Flush save folder");
@@ -447,5 +474,6 @@ void SaveStore::publish_slot(unsigned slot, const SavedGame& game, const SaveSlo
             // The game is already durable. Never report a failed save here.
         }
     }
+    return files;
 }
 } // namespace ff6
