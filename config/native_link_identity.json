@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.55 Save retries and Extra refresh (2027-01-01). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.56 Clear save confirmation and Bestiary fixes (2027-01-01). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8877600,
-      "signed_prefix_size": 8860016,
-      "masked_prefix_sha256": "05fcba79bfe344bfc0183ed064c9ef49ceedf018dcb605d7877bdd146cb4fc9c",
-      "restored_prefix_sha256": "17bd89a7700894deba9003b5e2476fc08a1e98a0007e14209a1a0fa1905cd0b1",
+      "image_size": 8878160,
+      "signed_prefix_size": 8860576,
+      "masked_prefix_sha256": "d70a7d21029e045da670454c5534c427b9fbca9e42bb9a8b8ce0d50946325b6a",
+      "restored_prefix_sha256": "2221a312a496a219c1f5b5390fc0eb2113bac22af594831e55d0ecdf19f6e761",
       "fields": {
-        "uuid": "5fe6e43b4d9139cf83a478cad1fc7a78",
+        "uuid": "d5476d810cb0350da59563a6cc56f7a0",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

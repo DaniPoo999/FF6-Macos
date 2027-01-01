@@ -2,6 +2,7 @@
 #include "ff6/field_loop.hpp"
 #include <filesystem>
 #include <stdexcept>
+#include <system_error>
 namespace ff6 {
 // Save points retain semantic game state, not suspended routines or an emulated
 // memory image. Loading reconstructs field presentation and runs map startup.
@@ -45,7 +46,11 @@ struct SavedGame {
     std::array<std::uint8_t, 4> party_levels{1, 1, 1, 1};
     std::optional<AdvanceProgress> advance;
 };
-enum class SaveIssue { none, damaged, unreadable, incompatible, newer, adventures, revision };
+enum class SaveIssue {
+    none, damaged, unreadable, incompatible, newer, adventures, revision,
+    permission, read_only, no_space, folder
+};
+SaveIssue save_io_issue(std::error_code error);
 // An incompatible slot is still valid for another build. Do not recover
 // an older file over it or treat it as an empty destination.
 struct IncompatibleSave : std::invalid_argument {
@@ -57,6 +62,10 @@ enum class SaveBank { vanilla, advance };
 // No files have been published when another writer owns the bank.
 struct SaveBusy : std::runtime_error {
     SaveBusy() : std::runtime_error("Save folder busy. Try again") {}
+};
+// The new primary is visible, but its directory entry may not be durable.
+struct SaveUncertain : std::system_error {
+    using std::system_error::system_error;
 };
 void validate_saved_game(const SavedGame& game);
 Bytes encode_saved_game(const SavedGame& game);

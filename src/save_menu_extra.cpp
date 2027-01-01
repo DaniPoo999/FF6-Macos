@@ -38,6 +38,12 @@ std::optional<AdvanceTrack> SaveMenu::take_preview() {
     return std::exchange(preview_, {});
 }
 
+AdvanceProgress SaveMenu::book_progress() const {
+    auto progress = *slots_[book_slot_].game->advance;
+    progress.bestiary_seen |= viewed_[book_slot_];
+    return progress;
+}
+
 std::optional<MenuSound> SaveMenu::advance_extras(Buttons press, Buttons repeat, const SaveStore* store) {
     if (phase_ == SaveMenuPhase::slots) {
         if (store) refresh_load(*store, false);
@@ -54,7 +60,9 @@ std::optional<MenuSound> SaveMenu::advance_extras(Buttons press, Buttons repeat,
         if (!usable(slots_[book_slot_])) next_book_slot(1);
     };
     if (phase_ == SaveMenuPhase::bestiary) {
-        const auto update = book_->advance(press, repeat, *slots_[book_slot_].game->advance);
+        auto progress = book_progress();
+        const auto update = book_->advance(press, repeat, progress);
+        viewed_[book_slot_] = progress.bestiary_seen & ~slots_[book_slot_].game->advance->bestiary_seen;
         if (update.close) {
             phase_ = SaveMenuPhase::extra;
             refresh();
@@ -127,7 +135,7 @@ std::optional<MenuSound> SaveMenu::advance_extras(Buttons press, Buttons repeat,
 RasterScene SaveMenu::extras_scene() const {
     if (phase_ == SaveMenuPhase::bestiary) {
         const auto& game = slots_[book_slot_].game.value();
-        return book_->scene(*game.advance, {game.skin, game.colors[game.skin]}, game.font_color, intensity_);
+        return book_->scene(book_progress(), {game.skin, game.colors[game.skin]}, game.font_color, intensity_);
     }
     MenuCanvas canvas(assets_, appearance_, 32767, intensity_);
     canvas.rectangle({0, 1, 1, 28, 2});

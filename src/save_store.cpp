@@ -53,6 +53,24 @@ void publish(const std::filesystem::path& destination, ByteView bytes) {
     }
 }
 } // namespace
+SaveIssue save_io_issue(std::error_code error) {
+    if (error == std::errc::permission_denied || error == std::errc::operation_not_permitted)
+        return SaveIssue::permission;
+    if (error == std::errc::read_only_file_system)
+        return SaveIssue::read_only;
+    if (error == std::errc::no_space_on_device
+#ifdef EDQUOT
+        || error == std::error_code(EDQUOT, std::generic_category())
+#endif
+    )
+        return SaveIssue::no_space;
+    if (error == std::errc::is_a_directory || error == std::errc::not_a_directory ||
+        error == std::errc::no_such_file_or_directory || error == std::errc::file_exists ||
+        error == std::errc::too_many_symbolic_link_levels)
+        return SaveIssue::folder;
+    return SaveIssue::unreadable;
+}
+
 SaveStore::SaveStore(std::filesystem::path folder, SaveBank bank, bool adventures_enabled)
     : folder_(std::move(folder)), bank_(bank), adventures_enabled_(adventures_enabled) {
     if (folder_.empty())
@@ -110,6 +128,10 @@ SaveSlot SaveStore::inspect_slot(unsigned index, bool saving, Bytes* current) co
                 slot.issue = SaveIssue::damaged;
                 slot.error = e.what();
             }
+        } catch (const std::system_error& e) {
+            slot.issue = save_io_issue(e.code());
+            slot.error = e.what();
+            slot.write_blocked = true;
         } catch (const std::exception& e) {
             slot.issue = SaveIssue::unreadable;
             slot.error = e.what();
@@ -173,7 +195,8 @@ void SaveStore::publish_slot(unsigned slot, const SavedGame& game, const SaveSlo
     check_compatible(game);
     const auto bytes = encode_saved_game(game);
     if (bank_ == SaveBank::advance && std::filesystem::is_symlink(folder_))
-        throw std::runtime_error("Advance saves require a separate directory");
+        throw std::system_error(std::make_error_code(std::errc::not_a_directory),
+                                "Advance saves require a separate directory");
     std::filesystem::create_directories(folder_);
     // Concurrent app instances serialize publication; readers always observe a
     // complete old or new file. An invalid current file never replaces a good backup.
@@ -197,12 +220,14 @@ void SaveStore::publish_slot(unsigned slot, const SavedGame& game, const SaveSlo
                     (destination.game && (!preview->game ||
                         encode_saved_game(*preview->game) != encode_saved_game(*destination.game)))))
         throw std::runtime_error("The slot changed. Reopen the save menu");
+    // Fail an inaccessible directory before rotating either file. Only a
+    // failed directory flush after the rename has an uncertain outcome.
+    File directory(::open(folder_.c_str(), O_RDONLY));
     if (!previous.empty())
         publish(backup, previous);
     publish(path, bytes);
-    File directory(::open(folder_.c_str(), O_RDONLY));
     if (::fsync(directory.fd) < 0 && errno != EINVAL)
-        fail("Flush save folder");
+        throw SaveUncertain(errno, std::generic_category(), "Flush save folder");
     // C3/151D remembers a successful save, not a load, a preview or an
     // import. Keep this per-bank hint outside the save format and optional.
     if (!importing) {

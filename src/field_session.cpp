@@ -1164,12 +1164,9 @@ FieldSessionTick FieldSession::advance_save_menu(const ContentPack& pack, Button
             save_menu_->writer_busy();
             tick.audio.push_back(SystemSoundEffect{FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_BOUND_0});
         } catch (const std::exception& error) {
-            if (save_store_ && save_menu_->mode() == SaveMenuMode::save)
-                save_menu_->save_failed(save_store_->save_destinations(), error.what());
-            else if (store)
-                save_menu_->load_failed(*store, error.what());
-            else
-                save_menu_->finish_request(error.what());
+            const auto* retry_store = save_menu_->mode() == SaveMenuMode::save && save_store_
+                ? &*save_store_ : store;
+            save_menu_->request_failed(retry_store, error);
             tick.audio.push_back(SystemSoundEffect{FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_BOUND_0});
         }
     }

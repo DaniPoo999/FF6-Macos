@@ -47,7 +47,20 @@ std::string_view unavailable_label(const SaveSlot& slot) {
     case SaveIssue::adventures: return "Needs Advance adventures";
     case SaveIssue::revision: return "Different game revision";
     case SaveIssue::incompatible: return "Incompatible save";
+    case SaveIssue::permission: return "Access denied";
+    case SaveIssue::folder: return "Folder unavailable";
     default: return "Cannot read save";
+    }
+}
+// One line in the existing save window. Do not expose paths or rely on
+// localized operating system error strings to decide what to tell the player.
+std::string_view io_hint(SaveIssue issue) {
+    switch (issue) {
+    case SaveIssue::permission: return "Check folder permissions";
+    case SaveIssue::read_only: return "Use a writable save folder";
+    case SaveIssue::no_space: return "Disk full. Free up space";
+    case SaveIssue::folder: return "Check the save folder";
+    default: return {};
     }
 }
 std::optional<unsigned> first_loadable(const std::array<SaveSlot, 3>& slots) {
@@ -127,7 +140,9 @@ void SaveMenu::update_notice() {
     if (load && !cursor_)
         return;
     const auto& slot = active_slots()[cursor_ - (load ? 1U : 0U)];
-    if (mode_ == SaveMenuMode::save && slot.write_blocked) {
+    if (slot.write_blocked && !io_hint(slot.issue).empty()) {
+        hint_ = io_hint(slot.issue);
+    } else if (mode_ == SaveMenuMode::save && slot.write_blocked) {
         hint_ = "Protected. Pick another slot";
     } else if (slot.recovered) {
         hint_ = importing_ ? "Import needs a current save" : "Recovered previous save";
@@ -186,6 +201,13 @@ bool SaveMenu::refresh_selection(const SaveStore& store) {
     return true;
 }
 
+void SaveMenu::replace_load_slots(std::array<SaveSlot, 3>&& slots) {
+    for (unsigned i = 0; i < slots.size(); ++i)
+        if (viewed_[i].any() && !same_row(slots_[i], slots[i]))
+            viewed_[i].reset();
+    slots_ = std::move(slots);
+}
+
 bool SaveMenu::refresh_load(const SaveStore& store, bool check_selection) {
     auto latest = store.read();
     auto sources = store.import_sources();
@@ -196,7 +218,7 @@ bool SaveMenu::refresh_load(const SaveStore& store, bool check_selection) {
     }
     const bool occupied = check_selection && choice_ && choice_->import_to &&
                           !latest[*choice_->import_to].empty();
-    slots_ = std::move(latest);
+    replace_load_slots(std::move(latest));
     initial_load_cursor_ = preferred_load_cursor(store.last_saved_slot());
     auto& load_cursor = importing_ ? load_cursor_ : cursor_;
     if (load_cursor && !slots_[load_cursor - 1].game && (importing_ || changed || !check_selection))
@@ -224,17 +246,10 @@ bool SaveMenu::refresh_load(const SaveStore& store, bool check_selection) {
     return true;
 }
 
-void SaveMenu::load_failed(const SaveStore& store, std::string error) {
-    // Publication can still reject a change between the prompt check and
-    // acquiring the writer lock. Refresh both lists before allowing a retry.
-    // Preserve the actual error, including an uncertain result after a flush failure.
-    if (refresh_load(store, false))
-        finish_request(std::move(error));
-}
 void SaveMenu::imported(std::array<SaveSlot, 3> slots) {
     if (!importing_ || phase_ != SaveMenuPhase::request || !choice_ || !choice_->import_to)
         throw std::logic_error("No import requested");
-    slots_ = std::move(slots);
+    replace_load_slots(std::move(slots));
     cursor_ = *choice_->import_to + 1;
     if (!initial_load_cursor_)
         initial_load_cursor_ = cursor_;
@@ -261,6 +276,21 @@ std::vector<std::uint8_t> SaveMenu::advance(Buttons buttons, const SaveStore* st
         return sounds;
     }
     const auto press = input_.pressed, repeat = input_.repeating;
+    if (phase_ == SaveMenuPhase::confirm_skip) {
+        // A held direction or a simultaneous A must not select and confirm
+        // the irreversible choice. B always returns to the pending save.
+        if (held(press, Button::b) || (held(press, Button::a) && answer_ == 0)) {
+            phase_ = SaveMenuPhase::slots;
+            sounds.push_back(menu_sound_effect(MenuSound::cancel));
+        } else if (held(press, Button::up) || held(press, Button::down)) {
+            answer_ = 1 - answer_;
+            sounds.push_back(menu_sound_effect(MenuSound::move));
+        } else if (held(press, Button::a)) {
+            phase_ = SaveMenuPhase::leaving;
+            sounds.push_back(menu_sound_effect(MenuSound::select));
+        }
+        return sounds;
+    }
     if (phase_ == SaveMenuPhase::extra || phase_ == SaveMenuPhase::bestiary ||
         phase_ == SaveMenuPhase::player ||
         (phase_ == SaveMenuPhase::slots && has_extras() && !importing_ && held(press, Button::y))) {
@@ -332,7 +362,8 @@ std::vector<std::uint8_t> SaveMenu::advance(Buttons buttons, const SaveStore* st
     }
     if (held(press, Button::b) && mode_ == SaveMenuMode::save) {
         sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
-        phase_ = SaveMenuPhase::leaving;
+        answer_ = 0;
+        phase_ = clear_data_ ? SaveMenuPhase::confirm_skip : SaveMenuPhase::leaving;
         return sounds;
     }
     if (held(press, Button::a)) {
@@ -390,26 +421,41 @@ void SaveMenu::saved(SavedGame&& game) {
     intensity_ = 0;
     phase_ = SaveMenuPhase::slots;
 }
-void SaveMenu::save_failed(std::array<SaveSlot, 3> slots, std::string error) {
-    // Discard the stale preview before allowing another attempt. The
-    // replacement may now be occupied, protected or recoverable.
-    slots_ = std::move(slots);
-    finish_request(std::move(error));
-}
-void SaveMenu::finish_request(std::string error) {
+void SaveMenu::request_failed(const SaveStore* store, const std::exception& error) {
     if (phase_ != SaveMenuPhase::request)
         throw std::logic_error("Save menu has no pending request");
-    notice_ = std::move(error);
-    hint_ = {};
-    if (notice_.empty())
-        phase_ = SaveMenuPhase::leaving;
-    else {
-        phase_ = SaveMenuPhase::slots;
-        choice_.reset();
-        invalid_ = 8;
-        hint_ = mode_ == SaveMenuMode::save ? "Save failed. Check the slot" :
-                importing_ ? "Import failed. Check saves" : "Load failed. Try another";
+    const bool uncertain = dynamic_cast<const SaveUncertain*>(&error) != nullptr;
+    // Recheck both lists after a late conflict. If an import may already
+    // exist, show its destination instead of offering a second copy.
+    if (store) {
+        if (mode_ == SaveMenuMode::save)
+            slots_ = store->save_destinations();
+        else {
+            if (uncertain && importing_) {
+                cursor_ = choice_->import_to.value() + 1;
+                importing_ = false;
+            }
+            if (!refresh_load(*store, false))
+                return;
+        }
     }
+    std::string_view hint;
+    if (uncertain)
+        hint = "Save uncertain. Check slot";
+    else if (const auto* io = dynamic_cast<const std::system_error*>(&error))
+        hint = io_hint(save_io_issue(io->code()));
+    if (hint.empty())
+        hint = mode_ == SaveMenuMode::save ? "Save failed. Check the slot" :
+               importing_ ? "Import failed. Check saves" : "Load failed. Try another";
+    reject_selection(hint);
+    notice_ = error.what();
+}
+void SaveMenu::finish_request() {
+    if (phase_ != SaveMenuPhase::request)
+        throw std::logic_error("Save menu has no pending request");
+    notice_.clear();
+    hint_ = {};
+    phase_ = SaveMenuPhase::leaving;
 }
 void SaveMenu::draw_actor(MenuCanvas& canvas, const SavedGame& saved, unsigned id,
                           bool selected, int x, int y) const {
@@ -425,6 +471,16 @@ RasterScene SaveMenu::scene() const {
     if (phase_ == SaveMenuPhase::extra || phase_ == SaveMenuPhase::player ||
         phase_ == SaveMenuPhase::bestiary)
         return extras_scene();
+    if (phase_ == SaveMenuPhase::confirm_skip) {
+        MenuCanvas prompt(assets_, appearance_, 32767, intensity_);
+        prompt.rectangle({0, 2, 7, 26, 12});
+        prompt.label(small_menu_text("Skip saving clear data?"), 24, 79, 3, 26, true);
+        prompt.label(small_menu_text("You cannot return here."), 24, 95, 0, 26, true);
+        prompt.label(small_menu_text("Return to slots"), 72, 119, 0, 18);
+        prompt.label(small_menu_text("Skip saving"), 72, 135, 0, 18);
+        prompt.cursor(52, 116 + 16 * int(answer_));
+        return prompt.finish();
+    }
     if (phase_ == SaveMenuPhase::confirm) {
         const auto& saved = selected_game();
         auto roster = saved.roster;

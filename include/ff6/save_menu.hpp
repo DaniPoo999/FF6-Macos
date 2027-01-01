@@ -6,7 +6,7 @@
 #include "ff6/saved_game.hpp"
 namespace ff6 {
 enum class SaveMenuMode { save, load };
-enum class SaveMenuPhase { slots, confirm, request, leaving, complete, extra, bestiary, player };
+enum class SaveMenuPhase { slots, confirm, request, leaving, complete, extra, bestiary, player, confirm_skip };
 struct SaveMenuChoice {
     bool new_game = false;
     unsigned slot = 0;
@@ -36,25 +36,28 @@ class SaveMenu {
     const std::string& notice() const {
         return notice_;
     }
+    std::string_view hint() const { return hint_; }
     void saved(SavedGame&& game);
-    void save_failed(std::array<SaveSlot, 3> slots, std::string error);
-    void load_failed(const SaveStore& store, std::string error);
+    void request_failed(const SaveStore* store, const std::exception& error);
     void writer_busy();
     void offer_clear_save();
     bool clearing() const { return clear_data_; }
     void offer_import(std::array<SaveSlot, 3> sources);
     void imported(std::array<SaveSlot, 3> slots);
     bool importing() const { return importing_; }
-    void finish_request(std::string error = {});
+    void finish_request();
 
   private:
     void load_extras(const ContentPack& pack);
     bool has_extras() const { return book_ || !tracks_.empty(); }
     bool music_unlocked() const;
     void next_book_slot(unsigned step);
+    AdvanceProgress book_progress() const;
     std::optional<MenuSound> advance_extras(Buttons press, Buttons repeat, const SaveStore* store);
     RasterScene extras_scene() const;
     std::optional<AdvanceBestiary> book_;
+    // Title browsing must not change the preview that Load will compare or restore.
+    std::array<std::bitset<AdvanceProgress::bestiary_capacity>, 3> viewed_{};
     AdvanceCatalog tracks_;
     std::optional<AdvanceTrack> preview_;
     unsigned extra_ = 0, book_slot_ = 0, track_ = 0, top_ = 0;
@@ -68,6 +71,7 @@ class SaveMenu {
     unsigned load_cursor_ = 0, initial_load_cursor_ = 0;
     unsigned preferred_load_cursor(std::optional<unsigned> last_slot) const;
     bool refresh_selection(const SaveStore& store);
+    void replace_load_slots(std::array<SaveSlot, 3>&& slots);
     bool refresh_load(const SaveStore& store, bool check_selection);
     void reject_selection(std::string_view hint);
     void update_notice();

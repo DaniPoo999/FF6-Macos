@@ -10,7 +10,7 @@ You need an Apple Silicon Mac running macOS 13 or later and your own legally obt
 **Final Fantasy III (USA) (Rev 1)** SNES ROM. [Check your ROM](#supported-rom)
 if the Builder rejects it.
 
-1. Download the Builder ZIP from the [0.6.55 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.55) and check it against the release’s `SHA256SUMS`.
+1. Download the Builder ZIP from the [0.6.56 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.56) and check it against the release’s `SHA256SUMS`.
 2. Unzip it and open **FFVI Builder.app**.
 3. Click **Choose game ROM…**, select your US ROM and choose **Original SNES**, **All Features** or **Custom**.
    Supply the [additional files](#optional-features) for the options you select.
@@ -94,7 +94,18 @@ If another window changes the selected save, the game refreshes the list
 and asks you to choose again. **Load** checks when you open the preview
 and again when you confirm. **Save** also checks before an overwrite.
 If you repair a slot or free up space at the Advance clear-save prompt,
-select the slot again to review it. Keep the prompt open until you save.
+select the slot again to review it.
+
+After the ending, **B** asks whether to skip saving clear data. Press
+**A** on **Return to slots** or press **B** to keep the prompt open.
+To leave without saving, select **Skip saving** with Up or Down and
+press **A**. Skipping or quitting loses the unsaved clear data.
+
+If a save fails, check the message below the slots. Free up disk space
+or check that your account can write to the save folder. If you see
+**Save uncertain. Check slot**, review the slot before trying again.
+The file may already be there. An uncertain import returns you to Load
+so you can check the copy.
 
 If another window is saving, **Save** and **Import** ask you to try
 again. Wait for the other save to finish, then press **A** again.
@@ -103,6 +114,9 @@ Holding the button cannot retry.
 With Advance extras enabled, the **Extra** menu checks your saves when
 you enter, choose an option or return from the Bestiary or Music Player.
 Changing a save leaves an open book or playing track undisturbed.
+The title Bestiary remembers entries you viewed for each unchanged
+save while you browse. Those markers disappear when you leave the
+title menu and never change what you load.
 
 **X Import** copies a current original save into an empty Advance slot.
 If the original changes or another window fills the proposed slot, the
