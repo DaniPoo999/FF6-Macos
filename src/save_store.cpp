@@ -58,6 +58,16 @@ void check_file(const Path& path, const std::optional<Digest>& expected) {
         throw SaveChanged{};
 }
 
+bool present(const Path& path) {
+    return std::filesystem::symlink_status(path).type() != std::filesystem::file_type::not_found;
+}
+
+// Only these reserved names can hold a file displaced by a Mac exchange.
+// Never infer ownership or recency from random temporary files.
+Path exchange_path(const Path& destination) {
+    return destination.string() + ".exchange";
+}
+
 class StagedFile {
     std::string name_;
 
@@ -90,6 +100,10 @@ class StagedFile {
     // The bank lock coordinates games, but a restore can bypass it. Never
     // replace a name that was absent, even if it appeared after inspection.
     void install_checked(const Path& destination, const std::optional<Digest>& expected) {
+        install_checked(destination, expected, [] {});
+    }
+    void install_checked(const Path& destination, const std::optional<Digest>& expected,
+                         auto verify) {
         if (!expected) {
             if (::link(name_.c_str(), destination.c_str()) < 0) {
                 if (errno == EEXIST)
@@ -102,28 +116,40 @@ class StagedFile {
 #ifdef __APPLE__
         // Keep the displaced file until its contents are verified. If an
         // external writer won the last race, return that file to its owner.
+        // Reserve the recovery name *before* exchanging. No further rename
+        // or disk space is needed to preserve a failed reversal.
+        const auto exchange = exchange_path(destination);
         struct stat staged{};
         if (::lstat(name_.c_str(), &staged) < 0)
             fail("Inspect staged save");
-        if (::renamex_np(name_.c_str(), destination.c_str(), RENAME_SWAP) < 0) {
-            if (errno == ENOENT)
+        if (::link(name_.c_str(), exchange.c_str()) < 0)
+            fail("Reserve save exchange");
+        if (::renamex_np(exchange.c_str(), destination.c_str(), RENAME_SWAP) < 0) {
+            const int error = errno;
+            ::unlink(exchange.c_str());
+            errno = error;
+            if (error == ENOENT)
                 throw SaveChanged{};
             fail("Exchange save file");
         }
         try {
-            check_file(name_, expected);
+            check_file(exchange, expected);
+            verify();
         } catch (...) {
             struct stat installed{};
             if (::lstat(destination.c_str(), &installed) < 0 ||
                 staged.st_dev != installed.st_dev || staged.st_ino != installed.st_ino ||
-                ::renamex_np(name_.c_str(), destination.c_str(), RENAME_SWAP) < 0) {
-                // Never unlink an unrecognized file after a second failure.
-                name_.clear();
+                ::renamex_np(exchange.c_str(), destination.c_str(), RENAME_SWAP) < 0) {
                 throw std::runtime_error("Save exchange interrupted. Check recovery files");
             }
+            if (::unlink(exchange.c_str()) < 0)
+                fail("Finish reversed exchange");
             throw SaveChanged{};
         }
+        if (::unlink(exchange.c_str()) < 0)
+            throw SaveUncertain(errno, std::generic_category(), "Finish save exchange");
 #else
+        verify();
         install(destination);
 #endif
     }
@@ -153,6 +179,9 @@ std::optional<Bytes> regular_bytes(const Path& path, std::size_t limit) {
 class Rotation {
     Path primary_, backup_, record_;
     Bytes header_;
+    // Low bit retains the original journal layout. A guarded overwrite
+    // cannot discard a clear backup until its final check has completed.
+    static constexpr std::uint8_t had_backup = 1, guard_clear_backup = 2;
 
     void remove_record() const {
         if (::unlink(record_.c_str()) < 0)
@@ -176,21 +205,33 @@ class Rotation {
           header_{'F', 'F', '6', 'R', 1, static_cast<std::uint8_t>(slot),
                   static_cast<std::uint8_t>(bank)} {}
 
+    std::optional<Path> exchange() const {
+        const auto first = exchange_path(primary_), second = exchange_path(backup_);
+        if (!present(first))
+            return present(second) ? std::optional<Path>{second} : std::nullopt;
+        if (present(second))
+            throw std::runtime_error("Multiple interrupted save exchanges");
+        return first;
+    }
+
     bool pending() const {
-        return std::filesystem::symlink_status(record_).type() !=
-               std::filesystem::file_type::not_found;
+        return present(record_) || exchange().has_value();
     }
 
     // Only reconcile a known state while holding the exclusive writer lock.
     // In particular, never replace a primary or guess which file is newest.
-    void recover() const {
+    void recover(std::optional<Bytes>* conflict = nullptr) const {
         constexpr std::size_t metadata = 8 + 3 * 32;
         const auto record = regular_bytes(record_, metadata + 16384);
+        const auto displaced = exchange();
+        if (!record && displaced)
+            throw std::runtime_error("Unresolved save exchange");
         if (!record)
             return;
         const ByteView data = *record;
         if (data.size() < metadata || !std::ranges::equal(data.first(7), header_) ||
-            data[7] > 1 || (!data[7] && data.size() != metadata) ||
+            (data[7] > had_backup && data[7] != (had_backup | guard_clear_backup)) ||
+            (!data[7] && data.size() != metadata) ||
             !std::ranges::equal(data.last(32), sha256(data.first(data.size() - 32))))
             throw std::runtime_error("Invalid save recovery record");
         const auto before = data.subspan(8, 32);
@@ -201,22 +242,59 @@ class Rotation {
         if (!primary || std::ranges::equal(before, after))
             throw std::runtime_error("Ambiguous save recovery");
         const auto now = sha256(*primary);
-        if (std::ranges::equal(now, before)) {
-            const bool intact = data[7] ? backup && std::ranges::equal(*backup, older) : !backup;
+        const bool original = std::ranges::equal(now, before);
+        const bool rotated = backup && std::ranges::equal(sha256(*backup), before);
+        const bool intact = data[7] ? backup && std::ranges::equal(*backup, older) : !backup;
+        if (displaced) {
+            // A process exit can leave a reserved file on either side of
+            // the swap. Only discard a proven staging file or a copy still
+            // present in the pair or journal. Preserve every other version.
+            const auto saved = regular_bytes(*displaced);
+            if (!saved)
+                throw SaveChanged{};
+            bool known = false;
+            if (*displaced == exchange_path(primary_)) {
+                if (original && rotated) {
+                    known = std::ranges::equal(sha256(*saved), after);
+                } else if (std::ranges::equal(now, after) && rotated && *saved == *backup) {
+                    // This looks like a completed save even when the last
+                    // clear vanished and reversing our exchange failed.
+                    // Until .exchange is removed the check is unconfirmed.
+                    if (data[7] & guard_clear_backup) {
+                        if (conflict)
+                            conflict->emplace(older.begin(), older.end());
+                        throw std::runtime_error("Unconfirmed clear backup replacement");
+                    }
+                    known = true;
+                }
+            } else if (original && data[7]) {
+                known = (intact && *saved == *primary) ||
+                        (rotated && std::ranges::equal(*saved, older));
+            }
+            if (!known)
+                throw std::runtime_error("Conflicting save exchange");
+            if (::unlink(displaced->c_str()) < 0)
+                fail("Finish interrupted exchange");
+        }
+        if (original) {
             if (!intact) {
-                if (!backup || *backup != *primary)
+                if (!backup || *backup != *primary) {
+                    // Someone replaced the backup after rotation. Never put
+                    // our own file over it. The journal still holds the old one.
+                    if (conflict && data[7])
+                        conflict->emplace(older.begin(), older.end());
                     throw std::runtime_error("Backup changed during recovery");
+                }
                 undo_backup(now, data[7] != 0, older);
             }
-        } else if (!std::ranges::equal(now, after) || !backup ||
-                   !std::ranges::equal(sha256(*backup), before)) {
+        } else if (!std::ranges::equal(now, after) || !rotated) {
             throw std::runtime_error("Save changed during recovery");
         }
         remove_record();
     }
 
     void overwrite(StagedFile& current, ByteView previous, const SaveFiles& expected,
-                   const Digest& next) const {
+                   const Digest& next, bool guard_backup, auto verify_clear) const {
         StagedFile rotated(backup_, previous);
         check_file(primary_, expected.primary);
         const auto older = regular_bytes(backup_);
@@ -226,7 +304,10 @@ class Rotation {
             (older && sha256(*older) != *expected.backup))
             throw SaveChanged{};
         Bytes record = header_;
-        record.push_back(older ? 1 : 0);
+        std::uint8_t flags = older ? had_backup : 0;
+        if (guard_backup)
+            flags |= guard_clear_backup;
+        record.push_back(flags);
         append(record, expected.primary.value());
         append(record, next);
         if (older)
@@ -235,16 +316,26 @@ class Rotation {
         write_new_file(record_, record);
         bool rotated_backup = false;
         try {
+            verify_clear();
             check_file(primary_, expected.primary);
             rotated.install_checked(backup_, expected.backup);
             rotated_backup = true;
-            current.install_checked(primary_, expected.primary);
+            current.install_checked(primary_, expected.primary, [&] {
+                // The old primary is still available for immediate reversal.
+                // A restore outside our lock may have changed another slot
+                // or replaced the just-installed backup during the exchange.
+                verify_clear();
+                check_file(backup_, expected.primary);
+            });
         } catch (const SaveChanged&) {
             // A restore can change the primary after rotating the backup.
             // Roll back only our own rotation. Recovery alone cannot infer
             // the outcome from an unrelated third primary.
-            if (rotated_backup)
+            if (rotated_backup) {
+                // Leave an externally restored backup in place. The older
+                // backup remains in the journal until reviewed.
                 undo_backup(*expected.primary, older.has_value(), older ? ByteView(*older) : ByteView{});
+            }
             remove_record();
             throw;
         } catch (...) {
@@ -322,6 +413,7 @@ SaveSlot SaveStore::inspect_slot(unsigned index, bool saving, Bytes* current, bo
     const auto path = slot_path(folder_, index);
     SaveSlot slot;
     bool unresolved = false;
+    std::optional<Bytes> conflict;
     try {
         const Rotation rotation(path, index, bank_);
         if (reconcile && rotation.pending()) {
@@ -329,7 +421,16 @@ SaveSlot SaveStore::inspect_slot(unsigned index, bool saving, Bytes* current, bo
                 throw std::runtime_error("Invalid Advance save directory");
             File lock(::open((folder_ / ".save-lock").c_str(), O_CREAT | O_RDWR | O_NOFOLLOW, 0600));
             lock_bank(lock.fd);
-            rotation.recover();
+            try {
+                rotation.recover(&conflict);
+            } catch (const std::exception&) {
+                unresolved = true;
+                // Never offer the staging file of an active writer. When
+                // the journal identified no copy, inspect the reserved name
+                // under the same exclusive lock.
+                if (const auto candidate = rotation.exchange(); candidate && !conflict)
+                    conflict = regular_bytes(*candidate);
+            }
         }
     } catch (const std::exception&) {
         // Keep a readable primary available even on a read-only volume.
@@ -425,7 +526,29 @@ SaveSlot SaveStore::inspect_slot(unsigned index, bool saving, Bytes* current, bo
             unresolved = true;
         }
     }
-    if (unresolved && !slot.write_blocked) {
+    if (conflict) {
+        try {
+            auto game = decode_saved_game(*conflict);
+            check_compatible(game);
+            if (game.advance && adventures_enabled_)
+                game.advance->requires_adventures = true;
+            auto recovery = std::make_shared<SaveSlot>();
+            recovery->game = std::move(game);
+            recovery->recovered = true;
+            recovery->write_blocked = true;
+            recovery->issue = SaveIssue::recovery;
+            recovery->files.backup = sha256(*conflict);
+            // Keep the ordinary Load/Extra choice. Only an explicit L/R
+            // selection can substitute the rescued file for a usable save.
+            if (slot.game)
+                slot.previous = std::move(recovery);
+            else if (slot.empty() || slot.issue == SaveIssue::damaged)
+                slot = std::move(*recovery);
+        } catch (const std::exception&) {
+            // An incompatible or corrupt exchange still protects the slot.
+        }
+    }
+    if (unresolved && (!slot.write_blocked || slot.issue == SaveIssue::recovery)) {
         slot.issue = SaveIssue::recovery;
         slot.error = "Check recovery files";
         slot.write_blocked = true;
@@ -517,16 +640,18 @@ SaveStore::WriteResult SaveStore::publish_slot(unsigned slot, const SavedGame& g
         throw std::runtime_error("The slot changed. Reopen the save menu");
     // Recheck other slots under the same lock. A retry or identical write
     // never displaces a valid backup, even if it is the last clear.
-    if (preview && previous != bytes && destination.has_clear(true) &&
-        !(game.advance && game.advance->game_cleared) && intent != SaveIntent::replace_last_clear) {
+    const bool preserve_clear = preview && previous != bytes && destination.has_clear(true) &&
+        !(game.advance && game.advance->game_cleared) && intent != SaveIntent::replace_last_clear;
+    const auto verify_clear = [&] {
+        if (!preserve_clear)
+            return;
         const bool include_backup = !destination.cleared();
-        bool another = false;
         for (unsigned i = 0; i < 3; ++i)
             if (i != slot && inspect_slot(i, include_backup, nullptr, false).has_clear(include_backup))
-                another = true;
-        if (!another)
-            throw SaveChanged{};
-    }
+                return;
+        throw SaveChanged{};
+    };
+    verify_clear();
     File directory(::open(folder_.c_str(), O_RDONLY));
     if (intent == SaveIntent::retry_flush && (!preview || previous != bytes))
         throw std::runtime_error("Uncertain save changed. Review slots");
@@ -546,9 +671,11 @@ SaveStore::WriteResult SaveStore::publish_slot(unsigned slot, const SavedGame& g
         StagedFile current(path, bytes);
         if (previous.empty()) {
             check_file(path.string() + ".previous", files.backup);
-            current.install_checked(path, files.primary);
+            verify_clear();
+            current.install_checked(path, files.primary, verify_clear);
         } else {
-            rotation.overwrite(current, previous, files, next);
+            rotation.overwrite(current, previous, files, next,
+                               preserve_clear && destination.files.backup_cleared, verify_clear);
             files.backup = files.primary;
             files.backup_valid = true;
             files.backup_cleared = destination.cleared();

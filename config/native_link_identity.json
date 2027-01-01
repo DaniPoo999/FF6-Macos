@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.60 Backup loading and save protection (2027-01-01). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.61 Save recovery and clear protection (2027-01-01). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8915824,
-      "signed_prefix_size": 8898144,
-      "masked_prefix_sha256": "2c2773970b2ed6b74e72edd554581e099b004d474f7c752a551016df8234a744",
-      "restored_prefix_sha256": "e6dbc0b25eb8d075c7cc7af5cde45b42371c27e3699c187adc46e1bd98b9d696",
+      "image_size": 8916480,
+      "signed_prefix_size": 8898800,
+      "masked_prefix_sha256": "78a3a2a52b15eebd9c48fc55e177aa1c8c1b9390675d4b0a0dc1694c222b733a",
+      "restored_prefix_sha256": "51c9736ead980d47308ecc5ea169c94cb45213f6e404a73cb5cf1f9c9f6881f6",
       "fields": {
-        "uuid": "80bf848dc4423a20a921127d74efbd5a",
+        "uuid": "1c018ecd99fb3bf281774ec0dbc91fdf",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

@@ -10,7 +10,7 @@ You need an Apple Silicon Mac running macOS 13 or later and your own legally obt
 **Final Fantasy III (USA) (Rev 1)** SNES ROM. [Check your ROM](#supported-rom)
 if the Builder rejects it.
 
-1. Download the Builder ZIP from the [0.6.60 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.60) and check it against the release’s `SHA256SUMS`.
+1. Download the Builder ZIP from the [0.6.61 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.61) and check it against the release’s `SHA256SUMS`.
 2. Unzip it and open **FFVI Builder.app**.
 3. Click **Choose game ROM…**, select your US ROM and choose **Original SNES**, **All Features** or **Custom**.
    Supply the [additional files](#optional-features) for the options you select.
@@ -90,6 +90,10 @@ Check the party, level, play time and any **Clear** marker. Press
 Changing rows also returns to the current saves. To keep both versions
 when you next save, choose a different empty slot.
 
+When Import is unavailable, **X** keeps your backup selected.
+If you press **X** and **A** together, release them and press **A**
+separately to review the backup.
+
 - **Empty** slots save immediately. Occupied slots ask for confirmation.
 - **Backup** means the game found a usable previous save. You can load it
   without changing either file. Saving to that slot asks for confirmation.
@@ -126,6 +130,21 @@ be in the backup. Before erasing that last copy, the game asks
 **Erase last clear backup?** with **No** selected. Press **A** to keep
 it and choose another slot. A clear hidden behind a valid ordinary
 save does not unlock Music Player.
+
+Save checks again if another slot holds the clear that lets you
+overwrite without a last-clear warning. If a restore removes that
+clear during the write, review the updated list before trying again.
+
+If you see **Protected. Recover in Load**, save any unsaved progress in
+a different slot before returning to the title. Keep all files together,
+including any `.exchange` and `.recovery` files.
+
+1. Highlight the affected slot in **Load**. If it says **L/R for recovery
+   copy**, press **L** or **R** (**Q** or **W** on the keyboard).
+2. Check the **Recovery** row and press **A** to review **Recover save?**.
+   Confirm to play from that copy. Loading leaves the files intact.
+3. Save to a different empty slot when saving is available. The original
+   slot stays protected across restarts while the conflict is unresolved.
 
 After an interrupted overwrite, the game checks for a recovery record
 and restores the previous backup when the files match. If you see

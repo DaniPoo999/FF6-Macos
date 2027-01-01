@@ -149,6 +149,14 @@ void SaveMenu::update_notice() {
     if (load && !cursor_)
         return;
     const auto& slot = displayed_slot(cursor_ - (load ? 1U : 0U));
+    if (slot.previous && slot.previous->issue == SaveIssue::recovery)
+        hint_ = load ? "L/R for recovery copy" : "Protected. Recover in Load";
+    else if (slot.issue == SaveIssue::recovery && slot.recovered && slot.files.backup)
+        hint_ = load ? "Recovery. Save elsewhere" : "Protected. Recover in Load";
+    if (!hint_.empty()) {
+        notice_ = hint_;
+        return;
+    }
     if (slot.write_blocked && !io_hint(slot.issue).empty()) {
         hint_ = io_hint(slot.issue);
     } else if (mode_ == SaveMenuMode::save && slot.write_blocked) {
@@ -280,6 +288,7 @@ bool SaveMenu::refresh_load(const SaveStore& store, bool check_selection) {
             const auto& next = latest[row];
             changed = changed || !shown.previous || !next.previous ||
                       shown.files.primary != next.files.primary ||
+                      shown.previous->issue != next.previous->issue ||
                       shown.previous->files.backup != next.previous->files.backup;
         }
     }
@@ -408,7 +417,10 @@ std::vector<std::uint8_t> SaveMenu::advance(Buttons buttons, const SaveStore* st
     const bool switch_bank = held(press, Button::x) || (importing_ && held(press, Button::b));
     if (store && mode_ == SaveMenuMode::load && switch_bank) {
         const bool offered = sources_.has_value();
-        if (!refresh_load(*store, false)) {
+        // X also discovers newly available originals. Keep a backup selected
+        // until we actually enter Import, checking both files during refresh.
+        const bool check_preview = browsing_backup_;
+        if (!refresh_load(*store, check_preview)) {
             sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
             return sounds;
         }
@@ -417,6 +429,11 @@ std::vector<std::uint8_t> SaveMenu::advance(Buttons buttons, const SaveStore* st
             sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_BOUND_0);
             return sounds;
         }
+    }
+    if (load && switch_bank) {
+        if (!sources_)
+            return sounds; // Never let X+A confirm a different generation.
+        browsing_backup_ = false;
     }
     if (sources_ && switch_bank) {
         importing_ = !importing_;
@@ -538,6 +555,11 @@ void SaveMenu::request_failed(const SaveStore* store, const std::exception& erro
         }
     }
     std::string_view hint;
+    if (mode_ == SaveMenuMode::save && slots_[cursor_].issue == SaveIssue::recovery) {
+        update_notice();
+        reject_selection(hint_);
+        return;
+    }
     if (uncertain)
         hint = "Save uncertain. Check slot";
     else if (dynamic_cast<const SaveChanged*>(&error))
@@ -628,8 +650,10 @@ RasterScene SaveMenu::scene() const {
             overlay.text(interface_text("Copy to"), 184, 23);
             overlay.text(small_menu_text("slot " + std::to_string(*choice_->import_to + 1) + "?"), 184, 39);
         } else if (mode_ == SaveMenuMode::load && selected_slot().recovered) {
-            overlay.text(small_menu_text("Load"), 184, 23);
-            overlay.text(small_menu_text("backup?"), 184, 39, 3);
+            const bool recovery = selected_slot().issue == SaveIssue::recovery &&
+                                  selected_slot().files.backup.has_value();
+            overlay.text(small_menu_text(recovery ? "Recover" : "Load"), 184, 23);
+            overlay.text(small_menu_text(recovery ? "save?" : "backup?"), 184, 39, 3);
         } else if (mode_ == SaveMenuMode::load) {
             overlay.caption("gameloadmsgtext1");
             overlay.caption("gameloadmsgtext2");
@@ -688,6 +712,9 @@ RasterScene SaveMenu::scene() const {
                      FF6_ROM_VALUE_SAVE_MENU_TEXT_ROWS_2 * 8 - 1 + dy);
             if (slot.write_blocked && mode_ == SaveMenuMode::save)
                 row.label(small_menu_text("Protected"), FF6_ROM_VALUE_SAVE_MENU_ACTOR_X_0,
+                          90 + dy, FF6_ROM_VALUE_PARTY_LABEL_PALETTE_0, 10, true);
+            else if (slot.recovered && slot.issue == SaveIssue::recovery && slot.files.backup)
+                row.label(small_menu_text("Recovery"), FF6_ROM_VALUE_SAVE_MENU_ACTOR_X_0,
                           90 + dy, FF6_ROM_VALUE_PARTY_LABEL_PALETTE_0, 10, true);
             else if (slot.recovered)
                 row.label(small_menu_text("Backup"), FF6_ROM_VALUE_SAVE_MENU_ACTOR_X_0,
