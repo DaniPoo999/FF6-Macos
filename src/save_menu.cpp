@@ -49,6 +49,7 @@ std::string_view unavailable_label(const SaveSlot& slot) {
     case SaveIssue::incompatible: return "Incompatible save";
     case SaveIssue::permission: return "Access denied";
     case SaveIssue::folder: return "Folder unavailable";
+    case SaveIssue::recovery: return "Check recovery files";
     default: return "Cannot read save";
     }
 }
@@ -60,6 +61,7 @@ std::string_view io_hint(SaveIssue issue) {
     case SaveIssue::read_only: return "Use a writable save folder";
     case SaveIssue::no_space: return "Disk full. Free up space";
     case SaveIssue::folder: return "Check the save folder";
+    case SaveIssue::recovery: return "Check recovery files";
     default: return {};
     }
 }
@@ -81,10 +83,11 @@ bool same_row(const SaveSlot& shown, const SaveSlot& current) {
 } // namespace
 SaveMenu::SaveMenu(const ContentPack& pack, SaveMenuMode mode, std::array<SaveSlot, 3> slots,
                    MenuWindowAppearance appearance, InputSettings settings, Buttons held,
-                   std::optional<unsigned> last_slot)
+                   std::optional<unsigned> last_slot, bool saving_cleared)
     : assets_(load_menu_layouts(pack)), mode_(mode), slots_(std::move(slots)),
       appearance_(appearance), settings_(settings) {
     input_.previous = held;
+    saving_cleared_ = saving_cleared;
     load_extras(pack);
     const auto sprites = load_field_sprites(pack);
     const auto metadata = pack.get("data_cff450_ending_animation");
@@ -184,6 +187,36 @@ void SaveMenu::writer_busy() {
     reject_selection("Save folder busy. Try again");
 }
 
+bool SaveMenu::replacing_last_clear() const {
+    return mode_ == SaveMenuMode::save && !clear_data_ && !saving_cleared_ &&
+           slots_[cursor_].cleared() && std::ranges::count_if(slots_, &SaveSlot::cleared) == 1;
+}
+
+void SaveMenu::write_selected(const SaveStore& store, SavedGame& game) {
+    const unsigned slot = choice_.value().slot;
+    const auto& shown = selected_slot();
+    auto& pending = uncertain_[slot];
+    if (!pending.empty() && shown.game && !shown.recovered &&
+        encode_saved_game(*shown.game) == pending) {
+        // The live clock has moved on. Restart and saved time must match
+        // the first publication, even after several failed flush attempts.
+        game = *shown.game;
+        store.write(slot, game, &shown, SaveIntent::retry_flush);
+    } else {
+        pending.clear();
+        try {
+            store.write(slot, game, &shown, replacing_last_clear()
+                ? SaveIntent::replace_last_clear : SaveIntent::normal);
+        } catch (const SaveUncertain&) {
+            pending = encode_saved_game(game);
+            throw;
+        }
+    }
+    // Saving elsewhere also commits this save count. A subsequent choice
+    // is a new write, even if a different slot still has the same bytes.
+    uncertain_ = {};
+}
+
 bool SaveMenu::refresh_selection(const SaveStore& store) {
     if (mode_ == SaveMenuMode::load)
         return refresh_load(store, true);
@@ -191,8 +224,14 @@ bool SaveMenu::refresh_selection(const SaveStore& store) {
     // Save and clear data share this check, including rows previously
     // protected. A newly vacant slot must never consume the old Yes.
     auto latest = store.save_destinations();
-    const bool changed = !same_row(slots_[cursor_], latest[cursor_]);
+    bool changed = !same_row(slots_[cursor_], latest[cursor_]);
+    // A temporary permission or backup problem can change the row without
+    // changing the published bytes. Keep the retry until write_selected
+    // compares it with the freshly confirmed game and the store rechecks it.
+    const bool warned = replacing_last_clear();
     slots_ = std::move(latest);
+    if (choice_ && warned != replacing_last_clear())
+        changed = true;
     if (changed) {
         reject_selection("Slot changed. Review slots");
         return false;
@@ -409,6 +448,8 @@ std::vector<std::uint8_t> SaveMenu::advance(Buttons buttons, const SaveStore* st
                         ? slot : static_cast<unsigned>(first - slots_.begin());
                 }
                 answer_ = 0;
+                if (replacing_last_clear())
+                    answer_ = 1;
                 if (mode_ == SaveMenuMode::load || entry.game)
                     sounds.push_back(menu_sound_effect(MenuSound::select));
                 phase_ = entry.game ? SaveMenuPhase::confirm : SaveMenuPhase::request;
@@ -490,6 +531,17 @@ RasterScene SaveMenu::scene() const {
         return prompt.finish();
     }
     if (phase_ == SaveMenuPhase::confirm) {
+        if (replacing_last_clear()) {
+            MenuCanvas prompt(assets_, appearance_, 32767, intensity_);
+            prompt.rectangle({0, 2, 7, 26, 12});
+            prompt.label(small_menu_text("Overwrite last clear save?"), 24, 79, 3, 26, true);
+            prompt.label(small_menu_text("Slot " + std::to_string(cursor_ + 1) +
+                                         " will lose clear data."), 24, 95, 0, 26, true);
+            prompt.label(small_menu_text("Yes"), 104, 119, 0, 12);
+            prompt.label(small_menu_text("No"), 104, 135, 0, 12);
+            prompt.cursor(84, 116 + 16 * int(answer_));
+            return prompt.finish();
+        }
         const auto& saved = selected_game();
         auto roster = saved.roster;
         MainMenuView view;
@@ -583,6 +635,8 @@ RasterScene SaveMenu::scene() const {
             else if (slot.recovered)
                 row.label(small_menu_text("Backup"), FF6_ROM_VALUE_SAVE_MENU_ACTOR_X_0,
                           90 + dy, FF6_ROM_VALUE_PARTY_LABEL_PALETTE_0, 10, true);
+            if (slot.cleared())
+                row.label(small_menu_text("Clear"), 176, 90 + dy, 3, 8, true);
             row.caption(prefix + "timetext", FF6_ROM_VALUE_PARTY_LABEL_PALETTE_0);
             row.caption(prefix + "timecolontext");
             row.caption(prefix + "leveltext", FF6_ROM_VALUE_PARTY_LABEL_PALETTE_0);

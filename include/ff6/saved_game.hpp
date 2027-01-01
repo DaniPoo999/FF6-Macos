@@ -48,7 +48,7 @@ struct SavedGame {
 };
 enum class SaveIssue {
     none, damaged, unreadable, incompatible, newer, adventures, revision,
-    permission, read_only, no_space, folder
+    permission, read_only, no_space, folder, recovery
 };
 SaveIssue save_io_issue(std::error_code error);
 // An incompatible slot is still valid for another build. Do not recover
@@ -82,10 +82,12 @@ struct SaveSlot {
     std::string error;
     bool write_blocked = false;
     SaveIssue issue = SaveIssue::none;
+    bool cleared() const { return game && game->advance && game->advance->game_cleared; }
     bool empty() const {
         return !game && !recovered && !write_blocked && issue == SaveIssue::none && error.empty();
     }
 };
+enum class SaveIntent { normal, replace_last_clear, retry_flush };
 // Each slot is independently published. A validated previous version survives
 // interrupted writes, and corruption is reported separately from an empty slot.
 class SaveStore {
@@ -97,7 +99,8 @@ class SaveStore {
     std::optional<unsigned> last_saved_slot() const;
     // The menu supplies the destination it showed to the player, including
     // vacant slots. Check it again under the same lock used for publication.
-    void write(unsigned slot, const SavedGame& game, const SaveSlot* preview = nullptr) const;
+    void write(unsigned slot, const SavedGame& game, const SaveSlot* preview = nullptr,
+               SaveIntent intent = SaveIntent::normal) const;
     // All API slots are 0..2, displayed as 1..3. Copy a valid current
     // vanilla slot only into an empty Advance slot, leaving both banks'
     // previous saves intact.
@@ -110,8 +113,10 @@ class SaveStore {
 
   private:
     void check_compatible(const SavedGame& game) const;
-    SaveSlot inspect_slot(unsigned slot, bool saving, Bytes* current = nullptr) const;
-    void publish_slot(unsigned slot, const SavedGame& game, const SaveSlot* preview, bool importing) const;
+    SaveSlot inspect_slot(unsigned slot, bool saving, Bytes* current = nullptr,
+                          bool reconcile = true) const;
+    void publish_slot(unsigned slot, const SavedGame& game, const SaveSlot* preview, bool importing,
+                      SaveIntent intent) const;
     std::filesystem::path folder_;
     SaveBank bank_;
     bool adventures_enabled_;

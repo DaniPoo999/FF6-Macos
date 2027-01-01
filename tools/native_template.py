@@ -457,14 +457,14 @@ def compressed_unwind_function_entries(data, symbols):
     return intervals
 
 
-def chained_fixup_segment_metadata(data, *, rebase_tails=None):
+def chained_fixup_segment_metadata(data, *, rebase_tails=None, rebases=None):
     """Validate pointer-format/segment-offset fields against Mach-O segments.
 
     Apple's mach-o/fixup-chains.h defines these linker-owned fields. Only their
     ten bytes qualify; page starts, imports, pointer payloads and adjacent bytes
     never do. This bounded 64-bit offset profile rejects other chain formats.
-    The optional output separately identifies unaligned rebase tails in the
-    game template. It does not extend the Builder metadata intervals.
+    Optional outputs identify unaligned tails and authenticated rebase targets
+    in the game template. They do not extend the Builder metadata intervals.
     """
     signature, _ = layout(data)
     commands, command_bytes = struct.unpack_from('<II', data, 16)
@@ -541,7 +541,7 @@ def chained_fixup_segment_metadata(data, *, rebase_tails=None):
                 continue
             if first%4 or first>=page or j*page+first+8 > file_size:
                 raise ValueError('Chained-fixup first pointer lies outside its page')
-            if rebase_tails is None or name not in (b'__DATA', b'__DATA_CONST'):
+            if (rebase_tails is None and rebases is None) or name not in (b'__DATA', b'__DATA_CONST'):
                 continue
             # DYLD_CHAINED_PTR_64_OFFSET. Follow the actual page chain, not
             # pointer-shaped bytes elsewhere. A 16-byte stride can put six
@@ -553,7 +553,11 @@ def chained_fixup_segment_metadata(data, *, rebase_tails=None):
                 if slot + 8 > stop:
                     raise ValueError('Chained pointer crosses its page')
                 word = struct.unpack_from('<Q', data, slot)[0]
-                step = ((word >> 51) & 0xfff) * 4
+                stride = (word >> 51) & 0xfff
+                step = stride * 4
+                # No bind, high byte or reserved bits on a plain image offset.
+                if rebases is not None and slot % 8 == 0 and (word >> 36) == (stride << 15):
+                    rebases[slot] = word & ((1 << 36) - 1)
                 if not step:
                     break
                 if step < 8:
@@ -571,7 +575,7 @@ def chained_fixup_segment_metadata(data, *, rebase_tails=None):
                 data_target = target%4==0 and any(
                     segment==b'__DATA' and base<=texts[0][1]+target<base+length
                     for segment,base,_,_,length in segments)
-                if (slot % 8 == 0 and step == 16 and slot + 16 <= stop and
+                if (rebase_tails is not None and slot % 8 == 0 and step == 16 and slot + 16 <= stop and
                         (word >> 36) == (4 << 15) and (data_target or dependency_string) and
                         (data[slot+8:slot+16] == bytes(8) or
                          (slot+8 in image_info and data[slot+8:slot+12] == bytes(4)))):
@@ -917,6 +921,72 @@ def template_rebase_matches(data, specs, materials):
     return {(i, pos) for pos in tails for i in pairs.get(data[pos:pos+8], ())}
 
 
+def template_indirect_matches(data, specs, materials, symbols):
+    """Recognize a probe crossing three INDIRECT_SYMBOL_LOCAL records.
+
+    Require the corresponding __got slots to be actual chained rebases to
+    the three save exception type descriptors. This identifies linker records
+    only. All compiled scalar consumers still need the normal field plan.
+    """
+    signature, _ = layout(data)
+    end = 32 + struct.unpack_from('<I', data, 20)[0]
+    cursor, owners, tables, indices, slots = 32, [], [], [], []
+    while cursor < end:
+        cmd, size = struct.unpack_from('<II', data, cursor)
+        if cmd == 2 and size == 24:  # LC_SYMTAB
+            tables.append(struct.unpack_from('<4I', data, cursor+8))
+        if cmd == 0xb and size == 80:  # LC_DYSYMTAB
+            indices.append(struct.unpack_from('<II', data, cursor+56))
+        if cmd == 0x19:
+            name = data[cursor+8:cursor+24].rstrip(b'\0')
+            vm, _, file, extent = struct.unpack_from('<4Q', data, cursor+24)
+            if name == b'__LINKEDIT':
+                owners.append((file, file+extent))
+            if name == b'__DATA_CONST':
+                for section in range(cursor+72, cursor+size, 80):
+                    if data[section:section+16].rstrip(b'\0') != b'__got':
+                        continue
+                    addr, length, offset = struct.unpack_from('<QQI', data, section+32)
+                    flags, first = struct.unpack_from('<II', data, section+64)
+                    if (data[section+16:section+32].rstrip(b'\0') != name or
+                            flags != 6 or offset % 8 or length % 8 or addr-vm != offset-file or
+                            not end <= file <= offset < offset+length <= file+extent <= signature):
+                        raise ValueError('Unreviewed non-lazy pointer section')
+                    slots.append((offset, length//8, first, file+extent))
+        cursor += size
+    if not (len(owners) == len(tables) == len(indices) == len(slots) == 1):
+        return set()
+    begin, stop = owners[0]
+    sym, nsyms, strings, strlen = tables[0]
+    table, count = indices[0]
+    got, entries, first, segment_end = slots[0]
+    if (table % 4 or first+entries > count or
+            not segment_end <= begin <= sym < sym+16*nsyms == table or
+            not table+4*count <= strings < strings+strlen <= signature <= stop <= len(data)):
+        raise ValueError('Unreviewed indirect symbol table extent')
+    names = ('__ZTIN3ff613SaveUncertainE', '__ZTIN3ff616IncompatibleSaveE', '__ZTIN3ff68SaveBusyE')
+    targets = tuple(symbols.get(name) for name in names)
+    if None in targets or len(set(targets)) != 3:
+        return set()
+    rebases = {}
+    chained_fixup_segment_metadata(data, rebases=rebases)
+    records = struct.pack('<I', 0x80000000) * 3
+    matches = set()
+    for j in range(entries-2):
+        at = table + (first+j)*4
+        if data[at:at+12] != records:
+            continue
+        if tuple(rebases.get(got+8*(j+k)) for k in range(3)) != targets:
+            continue
+        for i, spec in enumerate(specs):
+            if (spec['id'] == 'world_ship_sprite_origin' and
+                    spec['native_representation'] == 'reviewed_fields' and
+                    spec['native_width'] == 4 and spec['count'] == 2 and
+                    materials[i] == data[at+3:at+11]):
+                matches.add((i, at+3))
+    return matches
+
+
 def template_unwind_matches(data, specs, materials, symbols):
     """Recognize four-byte probes spanning two real compact-unwind entries.
 
@@ -979,8 +1049,11 @@ def strip_image(path, materials, representations=None, specs=None, profiles=None
     probes = material_probes(materials, representations, specs)
     signature_hashes = code_signature_hash_intervals(original)
     rebases = template_rebase_matches(original, specs, materials) if profiles and specs else set()
-    crossings = (template_unwind_matches(original, specs, materials, symbol_offsets(path, original))
-                 if profiles and specs else set())
+    crossings, indirect = set(), set()
+    if profiles and specs:
+        symbols = symbol_offsets(path, original)
+        crossings = template_unwind_matches(original, specs, materials, symbols)
+        indirect = template_indirect_matches(original, specs, materials, symbols)
     for material, value in probes:
         # Count globally, then require each occurrence to be inside reviewed
         # constant sections. An optimizer moving it elsewhere must fail closed.
@@ -998,7 +1071,7 @@ def strip_image(path, materials, representations=None, specs=None, profiles=None
                 continue
             raise ValueError('Native material no longer has a reviewed contiguous representation')
         for at in positions:
-            if (material, at) in rebases:
+            if (material, at) in rebases or (material, at) in indirect:
                 continue
             if any(start <= at and at + len(value) <= stop for start, stop in signature_hashes):
                 continue
@@ -1036,6 +1109,9 @@ def strip_image(path, materials, representations=None, specs=None, profiles=None
                 start = at - at % 4
                 if result[start:start+8] != original[start:start+8]:
                     raise ValueError('Compact unwind entries changed during stripping')
+                cursor = at+1
+                continue
+            if (material, at) in indirect and result[at-3:at+9] == original[at-3:at+9]:
                 cursor = at+1
                 continue
             if (material, at) in rebases and result[at-2:at+14] == original[at-2:at+14]:

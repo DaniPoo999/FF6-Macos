@@ -9,7 +9,7 @@ import subprocess
 import sys
 from package_ffmpeg import package_ffmpeg
 from native_template import (check_artifact_probe_matches, check_extraction_group_matches,
-                             check_restoration_format_matches,
+                             check_restoration_format_matches, template_indirect_matches,
                              load_artifact_probe_reviews, template_rebase_matches, template_unwind_matches,
                              material_probes, normalize_link_identity, read_materials, strip_image, write_map)
 from native_fields import symbol_offsets
@@ -71,8 +71,10 @@ executable.write_bytes(normalize_link_identity(executable.read_bytes(), link_ide
 
 
 def linker_matches(data):
-    return (template_rebase_matches(data, specs, materials) |
-            template_unwind_matches(data, specs, materials, symbol_offsets(executable, data)))
+    symbols = symbol_offsets(executable, data)
+    return (template_indirect_matches(data, specs, materials, symbols) |
+            template_rebase_matches(data, specs, materials) |
+            template_unwind_matches(data, specs, materials, symbols))
 
 
 linker = linker_matches(executable.read_bytes())

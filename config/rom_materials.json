@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "scope": "0.6.57 Save protection and safer confirmations. The supplied ROM determines the source material and original operands. Linked images and generated blocks must match their reviewed hashes.",
+  "scope": "0.6.58 Save recovery and clear data protection. The supplied ROM determines the source material and original operands. Linked images and generated blocks must match their reviewed hashes.",
   "materials": [
     {
       "id": "battle_readout_widths",
@@ -1129,12 +1129,12 @@
       "source_width": 1,
       "native_width": 1,
       "sha256": "9594b8aaa9e4045c3e8f789ce2b7abeacd4010a85a11e5b921fc4468a6ce4cf0",
-      "native_sha256": "1c698c7e746b95cdf5345fa4ddb2ac031333e910e3bd42f0b27ae55b70d835bc",
+      "native_sha256": "214d01250d348ec454743db8745202bdf6d1c587a104bad26ecb710bb5230342",
       "transform": "arm64_gray_fill",
       "groups": [
-        1687552,
-        4930640,
-        4702392,
+        1688372,
+        4944160,
+        4715100,
         1
       ],
       "owner": "src/ending_flight.cpp / EndingFlight::scene native game fill fragment",
@@ -12860,8 +12860,8 @@
       "native_width": 1,
       "transform": "arm64_trail_draw",
       "groups": [
-        1717680,
-        1718200,
+        1718500,
+        1719020,
         4040
       ],
       "native_representation": "generated_native_block",
@@ -18365,8 +18365,8 @@
         3,
         8,
         4,
-        2290636,
-        2297040
+        2303280,
+        2309684
       ],
       "native_representation": "generated_native_block",
       "sha256": "09fc96082d34c2dfc1295d92073b5ea1dc8ef8da95f14dfded011ffb96d3e54b",
@@ -20498,8 +20498,8 @@
         21,
         0,
         0,
-        2453108,
-        2386136
+        2465752,
+        2398780
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -20543,8 +20543,8 @@
         21,
         1,
         14,
-        2453136,
-        2386136
+        2465780,
+        2398780
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -20588,8 +20588,8 @@
         21,
         0,
         0,
-        2453176,
-        2386136
+        2465820,
+        2398780
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -20633,8 +20633,8 @@
         21,
         1,
         18,
-        2453204,
-        2386136
+        2465848,
+        2398780
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -20678,8 +20678,8 @@
         21,
         0,
         0,
-        2453244,
-        2386136
+        2465888,
+        2398780
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -20723,8 +20723,8 @@
         21,
         1,
         18,
-        2453272,
-        2386136
+        2465916,
+        2398780
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -20768,8 +20768,8 @@
         21,
         0,
         0,
-        2453312,
-        2386136
+        2465956,
+        2398780
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -20813,8 +20813,8 @@
         21,
         1,
         14,
-        2453340,
-        2386136
+        2465984,
+        2398780
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -20858,8 +20858,8 @@
         21,
         0,
         0,
-        2453380,
-        2386136
+        2466024,
+        2398780
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -20903,8 +20903,8 @@
         21,
         1,
         16,
-        2453408,
-        2386136
+        2466052,
+        2398780
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -20948,8 +20948,8 @@
         21,
         1,
         15,
-        2453444,
-        2386136
+        2466088,
+        2398780
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -20993,8 +20993,8 @@
         21,
         0,
         0,
-        2453480,
-        2386136
+        2466124,
+        2398780
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -21038,8 +21038,8 @@
         21,
         0,
         0,
-        2453516,
-        2386136
+        2466160,
+        2398780
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -21083,8 +21083,8 @@
         21,
         1,
         19,
-        2453544,
-        2386136
+        2466188,
+        2398780
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
@@ -21302,8 +21302,8 @@
         1,
         1,
         1,
-        2454052,
-        2391976
+        2466696,
+        2404620
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
@@ -21379,8 +21379,8 @@
         2,
         1,
         1,
-        2454124,
-        2391976
+        2466768,
+        2404620
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
@@ -21456,8 +21456,8 @@
         3,
         1,
         1,
-        2454196,
-        2391976
+        2466840,
+        2404620
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
@@ -21533,8 +21533,8 @@
         4,
         1,
         1,
-        2454268,
-        2391976
+        2466912,
+        2404620
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
@@ -21610,8 +21610,8 @@
         5,
         1,
         1,
-        2454340,
-        2391976
+        2466984,
+        2404620
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
@@ -21687,8 +21687,8 @@
         6,
         1,
         1,
-        2454412,
-        2391976
+        2467056,
+        2404620
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
@@ -21764,8 +21764,8 @@
         1,
         1,
         1,
-        2454088,
-        2391976
+        2466732,
+        2404620
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
@@ -21841,8 +21841,8 @@
         2,
         1,
         1,
-        2454160,
-        2391976
+        2466804,
+        2404620
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
@@ -21918,8 +21918,8 @@
         3,
         1,
         1,
-        2454232,
-        2391976
+        2466876,
+        2404620
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
@@ -21995,8 +21995,8 @@
         4,
         1,
         1,
-        2454304,
-        2391976
+        2466948,
+        2404620
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
@@ -22072,8 +22072,8 @@
         5,
         1,
         1,
-        2454376,
-        2391976
+        2467020,
+        2404620
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
@@ -22149,8 +22149,8 @@
         6,
         1,
         1,
-        2454448,
-        2391976
+        2467092,
+        2404620
       ],
       "native_representation": "generated_native_block",
       "sha256": "92ee66cd82f74176871d24dcf231811b04d6bd5303d69174b2f305006905b880",
@@ -22380,8 +22380,8 @@
         1,
         1,
         1,
-        2451248,
-        2391796
+        2463892,
+        2404440
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -22461,8 +22461,8 @@
         2,
         1,
         1,
-        2451284,
-        2391796
+        2463928,
+        2404440
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -22542,8 +22542,8 @@
         3,
         1,
         1,
-        2451320,
-        2391796
+        2463964,
+        2404440
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -22623,8 +22623,8 @@
         4,
         1,
         1,
-        2451356,
-        2391796
+        2464000,
+        2404440
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -22704,8 +22704,8 @@
         5,
         1,
         1,
-        2451392,
-        2391796
+        2464036,
+        2404440
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -22785,8 +22785,8 @@
         6,
         1,
         1,
-        2451428,
-        2391796
+        2464072,
+        2404440
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -22866,8 +22866,8 @@
         1,
         1,
         1,
-        2451980,
-        2391796
+        2464624,
+        2404440
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -22947,8 +22947,8 @@
         2,
         1,
         1,
-        2452016,
-        2391796
+        2464660,
+        2404440
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -23028,8 +23028,8 @@
         3,
         1,
         1,
-        2452052,
-        2391796
+        2464696,
+        2404440
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -23109,8 +23109,8 @@
         4,
         1,
         1,
-        2452088,
-        2391796
+        2464732,
+        2404440
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -23190,8 +23190,8 @@
         5,
         1,
         1,
-        2452124,
-        2391796
+        2464768,
+        2404440
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -23271,8 +23271,8 @@
         6,
         1,
         1,
-        2452160,
-        2391796
+        2464804,
+        2404440
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -23352,8 +23352,8 @@
         7,
         1,
         1,
-        2452196,
-        2391796
+        2464840,
+        2404440
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -23433,8 +23433,8 @@
         8,
         1,
         1,
-        2452232,
-        2391796
+        2464876,
+        2404440
       ],
       "native_representation": "generated_native_block",
       "sha256": "fc7d9ee6bbd1764efd67d17d446fa10fdd0485ac43f8c6996bc4f6b2bab20bb0",
@@ -23477,14 +23477,14 @@
         3,
         1,
         32,
-        5260547,
+        5274515,
         14,
-        2452268,
-        2386136
+        2464912,
+        2398780
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
-      "native_sha256": "cb60a2a8b78ee96bf48db2360a296a2bb1e58e164fb36089c295af9036877912",
+      "native_sha256": "2f621fa1e86dce1c120529c1d33a85f72f62ef92eb1b9ee32bd24874b29d6069",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_font_choice_build",
       "evidence": "C3/4133-418C selects both Font/Window colors. Its canonical palette entries match the already-extracted compact palette choices; shared signed scroll is C3/38A4. Generate the complete native condition/argument/call fragment from those three existing projections. Resource-key address/length identify independent lookup strings; condition, stack and helper linkage are native ABI metadata. No original CPU execution or retained replacement words. Actual empty-PATH Builder reproduces all eighteen frozen app files/signatures. Focused flag-caption and existing numbered-call semantics, private extraction/restoration, metadata guards, payload scan and isolated startup pass; main unchanged. Both Font/Window captions now reuse the existing three ROM projections and generate their complete native calls. Controller choices and reconstructed behavior remain open."
@@ -23523,14 +23523,14 @@
         3,
         0,
         32,
-        5260562,
+        5274530,
         16,
-        2452308,
-        2386136
+        2464952,
+        2398780
       ],
       "native_representation": "generated_native_block",
       "sha256": "4b7f0368534228d14d5809d3ac44d76001cc70ef92d6427a0ef4ee0624d9fd53",
-      "native_sha256": "dfd8c9a2d58b360b48d58109fcaf3366ddc010bf2690d6abf79e36c2aae23746",
+      "native_sha256": "287e5e5ad951d0428db4a0eee5f76463ce4af7387fb38272f010427d5c34933f",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_font_choice_build",
       "evidence": "C3/4133-418C selects both Font/Window colors. Its canonical palette entries match the already-extracted compact palette choices; shared signed scroll is C3/38A4. Generate the complete native condition/argument/call fragment from those three existing projections. Resource-key address/length identify independent lookup strings; condition, stack and helper linkage are native ABI metadata. No original CPU execution or retained replacement words. Actual empty-PATH Builder reproduces all eighteen frozen app files/signatures. Focused flag-caption and existing numbered-call semantics, private extraction/restoration, metadata guards, payload scan and isolated startup pass; main unchanged. Both Font/Window captions now reuse the existing three ROM projections and generate their complete native calls. Controller choices and reconstructed behavior remain open."
@@ -24543,14 +24543,14 @@
         15616,
         224,
         1490,
-        1565932,
-        4929824,
-        4929840,
-        4929856
+        1566752,
+        4943344,
+        4943360,
+        4943376
       ],
       "native_representation": "generated_native_block",
       "sha256": "85314e6d7a18cec71f05d65a6deda0f0d3f535c5857d59a7c3bc1c3c3e84cd81",
-      "native_sha256": "578b61a61194e26441b4d2fc707559bc8cdebd9839240c4012c6a2de38b511a9",
+      "native_sha256": "8d4ce803bce0e34acc94c70cf57a87bff43f6cb4a6ef838b879925c51b483a70",
       "owner": "src/title_animation.cpp",
       "status": "verified_title_row_bands_build",
       "evidence": "Bounded native C++ array-fill lowering derives its store schedule from selected row-band operands; vector values are independently ROM-derived. Format records native member/pool/link addresses. No original CPU instruction is translated and no replacement code blob is stored. Only the reviewed mixed-boundary lowering is supported. Actual empty-PATH Builder reproduces all eighteen frozen app files/signatures. Focused extraction/restoration, tooling guards, payload scan and isolated startup pass; main unchanged. Selected initial row-band values own the whole 248-byte native fill and three vector pools. Expansion geometry, task priorities and reconstructed choreography remain open."
@@ -27830,13 +27830,13 @@
         1,
         6,
         0,
-        515880,
-        516632,
+        516700,
+        517452,
         0,
-        515992,
-        125068,
-        526216,
-        530616,
+        516812,
+        125080,
+        527036,
+        531436,
         12008,
         11984,
         5,
@@ -27845,7 +27845,7 @@
       ],
       "native_representation": "generated_native_block",
       "sha256": "3ad023401327ba0965ef2bae28a058f65aa5fd6b0afad17cded51f150dd7e228",
-      "native_sha256": "27c07dad5dd79294b778c3ee0919996ba1b855e35f2e777326d0b6643c1a6223",
+      "native_sha256": "11b4e40991dd9ddd8bdb4e18bbdf358c282f04d7d70dc5c813786a925e80380e",
       "owner": "src/world_scene.cpp",
       "status": "reviewed_0633",
       "evidence": "The supplied layout drives the particle record, cycle masks and draw offset. Each native fragment ends before any unrelated camera code."
@@ -27883,13 +27883,13 @@
         2,
         6,
         1,
-        516028,
-        516632,
-        516144,
-        515992,
+        516848,
+        517452,
+        516964,
+        516812,
         0,
         0,
-        530616,
+        531436,
         12008,
         11984,
         5,
@@ -27936,13 +27936,13 @@
         3,
         6,
         3,
-        516172,
-        516632,
-        516288,
-        515992,
+        516992,
+        517452,
+        517108,
+        516812,
         0,
         0,
-        530616,
+        531436,
         12008,
         11984,
         5,
@@ -27989,13 +27989,13 @@
         4,
         6,
         1,
-        516316,
-        516632,
-        516452,
-        515992,
+        517136,
+        517452,
+        517272,
+        516812,
         0,
         0,
-        530616,
+        531436,
         12008,
         11984,
         5,
@@ -28042,13 +28042,13 @@
         5,
         6,
         3,
-        516480,
-        516632,
-        516604,
-        515992,
+        517300,
+        517452,
+        517424,
+        516812,
         0,
         0,
-        530616,
+        531436,
         12008,
         11984,
         5,
@@ -34231,8 +34231,8 @@
         14,
         15,
         16,
-        2443880,
-        2446064
+        2456524,
+        2458708
       ],
       "native_representation": "generated_native_block",
       "sha256": "bb7208bc9b5d7c04f1236a82a0093a5e33f40423d5ba8d4266f7092c3ba43b62",
@@ -34264,8 +34264,8 @@
         12,
         15,
         16,
-        2444040,
-        2446144
+        2456684,
+        2458788
       ],
       "native_representation": "generated_native_block",
       "sha256": "bb7208bc9b5d7c04f1236a82a0093a5e33f40423d5ba8d4266f7092c3ba43b62",
@@ -34297,8 +34297,8 @@
         12,
         15,
         16,
-        2444992,
-        2446372
+        2457636,
+        2459016
       ],
       "native_representation": "generated_native_block",
       "sha256": "bb7208bc9b5d7c04f1236a82a0093a5e33f40423d5ba8d4266f7092c3ba43b62",
@@ -34330,8 +34330,8 @@
         11,
         15,
         16,
-        2444092,
-        2446184
+        2456736,
+        2458828
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
@@ -34360,8 +34360,8 @@
         20,
         31,
         0,
-        2444900,
-        2445644
+        2457544,
+        2458288
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
@@ -34390,12 +34390,12 @@
         3,
         19,
         1,
-        2445588,
-        899792
+        2458232,
+        900612
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "c9d99886f9afef358e29240bb81e07c843b2d64000659da5706bf53271414470",
+      "native_sha256": "13161f5314327543d0e267668e2be8024e6bd84872c69000891ddb4e067bd8c2",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_cue_publication_build",
       "evidence": "Original menu system command operands select the lower five-bit cue identity. The complete native byte-publication fragments derive from that extracted value, including zero-register and reused-unit compiler forms. Native register/stack/link addresses are ABI metadata. The existing unit is established by native Boolean/bit-mask operations, not a retained cue value. No original executable stream is included. Actual empty-PATH Builder reproduces all eighteen frozen app files and valid signatures. Synthetic byte-publication semantics/metadata guards, private restoration, payload scan and isolated startup pass. All main source hashes/status remain unchanged. Configuration owner closes its recorded data findings while reconstructed behavior/provenance remains unresolved."
@@ -34420,12 +34420,12 @@
         21,
         31,
         1,
-        2445720,
-        899792
+        2458364,
+        900612
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "105b1175c8a4ec4bc6d2fc55042eb40032089d81e4c7e284043afd0922fd9147",
+      "native_sha256": "6174d859728886c61e09a3d7bc7ef75ff5deef156ffb81e44fd5d089ec345e36",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_cue_publication_build",
       "evidence": "Original menu system command operands select the lower five-bit cue identity. The complete native byte-publication fragments derive from that extracted value, including zero-register and reused-unit compiler forms. Native register/stack/link addresses are ABI metadata. The existing unit is established by native Boolean/bit-mask operations, not a retained cue value. No original executable stream is included. Actual empty-PATH Builder reproduces all eighteen frozen app files and valid signatures. Synthetic byte-publication semantics/metadata guards, private restoration, payload scan and isolated startup pass. All main source hashes/status remain unchanged. Configuration owner closes its recorded data findings while reconstructed behavior/provenance remains unresolved."
@@ -34450,12 +34450,12 @@
         3,
         31,
         1,
-        2445808,
-        899792
+        2458452,
+        900612
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "0b081d5ab7e6a79a65db236c480698c6becd894ea522bc1dc6bb75315e345ed8",
+      "native_sha256": "bdd78331eb5574fff61cd88eef38e6a7ab7c068695786b881802eafd9fced963",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_cue_publication_build",
       "evidence": "Original menu system command operands select the lower five-bit cue identity. The complete native byte-publication fragments derive from that extracted value, including zero-register and reused-unit compiler forms. Native register/stack/link addresses are ABI metadata. The existing unit is established by native Boolean/bit-mask operations, not a retained cue value. No original executable stream is included. Actual empty-PATH Builder reproduces all eighteen frozen app files and valid signatures. Synthetic byte-publication semantics/metadata guards, private restoration, payload scan and isolated startup pass. All main source hashes/status remain unchanged. Configuration owner closes its recorded data findings while reconstructed behavior/provenance remains unresolved."
@@ -34626,8 +34626,8 @@
         512,
         4648,
         4656,
-        514928,
-        525812,
+        515748,
+        526632,
         23,
         20
       ],
@@ -34654,12 +34654,12 @@
         20,
         31,
         1,
-        2461368,
-        899792
+        2474012,
+        900612
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "14ef83407b3bc07d4dfef6d84110c597dac0a163afd45940498e34e2515258f5",
+      "native_sha256": "e9bf4c4c41ab1f4a4a5e0468ecb0c1c384486baf4fd28d71ce3cf0b2de0db250",
       "owner": "src/field_menu_skills.cpp",
       "status": "verified_skills_cue_publication_build",
       "evidence": "ROM input and native compiler layout reviewed for the updated field menus. Native operand locations, registers, stack offsets and link targets describe the compiled implementation."
@@ -34684,12 +34684,12 @@
         20,
         31,
         1,
-        2462504,
-        899792
+        2475148,
+        900612
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "a9ddf6a7a0485017f2229c6b46bd7b8586cf1ca7203c915fedc2c5c12ead17be",
+      "native_sha256": "ca8b44c1410485487ab05e80124637892938bc30b6bf917c172de1e5732f824c",
       "owner": "src/field_menu_skills.cpp",
       "status": "verified_skills_cue_publication_build",
       "evidence": "ROM input and native compiler layout reviewed for the updated field menus. Native operand locations, registers, stack offsets and link targets describe the compiled implementation."
@@ -34714,12 +34714,12 @@
         20,
         31,
         1,
-        2462172,
-        899792
+        2474816,
+        900612
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "03910b804cb38417708726692cfdb194e30aad11b42643e07a67805868461b27",
+      "native_sha256": "0d6871e8a466402f76cb5d211bf36a593c23cf190fd913f79294d815e352e805",
       "owner": "src/field_menu_skills.cpp",
       "status": "verified_skills_cue_publication_build",
       "evidence": "ROM input and native compiler layout reviewed for the updated field menus. Native operand locations, registers, stack offsets and link targets describe the compiled implementation."
@@ -34744,12 +34744,12 @@
         20,
         31,
         1,
-        2463152,
-        899792
+        2475796,
+        900612
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "9efc4aae1e2bf57cc73816b8a7a5c964f7d621a9701ebe8a3b4ad136e7ce785c",
+      "native_sha256": "5f1794975c8990620d734d91c93101d8407835ab6ec281ab92f27a5ab25e6bdf",
       "owner": "src/field_menu_skills.cpp",
       "status": "verified_skills_cue_publication_build",
       "evidence": "ROM input and native compiler layout reviewed for the updated field menus. Native operand locations, registers, stack offsets and link targets describe the compiled implementation."
@@ -34774,12 +34774,12 @@
         20,
         31,
         1,
-        2461868,
-        899792
+        2474512,
+        900612
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "08a6725642f7a5444dc99e81d6c8d3aec8c8e1d5156908f83800073cb02fa3e5",
+      "native_sha256": "e4c1bea4994f5dc9ec05f4d04599d9360b79466efb3e2ab2a19d4c6e19ba4dd3",
       "owner": "src/field_menu_skills.cpp",
       "status": "verified_skills_cue_publication_build",
       "evidence": "ROM input and native compiler layout reviewed for the updated field menus. Native operand locations, registers, stack offsets and link targets describe the compiled implementation."
@@ -35167,8 +35167,8 @@
         8,
         0,
         15,
-        2464904,
-        2386136
+        2477548,
+        2398780
       ],
       "native_representation": "generated_native_block",
       "sha256": "fb97345e76d5c1ceca73883499f7687f5ba01d79b4b262f71d7cd62d2e260b4d",
@@ -35200,8 +35200,8 @@
         8,
         0,
         15,
-        2464940,
-        2386136
+        2477584,
+        2398780
       ],
       "native_representation": "generated_native_block",
       "sha256": "fb97345e76d5c1ceca73883499f7687f5ba01d79b4b262f71d7cd62d2e260b4d",
@@ -35233,8 +35233,8 @@
         8,
         0,
         17,
-        2464976,
-        2386136
+        2477620,
+        2398780
       ],
       "native_representation": "generated_native_block",
       "sha256": "fb97345e76d5c1ceca73883499f7687f5ba01d79b4b262f71d7cd62d2e260b4d",
@@ -35266,8 +35266,8 @@
         8,
         0,
         15,
-        2465012,
-        2386136
+        2477656,
+        2398780
       ],
       "native_representation": "generated_native_block",
       "sha256": "fb97345e76d5c1ceca73883499f7687f5ba01d79b4b262f71d7cd62d2e260b4d",
@@ -35299,8 +35299,8 @@
         8,
         0,
         14,
-        2465052,
-        2386136
+        2477696,
+        2398780
       ],
       "native_representation": "generated_native_block",
       "sha256": "fb97345e76d5c1ceca73883499f7687f5ba01d79b4b262f71d7cd62d2e260b4d",
@@ -35332,8 +35332,8 @@
         8,
         0,
         14,
-        2465092,
-        2386136
+        2477736,
+        2398780
       ],
       "native_representation": "generated_native_block",
       "sha256": "fb97345e76d5c1ceca73883499f7687f5ba01d79b4b262f71d7cd62d2e260b4d",
@@ -35365,8 +35365,8 @@
         8,
         0,
         15,
-        2465128,
-        2386136
+        2477772,
+        2398780
       ],
       "native_representation": "generated_native_block",
       "sha256": "fb97345e76d5c1ceca73883499f7687f5ba01d79b4b262f71d7cd62d2e260b4d",
@@ -47247,12 +47247,12 @@
         3,
         31,
         1,
-        2445632,
-        899792
+        2458276,
+        900612
       ],
       "native_representation": "generated_native_block",
       "sha256": "36a9e7f1c95b82ffb99743e0c5c4ce95d83c9a430aac59f84ef3cbfab6145068",
-      "native_sha256": "9eb5c125ea24146cfdcc5537b5b2563923507c35e788ee861207a235700a02fd",
+      "native_sha256": "f1c2c58e4717c6a1edbb4b04d5d07c7306527c31cb1e1f3d91895629ffcc238a",
       "owner": "src/field_menu_config.cpp",
       "status": "verified_config_cue_publication_build",
       "evidence": "The Config Bestiary option uses the same five-bit menu confirmation cue as the existing choices. The two confirmation paths have separate stack-byte publication sites and share the native vector helper."
@@ -47358,13 +47358,13 @@
         4,
         6,
         2,
-        516452,
-        516632,
+        517272,
+        517452,
         0,
         0,
         0,
         0,
-        530616,
+        531436,
         12008,
         11984,
         5,
@@ -47411,13 +47411,13 @@
         5,
         6,
         2,
-        516604,
-        516632,
+        517424,
+        517452,
         0,
         0,
         0,
         0,
-        530616,
+        531436,
         12008,
         11984,
         5,
@@ -47493,13 +47493,13 @@
         2,
         6,
         2,
-        516144,
-        516632,
+        516964,
+        517452,
         0,
         0,
         0,
         0,
-        530616,
+        531436,
         12008,
         11984,
         5,
@@ -47546,13 +47546,13 @@
         3,
         6,
         2,
-        516288,
-        516632,
+        517108,
+        517452,
         0,
         0,
         0,
         0,
-        530616,
+        531436,
         12008,
         11984,
         5,

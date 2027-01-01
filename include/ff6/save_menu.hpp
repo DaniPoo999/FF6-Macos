@@ -16,7 +16,7 @@ class SaveMenu {
   public:
     SaveMenu(const ContentPack& pack, SaveMenuMode mode, std::array<SaveSlot, 3> slots,
              MenuWindowAppearance appearance, InputSettings settings, Buttons held = 0,
-             std::optional<unsigned> last_slot = {});
+             std::optional<unsigned> last_slot = {}, bool saving_cleared = false);
     std::vector<std::uint8_t> advance(Buttons buttons, const SaveStore* store = nullptr);
     RasterScene scene() const;
     // A zero song stops only the music group. Effects keep their owners.
@@ -37,6 +37,7 @@ class SaveMenu {
         return notice_;
     }
     std::string_view hint() const { return hint_; }
+    void write_selected(const SaveStore& store, SavedGame& game);
     void saved(SavedGame&& game);
     void request_failed(const SaveStore* store, const std::exception& error);
     void writer_busy();
@@ -68,6 +69,10 @@ class SaveMenu {
     std::array<SaveSlot, 3> slots_;
     std::optional<std::array<SaveSlot, 3>> sources_;
     bool importing_ = false, clear_data_ = false;
+    bool saving_cleared_ = false;
+    bool replacing_last_clear() const;
+    // Only the open Save screen can retry one of its own uncertain snapshots.
+    std::array<Bytes, 3> uncertain_{};
     unsigned load_cursor_ = 0, initial_load_cursor_ = 0;
     unsigned preferred_load_cursor(std::optional<unsigned> last_slot) const;
     bool refresh_selection(const SaveStore& store);

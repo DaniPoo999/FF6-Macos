@@ -10,7 +10,7 @@ You need an Apple Silicon Mac running macOS 13 or later and your own legally obt
 **Final Fantasy III (USA) (Rev 1)** SNES ROM. [Check your ROM](#supported-rom)
 if the Builder rejects it.
 
-1. Download the Builder ZIP from the [0.6.57 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.57) and check it against the release’s `SHA256SUMS`.
+1. Download the Builder ZIP from the [0.6.58 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.58) and check it against the release’s `SHA256SUMS`.
 2. Unzip it and open **FFVI Builder.app**.
 3. Click **Choose game ROM…**, select your US ROM and choose **Original SNES**, **All Features** or **Custom**.
    Supply the [additional files](#optional-features) for the options you select.
@@ -99,6 +99,19 @@ keeps the previous backup until it can replace the current save.
 Use a Mac save folder that supports hard links, such as the default
 Application Support folder on APFS.
 
+**Clear** marks completed Advance saves on Save and Load. If you try
+to replace your last cleared save with ordinary progress, the game
+selects **No**. Press **A** to keep it. To overwrite, move to **Yes**
+and press **A** separately. Choose another slot to keep your postgame
+progress and Music Player access.
+
+After an interrupted overwrite, the game checks for a recovery record
+and restores the previous backup when the files match. If you see
+**Check recovery files**, wait for any other window to finish and reopen
+the menu. If the warning persists, keep the whole save folder together
+and use another slot. A lone compatible backup left by 0.6.57 can load
+when both regular files are missing. Save it in another slot.
+
 If another window changes the selected save, the game refreshes the list
 and asks you to choose again. **Load** checks when you open the preview
 and again when you confirm. **Save** also checks before an overwrite.
@@ -118,8 +131,10 @@ discards your clear data. Other quits work as before.
 If a save fails, check the message below the slots. Free up disk space
 or check that your account can write to the save folder. If you see
 **Save uncertain. Check slot**, review the slot before trying again.
-The file may already be there. An uncertain import returns you to Load
-so you can check the copy.
+If the same file is still there, confirming it again on the same Save
+screen retries the folder update and keeps your previous backup.
+Leaving Save or successfully saving elsewhere ends this retry. An
+uncertain import returns you to Load so you can check the copy.
 
 If another window is saving, **Save** and **Import** ask you to try
 again. Wait for the other save to finish, then press **A** again.

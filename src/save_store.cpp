@@ -1,7 +1,9 @@
 #include "ff6/io.hpp"
 #include "ff6/saved_game.hpp"
+#include <algorithm>
 #include <cerrno>
 #include <fcntl.h>
+#include "ff6/sha256.hpp"
 #include <sys/file.h>
 #include <system_error>
 #include <unistd.h>
@@ -72,34 +74,134 @@ class StagedFile {
             fail("Publish save file");
         name_.clear();
     }
-    void overwrite(const std::filesystem::path& path, const std::filesystem::path& backup,
-                   ByteView previous) {
-        StagedFile rotated(backup, previous);
-        // Keep the older inode until both renames succeed. The temporary
-        // link lives on the same volume and needs no copy of the save data.
-        const auto rollback = rotated.name_ + ".rollback";
-        const bool existed = ::link(backup.c_str(), rollback.c_str()) == 0;
-        if (!existed && errno != ENOENT)
-            fail("Protect previous save");
+};
+using Path = std::filesystem::path;
+
+void lock_bank(int fd) {
+    // The game thread also pumps events. Never wait here for another window.
+    if (::flock(fd, LOCK_EX | LOCK_NB) < 0) {
+        if (errno == EWOULDBLOCK)
+            throw SaveBusy{};
+        fail("Lock save folder");
+    }
+}
+
+std::optional<Bytes> regular_bytes(const Path& path, std::size_t limit = 16384) {
+    const auto status = std::filesystem::symlink_status(path);
+    if (status.type() == std::filesystem::file_type::not_found)
+        return {};
+    if (!std::filesystem::is_regular_file(status))
+        throw std::runtime_error("Expected a regular recovery file");
+    return read_file(path, limit);
+}
+
+// One per slot, installed without replacement under the bank lock. Record
+// the two possible primary identities and the backup bytes displaced by
+// this rotation. A missing backup differs from an existing zero-byte file.
+class Rotation {
+    Path primary_, backup_, record_;
+    Bytes header_;
+
+    void remove_record() const {
+        if (::unlink(record_.c_str()) < 0)
+            fail("Remove save recovery record");
+    }
+
+  public:
+    Rotation(const Path& path, unsigned slot, SaveBank bank)
+        : primary_(path), backup_(path.string() + ".previous"),
+          record_(path.string() + ".recovery"),
+          header_{'F', 'F', '6', 'R', 1, static_cast<std::uint8_t>(slot),
+                  static_cast<std::uint8_t>(bank)} {}
+
+    bool pending() const {
+        return std::filesystem::symlink_status(record_).type() !=
+               std::filesystem::file_type::not_found;
+    }
+
+    // Only reconcile a known state while holding the exclusive writer lock.
+    // In particular, never replace a primary or guess which file is newest.
+    void recover() const {
+        constexpr std::size_t metadata = 8 + 3 * 32;
+        const auto record = regular_bytes(record_, metadata + 16384);
+        if (!record)
+            return;
+        const ByteView data = *record;
+        if (data.size() < metadata || !std::ranges::equal(data.first(7), header_) ||
+            data[7] > 1 || (!data[7] && data.size() != metadata) ||
+            !std::ranges::equal(data.last(32), sha256(data.first(data.size() - 32))))
+            throw std::runtime_error("Invalid save recovery record");
+        const auto before = data.subspan(8, 32);
+        const auto after = data.subspan(40, 32);
+        const auto older = data.subspan(72, data.size() - metadata);
+        const auto primary = regular_bytes(primary_);
+        const auto backup = regular_bytes(backup_);
+        if (!primary || std::ranges::equal(before, after))
+            throw std::runtime_error("Ambiguous save recovery");
+        const auto now = sha256(*primary);
+        if (std::ranges::equal(now, before)) {
+            const bool intact = data[7] ? backup && std::ranges::equal(*backup, older) : !backup;
+            if (!intact) {
+                if (!backup || *backup != *primary)
+                    throw std::runtime_error("Backup changed during recovery");
+                if (data[7])
+                    StagedFile(backup_, older).install(backup_);
+                else if (::unlink(backup_.c_str()) < 0)
+                    fail("Undo first backup");
+            }
+        } else if (!std::ranges::equal(now, after) || !backup ||
+                   !std::ranges::equal(sha256(*backup), before)) {
+            throw std::runtime_error("Save changed during recovery");
+        }
+        remove_record();
+    }
+
+    void overwrite(StagedFile& current, ByteView previous, ByteView next) const {
+        StagedFile rotated(backup_, previous);
+        const auto older = regular_bytes(backup_);
+        Bytes record = header_;
+        record.push_back(older ? 1 : 0);
+        append(record, sha256(previous));
+        append(record, sha256(next));
+        if (older)
+            append(record, *older);
+        append(record, sha256(record));
+        write_new_file(record_, record);
         try {
-            rotated.install(backup);
+            rotated.install(backup_);
+            current.install(primary_);
         } catch (...) {
-            if (existed)
-                ::unlink(rollback.c_str());
+            // A second failure leaves the complete record for the next open.
+            recover();
             throw;
         }
-        try {
-            install(path);
-        } catch (...) {
-            // If restoration itself fails, leave the .rollback link intact.
-            if ((existed ? ::rename(rollback.c_str(), backup.c_str()) : ::unlink(backup.c_str())) < 0)
-                fail("Restore previous save");
-            throw;
-        }
-        if (existed)
-            ::unlink(rollback.c_str());
+        // A cleanup error after publication must never trigger a second
+        // rotation. The next opener can verify the finished pair.
+        if (::unlink(record_.c_str()) < 0)
+            throw SaveUncertain(errno, std::generic_category(), "Finish save rotation");
     }
 };
+
+// 0.6.57 used random hard-link names without transaction metadata. Never
+// rename one over a known save. Expose a lone compatible candidate only
+// as a read-only backup and leave conflicting candidates for inspection.
+std::optional<Path> old_rollback(const Path& path) {
+    const auto prefix = path.filename().string() + ".previous.tmp-";
+    constexpr std::string_view suffix = ".rollback";
+    std::optional<Path> result;
+    if (!std::filesystem::is_directory(path.parent_path()))
+        return {};
+    for (const auto& file : std::filesystem::directory_iterator(path.parent_path())) {
+        const auto name = file.path().filename().string();
+        if (name.size() != prefix.size() + 6 + suffix.size() ||
+            !name.starts_with(prefix) || !name.ends_with(suffix))
+            continue;
+        if (result)
+            throw std::runtime_error("Multiple old save backups");
+        result = file.path();
+    }
+    return result;
+}
 void publish(const std::filesystem::path& destination, ByteView bytes) {
     StagedFile(destination, bytes).install(destination);
 }
@@ -139,9 +241,23 @@ void SaveStore::check_compatible(const SavedGame& game) const {
     if (game.advance && game.advance->requires_adventures && !adventures_enabled_)
         throw IncompatibleSave("This save requires Advance adventures", SaveIssue::adventures);
 }
-SaveSlot SaveStore::inspect_slot(unsigned index, bool saving, Bytes* current) const {
+SaveSlot SaveStore::inspect_slot(unsigned index, bool saving, Bytes* current, bool reconcile) const {
     const auto path = slot_path(folder_, index);
     SaveSlot slot;
+    bool unresolved = false;
+    try {
+        const Rotation rotation(path, index, bank_);
+        if (reconcile && rotation.pending()) {
+            if (bank_ == SaveBank::advance && std::filesystem::is_symlink(folder_))
+                throw std::runtime_error("Invalid Advance save directory");
+            File lock(::open((folder_ / ".save-lock").c_str(), O_CREAT | O_RDWR | O_NOFOLLOW, 0600));
+            lock_bank(lock.fd);
+            rotation.recover();
+        }
+    } catch (const std::exception&) {
+        // Keep a readable primary available even on a read-only volume.
+        unresolved = true;
+    }
     for (bool backup : {false, true}) {
         // Load never depends on a backup when the current save is valid.
         // Save checks both files, including a backup it would rotate away.
@@ -189,6 +305,30 @@ SaveSlot SaveStore::inspect_slot(unsigned index, bool saving, Bytes* current) co
             slot.write_blocked = true;
         }
     }
+    if (saving || slot.empty()) {
+        try {
+            if (const auto legacy = old_rollback(path)) {
+                unresolved = true;
+                if (slot.empty()) {
+                    if (const auto bytes = regular_bytes(*legacy)) {
+                        auto game = decode_saved_game(*bytes);
+                        check_compatible(game);
+                        if (game.advance && adventures_enabled_)
+                            game.advance->requires_adventures = true;
+                        slot.game = std::move(game);
+                        slot.recovered = true;
+                    }
+                }
+            }
+        } catch (const std::exception&) {
+            unresolved = true;
+        }
+    }
+    if (unresolved && !slot.write_blocked) {
+        slot.issue = SaveIssue::recovery;
+        slot.error = "Check recovery files";
+        slot.write_blocked = true;
+    }
     if (!slot.game && !slot.error.empty())
         slot.write_blocked = true;
     return slot;
@@ -212,16 +352,20 @@ std::optional<unsigned> SaveStore::last_saved_slot() const {
     }
     return {};
 }
-void SaveStore::write(unsigned slot, const SavedGame& game, const SaveSlot* preview) const {
-    publish_slot(slot, game, preview, false);
+void SaveStore::write(unsigned slot, const SavedGame& game, const SaveSlot* preview,
+                      SaveIntent intent) const {
+    publish_slot(slot, game, preview, false, intent);
 }
 std::array<SaveSlot, 3> SaveStore::import_sources() const {
     if (bank_ != SaveBank::advance)
         return {};
-    auto sources = SaveStore(folder_.parent_path()).read();
-    for (auto& slot : sources)
-        if (slot.recovered)
-            slot.game.reset();
+    const SaveStore original(folder_.parent_path());
+    std::array<SaveSlot, 3> sources;
+    for (unsigned i = 0; i < sources.size(); ++i) {
+        sources[i] = original.inspect_slot(i, false, nullptr, false);
+        if (sources[i].recovered)
+            sources[i].game.reset();
+    }
     return sources;
 }
 void SaveStore::import_vanilla(unsigned source_slot, unsigned destination_slot,
@@ -237,12 +381,11 @@ void SaveStore::import_vanilla(unsigned source_slot, unsigned destination_slot,
     if (preview && encode_saved_game(*preview) != encode_saved_game(game))
         throw std::runtime_error("The original save changed. Review it before copying");
     game.advance.emplace().requires_adventures = adventures_enabled_;
-    publish_slot(destination_slot, game, nullptr, true);
+    publish_slot(destination_slot, game, nullptr, true, SaveIntent::normal);
 }
 void SaveStore::publish_slot(unsigned slot, const SavedGame& game, const SaveSlot* preview,
-                             bool importing) const {
+                             bool importing, SaveIntent intent) const {
     const auto path = slot_path(folder_, slot);
-    const auto backup = std::filesystem::path(path.string() + ".previous");
     check_compatible(game);
     const auto bytes = encode_saved_game(game);
     if (bank_ == SaveBank::advance && std::filesystem::is_symlink(folder_))
@@ -251,15 +394,12 @@ void SaveStore::publish_slot(unsigned slot, const SavedGame& game, const SaveSlo
     std::filesystem::create_directories(folder_);
     // Concurrent app instances serialize publication; readers always observe a
     // complete old or new file. An invalid current file never replaces a good backup.
-    File lock(::open((folder_ / ".save-lock").c_str(), O_CREAT | O_RDWR, 0600));
-    // The game thread also pumps events. Never wait here for another window.
-    if (::flock(lock.fd, LOCK_EX | LOCK_NB) < 0) {
-        if (errno == EWOULDBLOCK)
-            throw SaveBusy{};
-        fail("Lock save folder");
-    }
+    File lock(::open((folder_ / ".save-lock").c_str(), O_CREAT | O_RDWR | O_NOFOLLOW, 0600));
+    lock_bank(lock.fd);
+    const Rotation rotation(path, slot, bank_);
+    rotation.recover();
     Bytes previous;
-    const auto destination = inspect_slot(slot, true, &previous);
+    const auto destination = inspect_slot(slot, true, &previous, false);
     if (destination.write_blocked)
         throw std::runtime_error(destination.error);
     if (importing && !destination.empty())
@@ -271,14 +411,30 @@ void SaveStore::publish_slot(unsigned slot, const SavedGame& game, const SaveSlo
                     (destination.game && (!preview->game ||
                         encode_saved_game(*preview->game) != encode_saved_game(*destination.game)))))
         throw std::runtime_error("The slot changed. Reopen the save menu");
-    // Fail an inaccessible directory before rotating either file. Only a
-    // failed directory flush after the rename has an uncertain outcome.
+    // A second window can remove the other clear after confirmation.
+    // Only the explicit warning may authorize that newly destructive write.
+    if (preview && destination.cleared() && !(game.advance && game.advance->game_cleared) &&
+        intent != SaveIntent::replace_last_clear) {
+        bool another = false;
+        for (unsigned i = 0; i < 3; ++i)
+            if (i != slot && inspect_slot(i, false, nullptr, false).cleared())
+                another = true;
+        if (!another)
+            throw std::runtime_error("Last clear save changed. Review slots");
+    }
     File directory(::open(folder_.c_str(), O_RDONLY));
-    StagedFile current(path, bytes);
-    if (previous.empty())
-        current.install(path);
-    else
-        current.overwrite(path, backup, previous);
+    if (intent == SaveIntent::retry_flush && (!preview || previous != bytes))
+        throw std::runtime_error("Uncertain save changed. Review slots");
+    if (intent != SaveIntent::retry_flush && previous == bytes) {
+        // A separate intentional save of identical data needs only a backup.
+        publish(path.string() + ".previous", previous);
+    } else if (previous != bytes) {
+        StagedFile current(path, bytes);
+        if (previous.empty())
+            current.install(path);
+        else
+            rotation.overwrite(current, previous, bytes);
+    }
     if (::fsync(directory.fd) < 0 && errno != EINVAL)
         throw SaveUncertain(errno, std::generic_category(), "Flush save folder");
     // C3/151D remembers a successful save, not a load, a preview or an

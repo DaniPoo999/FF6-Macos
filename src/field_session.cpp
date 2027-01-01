@@ -460,7 +460,7 @@ FieldSessionTick FieldSession::advance_tick(const ContentPack& pack, Buttons but
                     pack, SaveMenuMode::save,
                     save_store_ ? save_store_->save_destinations() : std::array<SaveSlot, 3>{},
                     MenuWindowAppearance{v.window_skin, v.window_colors[v.window_skin]}, v.input,
-                    buttons, last_slot());
+                    buttons, last_slot(), v.advance && v.advance->game_cleared);
             } else if (field_menu_->complete())
                 return_from_field_menu(pack);
             return tick;
@@ -1136,7 +1136,7 @@ FieldSessionTick FieldSession::advance_save_menu(const ContentPack& pack, Button
                 game.menu.save_count = wrap16(unsigned{game.menu.save_count} + 1);
                 game.menu.saved_time = game.menu.time;
                 const auto slot = save_menu_->choice()->slot;
-                save_store_->write(slot, game, &save_menu_->selected_slot());
+                save_menu_->write_selected(*save_store_, game);
                 restart_.emplace(slot, game);
                 if (save_menu_->clearing()) {
                     save_menu_->finish_request();
