@@ -10,7 +10,7 @@ You need an Apple Silicon Mac running macOS 13 or later and your own legally obt
 **Final Fantasy III (USA) (Rev 1)** SNES ROM. [Check your ROM](#supported-rom)
 if the Builder rejects it.
 
-1. Download the Builder ZIP from the [0.6.53 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.53) and check it against the release’s `SHA256SUMS`.
+1. Download the Builder ZIP from the [0.6.54 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.54) and check it against the release’s `SHA256SUMS`.
 2. Unzip it and open **FFVI Builder.app**.
 3. Click **Choose game ROM…**, select your US ROM and choose **Original SNES**, **All Features** or **Custom**.
    Supply the [additional files](#optional-features) for the options you select.
@@ -90,8 +90,15 @@ record of a usable slot, it selects the first available save or **New Game**.
   slot. If a save needs Advance adventures or a newer version, rebuild
   with the required options or version to use it.
 
-If another window changes the selected save, review the refreshed list
-before trying again. Your existing saves and settings carry over.
+If another window changes the selected save, the game refreshes the list
+and asks you to choose again. **Load** checks when you open the preview
+and again when you confirm. Review the refreshed slot before continuing.
+
+**X Import** copies a current original save into an empty Advance slot.
+If the original changes or another window fills the proposed slot, the
+copy stops. Choose the source again in the same menu and confirm the
+destination. If only a backup remains, you can still load it in the
+original game. Your existing saves and settings carry over.
 
 ## Controls
 

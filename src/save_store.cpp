@@ -162,7 +162,7 @@ void SaveStore::import_vanilla(unsigned source_slot, unsigned destination_slot,
     if (game.advance)
         throw IncompatibleSave("Only original saves can be imported");
     if (preview && encode_saved_game(*preview) != encode_saved_game(game))
-        throw std::runtime_error("The original save changed. Reopen the load menu");
+        throw std::runtime_error("The original save changed. Review it before copying");
     game.advance.emplace().requires_adventures = adventures_enabled_;
     publish_slot(destination_slot, game, nullptr, true);
 }

@@ -1104,7 +1104,10 @@ FieldSessionTick FieldSession::advance_save_menu(const ContentPack& pack, Button
     if (!save_menu_->clearing()) scene_.advance_external_timers();
     if (field_menu_)
         field_menu_->advance(0,quick_menu_fade_);
-    for (auto sound : save_menu_->advance(buttons))
+    const SaveStore* store = nullptr;
+    if (save_store_)
+        store = &*save_store_;
+    for (auto sound : save_menu_->advance(buttons, store))
         tick.audio.push_back(SystemSoundEffect{sound});
     if (const auto preview = save_menu_->take_preview()) {
         tick.audio.push_back(StopPlayback{PlaybackGroup::music});
@@ -1160,6 +1163,8 @@ FieldSessionTick FieldSession::advance_save_menu(const ContentPack& pack, Button
         } catch (const std::exception& error) {
             if (save_store_ && save_menu_->mode() == SaveMenuMode::save)
                 save_menu_->save_failed(save_store_->save_destinations(), error.what());
+            else if (store)
+                save_menu_->load_failed(*store, error.what());
             else
                 save_menu_->finish_request(error.what());
             tick.audio.push_back(SystemSoundEffect{FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_BOUND_0});

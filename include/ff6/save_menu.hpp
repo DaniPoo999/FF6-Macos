@@ -17,7 +17,7 @@ class SaveMenu {
     SaveMenu(const ContentPack& pack, SaveMenuMode mode, std::array<SaveSlot, 3> slots,
              MenuWindowAppearance appearance, InputSettings settings, Buttons held = 0,
              std::optional<unsigned> last_slot = {});
-    std::vector<std::uint8_t> advance(Buttons buttons);
+    std::vector<std::uint8_t> advance(Buttons buttons, const SaveStore* store = nullptr);
     RasterScene scene() const;
     // A zero song stops only the music group. Effects keep their owners.
     std::optional<AdvanceTrack> take_preview();
@@ -38,6 +38,7 @@ class SaveMenu {
     }
     void saved(SavedGame&& game);
     void save_failed(std::array<SaveSlot, 3> slots, std::string error);
+    void load_failed(const SaveStore& store, std::string error);
     void offer_clear_save();
     bool clearing() const { return clear_data_; }
     void offer_import(std::array<SaveSlot, 3> sources);
@@ -64,6 +65,9 @@ class SaveMenu {
     std::optional<std::array<SaveSlot, 3>> sources_;
     bool importing_ = false, clear_data_ = false;
     unsigned load_cursor_ = 0, initial_load_cursor_ = 0;
+    unsigned preferred_load_cursor(std::optional<unsigned> last_slot) const;
+    bool refresh_load(const SaveStore& store, bool check_selection);
+    void reject_selection(std::string_view hint);
     void update_notice();
     const std::array<SaveSlot, 3>& active_slots() const { return importing_ ? sources_.value() : slots_; }
     MenuWindowAppearance appearance_;
