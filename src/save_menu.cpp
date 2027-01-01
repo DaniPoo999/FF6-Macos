@@ -56,8 +56,9 @@ std::optional<unsigned> first_loadable(const std::array<SaveSlot, 3>& slots) {
             return i;
     return {};
 }
-bool same_load_row(const SaveSlot& shown, const SaveSlot& current) {
-    if (shown.recovered != current.recovered || shown.issue != current.issue)
+bool same_row(const SaveSlot& shown, const SaveSlot& current) {
+    if (shown.recovered != current.recovered || shown.issue != current.issue ||
+        shown.write_blocked != current.write_blocked || shown.empty() != current.empty())
         return false;
     if (!shown.game || !current.game)
         return !shown.game && !current.game;
@@ -162,15 +163,36 @@ void SaveMenu::reject_selection(std::string_view hint) {
     notice_ = hint_;
 }
 
-// Only re-read on an explicit title menu action. A row is identified by its
-// normalized contents and recovery status, never by the slot number alone.
+void SaveMenu::writer_busy() {
+    // Keep the preview while the writer is active. The next selection reads
+    // the files again and still requires confirmation for an occupied slot.
+    reject_selection("Save folder busy. Try again");
+}
+
+bool SaveMenu::refresh_selection(const SaveStore& store) {
+    if (mode_ == SaveMenuMode::load)
+        return refresh_load(store, true);
+
+    // Save and clear data share this check, including rows previously
+    // protected. A newly vacant slot must never consume the old Yes.
+    auto latest = store.save_destinations();
+    const bool changed = !same_row(slots_[cursor_], latest[cursor_]);
+    slots_ = std::move(latest);
+    if (changed) {
+        reject_selection("Slot changed. Review slots");
+        return false;
+    }
+    update_notice();
+    return true;
+}
+
 bool SaveMenu::refresh_load(const SaveStore& store, bool check_selection) {
     auto latest = store.read();
     auto sources = store.import_sources();
     bool changed = false;
     if (check_selection && (importing_ || cursor_)) {
         const unsigned row = importing_ ? cursor_ : cursor_ - 1;
-        changed = !same_load_row(active_slots()[row], importing_ ? sources[row] : latest[row]);
+        changed = !same_row(active_slots()[row], importing_ ? sources[row] : latest[row]);
     }
     const bool occupied = check_selection && choice_ && choice_->import_to &&
                           !latest[*choice_->import_to].empty();
@@ -239,12 +261,10 @@ std::vector<std::uint8_t> SaveMenu::advance(Buttons buttons, const SaveStore* st
         return sounds;
     }
     const auto press = input_.pressed, repeat = input_.repeating;
-    if (mode_ != SaveMenuMode::load)
-        store = nullptr;
     if (phase_ == SaveMenuPhase::extra || phase_ == SaveMenuPhase::bestiary ||
         phase_ == SaveMenuPhase::player ||
         (phase_ == SaveMenuPhase::slots && has_extras() && !importing_ && held(press, Button::y))) {
-        if (const auto sound = advance_extras(press, repeat))
+        if (const auto sound = advance_extras(press, repeat, store))
             sounds.push_back(menu_sound_effect(*sound));
         return sounds;
     }
@@ -258,7 +278,9 @@ std::vector<std::uint8_t> SaveMenu::advance(Buttons buttons, const SaveStore* st
             choice_.reset();
             // LOAD_INIT (C3/1D36) reselects the last save on both B and No.
             // A declined overwrite or import stays on the selected row.
-            if (store && !refresh_load(*store, false)) {
+            if (store && mode_ == SaveMenuMode::save)
+                slots_ = store->save_destinations();
+            else if (store && !refresh_load(*store, false)) {
                 sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
                 return sounds;
             }
@@ -267,7 +289,7 @@ std::vector<std::uint8_t> SaveMenu::advance(Buttons buttons, const SaveStore* st
             update_notice();
             sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
         } else if (held(press, Button::a)) {
-            if (store && !refresh_load(*store, true)) {
+            if (store && !refresh_selection(*store)) {
                 sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_BOUND_0);
                 return sounds;
             }
@@ -278,7 +300,7 @@ std::vector<std::uint8_t> SaveMenu::advance(Buttons buttons, const SaveStore* st
         return sounds;
     }
     const bool switch_bank = held(press, Button::x) || (importing_ && held(press, Button::b));
-    if (store && switch_bank) {
+    if (store && mode_ == SaveMenuMode::load && switch_bank) {
         const bool offered = sources_.has_value();
         if (!refresh_load(*store, false)) {
             sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
@@ -319,7 +341,7 @@ std::vector<std::uint8_t> SaveMenu::advance(Buttons buttons, const SaveStore* st
             phase_ = SaveMenuPhase::request;
             sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 & 255U);
         } else {
-            if (store && !refresh_load(*store, true)) {
+            if (store && !refresh_selection(*store)) {
                 sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_BOUND_0);
                 return sounds;
             }

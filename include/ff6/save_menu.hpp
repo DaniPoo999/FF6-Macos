@@ -39,6 +39,7 @@ class SaveMenu {
     void saved(SavedGame&& game);
     void save_failed(std::array<SaveSlot, 3> slots, std::string error);
     void load_failed(const SaveStore& store, std::string error);
+    void writer_busy();
     void offer_clear_save();
     bool clearing() const { return clear_data_; }
     void offer_import(std::array<SaveSlot, 3> sources);
@@ -51,7 +52,7 @@ class SaveMenu {
     bool has_extras() const { return book_ || !tracks_.empty(); }
     bool music_unlocked() const;
     void next_book_slot(unsigned step);
-    std::optional<MenuSound> advance_extras(Buttons press, Buttons repeat);
+    std::optional<MenuSound> advance_extras(Buttons press, Buttons repeat, const SaveStore* store);
     RasterScene extras_scene() const;
     std::optional<AdvanceBestiary> book_;
     AdvanceCatalog tracks_;
@@ -66,6 +67,7 @@ class SaveMenu {
     bool importing_ = false, clear_data_ = false;
     unsigned load_cursor_ = 0, initial_load_cursor_ = 0;
     unsigned preferred_load_cursor(std::optional<unsigned> last_slot) const;
+    bool refresh_selection(const SaveStore& store);
     bool refresh_load(const SaveStore& store, bool check_selection);
     void reject_selection(std::string_view hint);
     void update_notice();

@@ -38,19 +38,33 @@ std::optional<AdvanceTrack> SaveMenu::take_preview() {
     return std::exchange(preview_, {});
 }
 
-std::optional<MenuSound> SaveMenu::advance_extras(Buttons press, Buttons repeat) {
+std::optional<MenuSound> SaveMenu::advance_extras(Buttons press, Buttons repeat, const SaveStore* store) {
     if (phase_ == SaveMenuPhase::slots) {
+        if (store) refresh_load(*store, false);
         phase_ = SaveMenuPhase::extra;
         book_slot_ = cursor_ ? cursor_ - 1 : 0;
         if (!usable(slots_[book_slot_])) next_book_slot(1);
         return MenuSound::select;
     }
+    // Keep an open book or player on its current snapshot. Refresh only
+    // when returning to Extra or acting on a selection there.
+    const auto refresh = [&] {
+        if (!store) return;
+        refresh_load(*store, false);
+        if (!usable(slots_[book_slot_])) next_book_slot(1);
+    };
     if (phase_ == SaveMenuPhase::bestiary) {
         const auto update = book_->advance(press, repeat, *slots_[book_slot_].game->advance);
-        if (update.close) phase_ = SaveMenuPhase::extra;
+        if (update.close) {
+            phase_ = SaveMenuPhase::extra;
+            refresh();
+        }
         return update.sound;
     }
     if (phase_ == SaveMenuPhase::extra) {
+        const auto selected = book_slot_;
+        const bool had_book = usable(slots_[selected]);
+        if (press) refresh();
         if (held(press, Button::b) || held(press, Button::y)) {
             phase_ = SaveMenuPhase::slots;
             return MenuSound::cancel;
@@ -60,13 +74,16 @@ std::optional<MenuSound> SaveMenu::advance_extras(Buttons press, Buttons repeat)
             return MenuSound::move;
         }
         if (extra_ == book && (held(press, Button::left) || held(press, Button::right))) {
-            const auto before = book_slot_;
+            book_slot_ = selected;
             next_book_slot(held(press, Button::right) ? 1U : 2U);
-            if (before != book_slot_) return MenuSound::move;
+            if (selected != book_slot_) return MenuSound::move;
         }
         if (held(press, Button::a)) {
             if (extra_ == book) {
-                if (!usable(slots_[book_slot_])) return MenuSound::invalid;
+                // If the selected save disappeared, show the replacement
+                // slot before letting another press open its book.
+                if (!usable(slots_[book_slot_]) || (had_book && selected != book_slot_))
+                    return MenuSound::invalid;
                 phase_ = SaveMenuPhase::bestiary;
             } else {
                 if (!music_unlocked()) return MenuSound::invalid;
@@ -78,7 +95,10 @@ std::optional<MenuSound> SaveMenu::advance_extras(Buttons press, Buttons repeat)
     }
     if (held(press, Button::b) || held(press, Button::x)) {
         const bool back = held(press, Button::b);
-        if (back) phase_ = SaveMenuPhase::extra;
+        if (back) {
+            phase_ = SaveMenuPhase::extra;
+            refresh();
+        }
         if (playing_ || (back && interrupted_)) preview_ = AdvanceTrack{};
         if (back) interrupted_ = false;
         playing_.reset();

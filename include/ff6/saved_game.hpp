@@ -54,6 +54,10 @@ struct IncompatibleSave : std::invalid_argument {
     SaveIssue issue;
 };
 enum class SaveBank { vanilla, advance };
+// No files have been published when another writer owns the bank.
+struct SaveBusy : std::runtime_error {
+    SaveBusy() : std::runtime_error("Save folder busy. Try again") {}
+};
 void validate_saved_game(const SavedGame& game);
 Bytes encode_saved_game(const SavedGame& game);
 SavedGame decode_saved_game(ByteView bytes);

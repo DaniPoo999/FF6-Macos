@@ -178,8 +178,12 @@ void SaveStore::publish_slot(unsigned slot, const SavedGame& game, const SaveSlo
     // Concurrent app instances serialize publication; readers always observe a
     // complete old or new file. An invalid current file never replaces a good backup.
     File lock(::open((folder_ / ".save-lock").c_str(), O_CREAT | O_RDWR, 0600));
-    if (::flock(lock.fd, LOCK_EX) < 0)
+    // The game thread also pumps events. Never wait here for another window.
+    if (::flock(lock.fd, LOCK_EX | LOCK_NB) < 0) {
+        if (errno == EWOULDBLOCK)
+            throw SaveBusy{};
         fail("Lock save folder");
+    }
     Bytes previous;
     const auto destination = inspect_slot(slot, true, &previous);
     if (destination.write_blocked)

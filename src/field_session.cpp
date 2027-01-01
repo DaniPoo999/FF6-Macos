@@ -1160,6 +1160,9 @@ FieldSessionTick FieldSession::advance_save_menu(const ContentPack& pack, Button
             if (save_menu_->mode() == SaveMenuMode::load &&
                 save_menu_->phase() == SaveMenuPhase::request)
                 save_menu_->finish_request();
+        } catch (const SaveBusy&) {
+            save_menu_->writer_busy();
+            tick.audio.push_back(SystemSoundEffect{FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_BOUND_0});
         } catch (const std::exception& error) {
             if (save_store_ && save_menu_->mode() == SaveMenuMode::save)
                 save_menu_->save_failed(save_store_->save_destinations(), error.what());

@@ -10,7 +10,7 @@ You need an Apple Silicon Mac running macOS 13 or later and your own legally obt
 **Final Fantasy III (USA) (Rev 1)** SNES ROM. [Check your ROM](#supported-rom)
 if the Builder rejects it.
 
-1. Download the Builder ZIP from the [0.6.54 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.54) and check it against the release’s `SHA256SUMS`.
+1. Download the Builder ZIP from the [0.6.55 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.55) and check it against the release’s `SHA256SUMS`.
 2. Unzip it and open **FFVI Builder.app**.
 3. Click **Choose game ROM…**, select your US ROM and choose **Original SNES**, **All Features** or **Custom**.
    Supply the [additional files](#optional-features) for the options you select.
@@ -92,7 +92,17 @@ record of a usable slot, it selects the first available save or **New Game**.
 
 If another window changes the selected save, the game refreshes the list
 and asks you to choose again. **Load** checks when you open the preview
-and again when you confirm. Review the refreshed slot before continuing.
+and again when you confirm. **Save** also checks before an overwrite.
+If you repair a slot or free up space at the Advance clear-save prompt,
+select the slot again to review it. Keep the prompt open until you save.
+
+If another window is saving, **Save** and **Import** ask you to try
+again. Wait for the other save to finish, then press **A** again.
+Holding the button cannot retry.
+
+With Advance extras enabled, the **Extra** menu checks your saves when
+you enter, choose an option or return from the Bestiary or Music Player.
+Changing a save leaves an open book or playing track undisturbed.
 
 **X Import** copies a current original save into an empty Advance slot.
 If the original changes or another window fills the proposed slot, the
