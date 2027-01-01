@@ -10,7 +10,7 @@ You need an Apple Silicon Mac running macOS 13 or later and your own legally obt
 **Final Fantasy III (USA) (Rev 1)** SNES ROM. [Check your ROM](#supported-rom)
 if the Builder rejects it.
 
-1. Download the Builder ZIP from the [0.6.56 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.56) and check it against the release’s `SHA256SUMS`.
+1. Download the Builder ZIP from the [0.6.57 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.57) and check it against the release’s `SHA256SUMS`.
 2. Unzip it and open **FFVI Builder.app**.
 3. Click **Choose game ROM…**, select your US ROM and choose **Original SNES**, **All Features** or **Custom**.
    Supply the [additional files](#optional-features) for the options you select.
@@ -90,6 +90,15 @@ record of a usable slot, it selects the first available save or **New Game**.
   slot. If a save needs Advance adventures or a newer version, rebuild
   with the required options or version to use it.
 
+In Save and Advance Import, press **A** separately after moving the
+cursor. Holding Up or Down scrolls the list but changes a Yes/No
+answer only once. The same applies when saving clear data.
+
+When overwriting a slot, the game prepares both files first and
+keeps the previous backup until it can replace the current save.
+Use a Mac save folder that supports hard links, such as the default
+Application Support folder on APFS.
+
 If another window changes the selected save, the game refreshes the list
 and asks you to choose again. **Load** checks when you open the preview
 and again when you confirm. **Save** also checks before an overwrite.
@@ -99,7 +108,12 @@ select the slot again to review it.
 After the ending, **B** asks whether to skip saving clear data. Press
 **A** on **Return to slots** or press **B** to keep the prompt open.
 To leave without saving, select **Skip saving** with Up or Down and
-press **A**. Skipping or quitting loses the unsaved clear data.
+press **A**. Skipping discards the unsaved clear data.
+
+If you press **Escape**, close the game window or use **Command-Q**
+while clear data is pending, the game asks before quitting. Press
+Return or Escape to **Continue saving**. **Quit without saving**
+discards your clear data. Other quits work as before.
 
 If a save fails, check the message below the slots. Free up disk space
 or check that your account can write to the save folder. If you see

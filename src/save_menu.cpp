@@ -298,10 +298,17 @@ std::vector<std::uint8_t> SaveMenu::advance(Buttons buttons, const SaveStore* st
             sounds.push_back(menu_sound_effect(*sound));
         return sounds;
     }
+    const bool load = mode_ == SaveMenuMode::load && !importing_;
+    // Saving and copying into Advance both write files. Require a separate
+    // press after moving, and never let repeat change an overwrite answer.
+    const bool protect_write = !load;
     if (phase_ == SaveMenuPhase::confirm) {
-        if (held(repeat, Button::up) || held(repeat, Button::down)) {
+        const auto direction = protect_write ? press : repeat;
+        if (held(direction, Button::up) || held(direction, Button::down)) {
             answer_ = 1 - answer_;
             sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
+            if (protect_write && !held(press, Button::b))
+                return sounds;
         }
         if (held(press, Button::b) || (held(press, Button::a) && answer_)) {
             phase_ = SaveMenuPhase::slots;
@@ -353,12 +360,13 @@ std::vector<std::uint8_t> SaveMenu::advance(Buttons buttons, const SaveStore* st
         sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
         return sounds;
     }
-    const bool load = mode_ == SaveMenuMode::load && !importing_;
     const unsigned count = load ? 4 : 3;
     if (held(repeat, Button::up) || held(repeat, Button::down)) {
         cursor_ = (cursor_ + (held(repeat, Button::up) ? count - 1 : 1)) % count;
         sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
         update_notice();
+        if (protect_write && !held(press, Button::b))
+            return sounds;
     }
     if (held(press, Button::b) && mode_ == SaveMenuMode::save) {
         sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);

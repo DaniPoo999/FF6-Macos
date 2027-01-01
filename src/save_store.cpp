@@ -28,29 +28,80 @@ std::filesystem::path slot_path(const std::filesystem::path& folder, unsigned sl
         throw std::out_of_range("Save slot must be 1–3");
     return folder / ("slot-" + std::to_string(slot + 1) + ".ff6save");
 }
-void publish(const std::filesystem::path& destination, ByteView bytes) {
-    auto name = destination.string() + ".tmp-XXXXXX";
-    File file(::mkstemp(name.data()));
-    try {
-        std::size_t offset = 0;
-        while (offset < bytes.size()) {
-            const auto count = ::write(file.fd, bytes.data() + offset, bytes.size() - offset);
-            if (count < 0 && errno == EINTR)
-                continue;
-            if (count < 0)
-                fail("Write save file");
-            if (count == 0)
-                throw std::runtime_error("Save write made no progress");
-            offset += static_cast<std::size_t>(count);
-        }
-        if (::fsync(file.fd) < 0)
-            fail("Flush save file");
-        if (::rename(name.c_str(), destination.c_str()) < 0)
-            fail("Publish save file");
-    } catch (...) {
-        ::unlink(name.c_str());
-        throw;
+void write_and_flush(int fd, ByteView bytes) {
+    std::size_t offset = 0;
+    while (offset < bytes.size()) {
+        const auto count = ::write(fd, bytes.data() + offset, bytes.size() - offset);
+        if (count < 0 && errno == EINTR)
+            continue;
+        if (count < 0)
+            fail("Write save file");
+        if (count == 0)
+            throw std::runtime_error("Save write made no progress");
+        offset += static_cast<std::size_t>(count);
     }
+    if (::fsync(fd) < 0)
+        fail("Flush save file");
+}
+class StagedFile {
+    std::string name_;
+
+  public:
+    StagedFile(const std::filesystem::path& destination, ByteView bytes)
+        : name_(destination.string() + ".tmp-XXXXXX") {
+        File file(::mkstemp(name_.data()));
+        try {
+            write_and_flush(file.fd, bytes);
+            const int fd = file.fd;
+            file.fd = -1;
+            if (::close(fd) < 0)
+                fail("Close save file");
+        } catch (...) {
+            ::unlink(name_.c_str());
+            throw;
+        }
+    }
+    StagedFile(const StagedFile&) = delete;
+    StagedFile& operator=(const StagedFile&) = delete;
+    ~StagedFile() {
+        if (!name_.empty())
+            ::unlink(name_.c_str());
+    }
+    void install(const std::filesystem::path& destination) {
+        if (::rename(name_.c_str(), destination.c_str()) < 0)
+            fail("Publish save file");
+        name_.clear();
+    }
+    void overwrite(const std::filesystem::path& path, const std::filesystem::path& backup,
+                   ByteView previous) {
+        StagedFile rotated(backup, previous);
+        // Keep the older inode until both renames succeed. The temporary
+        // link lives on the same volume and needs no copy of the save data.
+        const auto rollback = rotated.name_ + ".rollback";
+        const bool existed = ::link(backup.c_str(), rollback.c_str()) == 0;
+        if (!existed && errno != ENOENT)
+            fail("Protect previous save");
+        try {
+            rotated.install(backup);
+        } catch (...) {
+            if (existed)
+                ::unlink(rollback.c_str());
+            throw;
+        }
+        try {
+            install(path);
+        } catch (...) {
+            // If restoration itself fails, leave the .rollback link intact.
+            if ((existed ? ::rename(rollback.c_str(), backup.c_str()) : ::unlink(backup.c_str())) < 0)
+                fail("Restore previous save");
+            throw;
+        }
+        if (existed)
+            ::unlink(rollback.c_str());
+    }
+};
+void publish(const std::filesystem::path& destination, ByteView bytes) {
+    StagedFile(destination, bytes).install(destination);
 }
 } // namespace
 SaveIssue save_io_issue(std::error_code error) {
@@ -223,9 +274,11 @@ void SaveStore::publish_slot(unsigned slot, const SavedGame& game, const SaveSlo
     // Fail an inaccessible directory before rotating either file. Only a
     // failed directory flush after the rename has an uncertain outcome.
     File directory(::open(folder_.c_str(), O_RDONLY));
-    if (!previous.empty())
-        publish(backup, previous);
-    publish(path, bytes);
+    StagedFile current(path, bytes);
+    if (previous.empty())
+        current.install(path);
+    else
+        current.overwrite(path, backup, previous);
     if (::fsync(directory.fd) < 0 && errno != EINVAL)
         throw SaveUncertain(errno, std::generic_category(), "Flush save folder");
     // C3/151D remembers a successful save, not a load, a preview or an

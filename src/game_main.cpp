@@ -191,7 +191,14 @@ int main(int argc, char** argv) {
 #endif
             const auto flags = SDL_GetWindowFlags(window.get());
             const bool active = !interactive || activity.update(*host, flags, power_change);
-            if (!running || activity.quit) break;
+            if (!running) break;
+            if (activity.quit) {
+#ifdef __APPLE__
+                if (!activity.confirm_quit(*host, presentation::confirm_quit_without_clear_save))
+                    continue;
+#endif
+                break;
+            }
             if (interactive)
                 cursor.update(SDL_GetTicks(), flags, power_change.sleeping || power_change.woke);
 #ifdef __APPLE__

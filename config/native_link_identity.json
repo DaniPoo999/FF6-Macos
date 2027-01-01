@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.56 Clear save confirmation and Bestiary fixes (2027-01-01). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.57 Save protection and safer confirmations (2027-01-01). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8878160,
-      "signed_prefix_size": 8860576,
-      "masked_prefix_sha256": "d70a7d21029e045da670454c5534c427b9fbca9e42bb9a8b8ce0d50946325b6a",
-      "restored_prefix_sha256": "2221a312a496a219c1f5b5390fc0eb2113bac22af594831e55d0ecdf19f6e761",
+      "image_size": 8895472,
+      "signed_prefix_size": 8877856,
+      "masked_prefix_sha256": "babfb6dbc1478d549f0c3b3371c1cb37971b9903d8dfb9592889588aca23bf75",
+      "restored_prefix_sha256": "40cbe2badc00c66d07fd040d0e05e4b5af1c04485dedd965054b4550a0ec5126",
       "fields": {
-        "uuid": "d5476d810cb0350da59563a6cc56f7a0",
+        "uuid": "6006378dfdd23e81bd5fed842e133e06",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

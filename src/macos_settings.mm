@@ -172,6 +172,29 @@
 @end
 
 namespace presentation {
+bool confirm_quit_without_clear_save() {
+    @autoreleasepool {
+        NSAlert* alert = [[NSAlert alloc] init];
+        alert.messageText = @"Quit without saving clear data?";
+        alert.informativeText = @"If you quit now, you’ll lose the clear data from your final battle. Your existing saves will stay unchanged.";
+        NSButton* stay = [alert addButtonWithTitle:@"Continue saving"];
+        NSButton* quit = [alert addButtonWithTitle:@"Quit without saving"];
+        quit.hasDestructiveAction = YES;
+        // AppKit sets Return on the default button when the panel becomes
+        // key. Give Escape the same safe action only while this panel is up.
+        id monitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown
+            handler:^NSEvent*(NSEvent* event) {
+                if (event.window != alert.window || ![event.charactersIgnoringModifiers isEqualToString:@"\033"])
+                    return event;
+                if (!event.isARepeat) [stay performClick:nil];
+                return nil;
+            }];
+        const auto result = [alert runModal];
+        if (monitor) [NSEvent removeMonitor:monitor];
+        return result == NSAlertSecondButtonReturn;
+    }
+}
+
 namespace {
 bool low_power_host() {
     return [NSBundle.mainBundle.bundleIdentifier

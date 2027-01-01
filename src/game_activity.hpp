@@ -72,4 +72,17 @@ class GameActivity {
         }
         return active;
     }
+    // A native modal runs its own event loop. Treat resuming as a focus
+    // boundary so its input and elapsed time cannot reach the save menu.
+    bool confirm_quit(FieldSessionHost& host, bool (*confirm)()) {
+        if (!quit || !host.session.clear_save_pending())
+            return quit;
+        host.activate(false);
+        host.clock.update(SDL_GetTicksNS(), false);
+        host.taps = host.second_taps = 0;
+        controls.suppress_held();
+        focused_ = false;
+        quit = confirm();
+        return quit;
+    }
 };

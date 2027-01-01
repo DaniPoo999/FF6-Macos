@@ -62,6 +62,13 @@ class FieldSession {
     const std::optional<SaveMenu>& save_menu() const {
         return save_menu_;
     }
+    // The victory snapshot survives the ending and the menu fade. A successful
+    // save or explicit Skip settles the decision at the start of that fade.
+    bool clear_save_pending() const {
+        return pending_clear_ && !(save_menu_ && save_menu_->clearing() &&
+            (save_menu_->phase() == SaveMenuPhase::leaving ||
+             save_menu_->phase() == SaveMenuPhase::complete));
+    }
     FieldSessionTick advance(const ContentPack& pack, Buttons buttons, std::size_t budget = 1024,
                              bool audio_ready = false, Buttons second = 0,
                              bool music_finished = false,
