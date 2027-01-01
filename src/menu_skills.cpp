@@ -1,5 +1,6 @@
 #include "ff6/menu_skills.hpp"
 #include "ff6/advance_learning.hpp"
+#include "ff6/magic_base.hpp"
 #include <algorithm>
 #include <bitset>
 namespace ff6 {
@@ -89,9 +90,12 @@ bool menu_spell_accepts(std::uint8_t spell, const Character& c) {
     }
 }
 FieldItemResult use_menu_spell(const MenuSkillData& data, Roster& roster, std::uint8_t caster,
-                               const EquipmentStats& stats, std::uint8_t spell,
+                               const PartyData& party, const EquipmentData& equipment,
+                               std::uint8_t spell,
                                std::span<const std::uint8_t> targets, bool multiple,
                                FieldItemPermissions permissions) {
+    const auto& source = roster.characters.at(caster);
+    const auto stats = calculate_equipment(source, party, equipment);
     if (!menu_spell_available(data, roster, caster, stats, spell, permissions))
         return FieldItemResult::invalid;
     const auto& magic = data.spells[spell];
@@ -111,15 +115,12 @@ FieldItemResult use_menu_spell(const MenuSkillData& data, Roster& roster, std::u
             continue;
         // MenuMagicEffect uses base healing without battle variance, defense,
         // elemental multipliers or a combat special-effect dispatch.
-        unsigned heal =
-            magic.effects & 128U
-                ? unsigned{maximum_vital(c.hp, 9999)} * magic.power / 16U
-                : (roster.characters[caster].level ? unsigned{magic.power} * 4U : magic.power) +
-                      unsigned{magic.power} * stats.attributes[3] *
-                          roster.characters[caster].level / 16U;
-        heal = wrap16(heal);
+        unsigned heal = magic.effects & 128U
+                            ? wrap16(unsigned{maximum_vital(c.hp, 9999)} * magic.power / 16U)
+                            : battle_magic_base(magic.power, stats.attributes[3], source.level);
+        // C3/2B59 carries the low bit from the split into the HP addition.
         if (multiple)
-            heal /= 2;
+            heal = (heal + 1U) / 2U;
         c.hp.current = std::min(wrap16(unsigned{c.hp.current} + heal), maximum_vital(c.hp, 9999));
         const auto modify = [mode = (magic.effects >> 2U) & 3U](std::uint8_t value,
                                                                 std::uint8_t mask) {
@@ -133,6 +134,14 @@ FieldItemResult use_menu_spell(const MenuSkillData& data, Roster& roster, std::u
         };
         c.status = modify(c.status, magic.status);
         c.persistent_effects = modify(c.persistent_effects, magic.persistent);
+        // C2/44A7: a nonphysical hit breaks Vanish unless the spell
+        // explicitly acts on Vanish, in which case its own operation wins.
+        constexpr unsigned vanish = 0x10;
+        if (!(magic.attack_flags & 1U) && !(magic.status & vanish))
+            c.status &= wrap8(~vanish);
+        // Only a single-target cast refreshes the recipient (C3/2B76).
+        if (!multiple)
+            refresh_menu_equipment(c, party, equipment, MenuEquipmentRefresh::spell);
         applied = true;
     }
     if (!applied)

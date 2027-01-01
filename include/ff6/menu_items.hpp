@@ -46,13 +46,19 @@ std::vector<unsigned> menu_equipment_candidates(const MenuItemData& data,
                                                const EquipmentStats& stats, unsigned slot);
 bool menu_can_equip(const MenuItemData& data, const Character& character,
                     const EquipmentStats& stats, unsigned slot, ItemId item);
+// Only the equipment screens and successful single-target magic apply these
+// field status rules. Stat previews and generic party refreshes stay separate.
+enum class MenuEquipmentRefresh { equipment, spell };
+void refresh_menu_equipment(Character& character, const PartyData& party,
+                            const EquipmentData& equipment, MenuEquipmentRefresh reason);
 // Transactions retain total stock except the original 99-item cap. The copy
 // commits only when both returning the old item and taking the new item succeed.
 bool change_menu_equipment(const MenuItemData& data, const PartyData& party,
                            const EquipmentData& equipment, Inventory& inventory,
                            Character& character, unsigned slot,
                            std::optional<unsigned> inventory_slot);
-void empty_menu_equipment(Inventory& inventory, Character& character, bool relics = false);
+void empty_menu_equipment(const PartyData& party, const EquipmentData& equipment,
+                          Inventory& inventory, Character& character, bool relics = false);
 void optimize_menu_equipment(const MenuItemData& data, const PartyData& party,
                              const EquipmentData& equipment, Inventory& inventory,
                              Character& character);

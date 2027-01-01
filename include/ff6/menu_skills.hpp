@@ -27,7 +27,8 @@ bool menu_spell_accepts(std::uint8_t spell, const Character& target);
 // Atomic MP payment and effects. Multiple targets share one payment; invalid
 // targets are skipped, and no valid target means no charge. Warp is a field handoff.
 FieldItemResult use_menu_spell(const MenuSkillData& data, Roster& roster, std::uint8_t caster,
-                               const EquipmentStats& stats, std::uint8_t spell,
+                               const PartyData& party, const EquipmentData& equipment,
+                               std::uint8_t spell,
                                std::span<const std::uint8_t> targets, bool multiple,
                                FieldItemPermissions permissions);
 bool equip_menu_esper(Roster& roster, std::uint8_t character, std::optional<std::uint8_t> esper,

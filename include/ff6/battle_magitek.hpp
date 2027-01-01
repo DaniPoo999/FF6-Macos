@@ -2,6 +2,7 @@
 #include "rom-materials/battle_sketch_level_boost.macros.inc"
 #include "ff6/advance_enemy_actions.hpp"
 #include "ff6/battle_state.hpp"
+#include "ff6/magic_base.hpp"
 
 namespace ff6 {
 struct BattleMagicEffect {
@@ -190,6 +191,4 @@ BattleAttackResult resolve_battle_periodic(BattleState& state, std::uint8_t targ
                                           const BattleMagicData& data);
 BattleAttackResult resolve_battle_seize_drain(BattleState&, std::uint8_t attacker,
                                              BattleQueuedCommand, const BattleMagicData&);
-// Word-sized base before relic/target modifiers; intermediates are widened.
-std::uint16_t battle_magic_base(std::uint8_t power, std::uint8_t magic, std::uint8_t level);
 } // namespace ff6

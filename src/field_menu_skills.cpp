@@ -254,8 +254,6 @@ void FieldMenu::advance_skills(Buttons press, Buttons repeat, FieldMenuUpdate& o
     if (page_ == FieldMenuPage::magic_target) {
         const auto party = current_menu_party(values_.roster);
         const auto caster = selected_character();
-        const auto stats =
-            calculate_equipment(values_.roster.characters[caster], party_, equipment_);
         if (held(press, Button::left) || held(press, Button::right) || held(press, Button::l) ||
             held(press, Button::r)) {
             out.sounds.push_back(FF6_ROM_VALUE_CONFIG_MOVE_PUBLICATION_CUE_0);
@@ -273,13 +271,15 @@ void FieldMenu::advance_skills(Buttons press, Buttons repeat, FieldMenuUpdate& o
                         targets.push_back(*id);
             } else
                 targets.push_back(*party[target_slot_]);
-            const auto result = use_menu_spell(skills_, values_.roster, caster, stats,
+            const auto result = use_menu_spell(skills_, values_.roster, caster, party_, equipment_,
                                                static_cast<std::uint8_t>(selected_), targets,
                                                multi_target_, values_.permissions);
             if (result == FieldItemResult::invalid)
                 reject(out);
             else {
                 out.game_sounds.push_back(FF6_ROM_VALUE_MENU_HEALING_SOUND_0);
+                const auto stats =
+                    calculate_equipment(values_.roster.characters[caster], party_, equipment_);
                 if (!menu_spell_available(skills_, values_.roster, caster, stats,
                                           static_cast<std::uint8_t>(selected_),
                                           values_.permissions)) {
@@ -344,7 +344,8 @@ void FieldMenu::advance_skills(Buttons press, Buttons repeat, FieldMenuUpdate& o
                 saved_skill_scroll_ = scroll_;
                 if (selected == 42) {
                     item_handoff_ = use_menu_spell(skills_, values_.roster, selected_character(),
-                                                   stats, selected, {}, false, values_.permissions);
+                                                   party_, equipment_, selected, {}, false,
+                                                   values_.permissions);
                     transition(FieldMenuPage::closed);
                 } else {
                     transition(FieldMenuPage::magic_target);

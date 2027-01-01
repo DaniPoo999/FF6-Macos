@@ -10,7 +10,7 @@ You need an Apple Silicon Mac running macOS 13 or later and your own legally obt
 **Final Fantasy III (USA) (Rev 1)** SNES ROM. [Check your ROM](#supported-rom)
 if the Builder rejects it.
 
-1. Download the Builder ZIP from the [0.6.61 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.61) and check it against the release’s `SHA256SUMS`.
+1. Download the Builder ZIP from the [0.6.62 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.62) and check it against the release’s `SHA256SUMS`.
 2. Unzip it and open **FFVI Builder.app**.
 3. Click **Choose game ROM…**, select your US ROM and choose **Original SNES**, **All Features** or **Custom**.
    Supply the [additional files](#optional-features) for the options you select.
@@ -215,6 +215,17 @@ Release the button before pressing it again. Original non-pausable scenes and
 transitions retain their restrictions.
 
 You can also type character names directly. Use Backspace to delete a letter and Return to confirm.
+
+## Field magic and relics
+
+Cure, Cure 2 and Cure 3 use the caster’s Magic and level outside battle.
+Targeting the party halves the healing per character, rounding up, and
+costs the same MP as healing one character. Casting Cure on an invisible
+ally removes Vanish.
+
+Equipping a Star Pendant or Ribbon clears Poison before the next step.
+Goggles clear Blind and a White Cape clears Imp. Cherub Down grants
+Float while equipped.
 
 ## Graphics
 

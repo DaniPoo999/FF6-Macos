@@ -113,7 +113,8 @@ void FieldMenu::enter_page() {
     // change, including L/R while the Equip or Remove cursor stays in a slot.
     if (page_ == FieldMenuPage::equipment || page_ == FieldMenuPage::equip_slot) {
         relics_ = kind_ == CharacterMenuKind::relic;
-        const auto& c = values_.roster.characters[selected_character()];
+        auto& c = values_.roster.characters[selected_character()];
+        refresh_menu_equipment(c, party_, equipment_, MenuEquipmentRefresh::equipment);
         old_relics_ = {c.equipment[4], c.equipment[5]};
     }
     if (page_ == FieldMenuPage::skills)
@@ -564,12 +565,9 @@ void FieldMenu::advance_equipment(Buttons press, Buttons repeat, FieldMenuUpdate
             reequip_ticks_ = 0;
         if (!reequip_ticks_) {
             if (values_.preferences.remove_equipment)
-                empty_menu_equipment(values_.inventory, character);
+                empty_menu_equipment(party_, equipment_, values_.inventory, character);
             else
                 optimize_menu_equipment(items_, party_, equipment_, values_.inventory, character);
-            const auto stats = calculate_equipment(character, party_, equipment_);
-            character.hp.boost = stats.hp_boost;
-            character.mp.boost = stats.mp_boost;
             kind_ = CharacterMenuKind::equipment;
             transition(FieldMenuPage::equipment);
         }
@@ -594,10 +592,7 @@ void FieldMenu::advance_equipment(Buttons press, Buttons repeat, FieldMenuUpdate
                 optimize_menu_equipment(items_, party_, equipment_, values_.inventory, character);
                 option_ = 0;
             } else if (!relics_ && option_ == 3) {
-                empty_menu_equipment(values_.inventory, character);
-                const auto stats = calculate_equipment(character, party_, equipment_);
-                character.hp.boost = stats.hp_boost;
-                character.mp.boost = stats.mp_boost;
+                empty_menu_equipment(party_, equipment_, values_.inventory, character);
                 option_ = 0;
             } else {
                 removing_ = option_ != 0;

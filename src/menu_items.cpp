@@ -66,12 +66,31 @@ void return_item(Inventory& inventory, ItemId item) {
     if (item != 255)
         give_inventory_item(inventory, item);
 }
-void update_vitals(Character& character, const PartyData& party, const EquipmentData& data) {
+void return_equipment(Inventory& inventory, Character& character, bool relics) {
+    for (unsigned i = relics ? 4 : 0; i < (relics ? 6U : 4U); ++i) {
+        return_item(inventory, character.equipment[i]);
+        character.equipment[i] = 255;
+    }
+}
+} // namespace
+void refresh_menu_equipment(Character& character, const PartyData& party,
+                            const EquipmentData& data, MenuEquipmentRefresh reason) {
     const auto stats = calculate_equipment(character, party, data);
     character.hp.boost = stats.hp_boost;
     character.mp.boost = stats.mp_boost;
+    // C3/91EC clears only protected Blind, Poison and Imp.
+    character.status &= wrap8(~(stats.status_immunity & 0x25U));
+    const bool auto_float = (stats.status3 & 1U) != 0;
+    if (reason == MenuEquipmentRefresh::spell) {
+        // C3/91FB restores Float after a spell without changing its source.
+        if (auto_float)
+            character.persistent_effects |= 0x80U;
+    } else if (auto_float || (character.persistent_effects & 1U)) {
+        // C3/91C4 pairs Float with its equipment marker. Leave unmarked
+        // spell-granted Float alone when no equipped item supplies it.
+        character.persistent_effects = auto_float ? 0x81 : 0;
+    }
 }
-} // namespace
 MenuItemData load_menu_items(const ContentPack& pack) {
     const auto records = pack.get("data_d85000_item_prop");
     const auto names = pack.get("text_item_name_bin");
@@ -268,18 +287,17 @@ bool change_menu_equipment(const MenuItemData& data, const PartyData& party,
     if (id != 255)
         take_inventory_item(stock, id);
     next.equipment[slot] = id;
-    update_vitals(next, party, equipment);
+    refresh_menu_equipment(next, party, equipment, MenuEquipmentRefresh::equipment);
     character = std::move(next);
     inventory = std::move(stock);
     return true;
 }
-void empty_menu_equipment(Inventory& inventory, Character& character, bool relics) {
+void empty_menu_equipment(const PartyData& party, const EquipmentData& equipment,
+                          Inventory& inventory, Character& character, bool relics) {
     auto stock = inventory;
     auto next = character;
-    for (unsigned i = relics ? 4 : 0; i < (relics ? 6U : 4U); ++i) {
-        return_item(stock, next.equipment[i]);
-        next.equipment[i] = 255;
-    }
+    return_equipment(stock, next, relics);
+    refresh_menu_equipment(next, party, equipment, MenuEquipmentRefresh::equipment);
     inventory = std::move(stock);
     character = std::move(next);
 }
@@ -289,7 +307,7 @@ void optimize_menu_equipment(const MenuItemData& data, const PartyData& party,
     auto stock = inventory;
     auto next = character;
     const auto stats = calculate_equipment(next, party, equipment);
-    empty_menu_equipment(stock, next);
+    return_equipment(stock, next, false);
     const auto effects = stats.relic_effects[3];
     for (unsigned slot = 0; slot < 4; ++slot) {
         if (slot == 1 && (effects & 8U))
@@ -318,7 +336,7 @@ void optimize_menu_equipment(const MenuItemData& data, const PartyData& party,
         take_inventory_item(stock, id);
         next.equipment[slot] = id;
     }
-    update_vitals(next, party, equipment);
+    refresh_menu_equipment(next, party, equipment, MenuEquipmentRefresh::equipment);
     inventory = std::move(stock);
     character = std::move(next);
 }

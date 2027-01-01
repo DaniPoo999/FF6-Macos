@@ -196,10 +196,6 @@ BattleMagitekData load_battle_magitek(const ContentPack& pack) {
     std::copy(random.begin(), random.end(), data.random.begin());
     return data;
 }
-std::uint16_t battle_magic_base(std::uint8_t power, std::uint8_t magic, std::uint8_t level) {
-    return wrap16(unsigned{power} * (level ? 4U : 1U) +
-                  ((std::uint32_t{power} * magic * level) >> 5U));
-}
 namespace {
 enum class MagicRecipient { ordinary, immediate_self, captive, paired_drain };
 // ExecAttack performs direct effects first, then one non-recursive reflection
