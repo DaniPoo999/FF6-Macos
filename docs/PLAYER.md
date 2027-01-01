@@ -10,7 +10,7 @@ You need an Apple Silicon Mac running macOS 13 or later and your own legally obt
 **Final Fantasy III (USA) (Rev 1)** SNES ROM. [Check your ROM](#supported-rom)
 if the Builder rejects it.
 
-1. Download the Builder ZIP from the [0.6.59 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.59) and check it against the release’s `SHA256SUMS`.
+1. Download the Builder ZIP from the [0.6.60 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.60) and check it against the release’s `SHA256SUMS`.
 2. Unzip it and open **FFVI Builder.app**.
 3. Click **Choose game ROM…**, select your US ROM and choose **Original SNES**, **All Features** or **Custom**.
    Supply the [additional files](#optional-features) for the options you select.
@@ -83,6 +83,13 @@ If your disk cannot exchange apps atomically, build into a new folder.
 choose **No** at the load prompt to return to that slot. If the game has no
 record of a usable slot, it selects the first available save or **New Game**.
 
+When a slot has both a current save and a usable backup, press **L**
+or **R** (**Q** or **W** on the keyboard) to switch between them.
+Check the party, level, play time and any **Clear** marker. Press
+**A** to review **Load backup?** and confirm, or **B** to cancel.
+Changing rows also returns to the current saves. To keep both versions
+when you next save, choose a different empty slot.
+
 - **Empty** slots save immediately. Occupied slots ask for confirmation.
 - **Backup** means the game found a usable previous save. You can load it
   without changing either file. Saving to that slot asks for confirmation.
@@ -99,9 +106,13 @@ keeps the previous backup until it can replace the current save.
 Use a Mac save folder that supports hard links, such as the default
 Application Support folder on APFS.
 
-If the current save or its backup changes while you choose a slot,
-the game shows **Slot changed. Review slots**. Check the slot again
-before confirming. Saving exactly the same data keeps a valid backup.
+Save checks for files restored while you choose a slot and while it
+prepares the write. This includes a file appearing in an empty slot.
+If you see **Slot changed. Review slots**, check the updated list
+before trying again. Load also checks both files when you confirm a
+backup. Quit the game before restoring saves manually.
+
+Saving exactly the same data keeps a valid backup.
 A different saved time or save count makes it a new save.
 
 **Clear** marks completed Advance saves on Save and Load. If you try

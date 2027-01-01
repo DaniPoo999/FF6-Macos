@@ -14,8 +14,8 @@ from audit_builder_payload import inspect, private_pack
 from check_repository import ROOT
 from package_ffmpeg import packaged_files, check_packaged_ffmpeg
 
-VERSION = '0.6.59'
-BUILD = '74'
+VERSION = '0.6.60'
+BUILD = '75'
 NOTICES = 'FFVI Dependency Notices.txt'
 
 def sha(path):

@@ -5,6 +5,10 @@
 #include <fcntl.h>
 #include "ff6/sha256.hpp"
 #include <sys/file.h>
+#ifdef __APPLE__
+#include <stdio.h>
+#include <sys/stat.h>
+#endif
 #include <system_error>
 #include <unistd.h>
 namespace ff6 {
@@ -45,6 +49,15 @@ void write_and_flush(int fd, ByteView bytes) {
     if (::fsync(fd) < 0)
         fail("Flush save file");
 }
+using Path = std::filesystem::path;
+std::optional<Bytes> regular_bytes(const Path& path, std::size_t limit = 16384);
+
+void check_file(const Path& path, const std::optional<Digest>& expected) {
+    const auto bytes = regular_bytes(path);
+    if (bytes.has_value() != expected.has_value() || (bytes && sha256(*bytes) != *expected))
+        throw SaveChanged{};
+}
+
 class StagedFile {
     std::string name_;
 
@@ -74,8 +87,47 @@ class StagedFile {
             fail("Publish save file");
         name_.clear();
     }
+    // The bank lock coordinates games, but a restore can bypass it. Never
+    // replace a name that was absent, even if it appeared after inspection.
+    void install_checked(const Path& destination, const std::optional<Digest>& expected) {
+        if (!expected) {
+            if (::link(name_.c_str(), destination.c_str()) < 0) {
+                if (errno == EEXIST)
+                    throw SaveChanged{};
+                fail("Publish new save file");
+            }
+            return; // The destructor drops the temporary link.
+        }
+        check_file(destination, expected);
+#ifdef __APPLE__
+        // Keep the displaced file until its contents are verified. If an
+        // external writer won the last race, return that file to its owner.
+        struct stat staged{};
+        if (::lstat(name_.c_str(), &staged) < 0)
+            fail("Inspect staged save");
+        if (::renamex_np(name_.c_str(), destination.c_str(), RENAME_SWAP) < 0) {
+            if (errno == ENOENT)
+                throw SaveChanged{};
+            fail("Exchange save file");
+        }
+        try {
+            check_file(name_, expected);
+        } catch (...) {
+            struct stat installed{};
+            if (::lstat(destination.c_str(), &installed) < 0 ||
+                staged.st_dev != installed.st_dev || staged.st_ino != installed.st_ino ||
+                ::renamex_np(name_.c_str(), destination.c_str(), RENAME_SWAP) < 0) {
+                // Never unlink an unrecognized file after a second failure.
+                name_.clear();
+                throw std::runtime_error("Save exchange interrupted. Check recovery files");
+            }
+            throw SaveChanged{};
+        }
+#else
+        install(destination);
+#endif
+    }
 };
-using Path = std::filesystem::path;
 
 void lock_bank(int fd) {
     // The game thread also pumps events. Never wait here for another window.
@@ -86,7 +138,7 @@ void lock_bank(int fd) {
     }
 }
 
-std::optional<Bytes> regular_bytes(const Path& path, std::size_t limit = 16384) {
+std::optional<Bytes> regular_bytes(const Path& path, std::size_t limit) {
     const auto status = std::filesystem::symlink_status(path);
     if (status.type() == std::filesystem::file_type::not_found)
         return {};
@@ -105,6 +157,16 @@ class Rotation {
     void remove_record() const {
         if (::unlink(record_.c_str()) < 0)
             fail("Remove save recovery record");
+    }
+
+    void undo_backup(const Digest& rotated, bool existed, ByteView older) const {
+        if (existed) {
+            StagedFile(backup_, older).install_checked(backup_, rotated);
+        } else {
+            check_file(backup_, rotated);
+            if (::unlink(backup_.c_str()) < 0)
+                fail("Undo first backup");
+        }
     }
 
   public:
@@ -144,10 +206,7 @@ class Rotation {
             if (!intact) {
                 if (!backup || *backup != *primary)
                     throw std::runtime_error("Backup changed during recovery");
-                if (data[7])
-                    StagedFile(backup_, older).install(backup_);
-                else if (::unlink(backup_.c_str()) < 0)
-                    fail("Undo first backup");
+                undo_backup(now, data[7] != 0, older);
             }
         } else if (!std::ranges::equal(now, after) || !backup ||
                    !std::ranges::equal(sha256(*backup), before)) {
@@ -159,6 +218,7 @@ class Rotation {
     void overwrite(StagedFile& current, ByteView previous, const SaveFiles& expected,
                    const Digest& next) const {
         StagedFile rotated(backup_, previous);
+        check_file(primary_, expected.primary);
         const auto older = regular_bytes(backup_);
         // Also check the bytes about to go into the recovery record. An
         // external restore need not participate in the game's writer lock.
@@ -173,9 +233,20 @@ class Rotation {
             append(record, *older);
         append(record, sha256(record));
         write_new_file(record_, record);
+        bool rotated_backup = false;
         try {
-            rotated.install(backup_);
-            current.install(primary_);
+            check_file(primary_, expected.primary);
+            rotated.install_checked(backup_, expected.backup);
+            rotated_backup = true;
+            current.install_checked(primary_, expected.primary);
+        } catch (const SaveChanged&) {
+            // A restore can change the primary after rotating the backup.
+            // Roll back only our own rotation. Recovery alone cannot infer
+            // the outcome from an unrelated third primary.
+            if (rotated_backup)
+                undo_backup(*expected.primary, older.has_value(), older ? ByteView(*older) : ByteView{});
+            remove_record();
+            throw;
         } catch (...) {
             // A second failure leaves the complete record for the next open.
             recover();
@@ -265,10 +336,28 @@ SaveSlot SaveStore::inspect_slot(unsigned index, bool saving, Bytes* current, bo
         unresolved = true;
     }
     for (bool backup : {false, true}) {
-        // Load never depends on a backup when the current save is valid.
-        // Save checks both files, including a backup it would rotate away.
-        if (backup && slot.game && !saving)
+        if (backup && slot.game && !saving) {
+            // Optional Load preview only. Never let a bad previous file
+            // disable a good primary, or offer it as an Import source.
+            if (reconcile && !unresolved) {
+                try {
+                    if (const auto bytes = regular_bytes(path.string() + ".previous")) {
+                        auto game = decode_saved_game(*bytes);
+                        check_compatible(game);
+                        if (game.advance && adventures_enabled_)
+                            game.advance->requires_adventures = true;
+                        auto prior = std::make_shared<SaveSlot>();
+                        prior->game = std::move(game);
+                        prior->recovered = true;
+                        prior->files.backup = sha256(*bytes);
+                        slot.previous = std::move(prior);
+                    }
+                } catch (const std::exception&) {
+                    // Save independently checks compatibility before writing.
+                }
+            }
             break;
+        }
         const auto candidate = backup ? std::filesystem::path(path.string() + ".previous") : path;
         try {
             const auto status = std::filesystem::symlink_status(candidate);
@@ -277,7 +366,7 @@ SaveSlot SaveStore::inspect_slot(unsigned index, bool saving, Bytes* current, bo
             if (!std::filesystem::is_regular_file(status))
                 throw std::runtime_error("Expected a regular save file");
             auto bytes = read_file(candidate, 16384);
-            if (saving)
+            if (saving || reconcile)
                 (backup ? slot.files.backup : slot.files.primary) = sha256(bytes);
             auto game = decode_saved_game(bytes);
             check_compatible(game);
@@ -445,16 +534,20 @@ SaveStore::WriteResult SaveStore::publish_slot(unsigned slot, const SavedGame& g
     if (intent != SaveIntent::retry_flush && previous == bytes && !files.backup_valid) {
         // Supply a missing or damaged backup, but never rotate away a good
         // generation just to duplicate the current one.
-        publish(path.string() + ".previous", previous);
+        const Path backup = path.string() + ".previous";
+        StagedFile copy(backup, previous);
+        check_file(path, files.primary);
+        copy.install_checked(backup, files.backup);
         files.backup = files.primary;
         files.backup_valid = true;
         files.backup_cleared = destination.cleared();
     } else if (previous != bytes) {
         const auto next = sha256(bytes);
         StagedFile current(path, bytes);
-        if (previous.empty())
-            current.install(path);
-        else {
+        if (previous.empty()) {
+            check_file(path.string() + ".previous", files.backup);
+            current.install_checked(path, files.primary);
+        } else {
             rotation.overwrite(current, previous, files, next);
             files.backup = files.primary;
             files.backup_valid = true;

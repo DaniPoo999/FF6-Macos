@@ -922,10 +922,10 @@ def template_rebase_matches(data, specs, materials):
 
 
 def template_indirect_matches(data, specs, materials, symbols):
-    """Recognize a probe crossing three INDIRECT_SYMBOL_LOCAL records.
+    """Recognize two overlapping probes in four INDIRECT_SYMBOL_LOCAL records.
 
     Require the corresponding __got slots to be actual chained rebases to
-    the three save exception type descriptors. This identifies linker records
+    the four save exception type descriptors. This identifies linker records
     only. All compiled scalar consumers still need the normal field plan.
     """
     signature, _ = layout(data)
@@ -964,26 +964,27 @@ def template_indirect_matches(data, specs, materials, symbols):
             not segment_end <= begin <= sym < sym+16*nsyms == table or
             not table+4*count <= strings < strings+strlen <= signature <= stop <= len(data)):
         raise ValueError('Unreviewed indirect symbol table extent')
-    names = ('__ZTIN3ff613SaveUncertainE', '__ZTIN3ff616IncompatibleSaveE', '__ZTIN3ff68SaveBusyE')
+    names = ('__ZTIN3ff611SaveChangedE', '__ZTIN3ff613SaveUncertainE',
+             '__ZTIN3ff616IncompatibleSaveE', '__ZTIN3ff68SaveBusyE')
     targets = tuple(symbols.get(name) for name in names)
-    if None in targets or len(set(targets)) != 3:
+    if None in targets or len(set(targets)) != len(names):
         return set()
     rebases = {}
     chained_fixup_segment_metadata(data, rebases=rebases)
-    records = struct.pack('<I', 0x80000000) * 3
+    records = struct.pack('<I', 0x80000000) * len(names)
     matches = set()
-    for j in range(entries-2):
+    for j in range(entries-len(names)+1):
         at = table + (first+j)*4
-        if data[at:at+12] != records:
+        if data[at:at+len(records)] != records:
             continue
-        if tuple(rebases.get(got+8*(j+k)) for k in range(3)) != targets:
+        if tuple(rebases.get(got+8*(j+k)) for k in range(len(names))) != targets:
             continue
         for i, spec in enumerate(specs):
             if (spec['id'] == 'world_ship_sprite_origin' and
                     spec['native_representation'] == 'reviewed_fields' and
                     spec['native_width'] == 4 and spec['count'] == 2 and
-                    materials[i] == data[at+3:at+11]):
-                matches.add((i, at+3))
+                    materials[i] == data[at+3:at+11] == data[at+7:at+15]):
+                matches.update(((i, at+3), (i, at+7)))
     return matches
 
 

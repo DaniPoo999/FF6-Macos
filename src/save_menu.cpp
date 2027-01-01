@@ -136,17 +136,27 @@ unsigned SaveMenu::preferred_load_cursor(std::optional<unsigned> last_slot) cons
         return *first + 1;
     return 0; // New Game
 }
+const SaveSlot& SaveMenu::displayed_slot(unsigned index) const {
+    const auto& slot = active_slots().at(index);
+    if (browsing_backup_ && index + 1 == cursor_ && slot.previous)
+        return *slot.previous;
+    return slot;
+}
 void SaveMenu::update_notice() {
     notice_.clear();
     hint_ = {};
     const bool load = mode_ == SaveMenuMode::load && !importing_;
     if (load && !cursor_)
         return;
-    const auto& slot = active_slots()[cursor_ - (load ? 1U : 0U)];
+    const auto& slot = displayed_slot(cursor_ - (load ? 1U : 0U));
     if (slot.write_blocked && !io_hint(slot.issue).empty()) {
         hint_ = io_hint(slot.issue);
     } else if (mode_ == SaveMenuMode::save && slot.write_blocked) {
         hint_ = "Protected. Pick another slot";
+    } else if (load && browsing_backup_) {
+        hint_ = "Backup   L/R for current";
+    } else if (load && slot.previous) {
+        hint_ = "Current   L/R for backup";
     } else if (slot.recovered) {
         hint_ = importing_ ? "Import needs a current save" : "Recovered previous save";
     } else if (!slot.game && !slot.empty()) {
@@ -263,7 +273,18 @@ bool SaveMenu::refresh_load(const SaveStore& store, bool check_selection) {
     if (check_selection && (importing_ || cursor_)) {
         const unsigned row = importing_ ? cursor_ : cursor_ - 1;
         changed = !same_row(active_slots()[row], importing_ ? sources[row] : latest[row]);
+        // The current slot remains authoritative for Extra and Import.
+        // A backup selection is valid only for the pair the player saw.
+        if (browsing_backup_) {
+            const auto& shown = slots_[row];
+            const auto& next = latest[row];
+            changed = changed || !shown.previous || !next.previous ||
+                      shown.files.primary != next.files.primary ||
+                      shown.previous->files.backup != next.previous->files.backup;
+        }
     }
+    if (!check_selection || changed)
+        browsing_backup_ = false;
     const bool occupied = check_selection && choice_ && choice_->import_to &&
                           !latest[*choice_->import_to].empty();
     replace_load_slots(std::move(latest));
@@ -408,8 +429,23 @@ std::vector<std::uint8_t> SaveMenu::advance(Buttons buttons, const SaveStore* st
         sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
         return sounds;
     }
+    if (load && cursor_ && (held(press, Button::l) || held(press, Button::r))) {
+        if (store && !refresh_load(*store, true)) {
+            sounds.push_back(menu_sound_effect(MenuSound::invalid));
+            return sounds;
+        }
+        if (slots_[cursor_ - 1].previous) {
+            browsing_backup_ = !browsing_backup_;
+            update_notice();
+            sounds.push_back(menu_sound_effect(MenuSound::move));
+        } else {
+            sounds.push_back(menu_sound_effect(MenuSound::invalid));
+        }
+        return sounds;
+    }
     const unsigned count = load ? 4 : 3;
     if (held(repeat, Button::up) || held(repeat, Button::down)) {
+        browsing_backup_ = false;
         cursor_ = (cursor_ + (held(repeat, Button::up) ? count - 1 : 1)) % count;
         sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
         update_notice();
@@ -433,7 +469,7 @@ std::vector<std::uint8_t> SaveMenu::advance(Buttons buttons, const SaveStore* st
                 return sounds;
             }
             const unsigned slot = cursor_ - (load ? 1U : 0U);
-            const auto& entry = active_slots()[slot];
+            const auto& entry = displayed_slot(slot);
             if ((mode_ == SaveMenuMode::load && !entry.game) ||
                 (mode_ == SaveMenuMode::save && entry.write_blocked) ||
                 (mode_ == SaveMenuMode::save && !entry.game && !entry.empty())) {
@@ -591,6 +627,9 @@ RasterScene SaveMenu::scene() const {
         if (choice_->import_to) {
             overlay.text(interface_text("Copy to"), 184, 23);
             overlay.text(small_menu_text("slot " + std::to_string(*choice_->import_to + 1) + "?"), 184, 39);
+        } else if (mode_ == SaveMenuMode::load && selected_slot().recovered) {
+            overlay.text(small_menu_text("Load"), 184, 23);
+            overlay.text(small_menu_text("backup?"), 184, 39, 3);
         } else if (mode_ == SaveMenuMode::load) {
             overlay.caption("gameloadmsgtext1");
             overlay.caption("gameloadmsgtext2");
@@ -623,7 +662,7 @@ RasterScene SaveMenu::scene() const {
     const bool load = mode_ == SaveMenuMode::load && !importing_;
     auto result = canvas.finish();
     for (unsigned i = 0; i < 3; ++i) {
-        const auto& slot = active_slots()[i];
+        const auto& slot = displayed_slot(i);
         const auto appearance =
             slot.game ? MenuWindowAppearance{slot.game->skin, slot.game->colors[slot.game->skin]}
                       : appearance_;

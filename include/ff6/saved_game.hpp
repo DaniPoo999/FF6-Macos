@@ -1,6 +1,7 @@
 #pragma once
 #include "ff6/field_loop.hpp"
 #include "ff6/sha256.hpp"
+#include <memory>
 #include <filesystem>
 #include <stdexcept>
 #include <system_error>
@@ -77,7 +78,7 @@ FieldLoop restore_saved_game(const ContentPack& pack, const SavedGame& game);
 // Inventory, story progress, learned magic and equipment come from the save.
 SavedGame retain_game_over_progress(SavedGame saved, const Roster& defeated,
                                     const PartyData& growth);
-// Only Save inspects both files. Keep their on-disk identities separate from
+// Keep the two on-disk identities separate from
 // the migrated game shown by the menu, including missing vs damaged files.
 struct SaveFiles {
     std::optional<Digest> primary, backup;
@@ -95,6 +96,9 @@ struct SaveSlot {
     SaveIssue issue = SaveIssue::none;
     bool cleared() const { return game && game->advance && game->advance->game_cleared; }
     SaveFiles files{};
+    // Load can preview this generation without changing the current game,
+    // the automatic recovery choice or the saves visible to title extras.
+    std::shared_ptr<const SaveSlot> previous{};
     // Keep the last Load-visible clear even if a different slot has a hidden
     // clear backup. When losing a backup, any other recoverable clear suffices.
     bool has_clear(bool include_backup) const {

@@ -31,7 +31,7 @@ class SaveMenu {
     const std::optional<SaveMenuChoice>& choice() const {
         return choice_;
     }
-    const SaveSlot& selected_slot() const { return active_slots().at(choice_.value().slot); }
+    const SaveSlot& selected_slot() const { return displayed_slot(choice_.value().slot); }
     const SavedGame& selected_game() const { return selected_slot().game.value(); }
     const std::string& notice() const {
         return notice_;
@@ -69,6 +69,7 @@ class SaveMenu {
     std::array<SaveSlot, 3> slots_;
     std::optional<std::array<SaveSlot, 3>> sources_;
     bool importing_ = false, clear_data_ = false;
+    bool browsing_backup_ = false;
     bool saving_cleared_ = false;
     bool replacing_last_clear() const;
     // Only the open Save screen can retry one of its own uncertain snapshots.
@@ -81,6 +82,7 @@ class SaveMenu {
     void reject_selection(std::string_view hint);
     void update_notice();
     const std::array<SaveSlot, 3>& active_slots() const { return importing_ ? sources_.value() : slots_; }
+    const SaveSlot& displayed_slot(unsigned index) const;
     MenuWindowAppearance appearance_;
     InputSettings settings_;
     InputState input_;
