@@ -3,6 +3,7 @@
 #include "ff6/video.hpp"
 #include "game_activity.hpp"
 #include "game_cursor.hpp"
+#include "game_diagnostics.hpp"
 #include "game_presenter.hpp"
 #include "menu_backdrop_session.hpp"
 #ifdef __APPLE__
@@ -146,6 +147,9 @@ int main(int argc, char** argv) {
         GameActivity activity(window_id);
         GameCursor cursor(window_id);
         auto host = std::make_unique<FieldSessionHost>(pack, std::nullopt, soundtrack);
+        host->diagnostic_settings = [&pack, &base, &presenter] {
+            return presentation::game_diagnostics(pack, base, presenter.settings(), presenter.status());
+        };
         host->set_save_folder(save_folder);
 #ifdef __APPLE__
         const auto movies = base / ff6::movie_directory;
@@ -194,7 +198,10 @@ int main(int argc, char** argv) {
             if (!running) break;
             if (activity.quit) {
 #ifdef __APPLE__
-                if (!activity.confirm_quit(*host, presentation::confirm_quit_without_clear_save))
+                if (!activity.confirm_quit(*host, [&](bool clear_pending) {
+                        if (movie) movie->update(false, host->output.muted());
+                        return presentation::confirm_game_quit(clear_pending);
+                    }))
                     continue;
 #endif
                 break;

@@ -3,6 +3,7 @@
 #include "ff6/field_session.hpp"
 #include "ff6/failure_log.hpp"
 #include "game_audio_output.hpp"
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -17,6 +18,8 @@ class FieldSessionHost {
     ff6::Buttons taps = 0, second_taps = 0;
     bool paused = false, input_sampled = false;
     bool initial_start = false;
+    // The host can report presentation details without passing them into the simulation.
+    std::function<std::string()> diagnostic_settings;
     std::uint64_t audio_frames = 0, commands = 0;
     FieldSessionHost(const ff6::ContentPack& pack, std::optional<std::uint16_t> map,
                      std::shared_ptr<const ff6::StreamedMusicSource> soundtrack = {})
@@ -183,6 +186,13 @@ class FieldSessionHost {
         failure_report_attempted_ = true;
         try {
             auto report = ff6::describe_session_failure(session, notice());
+            if (diagnostic_settings) {
+                try {
+                    report += diagnostic_settings();
+                } catch (const std::exception&) {
+                    report += "settings=unavailable\n";
+                }
+            }
             report += "audio_frames=" + std::to_string(audio_frames) +
                       " max_queued_bytes=" + std::to_string(output.stats().max_queued_bytes) +
                       " paused=" + std::to_string(paused) + '\n';

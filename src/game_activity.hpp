@@ -36,7 +36,7 @@ class GameActivity {
                 case SDLK_ESCAPE: escape_ = true; break;
                 // P and M are ordinary letters in a name. Use Cmd/Ctrl plus
                 // the shortcut while typing; unmodified shortcuts are unchanged
-                // elsewhere, and Escape/F10 always retain their old meaning.
+                // elsewhere. Escape and F10 work in either context.
                 case SDLK_P:
                     if (!controls.name_entry() || (event.key.mod & (SDL_KMOD_GUI | SDL_KMOD_CTRL)))
                         pause_ = !pause_;
@@ -64,7 +64,7 @@ class GameActivity {
             if (mute_) host.toggle_mute();
             if (logging_) host.toggle_logging();
         }
-        const bool active = focused && !boundary && !pause_ && !host.paused && !host.halted();
+        const bool active = focused && !boundary && !quit && !pause_ && !host.paused && !host.halted();
         controls.sample(active);
         if (!active) {
             host.clock.update(SDL_GetTicksNS(), false);
@@ -74,15 +74,17 @@ class GameActivity {
     }
     // A native modal runs its own event loop. Treat resuming as a focus
     // boundary so its input and elapsed time cannot reach the save menu.
-    bool confirm_quit(FieldSessionHost& host, bool (*confirm)()) {
-        if (!quit || !host.session.clear_save_pending())
+    template<class Confirm>
+    bool confirm_quit(FieldSessionHost& host, Confirm confirm) {
+        const bool clear = host.session.clear_save_pending();
+        if (!quit || (!escape_ && !clear))
             return quit;
         host.activate(false);
         host.clock.update(SDL_GetTicksNS(), false);
         host.taps = host.second_taps = 0;
         controls.suppress_held();
         focused_ = false;
-        quit = confirm();
+        quit = confirm(clear);
         return quit;
     }
 };

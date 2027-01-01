@@ -1,0 +1,62 @@
+name: macOS game or Builder problem
+description: Report a reproducible macOS issue, including a gameplay difference or crash.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Reports are public. Keep ROMs, keys, game files, saves, private paths and full logs out of the report.
+        For a controlled stop, press F10 (Fn-F10 on some keyboards) before closing the game.
+        Review failure-0.log in ~/Library/Application Support/FFVI Native/Final Fantasy VI/Diagnostics/.
+        Press F10 again to disable logging. If the process closed, check the macOS crash report instead.
+  - type: input
+    id: version
+    attributes:
+      label: Builder or game version and build
+      description: Select the app in Finder and choose Get Info. For games built before 0.6.64, use the Builder version.
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac model, chip and macOS version
+      description: Do not include your serial number.
+    validations:
+      required: true
+  - type: dropdown
+    id: symptom
+    attributes:
+      label: What happened?
+      options:
+        - Gameplay, graphics or sound differed from expected
+        - Game stopped with a message
+        - Game stopped responding
+        - App closed unexpectedly
+        - Builder problem
+        - Another problem
+    validations:
+      required: true
+  - type: textarea
+    id: configuration
+    attributes:
+      label: Enabled options and graphics settings
+      description: List the options or write vanilla or all. Include layout, CRT mode, smoothness, world resolution and menu blur if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Scene and shortest steps to reproduce
+      description: Include party, equipment, inputs and frequency if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual results
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Optional redacted details
+      description: Include just the stop reason and relevant fields, or the exception type and top frames for a crash. Review for personal information before posting.

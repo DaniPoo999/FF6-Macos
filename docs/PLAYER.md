@@ -10,7 +10,7 @@ You need an Apple Silicon Mac running macOS 13 or later and your own legally obt
 **Final Fantasy III (USA) (Rev 1)** SNES ROM. [Check your ROM](#supported-rom)
 if the Builder rejects it.
 
-1. Download the Builder ZIP from the [0.6.63 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.63) and check it against the release’s `SHA256SUMS`.
+1. Download the Builder ZIP from the [0.6.64 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.64) and check it against the release’s `SHA256SUMS`.
 2. Unzip it and open **FFVI Builder.app**.
 3. Click **Choose game ROM…**, select your US ROM and choose **Original SNES**, **All Features** or **Custom**.
    Supply the [additional files](#optional-features) for the options you select.
@@ -208,6 +208,11 @@ or the keyboard.
 | SNES Y | Y |
 | L / R | Q / W |
 | Start / Select | Right Shift / Left Control |
+| Pause or resume the game, including movies | P |
+| Mute or unmute | M |
+| Open Settings | Command-comma |
+| Ask before quitting | Escape |
+| Toggle local failure reports | F10 or Fn-F10 |
 
 In battles, **Start** (**+** on Switch Pro / **Right Shift** on the keyboard)
 pauses and resumes the battle and its sound, with the original screen dimming.
@@ -215,6 +220,38 @@ Release the button before pressing it again. Original non-pausable scenes and
 transitions retain their restrictions.
 
 You can also type character names directly. Use Backspace to delete a letter and Return to confirm.
+
+While entering a name, P and M type letters. Hold Command or Control with
+P or M to use those shortcuts. Escape and F10 still work.
+
+**Backspace** cancels in menus. **Escape** opens a quit confirmation.
+Press Return or Escape to **Continue Playing**, or click **Quit** to exit
+and lose any progress since your last save. Closing the window or pressing
+Command-Q quits directly during ordinary play. When an Advance clear save
+is pending, all three routes ask whether to continue saving.
+
+## Reporting a problem
+
+Select the game in Finder and press Command-I to check its version and
+build. Games made with earlier Builders may show 0.1.0. For those games,
+check the Builder version instead.
+
+For a stop with an on-screen error, press **F10** (Fn-F10 on some keyboards)
+before closing the game. Local failure reporting defaults to off and
+remembers your choice. Turning it on after a stop records that stop.
+Press F10 again to disable it. The game keeps up to eight reports locally
+and uploads nothing. The newest report is here.
+
+`~/Library/Application Support/FFVI Native/Final Fantasy VI/Diagnostics/failure-0.log`
+
+The report includes the reason, scene, release and build, installed options
+and graphics settings. The requested CRT mode can differ from the active
+mode. If the app closed unexpectedly, look for a macOS crash report instead.
+
+[Report a macOS problem](https://github.com/DaniPoo999/FF6-Macos/issues/new?template=macos-bug.yml)
+with your Mac model, macOS version, options, graphics, scene and shortest
+reproduction steps. Review any excerpts first. Keep personal details,
+paths, full logs, ROMs, keys, saves and generated apps private.
 
 ## Field magic and relics
 

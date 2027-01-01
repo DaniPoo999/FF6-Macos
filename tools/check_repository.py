@@ -9,7 +9,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 ROOT_FILES = {'.gitignore', 'CMakeLists.txt', 'DEPENDENCY_NOTICES.txt', 'LICENSE',
               'README.md', 'THIRD_PARTY.md', 'build.sh'}
-DOC_FILES = {'docs/PLAYER.md', 'docs/BUILDING.md'}
+DOC_FILES = {'docs/PLAYER.md', 'docs/BUILDING.md', '.github/ISSUE_TEMPLATE/macos-bug.yml'}
 CONFIG_FILES = {'ffmpeg.json', 'BuilderInfo.plist.in', 'artifact_probe_reviews.json',
                 'dependency_notices.json', 'game_output_identity.json',
                 'metal_identity.json', 'native_fields.json', 'native_link_identity.json',
@@ -31,7 +31,7 @@ def inputs():
     for path in ROOT.iterdir():
         if path.name in {'.git', '.local', 'build', '.DS_Store'}:
             continue
-        if path.name in {'src', 'include', 'config', 'docs', 'tools'} and path.is_dir() and not path.is_symlink():
+        if path.name in {'src', 'include', 'config', 'docs', 'tools', '.github'} and path.is_dir() and not path.is_symlink():
             for child in path.rglob('*'):
                 if '__pycache__' in child.parts or child.name == '.DS_Store':
                     continue

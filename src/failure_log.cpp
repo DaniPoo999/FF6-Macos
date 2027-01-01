@@ -56,12 +56,16 @@ std::string describe_session_failure(const FieldSession& session, std::string_vi
     std::ostringstream out;
     const auto seconds = std::chrono::duration_cast<std::chrono::seconds>(
         std::chrono::system_clock::now().time_since_epoch()).count();
-    out << "FFVI native failure report 1\nengine=" << FF6_ENGINE_VERSION << "\nunix_seconds=" << seconds
+    out << "FFVI native failure report 1\nrelease=" << FF6_RELEASE_VERSION
+        << "\nbuild=" << FF6_RELEASE_BUILD << "\nengine=" << FF6_ENGINE_VERSION << "\nunix_seconds=" << seconds
         << "\nreason=" << reason.substr(0, 8192) << "\ntick=" << session.ticks();
     const auto& seed = session.scene().state();
-    out << " map=" << seed.state.field.current_map
-        << " event_offset=" << seed.events.position()
-        << " continuation=" << static_cast<unsigned>(seed.events.continuation())
+    out << " map=" << seed.state.field.current_map << " event_offset=";
+    if (seed.events.continuation() == EventContinuation::script)
+        out << seed.events.position();
+    else
+        out << "none";
+    out << " continuation=" << static_cast<unsigned>(seed.events.continuation())
         << " boundary=" << static_cast<unsigned>(session.boundary()) << '\n';
     if (const auto leader = seed.state.field.update_order[0]) {
         const auto& actor = seed.state.field.objects[*leader];

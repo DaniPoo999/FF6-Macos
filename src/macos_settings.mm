@@ -172,13 +172,15 @@
 @end
 
 namespace presentation {
-bool confirm_quit_without_clear_save() {
+bool confirm_game_quit(bool clear_pending) {
     @autoreleasepool {
         NSAlert* alert = [[NSAlert alloc] init];
-        alert.messageText = @"Quit without saving clear data?";
-        alert.informativeText = @"If you quit now, you’ll lose the clear data from your final battle. Your existing saves will stay unchanged.";
-        NSButton* stay = [alert addButtonWithTitle:@"Continue saving"];
-        NSButton* quit = [alert addButtonWithTitle:@"Quit without saving"];
+        alert.messageText = clear_pending ? @"Quit without saving clear data?" : @"Quit Final Fantasy VI?";
+        alert.informativeText = clear_pending
+            ? @"If you quit now, you’ll lose the clear data from your final battle. Your existing saves will stay unchanged."
+            : @"You’ll lose any progress since your last save.";
+        NSButton* stay = [alert addButtonWithTitle:clear_pending ? @"Continue saving" : @"Continue Playing"];
+        NSButton* quit = [alert addButtonWithTitle:clear_pending ? @"Quit without saving" : @"Quit"];
         quit.hasDestructiveAction = YES;
         // AppKit sets Return on the default button when the panel becomes
         // key. Give Escape the same safe action only while this panel is up.

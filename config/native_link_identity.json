@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.63 Final battle status refresh (2027-01-01). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.64 Game controls and diagnostics (2027-01-01). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8917088,
-      "signed_prefix_size": 8899408,
-      "masked_prefix_sha256": "49cc4c94f9e17778b2de8f185658dd3a79d482acbe92b63ecf3934771d93d444",
-      "restored_prefix_sha256": "9c13e73982c8a98a69e9e1f77ed007023b2c5bd03d7872b4066fd513c628d227",
+      "image_size": 8937584,
+      "signed_prefix_size": 8919872,
+      "masked_prefix_sha256": "d37527409e6ace1ecd6d87739ba7e9a40200b762ff71133ec16e2160e4e1b52c",
+      "restored_prefix_sha256": "e7868a737970dc036024dc46d94761160533b373991d8b20e8bb3fdd372b7b21",
       "fields": {
-        "uuid": "157ca815730f3dfcaad13beead00ee83",
+        "uuid": "0937f22c4ab636d0b16add80323c7e08",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

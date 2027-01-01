@@ -49,9 +49,11 @@ contents = template / 'Contents/Resources'
 contents.mkdir()
 shutil.copy2(game, executable)
 shutil.copy2(crt_library, contents / 'crt.metallib')
+release = plistlib.loads((builder / 'Contents/Info.plist').read_bytes())
 plist = dict(CFBundleExecutable=binary, CFBundleIdentifier='org.ff6native.game',
              CFBundleName='Final Fantasy VI', CFBundleDisplayName='Final Fantasy VI',
-             CFBundlePackageType='APPL', CFBundleShortVersionString='0.1.0', CFBundleVersion='1',
+             CFBundlePackageType='APPL', CFBundleShortVersionString=release['CFBundleShortVersionString'],
+             CFBundleVersion=release['CFBundleVersion'],
              LSMinimumSystemVersion='13.0', NSHighResolutionCapable=True,
              LSApplicationCategoryType='public.app-category.games', LSSupportsGameMode=True,
              NSPrincipalClass='NSApplication', SDL_FILESYSTEM_BASE_DIR_TYPE='resource')
