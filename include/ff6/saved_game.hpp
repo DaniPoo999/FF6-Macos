@@ -45,10 +45,13 @@ struct SavedGame {
     std::array<std::uint8_t, 4> party_levels{1, 1, 1, 1};
     std::optional<AdvanceProgress> advance;
 };
+enum class SaveIssue { none, damaged, unreadable, incompatible, newer, adventures, revision };
 // An incompatible slot is still valid for another build. Do not recover
 // an older file over it or treat it as an empty destination.
 struct IncompatibleSave : std::invalid_argument {
-    using std::invalid_argument::invalid_argument;
+    explicit IncompatibleSave(const char* message, SaveIssue reason = SaveIssue::incompatible)
+        : std::invalid_argument(message), issue(reason) {}
+    SaveIssue issue;
 };
 enum class SaveBank { vanilla, advance };
 void validate_saved_game(const SavedGame& game);
@@ -65,6 +68,10 @@ struct SaveSlot {
     bool recovered = false;
     std::string error;
     bool write_blocked = false;
+    SaveIssue issue = SaveIssue::none;
+    bool empty() const {
+        return !game && !recovered && !write_blocked && issue == SaveIssue::none && error.empty();
+    }
 };
 // Each slot is independently published. A validated previous version survives
 // interrupted writes, and corruption is reported separately from an empty slot.
@@ -74,7 +81,10 @@ class SaveStore {
                        bool adventures_enabled = false);
     std::array<SaveSlot, 3> read() const;
     std::array<SaveSlot, 3> save_destinations() const;
-    void write(unsigned slot, const SavedGame& game) const;
+    std::optional<unsigned> last_saved_slot() const;
+    // The menu supplies the destination it showed to the player, including
+    // vacant slots. Check it again under the same lock used for publication.
+    void write(unsigned slot, const SavedGame& game, const SaveSlot* preview = nullptr) const;
     // All API slots are 0..2, displayed as 1..3. Copy a valid current
     // vanilla slot only into an empty Advance slot, leaving both banks'
     // previous saves intact.
@@ -87,8 +97,8 @@ class SaveStore {
 
   private:
     void check_compatible(const SavedGame& game) const;
-    std::optional<Bytes> checked_previous(const std::filesystem::path& path) const;
-    void publish_slot(unsigned slot, const SavedGame& game, bool empty_only) const;
+    SaveSlot inspect_slot(unsigned slot, bool saving, Bytes* current = nullptr) const;
+    void publish_slot(unsigned slot, const SavedGame& game, const SaveSlot* preview, bool importing) const;
     std::filesystem::path folder_;
     SaveBank bank_;
     bool adventures_enabled_;

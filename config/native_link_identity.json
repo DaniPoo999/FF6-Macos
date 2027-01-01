@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.52 Music continuity (2026-12-31). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.53 Save protection and cursor memory (2027-01-01). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8875520,
-      "signed_prefix_size": 8857936,
-      "masked_prefix_sha256": "2a541c00a5b4a49961ca552f4770ea4fb55ce6e35eb68362d3863e08363e52cb",
-      "restored_prefix_sha256": "3ee15c69ef4600e41d548d177514b6445d26565c7e46bfb2778274bb7a2793d5",
+      "image_size": 8876128,
+      "signed_prefix_size": 8858544,
+      "masked_prefix_sha256": "a79488652fa638606054bfb3c09631046a388b2e120ebb5244755985ccca1cd9",
+      "restored_prefix_sha256": "8d2d87d2a45f0227ce2fd71a20ffa1d49b3af48abc7088443bb8ac2f5a3b8065",
       "fields": {
-        "uuid": "f77eb1001b023a2c9b5f658bc8115fc4",
+        "uuid": "1f9108827d853d58a69c6a28a12f270e",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

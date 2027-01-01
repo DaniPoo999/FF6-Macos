@@ -31,13 +31,13 @@ class SaveMenu {
     const std::optional<SaveMenuChoice>& choice() const {
         return choice_;
     }
-    const SavedGame& selected_game() const {
-        return active_slots().at(choice_.value().slot).game.value();
-    }
+    const SaveSlot& selected_slot() const { return active_slots().at(choice_.value().slot); }
+    const SavedGame& selected_game() const { return selected_slot().game.value(); }
     const std::string& notice() const {
         return notice_;
     }
     void saved(SavedGame&& game);
+    void save_failed(std::array<SaveSlot, 3> slots, std::string error);
     void offer_clear_save();
     bool clearing() const { return clear_data_; }
     void offer_import(std::array<SaveSlot, 3> sources);
@@ -62,8 +62,9 @@ class SaveMenu {
     SaveMenuMode mode_;
     std::array<SaveSlot, 3> slots_;
     std::optional<std::array<SaveSlot, 3>> sources_;
-    bool importing_ = false, clear_data_ = false, has_advance_ = false;
-    unsigned load_cursor_ = 0;
+    bool importing_ = false, clear_data_ = false;
+    unsigned load_cursor_ = 0, initial_load_cursor_ = 0;
+    void update_notice();
     const std::array<SaveSlot, 3>& active_slots() const { return importing_ ? sources_.value() : slots_; }
     MenuWindowAppearance appearance_;
     InputSettings settings_;
@@ -71,6 +72,7 @@ class SaveMenu {
     SaveMenuPhase phase_ = SaveMenuPhase::slots;
     std::optional<SaveMenuChoice> choice_;
     std::string notice_;
+    std::string_view hint_;
     unsigned cursor_ = 0, answer_ = 0, invalid_ = 0;
     std::uint8_t intensity_ = 0;
     std::vector<std::array<Tile, 6>> actors_;

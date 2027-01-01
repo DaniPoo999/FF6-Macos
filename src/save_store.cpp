@@ -68,70 +68,79 @@ void SaveStore::check_compatible(const SavedGame& game) const {
     if (!game.advance && bank_ == SaveBank::advance)
         throw IncompatibleSave("Import this original save into the Advance bank first");
     if (game.advance && game.advance->requires_adventures && !adventures_enabled_)
-        throw IncompatibleSave("This save requires Advance adventures");
+        throw IncompatibleSave("This save requires Advance adventures", SaveIssue::adventures);
+}
+SaveSlot SaveStore::inspect_slot(unsigned index, bool saving, Bytes* current) const {
+    const auto path = slot_path(folder_, index);
+    SaveSlot slot;
+    for (bool backup : {false, true}) {
+        // Load never depends on a backup when the current save is valid.
+        // Save checks both files, including a backup it would rotate away.
+        if (backup && slot.game && !saving)
+            break;
+        const auto candidate = backup ? std::filesystem::path(path.string() + ".previous") : path;
+        try {
+            const auto status = std::filesystem::symlink_status(candidate);
+            if (status.type() == std::filesystem::file_type::not_found)
+                continue;
+            if (!std::filesystem::is_regular_file(status))
+                throw std::runtime_error("Expected a regular save file");
+            auto bytes = read_file(candidate, 16384);
+            auto game = decode_saved_game(bytes);
+            check_compatible(game);
+            if (slot.game)
+                break;
+            // Upgrade an extras-only slot in memory. Loading never writes.
+            if (game.advance && adventures_enabled_)
+                game.advance->requires_adventures = true;
+            slot.game = std::move(game);
+            slot.recovered = backup;
+            if (!backup && current)
+                *current = std::move(bytes);
+        } catch (const IncompatibleSave& e) {
+            // An incompatible primary must never silently roll back.
+            slot.issue = e.issue;
+            slot.error = e.what();
+            slot.write_blocked = true;
+            break;
+        } catch (const std::invalid_argument& e) {
+            // A valid primary can still rotate into a damaged backup. A
+            // damaged primary can be replaced only with a usable backup.
+            if (!slot.game && slot.error.empty()) {
+                slot.issue = SaveIssue::damaged;
+                slot.error = e.what();
+            }
+        } catch (const std::exception& e) {
+            slot.issue = SaveIssue::unreadable;
+            slot.error = e.what();
+            slot.write_blocked = true;
+        }
+    }
+    if (!slot.game && !slot.error.empty())
+        slot.write_blocked = true;
+    return slot;
 }
 std::array<SaveSlot, 3> SaveStore::read() const {
-    std::array<SaveSlot, 3> result;
-    for (unsigned i = 0; i < 3; ++i) {
-        const auto path = slot_path(folder_, i);
-        auto& slot = result[i];
-        for (unsigned version = 0; version < 2; ++version) {
-            const auto candidate =
-                version ? std::filesystem::path(path.string() + ".previous") : path;
-            try {
-                if (!std::filesystem::exists(candidate))
-                    continue;
-                auto game = decode_saved_game(read_file(candidate, 16384));
-                check_compatible(game);
-                // Upgrade an extras-only slot in memory. Loading never writes.
-                if (game.advance && adventures_enabled_)
-                    game.advance->requires_adventures = true;
-                slot.game = std::move(game);
-                slot.recovered = version != 0;
-                break;
-            } catch (const IncompatibleSave& e) {
-                slot.error = e.what();
-                break;
-            } catch (const std::exception& e) {
-                if (slot.error.empty())
-                    slot.error = e.what();
-            }
-        }
-    }
-    return result;
-}
-std::optional<Bytes> SaveStore::checked_previous(const std::filesystem::path& path) const {
-    if (!std::filesystem::exists(path)) return {};
-    auto bytes = read_file(path, 16384);
-    try {
-        check_compatible(decode_saved_game(bytes));
-    } catch (const IncompatibleSave&) {
-        throw;
-    } catch (const std::invalid_argument&) {
-        // A corrupt file is replaceable but cannot be used for recovery.
-        return {};
-    }
-    return bytes;
+    return {inspect_slot(0, false), inspect_slot(1, false), inspect_slot(2, false)};
 }
 std::array<SaveSlot, 3> SaveStore::save_destinations() const {
-    auto slots = read();
-    for (unsigned i = 0; i < slots.size(); ++i) {
-        auto& slot = slots[i];
-        const auto path = slot_path(folder_, i);
-        try {
-            // Loading a valid primary never depends on the state of its backup.
-            // Saving must protect both, even if the primary is recoverable.
-            if (!slot.game || slot.recovered) checked_previous(path);
-            if (!slot.recovered) checked_previous(path.string() + ".previous");
-        } catch (const std::exception& e) {
-            slot.write_blocked = true;
-            slot.error = std::string("Protected slot. ") + e.what();
-        }
-    }
-    return slots;
+    return {inspect_slot(0, true), inspect_slot(1, true), inspect_slot(2, true)};
 }
-void SaveStore::write(unsigned slot, const SavedGame& game) const {
-    publish_slot(slot, game, false);
+std::optional<unsigned> SaveStore::last_saved_slot() const {
+    try {
+        const auto path = folder_ / ".last-slot";
+        if (std::filesystem::is_regular_file(std::filesystem::symlink_status(path))) {
+            const auto value = read_file(path, 1);
+            if (value.size() == 1 && value[0] >= '1' && value[0] <= '3')
+                return static_cast<unsigned>(value[0] - '1');
+        }
+    } catch (const std::exception&) {
+        // Optional cursor metadata cannot prevent access to a save.
+    }
+    return {};
+}
+void SaveStore::write(unsigned slot, const SavedGame& game, const SaveSlot* preview) const {
+    publish_slot(slot, game, preview, false);
 }
 std::array<SaveSlot, 3> SaveStore::import_sources() const {
     if (bank_ != SaveBank::advance)
@@ -155,9 +164,10 @@ void SaveStore::import_vanilla(unsigned source_slot, unsigned destination_slot,
     if (preview && encode_saved_game(*preview) != encode_saved_game(game))
         throw std::runtime_error("The original save changed. Reopen the load menu");
     game.advance.emplace().requires_adventures = adventures_enabled_;
-    publish_slot(destination_slot, game, true);
+    publish_slot(destination_slot, game, nullptr, true);
 }
-void SaveStore::publish_slot(unsigned slot, const SavedGame& game, bool empty_only) const {
+void SaveStore::publish_slot(unsigned slot, const SavedGame& game, const SaveSlot* preview,
+                             bool importing) const {
     const auto path = slot_path(folder_, slot);
     const auto backup = std::filesystem::path(path.string() + ".previous");
     check_compatible(game);
@@ -170,18 +180,34 @@ void SaveStore::publish_slot(unsigned slot, const SavedGame& game, bool empty_on
     File lock(::open((folder_ / ".save-lock").c_str(), O_CREAT | O_RDWR, 0600));
     if (::flock(lock.fd, LOCK_EX) < 0)
         fail("Lock save folder");
-    if (empty_only && (std::filesystem::exists(std::filesystem::symlink_status(path)) ||
-                       std::filesystem::exists(std::filesystem::symlink_status(backup))))
+    Bytes previous;
+    const auto destination = inspect_slot(slot, true, &previous);
+    if (destination.write_blocked)
+        throw std::runtime_error(destination.error);
+    if (importing && !destination.empty())
         throw std::runtime_error("Choose an empty Advance save slot");
-    // Recheck both destinations under the writer lock. The user could have
-    // changed builds or another instance could have saved since the slot list.
-    const auto previous = checked_previous(path);
-    checked_previous(backup);
-    if (previous)
-        publish(backup, *previous);
+    // A second instance may have filled an empty slot or replaced the
+    // save the user confirmed. Compare the same migrated view as the menu.
+    if (preview && (preview->write_blocked || preview->empty() != destination.empty() ||
+                    preview->recovered != destination.recovered ||
+                    (destination.game && (!preview->game ||
+                        encode_saved_game(*preview->game) != encode_saved_game(*destination.game)))))
+        throw std::runtime_error("The slot changed. Reopen the save menu");
+    if (!previous.empty())
+        publish(backup, previous);
     publish(path, bytes);
     File directory(::open(folder_.c_str(), O_RDONLY));
     if (::fsync(directory.fd) < 0 && errno != EINVAL)
         fail("Flush save folder");
+    // C3/151D remembers a successful save, not a load, a preview or an
+    // import. Keep this per-bank hint outside the save format and optional.
+    if (!importing) {
+        try {
+            const std::array value{static_cast<std::uint8_t>('1' + slot)};
+            publish(folder_ / ".last-slot", value);
+        } catch (const std::exception&) {
+            // The game is already durable. Never report a failed save here.
+        }
+    }
 }
 } // namespace ff6

@@ -1,5 +1,6 @@
 #include "ff6/save_menu.hpp"
 #include "ff6/field_sprites.hpp"
+#include "ff6/fit_text.hpp"
 #include "ff6/party_menu.hpp"
 #include "rom-materials/save_menu_text_columns.macros.inc"
 #include "rom-materials/save_menu_text_rows.macros.inc"
@@ -37,6 +38,18 @@ Bytes interface_text(std::string_view text) {
                                              : 255);
     return out;
 }
+std::string_view unavailable_label(const SaveSlot& slot) {
+    if (slot.recovered)
+        return "Backup only";
+    switch (slot.issue) {
+    case SaveIssue::damaged: return "Damaged save";
+    case SaveIssue::newer: return "Needs a newer version";
+    case SaveIssue::adventures: return "Needs Advance adventures";
+    case SaveIssue::revision: return "Different game revision";
+    case SaveIssue::incompatible: return "Incompatible save";
+    default: return "Cannot read save";
+    }
+}
 } // namespace
 SaveMenu::SaveMenu(const ContentPack& pack, SaveMenuMode mode, std::array<SaveSlot, 3> slots,
                    MenuWindowAppearance appearance, InputSettings settings, Buttons held,
@@ -45,7 +58,6 @@ SaveMenu::SaveMenu(const ContentPack& pack, SaveMenuMode mode, std::array<SaveSl
       appearance_(appearance), settings_(settings) {
     input_.previous = held;
     load_extras(pack);
-    has_advance_ = advance_features(pack) != 0;
     const auto sprites = load_field_sprites(pack);
     const auto metadata = pack.get("data_cff450_ending_animation");
     const auto animation = pack.get("data_d8e8c8_menu_animation_and_letters");
@@ -85,23 +97,36 @@ SaveMenu::SaveMenu(const ContentPack& pack, SaveMenuMode mode, std::array<SaveSl
         for (unsigned i = 0; i < 3; ++i)
             if (slots_[i].game) {
                 cursor_ = i + 1;
-                if (slots_[i].recovered)
-                    notice_ = "Recovered previous save after a missing or damaged current file";
                 break;
             }
-    if (mode_ == SaveMenuMode::save && slots_[cursor_].write_blocked)
-        notice_ = slots_[cursor_].error;
+    initial_load_cursor_ = cursor_;
+    update_notice();
+}
+void SaveMenu::update_notice() {
+    notice_.clear();
+    hint_ = {};
+    const bool load = mode_ == SaveMenuMode::load && !importing_;
+    if (load && !cursor_)
+        return;
+    const auto& slot = active_slots()[cursor_ - (load ? 1U : 0U)];
+    if (mode_ == SaveMenuMode::save && slot.write_blocked) {
+        hint_ = "Protected. Pick another slot";
+    } else if (slot.recovered) {
+        hint_ = importing_ ? "Import needs a current save" : "Recovered previous save";
+    } else if (!slot.game && !slot.empty()) {
+        hint_ = "Choose another slot";
+    }
+    if (!hint_.empty())
+        notice_ = hint_;
 }
 void SaveMenu::offer_clear_save() {
     if (mode_ != SaveMenuMode::save || phase_ != SaveMenuPhase::slots)
         throw std::logic_error("Clear data requires a new save screen");
     clear_data_ = true;
-    const auto empty = std::ranges::find_if(slots_, [](const auto& slot) {
-        return !slot.game && slot.error.empty();
-    });
+    const auto empty = std::ranges::find_if(slots_, &SaveSlot::empty);
     if (empty != slots_.end()) {
         cursor_ = static_cast<unsigned>(empty - slots_.begin());
-        notice_.clear();
+        update_notice();
     }
 }
 void SaveMenu::offer_import(std::array<SaveSlot, 3> sources) {
@@ -115,10 +140,12 @@ void SaveMenu::imported(std::array<SaveSlot, 3> slots) {
         throw std::logic_error("No import requested");
     slots_ = std::move(slots);
     cursor_ = *choice_->import_to + 1;
+    if (!initial_load_cursor_)
+        initial_load_cursor_ = cursor_;
     importing_ = false;
     choice_.reset();
     phase_ = SaveMenuPhase::slots;
-    notice_.clear();
+    update_notice();
 }
 std::vector<std::uint8_t> SaveMenu::advance(Buttons buttons) {
     sample_input(input_, settings_, InputContext::menu, buttons, 0);
@@ -153,6 +180,11 @@ std::vector<std::uint8_t> SaveMenu::advance(Buttons buttons) {
         if (held(press, Button::b) || (held(press, Button::a) && answer_)) {
             phase_ = SaveMenuPhase::slots;
             choice_.reset();
+            // LOAD_INIT (C3/1D36) reselects the last save on both B and No.
+            // A declined overwrite or import stays on the selected row.
+            if (mode_ == SaveMenuMode::load && !importing_)
+                cursor_ = initial_load_cursor_;
+            update_notice();
             sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
         } else if (held(press, Button::a)) {
             if (mode_ == SaveMenuMode::load)
@@ -169,7 +201,7 @@ std::vector<std::uint8_t> SaveMenu::advance(Buttons buttons) {
             cursor_ = static_cast<unsigned>(first - sources_->begin());
         } else
             cursor_ = load_cursor_;
-        notice_.clear();
+        update_notice();
         sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
         return sounds;
     }
@@ -178,11 +210,7 @@ std::vector<std::uint8_t> SaveMenu::advance(Buttons buttons) {
     if (held(repeat, Button::up) || held(repeat, Button::down)) {
         cursor_ = (cursor_ + (held(repeat, Button::up) ? count - 1 : 1)) % count;
         sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
-        notice_.clear();
-        if (load && cursor_ && slots_[cursor_ - 1].recovered)
-            notice_ = "Recovered previous save after a missing or damaged current file";
-        if (!load && slots_[cursor_].write_blocked)
-            notice_ = slots_[cursor_].error;
+        update_notice();
     }
     if (held(press, Button::b) && mode_ == SaveMenuMode::save) {
         sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_CHOICES_0 >> 8U);
@@ -199,25 +227,25 @@ std::vector<std::uint8_t> SaveMenu::advance(Buttons buttons) {
             const auto& entry = active_slots()[slot];
             if ((mode_ == SaveMenuMode::load && !entry.game) ||
                 (mode_ == SaveMenuMode::save && entry.write_blocked) ||
-                (mode_ == SaveMenuMode::save && !entry.game && !entry.error.empty() &&
-                 (clear_data_ || has_advance_))) {
+                (mode_ == SaveMenuMode::save && !entry.game && !entry.empty())) {
                 sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_BOUND_0);
                 invalid_ = 8;
-                notice_ = entry.error;
+                update_notice();
             } else {
                 choice_ = SaveMenuChoice{false, slot};
                 if (importing_) {
                     // Prefer the matching slot. The store rechecks emptiness
                     // under its lock after the player confirms the destination.
-                    const auto free = [](const SaveSlot& s) { return !s.game && s.error.empty(); };
-                    const auto first = std::ranges::find_if(slots_, free);
+                    const auto first = std::ranges::find_if(slots_, &SaveSlot::empty);
                     if (first == slots_.end()) {
                         choice_.reset();
-                        notice_ = "No empty Advance slot";
+                        hint_ = "No empty Advance slot";
+                        notice_ = hint_;
                         sounds.push_back(FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_BOUND_0);
                         return sounds;
                     }
-                    choice_->import_to = free(slots_[slot]) ? slot : static_cast<unsigned>(first - slots_.begin());
+                    choice_->import_to = slots_[slot].empty()
+                        ? slot : static_cast<unsigned>(first - slots_.begin());
                 }
                 answer_ = 0;
                 if (mode_ == SaveMenuMode::load || entry.game)
@@ -236,20 +264,29 @@ void SaveMenu::saved(SavedGame&& game) {
     cursor_ = choice_->slot;
     slots_.at(cursor_) = SaveSlot{std::move(game), false, {}};
     choice_.reset();
-    notice_.clear();
+    update_notice();
     intensity_ = 0;
     phase_ = SaveMenuPhase::slots;
+}
+void SaveMenu::save_failed(std::array<SaveSlot, 3> slots, std::string error) {
+    // Discard the stale preview before allowing another attempt. The
+    // replacement may now be occupied, protected or recoverable.
+    slots_ = std::move(slots);
+    finish_request(std::move(error));
 }
 void SaveMenu::finish_request(std::string error) {
     if (phase_ != SaveMenuPhase::request)
         throw std::logic_error("Save menu has no pending request");
     notice_ = std::move(error);
+    hint_ = {};
     if (notice_.empty())
         phase_ = SaveMenuPhase::leaving;
     else {
         phase_ = SaveMenuPhase::slots;
         choice_.reset();
         invalid_ = 8;
+        hint_ = mode_ == SaveMenuMode::save ? "Save failed. Check the slot" :
+                importing_ ? "Import failed. Check saves" : "Load failed. Try another";
     }
 }
 void SaveMenu::draw_actor(MenuCanvas& canvas, const SavedGame& saved, unsigned id,
@@ -337,18 +374,29 @@ RasterScene SaveMenu::scene() const {
         MenuCanvas row(assets_, appearance, 32767, intensity_);
         const auto prefix = "saveslot" + std::to_string(i + 1);
         row.windows({prefix + "window"});
-        if (!slot.game)
+        // C3/171D..188D and C3/197F share the three-slot layout.
+        const int dy = int(i) * FF6_ROM_VALUE_SAVE_MENU_ROW_STEP_0;
+        if (slot.empty())
             row.caption(prefix + "emptytext");
-        else {
+        else if (!slot.game) {
+            row.text(small_menu_text(unavailable_label(slot)), FF6_ROM_VALUE_SAVE_MENU_NAME_COLUMNS_0 * 8,
+                     FF6_ROM_VALUE_SAVE_MENU_TEXT_ROWS_2 * 8 - 1 + dy, FF6_ROM_VALUE_PARTY_LABEL_PALETTE_0, 26);
+            row.text(small_menu_text(importing_ ? "Cannot import" : "Protected"),
+                     FF6_ROM_VALUE_SAVE_MENU_NAME_COLUMNS_0 * 8, FF6_ROM_VALUE_SAVE_MENU_TEXT_ROWS_3 * 8 - 1 + dy);
+        } else {
             const auto& saved = *slot.game;
             const auto party = current_menu_party(saved.roster);
             const auto who =
                 std::find_if(party.begin(), party.end(), [](auto id) { return id.has_value(); });
             const auto& c = saved.roster.characters[**who];
-            // C3/171D..188D and C3/197F share the three-slot layout.
-            const int dy = int(i) * FF6_ROM_VALUE_SAVE_MENU_ROW_STEP_0;
             row.text(assets_.shared.actor_names(c), FF6_ROM_VALUE_SAVE_MENU_NAME_COLUMNS_0 * 8,
                      FF6_ROM_VALUE_SAVE_MENU_TEXT_ROWS_2 * 8 - 1 + dy);
+            if (slot.write_blocked && mode_ == SaveMenuMode::save)
+                row.label(small_menu_text("Protected"), FF6_ROM_VALUE_SAVE_MENU_ACTOR_X_0,
+                          90 + dy, FF6_ROM_VALUE_PARTY_LABEL_PALETTE_0, 10, true);
+            else if (slot.recovered)
+                row.label(small_menu_text("Backup"), FF6_ROM_VALUE_SAVE_MENU_ACTOR_X_0,
+                          90 + dy, FF6_ROM_VALUE_PARTY_LABEL_PALETTE_0, 10, true);
             row.caption(prefix + "timetext", FF6_ROM_VALUE_PARTY_LABEL_PALETTE_0);
             row.caption(prefix + "timecolontext");
             row.caption(prefix + "leveltext", FF6_ROM_VALUE_PARTY_LABEL_PALETTE_0);
@@ -381,15 +429,9 @@ RasterScene SaveMenu::scene() const {
                        ? (cursor_ ? FF6_ROM_VALUE_SAVE_MENU_SLOT_CURSOR_2 + int(cursor_ - 1) * FF6_ROM_VALUE_SAVE_MENU_ROW_STEP_0
                                   : FF6_ROM_VALUE_SAVE_MENU_SLOT_CURSOR_1)
                        : FF6_ROM_VALUE_SAVE_MENU_SLOT_CURSOR_2 + int(cursor_) * FF6_ROM_VALUE_SAVE_MENU_ROW_STEP_0);
-    if (!notice_.empty()) {
+    if (!hint_.empty()) {
         overlay.rectangle({0, 1, 26, 28, 1});
-        overlay.text(interface_text(notice_ == "No empty Advance slot" ? notice_ :
-                                    mode_ == SaveMenuMode::save && slots_[cursor_].write_blocked
-                                        ? "Protected slot   Pick another" :
-                                    notice_.starts_with("Recovered")
-                                        ? "Recovered previous save"
-                                        : "Save error   see window title"),
-                     16, 215);
+        overlay.label(small_menu_text(hint_), 16, 215, 0, 28, true);
     }
     auto image = overlay.finish();
     result.layers.insert(result.layers.end(), image.layers.begin(), image.layers.end());

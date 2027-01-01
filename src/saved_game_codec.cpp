@@ -227,7 +227,7 @@ template <class A> void field(A& a, AdvanceProgress& v) {
     std::uint8_t required = v.requires_adventures ? 1 : 0;
     a.scalar(required);
     if (required > 1)
-        throw IncompatibleSave("This save needs a newer Advance expansion");
+        throw IncompatibleSave("This save needs a newer Advance expansion", SaveIssue::newer);
     v.requires_adventures = required != 0;
     members(a, v.game_cleared, v.den_cleared, v.shrine_cleared, v.den_dragons,
             v.espers_owned, v.equipped_espers, v.magic,
@@ -416,9 +416,9 @@ SavedGame decode_saved_game(ByteView bytes) {
     require(std::ranges::equal(bytes.first(8), magic) && version >= 1,
             "Invalid native save format/version");
     if (version > 13)
-        throw IncompatibleSave("This save needs a newer game version");
+        throw IncompatibleSave("This save needs a newer game version", SaveIssue::newer);
     if (!std::ranges::equal(bytes.subspan(12, 32), parse_digest(rom_hash)))
-        throw IncompatibleSave("Save belongs to another game revision");
+        throw IncompatibleSave("Save belongs to another game revision", SaveIssue::revision);
     require(read32(bytes, 44) == bytes.size() - 80, "Native save payload length mismatch");
     const auto payload = bytes.subspan(80);
     require(std::ranges::equal(bytes.subspan(48, 32), sha256(payload)),

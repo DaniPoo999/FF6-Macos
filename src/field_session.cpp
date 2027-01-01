@@ -1034,11 +1034,10 @@ FieldSessionTick FieldSession::advance_tick(const ContentPack& pack, Buttons but
                     if (has_advance_feature(pack, AdvanceFeature::bestiary) ||
                         has_advance_feature(pack, AdvanceFeature::music_player) ||
                         std::ranges::any_of(sources, [](const auto& s) { return s.game.has_value(); }) ||
-                        std::ranges::any_of(slots, [](const auto& slot) {
-                            return slot.game || !slot.error.empty();
-                        })) {
+                        std::ranges::any_of(slots, [](const auto& slot) { return !slot.empty(); })) {
                         save_menu_.emplace(pack, SaveMenuMode::load, slots, MenuWindowAppearance{},
-                                           InputSettings{}, buttons);
+                                           InputSettings{}, buttons,
+                                           save_store_ ? save_store_->last_saved_slot() : std::nullopt);
                         save_menu_->offer_import(std::move(sources));
                         stopped_ = false;
                         notice_.clear();
@@ -1134,7 +1133,7 @@ FieldSessionTick FieldSession::advance_save_menu(const ContentPack& pack, Button
                 game.menu.save_count = wrap16(unsigned{game.menu.save_count} + 1);
                 game.menu.saved_time = game.menu.time;
                 const auto slot = save_menu_->choice()->slot;
-                save_store_->write(slot, game);
+                save_store_->write(slot, game, &save_menu_->selected_slot());
                 restart_.emplace(slot, game);
                 if (save_menu_->clearing()) {
                     save_menu_->finish_request();
@@ -1159,7 +1158,10 @@ FieldSessionTick FieldSession::advance_save_menu(const ContentPack& pack, Button
                 save_menu_->phase() == SaveMenuPhase::request)
                 save_menu_->finish_request();
         } catch (const std::exception& error) {
-            save_menu_->finish_request(error.what());
+            if (save_store_ && save_menu_->mode() == SaveMenuMode::save)
+                save_menu_->save_failed(save_store_->save_destinations(), error.what());
+            else
+                save_menu_->finish_request(error.what());
             tick.audio.push_back(SystemSoundEffect{FF6_ROM_VALUE_MENU_NAVIGATION_SOUND_BOUND_0});
         }
     }

@@ -10,7 +10,7 @@ You need an Apple Silicon Mac running macOS 13 or later and your own legally obt
 **Final Fantasy III (USA) (Rev 1)** SNES ROM. [Check your ROM](#supported-rom)
 if the Builder rejects it.
 
-1. Download the Builder ZIP from the [0.6.52 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.52) and check it against the release’s `SHA256SUMS`.
+1. Download the Builder ZIP from the [0.6.53 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.53) and check it against the release’s `SHA256SUMS`.
 2. Unzip it and open **FFVI Builder.app**.
 3. Click **Choose game ROM…**, select your US ROM and choose **Original SNES**, **All Features** or **Custom**.
    Supply the [additional files](#optional-features) for the options you select.
@@ -76,6 +76,22 @@ or game data in preferences. Uncheck it to forget the saved setup, or use
 Saves and game settings stay in Application Support. Changing Advance options
 can change which saves appear or load. See [Game Boy Advance](#game-boy-advance).
 If your disk cannot exchange apps atomically, build into a new folder.
+
+### Choosing a save slot
+
+**Load** starts on the last slot you saved to in this bank. Press **B** or
+choose **No** at the load prompt to return to that slot. If the game has no
+record of a usable slot, it selects the first available save or **New Game**.
+
+- **Empty** slots save immediately. Occupied slots ask for confirmation.
+- **Backup** means the game found a usable previous save. You can load it
+  without changing either file. Saving to that slot asks for confirmation.
+- **Protected** means the game will leave the files alone. Choose another
+  slot. If a save needs Advance adventures or a newer version, rebuild
+  with the required options or version to use it.
+
+If another window changes the selected save, review the refreshed list
+before trying again. Your existing saves and settings carry over.
 
 ## Controls
 
