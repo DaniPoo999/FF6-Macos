@@ -158,6 +158,9 @@ class BattleActionAnimation {
     unsigned waits_ = 0;
     std::uint16_t pending_definition_ = 0;
     bool resource_wait_ = false;
+    // MagicFront flashes an acting monster once before its body (C1/9B6A).
+    bool attacker_flash_checked_ = false;
+    unsigned attacker_flash_ = 0;
     bool absorbing_ = false, reflected_ = false, command_prelude_done_ = false;
     bool weapon_death_started_ = false, capture_return_ = false;
     bool exploding_self_ = false;
