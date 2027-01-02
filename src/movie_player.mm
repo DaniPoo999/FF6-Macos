@@ -1,6 +1,5 @@
 #include "movie_player.hpp"
-#include "movie_audio.hpp"
-#include "ff6/io.hpp"
+#include "movie_files.hpp"
 #include <SDL3/SDL.h>
 #import <AVFoundation/AVFoundation.h>
 #import <CoreVideo/CoreVideo.h>
@@ -98,6 +97,7 @@ class Player final : public MoviePlayer {
     FrameBuffer frame_{320, 240, 0x000000ffU};
     bool running_ = false;
     bool new_sample_ = false;
+    MovieIssue issue_ = MovieIssue::none;
     Uint64 last_progress_ = 0;
     std::optional<Uint64> skip_start_;
 
@@ -137,6 +137,7 @@ class Player final : public MoviePlayer {
     const FrameBuffer& frame() const override { return frame_; }
     bool new_sample() const override { return new_sample_; }
     bool skipping() const override { return skip_start_.has_value(); }
+    MovieIssue issue() const override { return issue_; }
     ~Player() override {
         @autoreleasepool {
             [player_ pause];
@@ -151,6 +152,7 @@ class Player final : public MoviePlayer {
             if (!item || item.status == AVPlayerItemStatusFailed || player_.status == AVPlayerStatusFailed) {
                 NSError* error = item.error ? item.error : player_.error;
                 SDL_Log("Movie playback failed: %s", error ? error.localizedDescription.UTF8String : "no item");
+                issue_ = MovieIssue::playback;
                 return false;
             }
             if (skip || skipping()) {
@@ -195,6 +197,7 @@ class Player final : public MoviePlayer {
                     CVPixelBufferRelease(buffer);
                     if (!copied) {
                         SDL_Log("Invalid movie frame, resuming game");
+                        issue_ = MovieIssue::playback;
                         return false;
                     }
                     new_sample_ = true;
@@ -203,6 +206,7 @@ class Player final : public MoviePlayer {
             }
             if (SDL_GetTicks() - last_progress_ > 10000) {
                 SDL_Log("Movie stalled, resuming game");
+                issue_ = MovieIssue::stalled;
                 return false;
             }
             return true;
@@ -211,25 +215,30 @@ class Player final : public MoviePlayer {
 };
 } // namespace
 
-std::unique_ptr<MoviePlayer> open_movie(const std::filesystem::path& path) {
+std::unique_ptr<MoviePlayer> open_movie(const std::filesystem::path& path, MovieIssue* issue) {
     @autoreleasepool {
-        std::error_code error;
-        if (!std::filesystem::is_regular_file(std::filesystem::symlink_status(path, error))) return {};
-        NSURL* url = [NSURL fileURLWithFileSystemRepresentation:path.c_str() isDirectory:NO relativeToURL:nil];
-        auto sidecar = path;
-        sidecar.replace_extension(movie_audio::extension);
-        FF6MovieWave* wave = nil;
+        if (issue) *issue = MovieIssue::none;
         try {
-            const auto status = std::filesystem::symlink_status(sidecar);
-            if (std::filesystem::exists(status)) {
-                if (!std::filesystem::is_regular_file(status)) return {};
-                auto bytes = read_file(sidecar, movie_audio::block_bytes * movie_audio::max_blocks);
+            const auto& clip = path.filename() == opening_movie ? movie_files::opening : movie_files::ending;
+            Bytes bytes;
+            const auto state = movie_files::inspect(path, clip, &bytes);
+            if (state == movie_files::State::damaged && issue) *issue = MovieIssue::damaged;
+            if (state != movie_files::State::intact) return {};
+            FF6MovieWave* wave = nil;
+            if (!bytes.empty()) {
                 movie_audio::wave_size(bytes);
                 wave = [[FF6MovieWave alloc] initWithAudio:std::move(bytes)];
             }
+            if (issue) *issue = MovieIssue::playback;
+            NSURL* url = [NSURL fileURLWithFileSystemRepresentation:path.c_str() isDirectory:NO relativeToURL:nil];
             auto* asset = movie_asset(url, wave);
-            if (asset) return std::make_unique<Player>(asset, wave);
+            if (asset) {
+                auto result = std::make_unique<Player>(asset, wave);
+                if (issue) *issue = MovieIssue::none;
+                return result;
+            }
         } catch (const std::exception& e) {
+            if (issue && *issue == MovieIssue::none) *issue = MovieIssue::damaged;
             SDL_Log("Movie open failed: %s", e.what());
         }
         return {};

@@ -15,7 +15,15 @@ MetalNotice make_metal_notice(id<MTLDevice> device, const std::string& text, int
     const auto inset = static_cast<unsigned>(std::lround(12 * scale));
     if (static_cast<unsigned>(width) <= 2 * inset) return {};
     const unsigned w = static_cast<unsigned>(width) - 2 * inset;
-    const auto h = static_cast<unsigned>(std::lround(56 * scale));
+    NSString* message = [NSString stringWithUTF8String:text.c_str()];
+    NSDictionary* attributes = @{NSFontAttributeName:[NSFont systemFontOfSize:13 weight:NSFontWeightMedium],
+                                 NSForegroundColorAttributeName:NSColor.whiteColor};
+    constexpr auto options = NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading;
+    // A media warning can coincide with F10 and a display change. Measure
+    // wrapped text only when constructing a new mask, never per refresh.
+    const auto bounds = [message boundingRectWithSize:NSMakeSize(w/scale, 192)
+                                             options:options attributes:attributes];
+    const auto h = static_cast<unsigned>(std::ceil(std::clamp(bounds.size.height + 2.0,56.0,192.0) * scale));
     if (!h) return {};
     auto* desc = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatR8Unorm
                                    width:w height:h mipmapped:NO];
@@ -32,12 +40,7 @@ MetalNotice make_metal_notice(id<MTLDevice> device, const std::string& text, int
     CGContextScaleCTM(bitmap,scale,scale);
     [NSGraphicsContext saveGraphicsState];
     NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:bitmap flipped:NO];
-    NSString* message = [NSString stringWithUTF8String:text.c_str()];
-    NSDictionary* attributes = @{NSFontAttributeName:[NSFont systemFontOfSize:13 weight:NSFontWeightMedium],
-                                 NSForegroundColorAttributeName:NSColor.whiteColor};
-    [message drawWithRect:NSMakeRect(0,0,w/scale,h/scale)
-                  options:NSStringDrawingUsesLineFragmentOrigin | NSStringDrawingUsesFontLeading
-               attributes:attributes];
+    [message drawWithRect:NSMakeRect(0,0,w/scale,h/scale) options:options attributes:attributes];
     [NSGraphicsContext restoreGraphicsState];
     [mask replaceRegion:MTLRegionMake2D(0,0,w,h) mipmapLevel:0
               withBytes:CGBitmapContextGetData(bitmap) bytesPerRow:stride];

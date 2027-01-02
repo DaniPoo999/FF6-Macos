@@ -10,7 +10,7 @@ You need an Apple Silicon Mac running macOS 13 or later and your own legally obt
 **Final Fantasy III (USA) (Rev 1)** SNES ROM. [Check your ROM](#supported-rom)
 if the Builder rejects it.
 
-1. Download the Builder ZIP from the [0.6.64 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.64) and check it against the release’s `SHA256SUMS`.
+1. Download the Builder ZIP from the [0.6.65 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.65) and check it against the release’s `SHA256SUMS`.
 2. Unzip it and open **FFVI Builder.app**.
 3. Click **Choose game ROM…**, select your US ROM and choose **Original SNES**, **All Features** or **Custom**.
    Supply the [additional files](#optional-features) for the options you select.
@@ -279,6 +279,10 @@ Set **CRT filter** to **Off**, **CRT SDR** or **CRT HDR**. Your filter
 follows the layout when you switch or resize the window.
 The graphics settings work independently of the eleven optional Builder features.
 
+If the game cannot save your graphics choices, they still apply while
+the game is open. Settings shows a warning until a write succeeds.
+Change any setting to try again.
+
 ### Experimental graphics
 
 - **Adaptive widescreen** reveals more of each scene without stretching the
@@ -373,6 +377,18 @@ replay the ending. Press **A**, **B** (Backspace) or **Start** to skip.
 Both movies play their own audio, including with Pixel Remaster music enabled.
 They follow the game's CRT settings and keep their original 4:3 framing.
 
+Press **F10** during a movie to toggle failure reporting and see the
+confirmation. If you press Escape while skipping, continuing from the
+quit dialog returns to the game. If a movie fails or stalls, the game
+shows a short message and continues.
+
+To repair missing or damaged movie files, quit the game, choose **Load
+existing game…** in Builder, keep the affected films selected and supply
+the original disc image again. Choose **Rebuild game…**. Builder checks
+the repair against the previous app’s signature and keeps that app as a
+backup. If verification fails, build in a new folder. Unrelated damage
+or older movies with embedded audio can prevent an in-place repair.
+
 ### Game Boy Advance
 
 Choose any of the three options and supply your own unmodified **Final Fantasy VI
@@ -454,6 +470,10 @@ rest jingle, English Opera, Dancing Mad and the ending credits. No separate
 FFmpeg installation is needed. If a recording is missing or damaged, the
 game warns you and uses the original SNES music for that track. Rebuild
 the app from your source files to restore the soundtrack.
+
+If the music index itself is missing or damaged, the game switches to
+the SNES score and Opera timing, keeping your chosen text option. You
+can still answer the lyric prompts and retry after a mistake.
 
 The Opera score, lyric choices and timed captions follow the remaster. During the final battle, the music changes at
 musical breaks. A quick victory can skip part of a movement.

@@ -10,8 +10,7 @@
 #include "macos_settings.hpp"
 #include "movie_player.hpp"
 #include "ps1_movies.hpp"
-#include "ff6/pixel_music.hpp"
-#include "ff6/optional_mods.hpp"
+#include "ff6/playback_music.hpp"
 #endif
 #include <algorithm>
 #include <filesystem>
@@ -79,9 +78,9 @@ int main(int argc, char** argv) {
 #else
         const std::filesystem::path base(local);
 #endif
-        const auto pack = ff6::decode_pack(ff6::read_file(
+        const auto installed = ff6::decode_pack(ff6::read_file(
             base / "content.ff6pack"));
-        ff6::verify_canonical(pack);
+        ff6::verify_canonical(installed);
         bool music_warning_pending = false;
         Uint64 music_notice_until = 0;
         std::shared_ptr<const ff6::StreamedMusicSource> soundtrack;
@@ -90,15 +89,11 @@ int main(int argc, char** argv) {
             std::cerr << "Using SNES music: " << reason << '\n';
             if (!music_notice_until) music_warning_pending = true;
         };
-        try {
-            soundtrack = ff6::load_pixel_music_source(base / "PixelMusic", music_warning);
-            if (!soundtrack && !ff6::pixel_opera(pack).empty())
-                music_warning("Missing Pixel Remaster music index");
-        } catch (const std::runtime_error& error) {
-            // Without a verified index use the original sequencer for both
-            // music and event timing. Never try unverified recordings.
-            music_warning(error.what());
-        }
+        const ff6::PlaybackMusic playback(installed, base / "PixelMusic", music_warning);
+        soundtrack = playback.source;
+        const auto& pack = playback.native_captions ? *playback.native_captions : installed;
+#else
+        const auto& pack = installed;
 #endif
         if (!save_folder.empty() && preferences_folder.empty())
             preferences_folder = save_folder.string() + ".preferences";
@@ -147,15 +142,40 @@ int main(int argc, char** argv) {
         GameActivity activity(window_id);
         GameCursor cursor(window_id);
         auto host = std::make_unique<FieldSessionHost>(pack, std::nullopt, soundtrack);
-        host->diagnostic_settings = [&pack, &base, &presenter] {
-            return presentation::game_diagnostics(pack, base, presenter.settings(), presenter.status());
+        host->diagnostic_settings = [&installed, &base, &presenter] {
+            return presentation::game_diagnostics(installed, base, presenter.settings(), presenter.status());
         };
         host->set_save_folder(save_folder);
 #ifdef __APPLE__
         const auto movies = base / ff6::movie_directory;
         std::unique_ptr<ff6::MoviePlayer> movie;
         ff6::FieldPacer movie_refresh;
-        if (interactive) movie = ff6::open_movie(movies / ff6::opening_movie);
+        std::string movie_notice;
+        Uint64 movie_notice_until = 0;
+        bool ending_movie = false;
+        const auto report_movie = [&](ff6::MovieIssue issue) {
+            if (issue == ff6::MovieIssue::none) return;
+            movie_notice = ending_movie ? "Ending movie " : "Opening movie ";
+            if (issue == ff6::MovieIssue::damaged)
+                movie_notice += "files missing or damaged.\nRebuild the game to restore them.";
+            else if (issue == ff6::MovieIssue::stalled)
+                movie_notice += "stalled. Resuming the game.";
+            else movie_notice += "couldn't play. Resuming the game.";
+            movie_notice_until = SDL_GetTicks() + 7000;
+        };
+        const auto start_movie = [&](bool ending) {
+            ending_movie = ending;
+            ff6::MovieIssue issue{};
+            movie = ff6::open_movie(movies / (ending ? ff6::ending_movie : ff6::opening_movie), &issue);
+            report_movie(issue);
+        };
+        const auto finish_movie = [&] {
+            report_movie(movie->issue());
+            activity.controls.suppress_held();
+            movie.reset();
+            host->output.finish_movie();
+        };
+        if (interactive) start_movie(false);
 #endif
         ff6::FrameBuffer frame(256, 224, 0x000000ffU);
         presentation::FieldMenuPresentation menu_presentation;
@@ -199,7 +219,9 @@ int main(int argc, char** argv) {
             if (activity.quit) {
 #ifdef __APPLE__
                 if (!activity.confirm_quit(*host, [&](bool clear_pending) {
-                        if (movie) movie->update(false, host->output.muted());
+                        // A skip in its release interval has already committed.
+                        // Dispose of it before the native modal takes over.
+                        if (movie && !movie->update(false, host->output.muted())) finish_movie();
                         return presentation::confirm_game_quit(clear_pending);
                     }))
                     continue;
@@ -213,7 +235,7 @@ int main(int argc, char** argv) {
             const auto& end = host->session.the_end();
             const bool starting = !movie && active && end && !host->session.save_menu() &&
                                   ff6::play_after_credits(end->phase(), action);
-            if (starting) movie = ff6::open_movie(movies / ff6::ending_movie);
+            if (starting) start_movie(true);
             if (movie) {
                 // AVPlayer owns the media clock. Refresh HDR at the normal
                 // host cadence, dropping expired refreshes without advancing
@@ -232,16 +254,14 @@ int main(int argc, char** argv) {
                 if (!movie->update(active, host->output.muted(), presenter.movie_presentation_time(deadline), skip)) {
                     // The button used to skip must be released before it can
                     // also dismiss the title or select something in the game.
-                    activity.controls.suppress_held();
-                    movie.reset();
-                    host->output.finish_movie();
+                    finish_movie();
                 } else if (movie->skipping()) {
                     // Retain the last picture and pump events through the
                     // short release, independent of display refresh.
                     SDL_Delay(2);
                     continue;
                 } else if (!power_change.sleeping) {
-                    presenter.present_movie(movie->frame(), deadline, movie->new_sample());
+                    presenter.present_movie(movie->frame(), deadline, movie->new_sample(), host->logging_notice());
                 }
                 if (!active)
                     SDL_Delay(8);
@@ -351,6 +371,10 @@ int main(int argc, char** argv) {
             }
             if (!host->halted() && music_notice_until && SDL_GetTicks() < music_notice_until)
                 overlay = "Some tracks need SNES music.\nRebuild the app to restore them.";
+#ifdef __APPLE__
+            if (!host->halted() && SDL_GetTicks() < movie_notice_until)
+                overlay += (overlay.empty() ? "" : "\n") + movie_notice;
+#endif
             if (!adaptive_notice.empty()) overlay += (overlay.empty() ? "" : "\n") + adaptive_notice;
             if (const auto logging = host->logging_notice(); !logging.empty())
                 overlay += (overlay.empty() ? "" : "\n") + logging;

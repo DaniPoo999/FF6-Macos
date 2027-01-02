@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.64 Game controls and diagnostics (2027-01-01). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.65 Opera and movie recovery (2027-01-02). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8937584,
-      "signed_prefix_size": 8919872,
-      "masked_prefix_sha256": "d37527409e6ace1ecd6d87739ba7e9a40200b762ff71133ec16e2160e4e1b52c",
-      "restored_prefix_sha256": "e7868a737970dc036024dc46d94761160533b373991d8b20e8bb3fdd372b7b21",
+      "image_size": 8943632,
+      "signed_prefix_size": 8925920,
+      "masked_prefix_sha256": "d331a7090efe235dd10aeaa078af37d25ae0100e8ac7c7398cd93625b36a7517",
+      "restored_prefix_sha256": "7ad282ce5dfa00035003edaf94a56ad04f99cabf36742e0f28be657bc3f9af0d",
       "fields": {
-        "uuid": "0937f22c4ab636d0b16add80323c7e08",
+        "uuid": "c4c3d5ee70153a1f872ce57df8d2b1ba",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,

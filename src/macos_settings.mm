@@ -66,8 +66,8 @@
         advanced_.identifier=@"ffvi.shaders.advanced";
         [advanced_ setAccessibilityLabel:@"Advanced"];
         advancedLabel_=[NSTextField labelWithString:@"Advanced"];
-        help_=[NSTextField wrappingLabelWithString:
-            @"Changes apply and save automatically. Both CRT filters work in either display mode. HDR switches to SDR when needed."];
+        help_=[NSTextField wrappingLabelWithString:@""];
+        help_.identifier=@"ffvi.graphics.help";
         help_.font=[NSFont systemFontOfSize:12]; help_.textColor=NSColor.secondaryLabelColor;
         for (NSView* view in @[heading_,displayLabel_,displayMode_,shaderLabel_,shader_,curvature_,smoothness_,blurredMenu_,worldResolutionLabel_,worldResolution_,advanced_,advancedLabel_,help_]) [content addSubview:view];
         advancedView_=[[NSView alloc] initWithFrame:NSMakeRect(24,70,432,352)];
@@ -129,6 +129,11 @@
 }
 - (void)syncControls {
     const auto s=presenter_->settings();
+    const bool unsaved = presenter_->settings_unsaved();
+    help_.textColor = unsaved ? NSColor.systemRedColor : NSColor.secondaryLabelColor;
+    help_.stringValue = unsaved
+        ? @"Couldn’t save graphics settings. Your changes apply for this session. Change a setting to retry."
+        : @"Changes apply and save automatically. Both CRT filters work in either display mode. HDR switches to SDR when needed.";
     [displayMode_ selectItemAtIndex:s.adaptive ? 1 : 0];
     [shader_ selectItemAtIndex:static_cast<NSInteger>(s.mode())];
     smoothness_.state=s.improved_smoothness ? NSControlStateValueOn : NSControlStateValueOff;

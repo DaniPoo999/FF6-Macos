@@ -30,6 +30,7 @@ constexpr float movie_skip_gain(std::uint64_t elapsed_ms) {
     const float t = static_cast<float>(elapsed_ms) / movie_release_ms;
     return movie_gain * (1.0f - t) * (1.0f - t) * (1.0f + 2.0f * t);
 }
+enum class MovieIssue { none, damaged, playback, stalled };
 class MoviePlayer {
   public:
     virtual ~MoviePlayer() = default;
@@ -37,9 +38,10 @@ class MoviePlayer {
     // Zero uses the current media position for immediate presentation.
     virtual bool update(bool active, bool muted, double display_time = 0, bool skip = false) = 0;
     virtual bool skipping() const = 0;
+    virtual MovieIssue issue() const = 0;
     // Consecutive samples may have identical pixels, especially during fades.
     virtual bool new_sample() const = 0;
     virtual const FrameBuffer& frame() const = 0;
 };
-std::unique_ptr<MoviePlayer> open_movie(const std::filesystem::path& path);
+std::unique_ptr<MoviePlayer> open_movie(const std::filesystem::path& path, MovieIssue* issue = nullptr);
 } // namespace ff6

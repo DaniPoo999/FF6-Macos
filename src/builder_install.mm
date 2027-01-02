@@ -2,7 +2,7 @@
 #include "ff6/content.hpp"
 #include "ff6/io.hpp"
 #include "macos_game_bundle.hpp"
-#include "ps1_movies.hpp"
+#include "movie_files.hpp"
 #import <AppKit/AppKit.h>
 #include <cerrno>
 #include <stdio.h>
@@ -112,13 +112,13 @@ Installation inspect(const fs::path& app) {
     }
     // Movies are external to the pack, including in builds made before 0.6.6.
     const auto clips = resources / ff6::movie_directory;
-    if (!missing(clips)) {
-        require(fs::is_directory(fs::symlink_status(clips)));
-        for (const auto* clip : {ff6::opening_movie, ff6::ending_movie}) {
-            if (missing(clips / clip)) continue;
-            require(fs::is_regular_file(fs::symlink_status(clips / clip)));
-            result.features.insert(clip);
-        }
+    namespace movies = ff6::movie_files;
+    for (const auto& clip : {movies::opening, movies::ending}) {
+        const auto state = movies::inspect(clips / clip.file, clip);
+        if (state == movies::State::absent) continue;
+        // Preserve the selection so rebuilding repairs a broken pair.
+        result.features.insert(clip.file);
+        if (state == movies::State::damaged) result.damaged_movies.insert(clip.file);
     }
     return result;
 }

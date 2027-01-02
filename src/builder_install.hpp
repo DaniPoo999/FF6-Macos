@@ -15,6 +15,7 @@ struct Installation {
     dev_t device;
     ino_t inode;
     Features features;
+    Features damaged_movies{};
     bool operator==(const Installation&) const = default;
 };
 

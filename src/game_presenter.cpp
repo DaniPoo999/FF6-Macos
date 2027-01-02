@@ -260,7 +260,7 @@ void GamePresenter::select(Mode mode, bool save) {
 }
 void GamePresenter::configure(Settings settings, bool save) {
     settings = sanitized(settings);
-    if (settings == settings_) return;
+    if (settings == settings_ && !(settings_unsaved_ && save && persist_)) return;
     // The overlay only describes the display mode. Resizing the terrain or
     // tuning a shader shouldn't show and hide an unchanged native label.
     if (settings.adaptive != settings_.adaptive || settings.mode() != requested_)
@@ -268,10 +268,16 @@ void GamePresenter::configure(Settings settings, bool save) {
     settings_ = settings;
     requested_ = settings_.mode();
     if (save && persist_) {
-        try { save_settings(preferences_,settings_); }
+        try {
+            save_settings(preferences_,settings_);
+            settings_unsaved_ = false;
+        }
         catch (const std::exception& e) {
             // A failed host preference write must never stop a gameplay session.
-            std::cerr << "Cannot save CRT preference: " << e.what() << '\n';
+            if (!settings_unsaved_)
+                std::cerr << "Cannot save graphics settings: " << e.what() << '\n';
+            settings_unsaved_ = true;
+            settings_notice_until_ = SDL_GetTicks() + 5000;
         }
     }
 }
@@ -294,14 +300,14 @@ void GamePresenter::render(const ff6::FrameBuffer& frame, Settings profile, std:
     }
 }
 void GamePresenter::present_movie(const ff6::FrameBuffer& frame, std::uint64_t next_refresh_ns,
-                                  bool new_sample) {
+                                  bool new_sample, const std::string& notice) {
     if (frame.width != 320 || frame.height != 240 || frame.rgba.size() != 320U*240U)
         throw std::invalid_argument("Expected a complete 320x240 movie frame");
     // Both square-pixel and TV presentation of the movies are 4:3.
     auto profile = settings_;
     profile.adaptive = false;
     profile.aspect_4_3 = true;
-    backend_->overlay({});
+    update_notice(notice, true);
     render(frame,profile,next_refresh_ns,new_sample);
 }
 void GamePresenter::present(const ff6::FrameBuffer& frame, const std::string& notice,
@@ -321,16 +327,24 @@ void GamePresenter::present(const ff6::FrameBuffer& frame, const std::string& no
         frame.width < 256*resolution || frame.width > (wide ? 512 : 256)*resolution ||
         frame.width%resolution||frame.rgba.size() != static_cast<std::size_t>(frame.width)*static_cast<unsigned>(frame.height))
         throw std::invalid_argument("Unexpected game presentation dimensions");
+    update_notice(notice, false);
     render(frame,settings_,next_tick_ns,false);
+}
+void GamePresenter::update_notice(const std::string& notice, bool movie) {
     const auto state = backend_->status();
     if (state.effective != effective_) {
         effective_ = state.effective;
         notice_until_ = SDL_GetTicks() + 3000;
     }
     std::string message = notice;
-    if (SDL_GetTicks() < notice_until_) {
+    const auto now = SDL_GetTicks();
+    if (settings_unsaved_ && now < settings_notice_until_) {
         if (!message.empty()) message += '\n';
-        if (settings_.adaptive) message += "Adaptive widescreen / ";
+        message += "Couldn't save graphics settings. Changes apply this session.";
+    }
+    if (now < notice_until_) {
+        if (!message.empty()) message += '\n';
+        if (!movie && settings_.adaptive) message += "Adaptive widescreen / ";
         message += requested_ == Mode::off ? "CRT Off" : requested_ == Mode::sdr ? "CRT SDR" : "CRT HDR";
         if (requested_ != Mode::off && !state.metal) message += " - unavailable; unfiltered";
         else if (requested_ == Mode::hdr && effective_ != Mode::hdr) message += " - SDR until HDR is available";

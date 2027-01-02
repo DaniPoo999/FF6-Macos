@@ -6,6 +6,7 @@
 #include "ff6/pixel_dash.hpp"
 #include "ff6/switch_package.hpp"
 #include "ps1_movies.hpp"
+#include "movie_audio.hpp"
 #include "ff6/io.hpp"
 #include "ff6/rom_material.hpp"
 #include "builder_icon.hpp"
@@ -22,6 +23,7 @@
 #include <filesystem>
 #include <functional>
 #include <iostream>
+#include <set>
 #include <stdio.h>
 #include <system_error>
 #include <unistd.h>
@@ -78,6 +80,42 @@ void signing_task(NSArray<NSString*>* arguments) {
         NSString* message = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
         throw std::runtime_error(message ? message.UTF8String : "Code signing failed");
     }
+}
+
+// A damaged movie invalidates the resource seal. Verify the original
+// signature on a disposable copy with just those files reconstructed.
+// Never sign this copy, run it or use it as the source for the new game.
+void verify_movie_repair(const fs::path& destination, const fs::path& staging,
+                         const builder::Features& damaged) {
+    const auto copy = staging / "verification.app";
+    const auto movies = fs::path("Contents/Resources") / ff6::movie_directory;
+    std::set<fs::path> replacements;
+    for (const auto& name : damaged) {
+        replacements.insert(movies / name);
+        replacements.insert((movies / name).replace_extension(ff6::movie_audio::extension));
+    }
+    fs::create_directory(copy);
+    std::uintmax_t remaining = 1024U * 1024U * 1024U;
+    for (const auto& entry : fs::recursive_directory_iterator(destination)) {
+        const auto relative = entry.path().lexically_relative(destination);
+        if (replacements.contains(relative)) continue;
+        if (fs::is_directory(entry.symlink_status())) {
+            fs::create_directory(copy / relative);
+        } else {
+            if (!fs::is_regular_file(entry.symlink_status()))
+                throw std::runtime_error("Unexpected game contents. Choose a new folder.");
+            const auto size = entry.file_size();
+            if (size > remaining)
+                throw std::runtime_error("Unexpected game contents. Choose a new folder.");
+            remaining -= size;
+            fs::copy_file(entry.path(), copy / relative);
+        }
+    }
+    fs::create_directories(copy / movies);
+    for (const auto& file : replacements)
+        fs::copy_file(staging / ff6::movie_directory / file.filename(), copy / file);
+    signing_task(@[ @"--verify", @"--deep", @"--strict", @(fs::absolute(copy).c_str()) ]);
+    fs::remove_all(copy);
 }
 
 // Game Mode eligibility belongs to the signed application. Give the
@@ -168,8 +206,13 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
                 throw std::runtime_error("Supply the same options as the installed game, or review changes in the Builder.");
         }
         builder::check_target(destination, *previous);
-        signing_task(@[ @"--verify", @"--deep", @"--strict",
-                        [NSString stringWithUTF8String:fs::absolute(destination).c_str()] ]);
+        if (previous->damaged_movies.empty()) {
+            signing_task(@[ @"--verify", @"--deep", @"--strict",
+                            [NSString stringWithUTF8String:fs::absolute(destination).c_str()] ]);
+        } else if ((!movies.opening && previous->damaged_movies.contains(ff6::opening_movie)) ||
+                   (!movies.ending && previous->damaged_movies.contains(ff6::ending_movie))) {
+            throw std::runtime_error("Keep damaged movies selected for repair or build in a new folder.");
+        }
     } else if (fs::symlink_status(destination).type() != fs::file_type::not_found) {
         throw std::runtime_error("Final Fantasy VI.app already exists. Choose another folder.");
     }
@@ -269,6 +312,10 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
         progress(opening ? Phase::opening : Phase::ending,
                  opening ? "PlayStation opening movie…" : "PlayStation ending movie…");
     });
+    if (previous && !previous->damaged_movies.empty()) {
+        checkpoint();
+        verify_movie_repair(destination, staging, previous->damaged_movies);
+    }
     if (music) {
         progress(Phase::soundtrack, "Reading the Pixel Remaster music catalog…");
         ff6::build_switch_music(*package, staging / "PixelMusic", cancelled,
@@ -319,7 +366,10 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     ff6::verify_canonical(ff6::decode_pack(ff6::read_file(content / "content.ff6pack")));
     checkpoint();
 
-    if (previous && !allow_option_changes && builder::inspect(staged).features != previous->features)
+    const auto installed = builder::inspect(staged);
+    if (!installed.damaged_movies.empty())
+        throw std::runtime_error("The new game has incomplete PlayStation movies.");
+    if (previous && !allow_option_changes && installed.features != previous->features)
         throw std::runtime_error("Supply the same options as the installed game, or review changes in the Builder.");
     checkpoint();
     progress(Phase::publish, previous ? "Keeping the previous app and installing the update…" : "Installing Final Fantasy VI.app…");
@@ -962,6 +1012,16 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
         self.options[key].state = game.features.contains(key.UTF8String) ? NSControlStateValueOn : NSControlStateValueOff;
     [self inferPreset];
     [self optionalModsChanged:self.existingButton];
+    if (!game.damaged_movies.empty()) {
+        NSMutableArray* names = [NSMutableArray array];
+        for (const auto& key : game.damaged_movies) [names addObject:self.options[@(key.c_str())].title];
+        NSAlert* alert = [[NSAlert alloc] init];
+        alert.messageText = @"Some movie files are missing or damaged";
+        alert.informativeText = [NSString stringWithFormat:
+            @"Keep %@ selected and rebuild with the original disc image to restore playback.",
+            [names componentsJoinedByString:@" and "]];
+        [alert beginSheetModalForWindow:self.window completionHandler:nil];
+    }
 }
 - (void)chooseExisting:(id)sender {
     (void)sender;
@@ -1156,6 +1216,9 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
             if (was && [key hasPrefix:@"gba_"]) oldAdvance = YES;
             if (was != now) [(now ? added : removed) addObject:self.options[key].title];
         }
+        for (const auto& key : previous->damaged_movies)
+            if (self.options[@(key.c_str())].state == NSControlStateValueOn)
+                [detail appendFormat:@"\n\nRepairing %@.", self.options[@(key.c_str())].title];
         if (added.count) [detail appendFormat:@"\n\nAdding %@.", [added componentsJoinedByString:@", "]];
         if (removed.count) [detail appendFormat:@"\n\nRemoving %@.", [removed componentsJoinedByString:@", "]];
         if (oldAdvance != ([self advanceFlags] != 0))
@@ -1307,6 +1370,9 @@ int main(int argc, char** argv) {
                 }
                 std::optional<builder::Installation> previous;
                 if (rebuild) previous = builder::inspect(fs::path(argv[3]) / builder::game_name);
+                if (previous)
+                    for (const auto& file : previous->damaged_movies)
+                        std::cerr << file << " needs repair. Rebuild with the original disc image.\n";
                 const auto output = build_game(
                     argv[2], argv[3], title, restoration, switchMusic, translation, dash, diagonal, movies, advance,
                     previous, false, [] { return false; },

@@ -161,10 +161,11 @@ class GamePresenter {
     void select(Mode mode, bool save = false);
     Settings settings() const { return settings_; }
     void configure(Settings settings, bool save = true);
+    bool settings_unsaved() const { return settings_unsaved_; }
     void present(const ff6::FrameBuffer& frame, const std::string& notice = {},
                  std::uint64_t next_tick_ns = 0, bool menu_composite=false);
     void present_movie(const ff6::FrameBuffer& frame, std::uint64_t next_refresh_ns = 0,
-                       bool new_sample = false);
+                       bool new_sample = false, const std::string& notice = {});
     double movie_presentation_time(std::uint64_t next_refresh_ns) const {
         return next_refresh_ns ? backend_->presentation_time(next_refresh_ns) : 0;
     }
@@ -176,9 +177,12 @@ class GamePresenter {
     Settings settings_;
     Mode requested_{}, effective_{};
     bool persist_;
+    bool settings_unsaved_ = false;
+    std::uint64_t settings_notice_until_{};
     std::uint64_t notice_until_{};
     std::string failure_;
     void fallback(const std::string& error);
+    void update_notice(const std::string& notice, bool movie);
     void render(const ff6::FrameBuffer& frame, Settings profile, std::uint64_t next_tick_ns,
                 bool new_movie_sample);
 };

@@ -5,8 +5,8 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/DaniPoo999/FF6-Macos/releases/download/v0.6.64/FFVI-Builder-0.6.64-macOS-arm64.zip">Download Builder 0.6.64</a></strong> ·
-  <a href="https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.64">Release notes &amp; checksum</a> ·
+  <strong><a href="https://github.com/DaniPoo999/FF6-Macos/releases/download/v0.6.65/FFVI-Builder-0.6.65-macOS-arm64.zip">Download Builder 0.6.65</a></strong> ·
+  <a href="https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.65">Release notes &amp; checksum</a> ·
   <a href="docs/PLAYER.md">Player guide</a> ·
   <a href="docs/BUILDING.md">Build from source</a>
 </p>
@@ -29,10 +29,10 @@ The offline Builder turns your own **Final Fantasy III (USA) (Rev 1)** SNES ROM 
 **Updating?** Quit the game, then choose **Load existing game…** → **Rebuild game…**.
 [Back up your saves](docs/PLAYER.md#updating-and-saves) first. Advance features use separate slots.
 
-**New in 0.6.64** — Escape asks before quitting. Press Return or Escape to
-continue playing. Finder shows the game’s release version and build.
-[Optional local reports](docs/PLAYER.md#reporting-a-problem) now include the
-build, enabled options and graphics settings.
+**New in 0.6.65** — Opera retries work if the arranged music index is
+missing or damaged. Builder can [repair movie files](docs/PLAYER.md#playstation-movies)
+from your disc image. The game explains playback failures and warns when
+graphics changes apply only to the current session.
 
 ## Display and game options
 
