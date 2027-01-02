@@ -797,6 +797,17 @@ BattleEffectFrame BattleActionAnimation::advance(const BattleActorSceneAssets& a
                                                  BattleActorScene& actors,
                                                  BattleActorSceneRules& rules,
                                                  std::optional<BattleEffectRasterTiming> timing) {
+    if (!attacker_flash_checked_) {
+        attacker_flash_checked_ = true;
+        if (context_.attacker >= 4 && loading() &&
+            request_.kind != BattleActionAnimationKind::status_effect &&
+            request_.kind != BattleActionAnimationKind::escape)
+            attacker_flash_ = 4U * 4U; // Flash, normal, flash, normal; four frames each.
+    }
+    if (attacker_flash_) {
+        --attacker_flash_;
+        return {};
+    }
     auto next = *this;
     auto next_actors = actors;
     auto next_rules = rules;
@@ -820,6 +831,16 @@ BattleEffectFrame BattleActionAnimation::advance_scheduled(const BattleActorScen
     return frame;
 }
 BattleActorPaletteOverrides BattleActionAnimation::actor_palettes() const {
+    if (attacker_flash_) {
+        BattleActorPaletteOverrides out;
+        // LoadActiveMonsterFlashPal: black except a white color 1.
+        if (attacker_flash_ / 4U % 2U) {
+            std::array<Rgb555, 16> flash{};
+            flash[1] = 0x7fff;
+            out[context_.attacker] = flash;
+        }
+        return out;
+    }
     return animation_ && !loading() ? visible_actor_palettes_ : BattleActorPaletteOverrides{};
 }
 void BattleActionAnimation::compose(RasterScene& scene,
