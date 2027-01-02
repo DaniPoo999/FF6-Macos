@@ -12,12 +12,21 @@ We verified this release with **Xcode 27.3 (27C47)** and Apple Clang
 previous Xcode 27.2 build. Other toolchains may produce different hashes.
 Keep the identity checks enabled.
 
+The build is byte-exact. Packaging compares your game and helpers with the
+frozen upstream build. A failed check usually means your machine differs,
+not that the source is broken. See [When a check fails](#when-a-check-fails).
+
 ```sh
 git clone https://github.com/DaniPoo999/FF6-Macos.git
 cd FF6-Macos
+git checkout v0.6.66   # the release tag you want to build
 ./build.sh --rom "/absolute/path/to/Final Fantasy III (USA) (Rev 1).sfc"
 open "build/FFVI Builder.app"
 ```
+
+Build the tag that matches a published release. Its frozen hashes match that
+release. To package a release archive as well, set up the
+[Moogle icon](#verify-and-package-a-builder-release) before you build.
 
 The first build downloads hash-pinned **SDL 3.4.16** and **FFmpeg 9.0.2** source.
 For movie enhancement the first build also retrieves the macOS 0.6.66
@@ -97,6 +106,18 @@ python3 tools/release_builder.py --builder "build/FFVI Builder.app" \
 These checks cover packaging and startup. Full gameplay and clean-machine
 compatibility require separate testing. Before committing, stage the intended source and run
 `python3 tools/check_repository.py --staged`. Never force-add ignored content.
+
+## When a check fails
+
+Start with a clean build after any Xcode or macOS update: `rm -rf build`,
+then run `build.sh` again. Older cached pieces can survive an update.
+
+| Message | Likely cause | Fix |
+| --- | --- | --- |
+| `Game binary is … bytes; the frozen build is …` | A different toolchain, or a local source change | Use the Xcode and Metal versions above and build a release tag |
+| `Generated native block differs from reviewed compiler output` | Same as above | Same as above |
+| `Artifact match review is stale: Contents/Helpers/ffmpeg` | An FFmpeg helper built before an Xcode or macOS update | Delete `build/ffmpeg/ffmpeg` and build again |
+| `Release requires the reviewed Moogle Builder icon` | The Moogle icon isn't set up | Copy it into `.local/artwork/` as shown above |
 
 ## Source and licenses
 

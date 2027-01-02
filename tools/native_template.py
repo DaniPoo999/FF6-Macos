@@ -93,12 +93,15 @@ def normalize_link_identity(data, profile):
     if (not isinstance(profile, dict) or set(profile) != {
             'image_size', 'signed_prefix_size', 'masked_prefix_sha256',
             'restored_prefix_sha256', 'fields'} or
-            type(profile['image_size']) is not int or profile['image_size'] != len(data) or
+            type(profile['image_size']) is not int or
             type(profile['signed_prefix_size']) is not int or
             any(not isinstance(profile[key], str) or not re.fullmatch('[0-9a-f]{64}', profile[key])
                 for key in ('masked_prefix_sha256', 'restored_prefix_sha256')) or
             not isinstance(profile['fields'], dict)):
         raise ValueError('Invalid native link identity profile')
+    if profile['image_size'] != len(data):
+        raise ValueError('Game binary is %d bytes; the frozen build is %d. See "When a check fails" '
+                         'in docs/BUILDING.md' % (len(data), profile['image_size']))
     signature, fields = link_identity_fields(data)
     if signature != profile['signed_prefix_size'] or fields.keys() != profile['fields'].keys():
         raise ValueError('Native link identity layout changed')
