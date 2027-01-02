@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 from package_ffmpeg import package_ffmpeg
+import movie_model
 from native_template import (check_artifact_probe_matches, check_extraction_group_matches,
                              check_restoration_format_matches, template_indirect_matches,
                              load_artifact_probe_reviews, template_rebase_matches, template_unwind_matches,
@@ -20,7 +21,7 @@ link_identity = json.loads((ROOT / 'config/native_link_identity.json').read_text
 if (set(link_identity) != {'schema', 'scope', 'images'} or link_identity['schema'] != 1 or
         set(link_identity['images']) != {'ff6-game'}):
     raise ValueError('Invalid frozen native link identities')
-builder, game, sdl_license, crt_library, builder_icon, private_materials, ffmpeg_directory = map(Path, sys.argv[1:])
+builder, game, sdl_license, crt_library, builder_icon, private_materials, ffmpeg_directory, model = map(Path, sys.argv[1:])
 # SDL's own license does not cover every bundled third-party component. Keep
 # their complete notices alongside the signed game.
 supplemental_notices = checked_notices(sdl_license.parent)
@@ -33,6 +34,7 @@ resources.mkdir(parents=True, exist_ok=True)
 (resources / NOTICE_NAME).write_bytes(supplemental_notices)
 shutil.copy2(builder_icon, resources / 'BuilderIcon.icns')
 package_ffmpeg(builder, ffmpeg_directory)
+movie_model.package(model, resources)
 # CMake can reuse a previously packaged bundle. Drop the obsolete nested
 # app before signing so incremental builds have the same contents as clean ones.
 legacy = resources / 'InspectorTemplate.app'

@@ -20,7 +20,20 @@ open "build/FFVI Builder.app"
 ```
 
 The first build downloads hash-pinned **SDL 3.4.16** and **FFmpeg 9.0.2** source.
-This builds a standalone movie converter and a replaceable HCA decoder.
+For movie enhancement the first build also retrieves the macOS 0.6.66
+Builder ZIP. It reads only the five compiled Core ML files into the ignored
+`.local/FMV4x.mlmodelc` folder. Each is verified against a pinned SHA-256
+before use. To skip that download, copy `Contents/Resources/FMV4x.mlmodelc`
+from a verified 0.6.66 Builder into `.local/` before building. With direct
+CMake builds, set `FF6_MOVIE_MODEL` to that directory. No movie files or
+generated game are taken from the ZIP.
+
+`tools/build_movie_model.py` documents the conversion from the separately
+trained CT4F checkpoint using NumPy, coremltools 9.0 and Xcode. The original
+training data and checkpoint are not in this repository. Normal builds
+use the verified compiled filter because recompilation can change metadata.
+
+The source build produces a standalone movie converter and a replaceable HCA decoder.
 Only games built with Pixel Remaster music include the decoder.
 The ROM is needed to generate
 private compilation inputs. Packaging strips these from the game template

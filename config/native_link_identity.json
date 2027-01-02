@@ -1,20 +1,21 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.65 Opera and movie recovery (2027-01-02). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.66 real-time movie enhancement (2027-01-02). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "images": {
     "ff6-game": {
-      "image_size": 8943632,
-      "signed_prefix_size": 8925920,
-      "masked_prefix_sha256": "d331a7090efe235dd10aeaa078af37d25ae0100e8ac7c7398cd93625b36a7517",
-      "restored_prefix_sha256": "7ad282ce5dfa00035003edaf94a56ad04f99cabf36742e0f28be657bc3f9af0d",
+      "image_size": 8990288,
+      "signed_prefix_size": 8972480,
+      "masked_prefix_sha256": "e0db04058a0c62e5e0b48174868d7849f1f4225d320b84ce3cece59e519e9bba",
+      "restored_prefix_sha256": "b6306625ea11d73d942c0f4a7006c63c0c340d3561fc74cf403f350ffc84fdb9",
       "fields": {
-        "uuid": "c4c3d5ee70153a1f872ce57df8d2b1ba",
+        "uuid": "7672a85c3c2133cbaa3e776b8e113d1d",
         "sdk": 1770240,
         "linker": 1782579200,
         "dependency:/usr/lib/libSystem.B.dylib": 89073667,
         "dependency:/System/Library/Frameworks/AVFoundation.framework/Versions/A/AVFoundation": 131072,
         "dependency:/System/Library/Frameworks/CoreMedia.framework/Versions/A/CoreMedia": 222496769,
         "dependency:/System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo": 51118592,
+        "dependency:/System/Library/Frameworks/CoreML.framework/Versions/A/CoreML": 65536,
         "dependency:/System/Library/Frameworks/AudioToolbox.framework/Versions/A/AudioToolbox": 65536000,
         "dependency:/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation": 329449993,
         "dependency:/System/Library/Frameworks/Cocoa.framework/Versions/A/Cocoa": 1572864,

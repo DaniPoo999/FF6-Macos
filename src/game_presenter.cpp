@@ -182,6 +182,9 @@ void copy_game_pixels(const ff6::CanonicalFrame& source, ff6::FrameBuffer& outpu
 
 namespace {
 void check(bool ok) { if (!ok) throw std::runtime_error(SDL_GetError()); }
+bool movie_size(const ff6::FrameBuffer& frame) {
+    return (frame.width == 320 && frame.height == 240) || (frame.width == 1280 && frame.height == 960);
+}
 class SDLBackend final : public Backend {
     std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)> renderer_{nullptr, SDL_DestroyRenderer};
     std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> texture_{nullptr, SDL_DestroyTexture};
@@ -200,7 +203,7 @@ class SDLBackend final : public Backend {
             texture_.reset(SDL_CreateTexture(renderer_.get(),SDL_PIXELFORMAT_RGBA8888,
                                              SDL_TEXTUREACCESS_STREAMING,frame.width,frame.height));
             check(texture_ != nullptr);
-            check(SDL_SetTextureScaleMode(texture_.get(),frame.width == 320 && frame.height == 240 ?
+            check(SDL_SetTextureScaleMode(texture_.get(),movie_size(frame) ?
                                           SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST));
         }
         if (settings.adaptive) {
@@ -301,8 +304,8 @@ void GamePresenter::render(const ff6::FrameBuffer& frame, Settings profile, std:
 }
 void GamePresenter::present_movie(const ff6::FrameBuffer& frame, std::uint64_t next_refresh_ns,
                                   bool new_sample, const std::string& notice) {
-    if (frame.width != 320 || frame.height != 240 || frame.rgba.size() != 320U*240U)
-        throw std::invalid_argument("Expected a complete 320x240 movie frame");
+    if (!movie_size(frame) || frame.rgba.size() != static_cast<std::size_t>(frame.width * frame.height))
+        throw std::invalid_argument("Expected a complete 320x240 or 1280x960 movie frame");
     // Both square-pixel and TV presentation of the movies are 4:3.
     auto profile = settings_;
     profile.adaptive = false;

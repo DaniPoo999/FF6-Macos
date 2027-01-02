@@ -10,7 +10,7 @@ You need an Apple Silicon Mac running macOS 13 or later and your own legally obt
 **Final Fantasy III (USA) (Rev 1)** SNES ROM. [Check your ROM](#supported-rom)
 if the Builder rejects it.
 
-1. Download the Builder ZIP from the [0.6.65 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.65) and check it against the release’s `SHA256SUMS`.
+1. Download the Builder ZIP from the [0.6.66 prerelease](https://github.com/DaniPoo999/FF6-Macos/releases/tag/v0.6.66) and check it against the release’s `SHA256SUMS`.
 2. Unzip it and open **FFVI Builder.app**.
 3. Click **Choose game ROM…**, select your US ROM and choose **Original SNES**, **All Features** or **Custom**.
    Supply the [additional files](#optional-features) for the options you select.
@@ -376,6 +376,14 @@ press **A** (Return) or **Start** (Right Shift) at **The End** to watch or
 replay the ending. Press **A**, **B** (Backspace) or **Start** to skip.
 Both movies play their own audio, including with Pixel Remaster music enabled.
 They follow the game's CRT settings and keep their original 4:3 framing.
+
+Builder includes the Core ML model in your game only when you choose
+at least one movie. It enhances each 320×240 picture to 1280×960 during
+playback, using nearby frames and the Neural Engine when available.
+The original 15 fps timing and audio stay intact. If enhancement falls
+behind or cannot start, playback uses the original picture. The filter
+does not run during gameplay. Rebuild an older game with your disc image
+to get this update.
 
 Press **F10** during a movie to toggle failure reporting and see the
 confirmation. If you press Escape while skipping, continuing from the

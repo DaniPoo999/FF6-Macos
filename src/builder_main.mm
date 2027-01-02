@@ -342,8 +342,10 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     fs::rename(replacement, executable);
     checkpoint();
     const auto content = staged / "Contents/Resources";
-    if (movies.enabled())
+    if (movies.enabled()) {
         fs::rename(staging / ff6::movie_directory, content / ff6::movie_directory);
+        fs::copy(resources / "FMV4x.mlmodelc", content / "FMV4x.mlmodelc", fs::copy_options::recursive);
+    }
     ff6::write_new_file(content / "content.ff6pack", bytes);
     ff6::write_new_file(content / "content-manifest.json",
                         ff6::Bytes(manifest.begin(), manifest.end()));
@@ -605,9 +607,9 @@ fs::path build_game(const fs::path& rom_path, const fs::path& folder,
     FFBuilderGroup* ps = [[FFBuilderGroup alloc] initWithTitle:@"PlayStation"
         symbol:@"film" color:[NSColor colorWithSRGBRed:.78 green:.72 blue:1 alpha:1]];
     self.openingCheck = [ps addFeature:@"Opening movie" caption:@"Play before the title screen"
-        help:@"Press A, B or Start to skip the opening movie." target:self action:@selector(optionalModsChanged:)];
+        help:@"Press A, B or Start to skip. On Mac, playback uses 4× Core ML enhancement when available." target:self action:@selector(optionalModsChanged:)];
     self.endingCheck = [ps addFeature:@"Ending movie" caption:@"Watch or replay after the original ending"
-        help:@"Press A or Start at The End to watch or replay. The full original ending stays intact."
+        help:@"Press A or Start at The End to watch or replay. The full original ending stays intact. On Mac, playback uses 4× Core ML enhancement when available."
         target:self action:@selector(optionalModsChanged:)];
     self.discButton = [ps addFile:@"US Anthology FFVI v1.1 disc image (.bin)" target:self action:@selector(chooseDisc:)];
     self.discField = ps.fileFields.firstObject;

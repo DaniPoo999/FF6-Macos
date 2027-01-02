@@ -47,7 +47,7 @@ std::uint16_t adaptive_height(int width, int height);
 Viewport fit_frame(int width, int height, Settings profile, int source_width, int source_height);
 // A menu can supply 2× even over a 1× field. Measure the actual publication,
 // never the requested terrain resolution. Logical heights 224–262 at 1–4×
-// occupy disjoint ranges. The 240-line movie stays at 1×.
+// occupy disjoint ranges. Movies retain 240 logical rows at 1× and 4×.
 constexpr unsigned raster_scale(unsigned height) {
     const unsigned scale = height / 224;
     return scale >= 2 && scale <= 4 && height % scale == 0 && height / scale <= 262 ? scale : 1;

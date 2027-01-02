@@ -12,10 +12,11 @@ import tempfile
 import zipfile
 from audit_builder_payload import inspect, private_pack
 from check_repository import ROOT
+import movie_model
 from package_ffmpeg import packaged_files, check_packaged_ffmpeg
 
-VERSION = '0.6.65'
-BUILD = '80'
+VERSION = '0.6.66'
+BUILD = '81'
 NOTICES = 'FFVI Dependency Notices.txt'
 
 def sha(path):
@@ -41,6 +42,7 @@ def builder_files():
     names.update(base + name for name in ['Info.plist', 'MacOS/ff6-game',
                  '_CodeSignature/CodeResources', 'Resources/LICENSE', 'Resources/THIRD_PARTY.md',
                  'Resources/SDL-LICENSE.txt', 'Resources/crt.metallib'])
+    names.update('Contents/Resources/' + movie_model.NAME + '/' + n for n in movie_model.FILES)
     return names | packaged_files()
 
 def signature(app):
@@ -64,6 +66,7 @@ def check_builder(builder):
         raise ValueError('Release requires the reviewed Moogle Builder icon')
     if actual['Contents/Resources/' + NOTICES].read_bytes() != (ROOT / 'DEPENDENCY_NOTICES.txt').read_bytes():
         raise ValueError('Dependency notices mismatch')
+    movie_model.verify(builder / "Contents/Resources" / movie_model.NAME)
     check_packaged_ffmpeg(builder)
     signature(builder)
     return actual

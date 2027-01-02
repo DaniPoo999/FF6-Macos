@@ -1,22 +1,22 @@
 {
   "schema": 1,
-  "scope": "Expected signed game for the 0.6.65 Opera and movie recovery (2027-01-02). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
+  "scope": "Expected signed game for the 0.6.66 real-time movie enhancement (2027-01-02). Hashes and link metadata only. Original extraction and restoration remain authoritative.",
   "bundles": {
     "Final Fantasy VI.app": {
-      "Contents/Helpers/Final Fantasy VI.app/Contents/Info.plist": "b6c789a0f98d9fd93b693e821e069866cb34095d722b1561e1b397dd437d1c4f",
-      "Contents/Helpers/Final Fantasy VI.app/Contents/MacOS/ff6-game": "13f036b0884c92aae979ca8dfab75887b1261135e300d8173bcaa5146c2da482",
+      "Contents/Helpers/Final Fantasy VI.app/Contents/Info.plist": "4c10c0d9411b460be5e04099e09f423cebbca4691320370947b7418945378ebe",
+      "Contents/Helpers/Final Fantasy VI.app/Contents/MacOS/ff6-game": "079e212e977790cac340914eb56b11d39a49e5bafca59010a9680529d2cdb355",
       "Contents/Helpers/Final Fantasy VI.app/Contents/Resources/GameIcon.icns": "4b29a99f34cc56b05eacd1511d905a72db87d12446673f52b43f294bb160bb9a",
       "Contents/Helpers/Final Fantasy VI.app/Contents/_CodeSignature/CodeResources": "5f7b1fe24c28d69fefd589c1051fa7c7e5dbe17acf8b2bc00469182662243cb2",
-      "Contents/Info.plist": "608c51e1b244863b5d8dede7575497e1170e0645e6a679e89c962f81fe166812",
-      "Contents/MacOS/ff6-game": "c692792a9fb53fa30c165114973e1fda483eddfb0ca8abdd9f49bf9562f52729",
+      "Contents/Info.plist": "b026ad9b335e05e009f99e6927c1f77d97ed81dd601dd720d99ac883964daef7",
+      "Contents/MacOS/ff6-game": "10806617ce1ab723ec0b9d115ffca906f582e9bd7af44a46c8bacb36cfa5b3e9",
       "Contents/Resources/GameIcon.icns": "4b29a99f34cc56b05eacd1511d905a72db87d12446673f52b43f294bb160bb9a",
       "Contents/Resources/LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
       "Contents/Resources/SDL-LICENSE.txt": "1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd",
-      "Contents/Resources/THIRD_PARTY.md": "95eef5c3517ef3061e199073e391f2916d596f16a89349cac1ab2e347e53fbfa",
+      "Contents/Resources/THIRD_PARTY.md": "2a8455f31eeda5efc506275c156b15065cca9485ec1bb9b9bde14f668293f7d7",
       "Contents/Resources/content-manifest.json": "84ec8e2f861345afdc149afe68ffa0b7f3588579eaafc492cb0388575ad44295",
       "Contents/Resources/content.ff6pack": "4ed8be0aef3e01f5f7b90148c06de12f216fc0e060d8aff223a9bb7640c6ec88",
-      "Contents/Resources/crt.metallib": "d96df227539a8e6931f9c7e4c001f4bbf30b9762a730238141e58cf3f5192f16",
-      "Contents/_CodeSignature/CodeResources": "266e4afca793bea6623e906c47cebd241f3d161d6efba552143eb459acb2f84a"
+      "Contents/Resources/crt.metallib": "9af334b654dd84a0a1ed0fb0cf702d17cf645dc2e4370e389c8bd67a1ef091ed",
+      "Contents/_CodeSignature/CodeResources": "5bcae9b564e54a975b414b0aefd0674e50499877568c57ede9dbfac469123808"
     }
   }
 }

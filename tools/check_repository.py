@@ -16,7 +16,7 @@ CONFIG_FILES = {'ffmpeg.json', 'BuilderInfo.plist.in', 'artifact_probe_reviews.j
                 'rom_inventory.json', 'rom_materials.json'}
 TOOL_FILES = {'build_ffmpeg.py', 'package_ffmpeg.py', 'audit_builder_payload.py', 'build_metal.py', 'builder_icon_main.cpp',
               'check_repository.py', 'dependency_notices.py', 'generate_inventory.py',
-              'generate_material_metadata.py', 'native_fields.py', 'native_template.py',
+              'generate_material_metadata.py', 'native_fields.py', 'native_template.py', 'movie_model.py', 'build_movie_model.py',
               'prepare_builder.py', 'release_builder.py', 'rom_input_source.hpp',
               'rom_inputs_main.cpp'}
 

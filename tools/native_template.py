@@ -247,13 +247,15 @@ def code_signature_hash_intervals(data):
 
 
 def load_artifact_probe_reviews(path, root, specs, builder_icon):
-    """Admit hash-bound incidental matches in icons and licensed FFmpeg artifacts.
+    """Admit hash-bound incidental matches in icons, FFmpeg and movie weights.
 
     Game executables and material recipes remain subject to stripping. The
     separately built FFmpeg artifacts and their upstream source archive can
     share short/repetitive values with game tables. Review pins the complete
     artifact, build recipe and every match, never a path alone. Both binaries
-    are built from pinned FFmpeg sources without any game input.
+    are built from pinned FFmpeg sources without any game input. The four
+    unaligned triples in the film filter span independently checked FP16
+    coefficients. Only the exact pinned conversion and offsets are accepted.
     """
     doc = json.loads(Path(path).read_text())
     if set(doc) != {'schema', 'artifacts', 'source_icon'} or doc['schema'] != 2:
@@ -269,6 +271,14 @@ def load_artifact_probe_reviews(path, root, specs, builder_icon):
         target = Path(name)
         helper = name == 'Contents/Helpers/ffmpeg'
         decoder = name == 'Contents/Frameworks/ff6-hca.dylib'
+        weights = name == 'Contents/Resources/FMV4x.mlmodelc/weights/weight.bin'
+        if weights:
+            from movie_model import FILES
+            if (row['sha256'] != FILES['weights/weight.bin'] or
+                    set(row['producers']) != {'tools/build_movie_model.py', 'tools/movie_model.py'} or
+                    len(row['matches']) != 4 or
+                    any(m['length'] != 3 or m['offset'] % 2 != 1 for m in row['matches'])):
+                raise ValueError('Movie coefficient review does not match pinned conversion')
         source = name == archive
         icon = target.parts[:2] == ('Contents', 'Resources') and target.suffix == '.icns'
         if (source and row['sha256'] != converter['sha256']) or ((helper or source) and
@@ -284,7 +294,7 @@ def load_artifact_probe_reviews(path, root, specs, builder_icon):
             if not re.fullmatch('[0-9a-f]{64}', row['alternate_sha256']):
                 raise ValueError('Invalid alternate converter digest')
         if (target.is_absolute() or '..' in target.parts or
-                not (icon or helper or source or decoder) or
+                not (icon or helper or source or decoder or weights) or
                 set(row) != fields or
                 not re.fullmatch('[0-9a-f]{64}', row['sha256']) or
                 not row['producers'] or not row['matches'] or

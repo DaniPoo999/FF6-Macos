@@ -252,7 +252,8 @@ fragment half4 present_frame(Vertex in [[stage_in]], constant Uniforms& u [[buff
             const float4 wx=intervals(saturate(start.x+step.x*float3(grid.x.xyz)));
             const float4 wy=intervals(saturate(start.y+step.y*float3(grid.y.xyz)));
             rgb=field_color(colors,planes,grid,texel,uint2(size),wx,wy);
-        } else if (raw.get_width()==320 && raw.get_height()==240) {
+        } else if ((raw.get_width()==320 && raw.get_height()==240) ||
+                   (raw.get_width()==1280 && raw.get_height()==960)) {
             rgb=native_rgb(raw.sample(bilinear,local/u.viewport.zw));
         } else rgb=native_rgb(raw.read(texel));
         if (subpixel && u.edge_count) {

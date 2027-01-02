@@ -4,8 +4,8 @@ if(APPLE)
 endif()
 project(ff6_native VERSION 0.1.0 LANGUAGES CXX)
 # Builder releases are independent of the frozen extractor/game format version.
-set(FF6_BUILDER_VERSION "0.6.65")
-set(FF6_BUILDER_BUILD "80")
+set(FF6_BUILDER_VERSION "0.6.66")
+set(FF6_BUILDER_BUILD "81")
 if(APPLE)
   enable_language(OBJC OBJCXX)
   set(CMAKE_OBJCXX_STANDARD 20)
@@ -281,6 +281,15 @@ if(FF6_BUILD_INSPECTOR OR FF6_BUILD_BUILDER)
   endif()
   add_executable(ff6-game src/game_main.cpp)
   if(APPLE)
+    add_library(ff6_movie_enhancement STATIC src/movie_motion.cpp src/movie_smooth.cpp
+      src/movie_filter.cpp src/movie_enhancement.mm)
+    # Keep the filter internal and compact. The release template checks even
+    # linker metadata for accidental matches with extracted ROM data.
+    target_compile_options(ff6_movie_enhancement PRIVATE -fvisibility=hidden
+      "$<$<CONFIG:Release>:-Os>" "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+    target_link_libraries(ff6_movie_enhancement PUBLIC ff6_video PRIVATE "-framework CoreML"
+      "-framework AVFoundation" "-framework CoreMedia" "-framework CoreVideo")
+    target_link_libraries(ff6-game PRIVATE ff6_movie_enhancement)
     target_sources(ff6-game PRIVATE src/movie_player.mm src/game_power.mm)
     # Optimize just the desktop event loop for size. With the pinned
     # arm64 linker the larger layout places rebases across a ROM probe.
@@ -373,9 +382,11 @@ if(FF6_BUILD_BUILDER)
     DEPENDS tools/build_ffmpeg.py config/ffmpeg.json src/hca_decoder.cpp include/ff6/hca_decoder.hpp
       "${CMAKE_CURRENT_BINARY_DIR}/generated/ffmpeg-build-input.txt" VERBATIM)
   add_custom_target(ff6-builder-converter DEPENDS "${ffmpeg_directory}/ffmpeg" "${ffmpeg_directory}/ff6-hca.dylib")
+  set(FF6_MOVIE_MODEL "${CMAKE_CURRENT_SOURCE_DIR}/.local/FMV4x.mlmodelc" CACHE PATH
+      "Verified Core ML model from the macOS Builder")
   add_custom_target(ff6-builder-package ALL
     COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tools/prepare_builder.py"
-      "$<TARGET_BUNDLE_DIR:ff6-builder>" "$<TARGET_FILE:ff6-game>" "${sdl3_SOURCE_DIR}/LICENSE.txt" "${crt_library}" "${builder_icon}" "${material_directory}" "${ffmpeg_directory}"
+      "$<TARGET_BUNDLE_DIR:ff6-builder>" "$<TARGET_FILE:ff6-game>" "${sdl3_SOURCE_DIR}/LICENSE.txt" "${crt_library}" "${builder_icon}" "${material_directory}" "${ffmpeg_directory}" "${FF6_MOVIE_MODEL}"
     DEPENDS ff6-builder ff6-game ff6-crt-shaders ff6-builder-icon ff6-builder-converter
     VERBATIM)
 endif()

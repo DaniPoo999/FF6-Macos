@@ -1,4 +1,5 @@
 #include "movie_player.hpp"
+#include "movie_enhancement.hpp"
 #include "movie_files.hpp"
 #include <SDL3/SDL.h>
 #import <AVFoundation/AVFoundation.h>
@@ -95,6 +96,9 @@ class Player final : public MoviePlayer {
     AVPlayer* player_;
     AVPlayerItemVideoOutput* video_;
     FrameBuffer frame_{320, 240, 0x000000ffU};
+    fmv::Enhancer enhancement_;
+    std::shared_ptr<const FrameBuffer> enhanced_;
+    bool starting_ = true;
     bool running_ = false;
     bool new_sample_ = false;
     MovieIssue issue_ = MovieIssue::none;
@@ -123,7 +127,8 @@ class Player final : public MoviePlayer {
     }
 
   public:
-    Player(AVAsset* asset, FF6MovieWave* wave) : wave_(wave) {
+    Player(AVAsset* asset, FF6MovieWave* wave, const std::filesystem::path& path)
+        : wave_(wave), enhancement_(path) {
         AVPlayerItem* item = [AVPlayerItem playerItemWithAsset:asset];
         video_ = [[AVPlayerItemVideoOutput alloc] initWithPixelBufferAttributes:@{
             (NSString*)kCVPixelBufferPixelFormatTypeKey: @(kCVPixelFormatType_32BGRA)
@@ -134,7 +139,7 @@ class Player final : public MoviePlayer {
         player_.volume = movie_gain;
         player_.actionAtItemEnd = AVPlayerActionAtItemEndPause;
     }
-    const FrameBuffer& frame() const override { return frame_; }
+    const FrameBuffer& frame() const override { return enhanced_ ? *enhanced_ : frame_; }
     bool new_sample() const override { return new_sample_; }
     bool skipping() const override { return skip_start_.has_value(); }
     MovieIssue issue() const override { return issue_; }
@@ -167,6 +172,11 @@ class Player final : public MoviePlayer {
                 return elapsed < movie_skip_ms;
             }
             if (player_.muted != muted) player_.muted = muted;
+            // Bounded preroll, still servicing pause, quit and skip every tick.
+            if (starting_ && active) {
+                if (enhancement_.pending()) return true;
+                starting_ = false;
+            }
             if (running_ != active) {
                 running_ = active;
                 last_progress_ = SDL_GetTicks();
@@ -191,9 +201,14 @@ class Player final : public MoviePlayer {
                     sample = target;
             }
             if (CMTIME_IS_NUMERIC(sample) && [video_ hasNewPixelBufferForItemTime:sample]) {
-                CVPixelBufferRef buffer = [video_ copyPixelBufferForItemTime:sample itemTimeForDisplay:nil];
+                CMTime pts = kCMTimeInvalid;
+                CVPixelBufferRef buffer = [video_ copyPixelBufferForItemTime:sample itemTimeForDisplay:&pts];
                 if (buffer) {
-                    const bool copied = copy_frame(buffer);
+                    // Match the displayed picture, never a future refresh deadline.
+                    const auto id = CMTIME_IS_NUMERIC(pts) ?
+                        CMTimeConvertScale(pts, 15, kCMTimeRoundingMethod_RoundHalfAwayFromZero).value : -1;
+                    enhanced_ = enhancement_.take(id);
+                    const bool copied = enhanced_ || copy_frame(buffer);
                     CVPixelBufferRelease(buffer);
                     if (!copied) {
                         SDL_Log("Invalid movie frame, resuming game");
@@ -233,7 +248,7 @@ std::unique_ptr<MoviePlayer> open_movie(const std::filesystem::path& path, Movie
             NSURL* url = [NSURL fileURLWithFileSystemRepresentation:path.c_str() isDirectory:NO relativeToURL:nil];
             auto* asset = movie_asset(url, wave);
             if (asset) {
-                auto result = std::make_unique<Player>(asset, wave);
+                auto result = std::make_unique<Player>(asset, wave, path);
                 if (issue) *issue = MovieIssue::none;
                 return result;
             }
